@@ -36,9 +36,10 @@
         }
       },
     };
+    const V = "?v=20261128b";
     const [inst, bundle] = await Promise.all([
       (async () => {
-        const r = await fetch("terse-web.wasm");
+        const r = await fetch("terse-web.wasm" + V, { cache: "no-cache" });
         if (!r.ok) throw new Error("terse-web.wasm: " + r.status);
         if (WebAssembly.instantiateStreaming && (r.headers.get("content-type") || "").includes("wasm")) {
           return (await WebAssembly.instantiateStreaming(r, { env })).instance;
@@ -46,7 +47,7 @@
         return (await WebAssembly.instantiate(await r.arrayBuffer(), { env })).instance;
       })(),
       (async () => {
-        const r = await fetch("try-content.bin");
+        const r = await fetch("try-content.bin" + V, { cache: "no-cache" });
         if (!r.ok) throw new Error("try-content.bin: " + r.status);
         // zlib-compressed by `terse manual site`.
         const s = r.body.pipeThrough(new DecompressionStream("deflate"));
