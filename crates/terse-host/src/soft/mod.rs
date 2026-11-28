@@ -113,13 +113,19 @@ pub struct SoftScreens {
     notice: Option<consent::Notice>,
     /// The host's own screens (`you`), over the shell's screen from row 1.
     screen: Option<terse_core::Terminal>,
+    /// Native grid size of `shell` at startup; viewports larger than this fill
+    /// the window at 4:3 with re-rasterised glyphs instead of integer scaling.
+    native_grid: (u32, u32),
+    fill_viewport: bool,
 }
 
 impl SoftScreens {
     /// `threads`: the workers that draw (0: one per core).
     pub fn new(glyphs: Box<dyn GlyphSource>, threads: usize) -> Self {
+        let shell = SoftScreen::new(glyphs);
+        let native_grid = shell.grid_size();
         SoftScreens {
-            shell: SoftScreen::new(glyphs),
+            shell,
             children: HashMap::new(),
             scene: None,
             panel_mode: PanelMode::Perspective,
@@ -135,6 +141,8 @@ impl SoftScreens {
             composed: (Vec::new(), IRect::EMPTY),
             notice: None,
             screen: None,
+            native_grid,
+            fill_viewport: false,
         }
     }
 
@@ -324,8 +332,12 @@ impl Display for SoftScreens {
         prompt: ShownPrompt,
     ) {
         let shell = system.shell();
-        if system.is_system() {
-            self.shell.set_rect(Some(system_rect(viewport)));
+        let sr = system_rect(viewport);
+        if sr.2 > self.native_grid.0 as f32 || sr.3 > self.native_grid.1 as f32 {
+            self.fill_viewport = true;
+        }
+        if system.is_system() || self.fill_viewport {
+            self.shell.set_rect(Some(sr));
         }
         let (shown, overlay) = consent::host_drawn(displayed_terminal(shell), self.screen.as_ref(), &prompt, self.notice.as_ref());
         self.shell.update(&shown);

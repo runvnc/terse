@@ -1046,7 +1046,7 @@ impl App {
             if self.looks.parallax && self.selftest.is_none() {
                 let max = terse_core::vector3::MAX_EYE_OFFSET;
                 let target = match self.pointer_px {
-                    Some((x, y)) if !self.system.eye_may_follow(gfx.display().screen_pos(viewport, x, y)) => self.looks.eye,
+                    Some((x, y)) if !self.looks.parallax_always && !self.system.eye_may_follow(gfx.display().screen_pos(viewport, x, y)) => self.looks.eye,
                     Some((x, y)) => {
                         let (ux, uy) = gfx.display().screen_pos(viewport, x, y);
                         let w = terse_core::SCREEN_WIDTH as f32 / 2.0;

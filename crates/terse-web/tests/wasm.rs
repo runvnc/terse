@@ -123,7 +123,7 @@ fn site_has_the_try_page() {
     let bundle = miniz_oxide::inflate::decompress_to_vec_zlib(&content).unwrap();
     let entries = terse_web::bundle::decode(&bundle).unwrap();
     assert_eq!(entries.iter().filter(|e| e.0 == terse_web::bundle::SHELL).count(), 1);
-    assert_eq!(entries.iter().filter(|e| e.0 == terse_web::bundle::PROGRAM).count(), 10);
+    assert_eq!(entries.iter().filter(|e| e.0 == terse_web::bundle::PROGRAM).count(), 12);
     assert_eq!(entries.iter().filter(|e| e.0 == terse_web::bundle::MANUAL_INDEX).count(), 1);
     let wasm_gz = miniz_oxide::deflate::compress_to_vec(&wasm, 9).len();
     eprintln!("try page: terse-web.wasm {} bytes ({wasm_gz} compressed), try-content.bin {} bytes ({} uncompressed)", wasm.len(), content.len(), bundle.len());

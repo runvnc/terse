@@ -374,6 +374,11 @@
     if (home) home.addEventListener("click", () => { wasm.tw_home(); canvas.focus(); });
     const trailBox = root.querySelector(".trails");
     if (trailBox) trailBox.addEventListener("change", () => { trails = trailBox.checked; canvas.focus(); });
+    const fill3dBox = root.querySelector(".fill3d");
+    if (fill3dBox && wasm.tw_set_fill3d) {
+      wasm.tw_set_fill3d(fill3dBox.checked ? 1 : 0);
+      fill3dBox.addEventListener("change", () => { wasm.tw_set_fill3d(fill3dBox.checked ? 1 : 0); canvas.focus(); });
+    }
 
     // ---- The frame loop: one machine frame per 1/60 s, never catching up
     // (SPEC §frames: a host that falls behind lets virtual time lag).

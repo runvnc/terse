@@ -175,6 +175,10 @@ impl VectorScene<'_> {
         decode_shapes_within(list, outlines, self.caps.ink2, out);
         *opcodes = crate::phosphor::opcodes(list);
         if let Some(v) = self.vector3.filter(|v| !v.list().is_empty()) {
+            // Host-only 3D filled/shaded faces (when --3d-fill is enabled).
+            if !outlines {
+                crate::fill3d::emit_filled_faces(v.list(), self.eye, &terse_core::vector3::Transform::IDENTITY, out);
+            }
             // With faces, how many segments each figure gave is part of the
             // signature: what is hidden changes as the models turn.
             let mut pieces = Vec::new();
@@ -198,6 +202,7 @@ impl VectorScene<'_> {
 #[derive(Clone, Debug, PartialEq)]
 pub struct SceneLayers {
     pub panels: Vec<Panel>,
+    pub shadows: Vec<Primitive>,
     pub lines: Vec<Primitive>,
     pub rects: Vec<[u16; 4]>,
 }
@@ -215,10 +220,17 @@ pub fn scene_layers<D: terse_core::devices::Devices>(system: &System<D>, eye: Ey
     let scene = system.scene(eye)?;
     let list = system.shell().list3();
     let list = &list[..];
-    let (mut lines, mut panels) = (Vec::new(), Vec::new());
+    let (mut lines, mut panels, mut shadows) = (Vec::new(), Vec::new(), Vec::new());
     let p = terse_core::vector3::project_scene(list, eye, &scene.view, &mut lines, &mut Vec::new(), &mut panels);
     panels.retain(|p| scene.faced == 0 || p.handle != scene.faced);
-    Some(SceneLayers { panels, lines, rects: p.surface_rects().to_vec() })
+    crate::fill3d::emit_panel_shadows(&panels, eye, &mut shadows);
+    if crate::fill3d::get().fill {
+        let mut filled = Vec::new();
+        crate::fill3d::emit_filled_faces(list, eye, &scene.view.view, &mut filled);
+        filled.extend(lines);
+        lines = filled;
+    }
+    Some(SceneLayers { panels, shadows, lines, rects: p.surface_rects().to_vec() })
 }
 
 /// The panels of machines whose pictures did not fit the system ink (SPEC
@@ -243,10 +255,20 @@ pub fn surface_layers_of(list: &[u8], eye: Eye, cap3: f64) -> Option<SceneLayers
     if !terse_core::vector3::has_surface(list) {
         return None;
     }
-    let (mut lines, mut panels) = (Vec::new(), Vec::new());
+    let (mut lines, mut panels, mut shadows) = (Vec::new(), Vec::new(), Vec::new());
     let scene = terse_core::vector3::SceneView::LISTED;
     let p = terse_core::vector3::project_scene_within(list, eye, &scene, &mut lines, &mut Vec::new(), &mut panels, cap3);
-    (p.surfaces > 0).then(|| SceneLayers { panels, lines, rects: p.surface_rects().to_vec() })
+    if p.surfaces == 0 {
+        return None;
+    }
+    crate::fill3d::emit_panel_shadows(&panels, eye, &mut shadows);
+    if crate::fill3d::get().fill {
+        let mut filled = Vec::new();
+        crate::fill3d::emit_filled_faces(list, eye, &scene.view, &mut filled);
+        filled.extend(lines);
+        lines = filled;
+    }
+    Some(SceneLayers { panels, shadows, lines, rects: p.surface_rects().to_vec() })
 }
 
 /// Where the pixels of a screen drawn into `rect` show the source

@@ -8,7 +8,7 @@ use terse_web::bundle::{self, BLOB, MANUAL_INDEX, PROGRAM, SHELL};
 use terse_web::draw::{self, Ops};
 use terse_web::{Host, Start};
 
-const PROGRAMS: [&str; 9] = ["reader", "sparks", "fetch", "hello", "sketch", "holo", "reports", "reef", "sheet"];
+const PROGRAMS: [&str; 11] = ["reader", "sparks", "fetch", "hello", "sketch", "holo", "reports", "reef", "sheet", "soft-reader", "stillwind"];
 
 /// The bundle `terse manual site` writes, from the repository's files.
 fn bundle() -> Vec<u8> {
@@ -19,6 +19,9 @@ fn bundle() -> Vec<u8> {
         entries.push((PROGRAM, read(&format!("programs/{p}/{p}.terse"))));
     }
     entries.push((BLOB, read("programs/fetch/message.txt")));
+    entries.push((BLOB, read("programs/stillwind/blobs/foot-4cf47c0a8b546aa2.scene")));
+    entries.push((BLOB, read("programs/stillwind/blobs/hall-5b010eae2ef866df.scene")));
+    entries.push((BLOB, read("programs/stillwind/blobs/meadow-2d1630d561ebda01.scene")));
     let manifest = String::from_utf8(read("docs/manual/build/manifest")).unwrap();
     for line in manifest.lines().filter(|l| !l.is_empty()) {
         let name = line.split(' ').nth(1).unwrap();
@@ -85,7 +88,7 @@ fn shell_opens_the_manual() {
 
 #[test]
 fn programs_run_alone() {
-    for title in ["sparks", "sheet", "sketch", "lowbell", "reader"] {
+    for title in ["sparks", "sheet", "sketch", "lowbell", "stillwind", "soft-reader", "reader"] {
         let mut r = Run::new(Start::Alone(title));
         r.frames(120);
         assert!(r.host.system.stopped().is_none(), "{title} runs");

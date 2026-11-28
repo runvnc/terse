@@ -23,6 +23,7 @@
 pub mod bundle;
 pub mod content;
 pub mod draw;
+pub mod fill3d;
 pub mod host;
 pub mod keys;
 
@@ -38,6 +39,8 @@ struct State {
     ops: draw::Ops,
     error: String,
     copied: String,
+    eye: (f32, f32),
+    target_eye: (f32, f32),
 }
 
 thread_local! {
@@ -158,7 +161,24 @@ pub unsafe extern "C" fn tw_paste(code: *const u8, code_len: usize, mods: u32, t
 /// The pointer is at (x, y) in the shell's screen units.
 #[unsafe(no_mangle)]
 pub extern "C" fn tw_pointer(x: u32, y: u32) {
-    with(|s| s.host.as_mut().map(|h| h.input.pointer(x.min(639) as u16, y.min(479) as u16)));
+    let ux = x.min(639);
+    let uy = y.min(479);
+    let max = terse_core::vector3::MAX_EYE_OFFSET;
+    let ex = ((ux as f32 + 0.5 - 320.0) / 320.0 * max).clamp(-max, max);
+    let ey = ((uy as f32 + 0.5 - 240.0) / 240.0 * max).clamp(-max, max);
+    with(|s| {
+        s.target_eye = (ex, ey);
+        if let Some(h) = &mut s.host {
+            h.input.pointer(ux as u16, uy as u16);
+        }
+    });
+}
+
+/// Enables (1) or disables (0) 3D face fill, studio lighting, and cast shadows.
+#[unsafe(no_mangle)]
+pub extern "C" fn tw_set_fill3d(on: u32) {
+    fill3d::set_enabled(on != 0);
+    with(|s| s.last.clear());
 }
 
 /// The buttons now held (bit 0 primary, 1 secondary, 2 middle).
@@ -197,9 +217,11 @@ pub extern "C" fn tw_used() -> f64 {
 #[unsafe(no_mangle)]
 pub extern "C" fn tw_draw() -> *const u8 {
     with(|s| {
-        let State { host, last, ops, .. } = s;
+        let step = |e: f32, t: f32| if (t - e).abs() < 0.05 { t } else { e + (t - e) * 0.25 };
+        s.eye = (step(s.eye.0, s.target_eye.0), step(s.eye.1, s.target_eye.1));
+        let State { host, last, ops, eye, .. } = s;
         match host {
-            Some(h) => draw::frame(h, last, ops),
+            Some(h) => draw::frame_with_eye(h, *eye, last, ops),
             None => ops.buf.clear(),
         }
         ops.buf.as_ptr()

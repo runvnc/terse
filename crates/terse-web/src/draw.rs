@@ -124,10 +124,15 @@ impl Ops {
 /// Draws what the system shows after its last frame into `out`, using and
 /// updating `last` (each screen's commands as last given).
 pub fn frame(host: &Host, last: &mut HashMap<u32, Vec<u8>>, out: &mut Ops) {
+    frame_with_eye(host, EYE, last, out);
+}
+
+/// [`frame`] seen from `eye` (for pointer parallax).
+pub fn frame_with_eye(host: &Host, eye: (f32, f32), last: &mut HashMap<u32, Vec<u8>>, out: &mut Ops) {
     out.buf.clear();
     let system = &host.system;
     let shares = system.shares();
-    let scene = system.scene(EYE);
+    let scene = system.scene(eye);
     let pictures = system.pictures();
     let serial_of = |h: u8| system.child(h).map(|c| c.serial);
 
@@ -144,7 +149,7 @@ pub fn frame(host: &Host, last: &mut HashMap<u32, Vec<u8>>, out: &mut Ops) {
     let mut keep = HashMap::new();
     for (key, machine, share, with3d) in shown {
         screen.buf.clear();
-        draw_screen(&mut screen, machine, host.layout(key).as_deref(), share, with3d);
+        draw_screen(&mut screen, machine, host.layout(key).as_deref(), share, with3d, eye);
         let phosphor = machine.vector().is_some_and(|v| v.phosphor());
         let changed = last.get(&key) != Some(&screen.buf);
         out.op(SCREEN);
@@ -163,20 +168,22 @@ pub fn frame(host: &Host, last: &mut HashMap<u32, Vec<u8>>, out: &mut Ops) {
     out.op(SHOW);
     out.u32(0);
     if let Some(scene) = &scene {
-        let eye = eye_point(EYE);
+        let ep = eye_point(eye);
         for p in &panels {
             let key = if p.front { serial_of(p.handle).unwrap_or(0) } else { 0 };
             out.op(PANEL);
             out.u32(key);
             out.fs(&p.source.map(|v| v as f32));
             for c in p.corners {
-                let (x, y) = vector3::to_glass([c[0], c[1], c[2].max(vector3::NEAR_Z + 1.0)], eye);
+                let (x, y) = vector3::to_glass([c[0], c[1], c[2].max(vector3::NEAR_Z + 1.0)], ep);
                 out.fs(&[x as f32, y as f32]);
             }
         }
         // The shell's 3D lines, over the panels, which hide what is behind them.
         let mut segments = Vec::new();
-        vector3::project_scene(&system.shell().list3(), EYE, &scene.view, &mut segments, &mut Vec::new(), &mut Vec::new());
+        let list = system.shell().list3();
+        crate::fill3d::emit_filled_faces(&list, eye, &scene.view.view, &mut segments);
+        vector3::project_scene(&list, eye, &scene.view, &mut segments, &mut Vec::new(), &mut Vec::new());
         out.op(DIRECT);
         for p in &segments {
             primitive(out, p);
@@ -219,7 +226,7 @@ fn rgb(c: [u8; 3]) -> [u8; 4] {
 }
 
 /// One machine's screen in its own units.
-fn draw_screen(out: &mut Ops, machine: &Machine, layout: Option<&Layout>, share: Option<&Share>, with3d: bool) {
+fn draw_screen(out: &mut Ops, machine: &Machine, layout: Option<&Layout>, share: Option<&Share>, with3d: bool, eye: (f32, f32)) {
     if share.is_some_and(|s| s.plate) {
         // SPEC §machines.ink: a picture that did not fit is a plain plate.
         out.rect(0.0, 0.0, 640.0, 480.0, [24, 24, 28, 255]);
@@ -268,7 +275,10 @@ fn draw_screen(out: &mut Ops, machine: &Machine, layout: Option<&Layout>, share:
         }
     }
     if with3d && let Some(v3) = machine.vector3().filter(|v| !v.list().is_empty()) {
-        vector3::project_scene_within(v3.list(), EYE, &SceneView::LISTED, &mut shapes, &mut Vec::new(), &mut Vec::new(), cap3);
+        if !phosphor {
+            crate::fill3d::emit_filled_faces(v3.list(), eye, &vector3::Transform::IDENTITY, &mut shapes);
+        }
+        vector3::project_scene_within(v3.list(), eye, &SceneView::LISTED, &mut shapes, &mut Vec::new(), &mut Vec::new(), cap3);
     }
     for p in &shapes {
         primitive(out, p);

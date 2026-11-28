@@ -38,6 +38,8 @@ main.try { max-width: 60em; }
 <div>The shell with the built-in programs and the manual. About 1 MB to load.</div>
 <div class="alone">Or one program alone:
 <button type="button" data-start="reader">Manual</button>
+<button type="button" data-start="soft-reader">Soft Reader</button>
+<button type="button" data-start="stillwind">Stillwind</button>
 <button type="button" data-start="sparks">Sparks</button>
 <button type="button" data-start="sheet">Sheet</button>
 <button type="button" data-start="sketch">Sketch</button>
@@ -46,7 +48,8 @@ main.try { max-width: 60em; }
 </div>
 <div class="bar"><span class="status">Click Start. Then the keyboard goes to the machine: arrows and Enter in the launcher; F12 or the Home button goes back to it.</span>
 <span class="controls"><button type="button" class="home">Home (F12)</button>
-<label><input type="checkbox" class="trails" checked> Afterglow</label></span></div>
+<label><input type="checkbox" class="trails" checked> Afterglow</label>
+<label><input type="checkbox" class="fill3d" checked> 3D Fill</label></span></div>
 </div>
 
 <p>This is the real machine: terse-core, compiled to WebAssembly, running each program at 60 frames a second within its fixed budget. In the browser it has no network and no sound, and the page is set in your browser's fonts.</p>
