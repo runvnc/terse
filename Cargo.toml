@@ -46,3 +46,62 @@ opt-level = 3
 # the look.
 [profile.dev.package.terse-host]
 opt-level = 2
+
+# The libraries terse-host's software renderer draws with (page text
+# shaped and rasterised, figures filled, glyphs, the drawing threads):
+# unoptimised, the first picture of a page and a page re-laid out take
+# longer than a frame in a debug build, so the window tests (--drive,
+# `expect no-slow` at 1280 x 960, the screen filling the window) would
+# measure the build, not the renderer. Optimised, still without debug
+# info.
+
+[profile.dev.package.cosmic-text]
+opt-level = 2
+
+[profile.dev.package.harfrust]
+opt-level = 2
+
+[profile.dev.package.skrifa]
+opt-level = 2
+
+[profile.dev.package.read-fonts]
+opt-level = 2
+
+[profile.dev.package.font-types]
+opt-level = 2
+
+[profile.dev.package.swash]
+opt-level = 2
+
+[profile.dev.package.zeno]
+opt-level = 2
+
+[profile.dev.package.yazi]
+opt-level = 2
+
+[profile.dev.package.tiny-skia]
+opt-level = 2
+
+[profile.dev.package.tiny-skia-path]
+opt-level = 2
+
+[profile.dev.package.fontdue]
+opt-level = 2
+
+[profile.dev.package.ttf-parser]
+opt-level = 2
+
+[profile.dev.package.unicode-linebreak]
+opt-level = 2
+
+[profile.dev.package.unicode-bidi]
+opt-level = 2
+
+[profile.dev.package.unicode-segmentation]
+opt-level = 2
+
+[profile.dev.package.rayon]
+opt-level = 2
+
+[profile.dev.package.rayon-core]
+opt-level = 2
