@@ -135,6 +135,32 @@ pub fn volume_key(key: KeyCode, mods: ModifiersState) -> Option<crate::audio::Vo
     }
 }
 
+/// The window's keys the host keeps (SPEC §events "Keys a host keeps"):
+/// Alt+minus and Alt+equals zoom the screen out and in, Alt+0 fills the
+/// window again, F11 toggles full screen. Physical keys, as for the volume.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum WindowKey {
+    ZoomIn,
+    ZoomOut,
+    ZoomReset,
+    FullScreen,
+}
+
+pub fn window_key(key: KeyCode, mods: ModifiersState) -> Option<WindowKey> {
+    if key == KeyCode::F11 && !mods.control_key() && !mods.alt_key() && !mods.super_key() && !mods.shift_key() {
+        return Some(WindowKey::FullScreen);
+    }
+    if !mods.alt_key() || mods.control_key() || mods.super_key() || mods.shift_key() {
+        return None;
+    }
+    match key {
+        KeyCode::Minus | KeyCode::NumpadSubtract => Some(WindowKey::ZoomOut),
+        KeyCode::Equal | KeyCode::NumpadAdd => Some(WindowKey::ZoomIn),
+        KeyCode::Digit0 | KeyCode::Numpad0 => Some(WindowKey::ZoomReset),
+        _ => None,
+    }
+}
+
 /// The text events a key press gives the program (SPEC §events): none for
 /// a chord with Control (unless Alt is held too: Control+Alt is AltGr on
 /// some systems) or with the logo key, whatever text the window system

@@ -45,11 +45,11 @@ use crate::bus::{BusDevices, LayerUpdate};
 use crate::proto::property;
 use crate::transport::Mapping;
 
-/// The 640 × 480 screen inside a picture: the largest whole multiple of
-/// the native size that fits, or a scaled-down fit, centred (as the
-/// reference software renderer places a single machine's screen).
-pub fn screen_rect(native: (u32, u32), picture: (u32, u32)) -> (f32, f32, f32, f32) {
-    grid_rect(native, picture)
+/// The 640 × 480 screen inside a picture: the whole picture at 4:3,
+/// centred (as the reference software renderer places a single machine's
+/// screen, and a shell's).
+pub fn screen_rect(_native: (u32, u32), picture: (u32, u32)) -> (f32, f32, f32, f32) {
+    system_rect(picture)
 }
 
 /// `a` premultiplied over `b` (XRGB).
@@ -882,7 +882,9 @@ impl Compositor {
         let began = std::time::Instant::now();
         self.profile = Profile::default();
         let eye = self.eye;
-        if system.is_system() {
+        // The screen fills the picture at 4:3, a shell's or a machine's
+        // alone, as terse-host's does.
+        {
             let r = system_rect(viewport);
             self.shell.rect = Some(r);
             let w = cell_width_for(r);

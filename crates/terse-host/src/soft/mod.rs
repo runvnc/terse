@@ -47,7 +47,7 @@ use self::scene::SceneImage;
 use self::screen::SoftScreen;
 use crate::display::{
     Display, Eye, GlyphSource, ShownPrompt, VectorScene, cell_width_for, panel_cell_width, panel_width_px,
-    picture_rect, scene_layers, surface_layers, system_rect,
+    picture_rect, scene_layers, surface_layers, zoomed_rect,
 };
 use crate::page::HostLayout;
 use crate::{consent, displayed_terminal, shown_terminal};
@@ -111,6 +111,10 @@ pub struct SoftScreens {
     composed: (Vec<IRect>, IRect),
     /// The host's notice (R15), drawn like the prompt.
     notice: Option<consent::Notice>,
+    /// The user's zoom ([`crate::display::zoomed_rect`]).
+    zoom: f32,
+    /// Where the shell's image was when the frame was last put together.
+    shell_area: IRect,
 }
 
 impl SoftScreens {
@@ -132,6 +136,8 @@ impl SoftScreens {
             last_damage: Vec::new(),
             composed: (Vec::new(), IRect::EMPTY),
             notice: None,
+            zoom: 1.0,
+            shell_area: IRect::EMPTY,
         }
     }
 
@@ -187,6 +193,15 @@ impl SoftScreens {
         self.shell.render(viewport, pool);
         let mut shell_damage = Damage::new(viewport);
         self.shell.take_damage(&mut shell_damage);
+        // The shell's screen moved or changed size (the window resized, the
+        // zoom): where it was is put together again too, so nothing of the
+        // old picture stays in the band around it.
+        let shell_area = self.shell.area();
+        if shell_area != self.shell_area {
+            self.damage.add(self.shell_area);
+            self.damage.add(shell_area);
+            self.shell_area = shell_area;
+        }
         // Panels: each machine in its own image (with its own scene); a
         // new pyramid when it changed.
         let mut panels_changed = false;
@@ -321,9 +336,9 @@ impl Display for SoftScreens {
         prompt: ShownPrompt,
     ) {
         let shell = system.shell();
-        if system.is_system() {
-            self.shell.set_rect(Some(system_rect(viewport)));
-        }
+        // The screen fills the window at 4:3 (at the user's zoom), the
+        // shell's or a program's alone alike.
+        self.shell.set_rect(Some(zoomed_rect(viewport, self.zoom)));
         let shown = displayed_terminal(shell);
         match &prompt {
             Some((p, waiting, title)) => {
@@ -455,6 +470,10 @@ impl Display for SoftScreens {
 
     fn set_notice(&mut self, notice: Option<consent::Notice>) {
         self.notice = notice;
+    }
+
+    fn set_zoom(&mut self, zoom: f32) {
+        self.zoom = zoom;
     }
 
     fn configure(&mut self, no_trails: bool, force_phosphor: bool, animate_page: bool) {

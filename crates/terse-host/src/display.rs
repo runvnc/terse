@@ -50,13 +50,26 @@ pub fn screen_pos(rect: (f32, f32, f32, f32), x: f64, y: f64) -> (u16, u16) {
     (unit(x, ox, w, SCREEN_WIDTH), unit(y, oy, h, SCREEN_HEIGHT))
 }
 
-/// The shell's screen in a system (SPEC §machines.screens): the whole viewport at 4:3,
-/// with glyphs rasterised for that size, rather than the largest whole
-/// multiple of the native grid.
+/// The screen in a viewport: the whole viewport at 4:3 (letterboxed only
+/// on the other axis), with glyphs rasterised for that size, rather than
+/// the largest whole multiple of the native grid. The same for a system's
+/// shell (SPEC §machines.screens) and a program run alone.
 pub fn system_rect(viewport: (u32, u32)) -> (f32, f32, f32, f32) {
+    zoomed_rect(viewport, 1.0)
+}
+
+/// Smallest zoom (the share of [`system_rect`] the screen takes; the
+/// largest is 1) and one step of the zoom keys.
+pub const ZOOM_MIN: f32 = 0.5;
+pub const ZOOM_STEP: f32 = 0.1;
+
+/// The screen at `zoom` (`ZOOM_MIN` to 1) of the size that fills the
+/// viewport at 4:3, centred: the user's zoom (README "The window").
+pub fn zoomed_rect(viewport: (u32, u32), zoom: f32) -> (f32, f32, f32, f32) {
     let (vw, vh) = (viewport.0 as f32, viewport.1 as f32);
-    let scale = (vw / 640.0).min(vh / 480.0);
-    let (w, h) = ((640.0 * scale).floor(), (480.0 * scale).floor());
+    let scale = (vw / 640.0).min(vh / 480.0) * zoom.clamp(ZOOM_MIN, 1.0);
+    // Rounded, not floored: 1000 rows at 1000 / 480 a unit stay 1000.
+    let (w, h) = ((640.0 * scale).round().min(vw), (480.0 * scale).round().min(vh));
     (((vw - w) / 2.0).floor(), ((vh - h) / 2.0).floor(), w, h)
 }
 
@@ -422,6 +435,9 @@ pub trait Display {
     fn render_offscreen(&mut self, viewport: (u32, u32)) -> Result<(), String>;
     /// The size of the grid at the font's native size (4:3).
     fn grid_size(&self) -> (u32, u32);
+    /// The user's zoom: the share of the window's 4:3 fill the screen
+    /// takes ([`zoomed_rect`]); takes effect at the next `update`.
+    fn set_zoom(&mut self, zoom: f32);
     /// A name for the user.
     fn name(&self) -> String;
 }
@@ -544,5 +560,18 @@ mod tests {
         }
         assert_eq!(grid_rect(native, (1920, 1080)), (520.0, 210.0, 880.0, 660.0));
         assert_eq!(grid_rect(native, (1760, 1400)), (0.0, 40.0, 1760.0, 1320.0));
+    }
+
+    /// The screen fills the window at 4:3, letterboxed only on the other
+    /// axis (not the largest whole multiple of the native grid); the zoom
+    /// takes a share of that, centred, within its bounds.
+    #[test]
+    fn the_screen_fills_the_window_and_zooms() {
+        assert_eq!(system_rect((1280, 960)), (0.0, 0.0, 1280.0, 960.0));
+        assert_eq!(system_rect((1900, 1000)), (283.0, 0.0, 1333.0, 1000.0));
+        assert_eq!(system_rect((1000, 2000)), (0.0, 625.0, 1000.0, 750.0));
+        assert_eq!(zoomed_rect((1280, 960), 0.5), (320.0, 240.0, 640.0, 480.0));
+        assert_eq!(zoomed_rect((1280, 960), 0.1), zoomed_rect((1280, 960), ZOOM_MIN));
+        assert_eq!(zoomed_rect((1280, 960), 2.0), system_rect((1280, 960)));
     }
 }

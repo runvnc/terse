@@ -178,6 +178,7 @@ pub fn run(
         copied: None,
         paste_key: None,
         swallowed: Vec::new(),
+        zoom: 1.0,
         clipboard: None,
         gfx: None,
         error: None,
@@ -769,6 +770,9 @@ struct App {
     /// Keys (HID usages) whose presses went to the host (the prompt, the
     /// home key), so their releases do too.
     swallowed: Vec<u8>,
+    /// The user's zoom of the screen (Alt+minus, Alt+equals, Alt+0): the
+    /// share of the window's 4:3 fill it takes.
+    zoom: f32,
     clipboard: Option<arboard::Clipboard>,
     gfx: Option<Gfx>,
     error: Option<String>,
@@ -1045,6 +1049,34 @@ impl App {
         self.show_notice_for(heading, what, then, NOTICE_FRAMES);
     }
 
+    /// Zooms the screen or toggles full screen (README "The window").
+    fn window_key(&mut self, k: crate::keymap::WindowKey) {
+        use crate::display::{ZOOM_MIN, ZOOM_STEP};
+        use crate::keymap::WindowKey;
+        let Some(gfx) = &mut self.gfx else { return };
+        match k {
+            WindowKey::FullScreen => {
+                let full = gfx.window.fullscreen().is_some();
+                gfx.window.set_fullscreen(if full { None } else { Some(winit::window::Fullscreen::Borderless(None)) });
+                return;
+            }
+            WindowKey::ZoomIn => self.zoom = (self.zoom + ZOOM_STEP).min(1.0),
+            WindowKey::ZoomOut => self.zoom = (self.zoom - ZOOM_STEP).max(ZOOM_MIN),
+            WindowKey::ZoomReset => self.zoom = 1.0,
+        }
+        // Whole tenths, so that steps up and down meet again.
+        self.zoom = (self.zoom * 10.0).round() / 10.0;
+        gfx.display_mut().set_zoom(self.zoom);
+        // Drawn again whole, as after a resize (and excused as one: R15).
+        let (w, h) = gfx.viewport();
+        gfx.resize(PhysicalSize::new(w, h));
+        gfx.window.request_redraw();
+        self.hold.resized(self.ticks);
+        self.watch.resized();
+        let percent = (self.zoom * 100.0).round() as u32;
+        self.show_notice_for("zoom", format!("The screen at {percent}% of the window."), "Alt+minus and Alt+equals zoom, Alt+0 fills the window; F11: full screen.", VOLUME_NOTICE_FRAMES);
+    }
+
     fn show_notice_for(&mut self, heading: &str, what: String, then: &str, frames: u64) {
         let n = crate::consent::Notice { heading: heading.into(), what, then: then.into() };
         if let Some(gfx) = &mut self.gfx {
@@ -1190,6 +1222,19 @@ impl App {
                 swallow(&mut self.swallowed, usage);
                 let what = self.audio.change(k);
                 self.show_notice_for("sound", what, "Ctrl+Alt+minus and plus change it, Ctrl+Alt+M mutes, for this run.", VOLUME_NOTICE_FRAMES);
+            }
+            return;
+        }
+        // The window: zoom and full screen, the host's keys, never a
+        // program's (SPEC §events "Keys a host keeps").
+        if let PhysicalKey::Code(code) = physical_key
+            && let Some(k) = crate::keymap::window_key(code, self.modifiers)
+        {
+            if pressed {
+                swallow(&mut self.swallowed, usage);
+                if !repeat || k != crate::keymap::WindowKey::FullScreen {
+                    self.window_key(k);
+                }
             }
             return;
         }

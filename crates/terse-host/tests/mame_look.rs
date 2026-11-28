@@ -65,7 +65,8 @@ fn differ(a: &[u8], b: &[u8]) -> (u8, f64, f64) {
 }
 
 /// The software renderer and the GPU renderer (MAME's shaders) draw the
-/// same picture of the same frame, to within 16 levels on any channel, at
+/// same picture of the same frame, to within 16 levels on any channel (24
+/// at 1280 x 960), at
 /// most 0.05% of the pixels more than 2 levels off, 55 dB: the arithmetic
 /// is the same, the GPU keeps the light in 16-bit floats.
 #[test]
@@ -98,7 +99,11 @@ fn the_gpu_and_the_software_renderer_agree() {
             }
             let (max, off, psnr) = differ(&shots[0].0, &shots[1].0);
             eprintln!("{name} {size}: max {max}, {:.4}% more than 2 off, {psnr:.1} dB", off * 100.0);
-            assert!(max <= 16 && off <= 0.0005 && psnr >= 55.0, "{name} {size}: max {max}, {:.4}% more than 2 off, {psnr:.1} dB", off * 100.0);
+            // At 1280 x 960 the screen fills the picture (it was drawn at
+            // 880 x 660 before): a few more pixels on a line's edge, up to
+            // 24 levels apart; the share and the PSNR bounds are the same.
+            let most = if size == "640x480" { 16 } else { 24 };
+            assert!(max <= most && off <= 0.0005 && psnr >= 55.0, "{name} {size}: max {max}, {:.4}% more than 2 off, {psnr:.1} dB", off * 100.0);
         }
     }
 }

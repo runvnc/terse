@@ -429,12 +429,15 @@ key up after it, so a program can tell a paste from typing. Ctrl+Alt+minus, Ctrl
 the host's volume keys (down, up, mute; "Sound" below), and so are the keyboard's own
 volume keys if the desktop passes them on: no program receives them. The screen
 (SPEC §screen) is shown at 4:3, so screen units are square: a cell is exactly 1:2 pixels
-(11 × 22 at the default font size; the glyphs are rasterised at that size, so
-text is crisp at the native size and at whole multiples of it), and the grid is
-scaled uniformly, centred and letterboxed in a window of any other shape. With a shell,
-the shell's screen fills the window at 4:3 whatever its size, and each machine's
+(11 × 22 at the default font size, the window's first size). The screen fills the window
+at 4:3 whatever its size, centred and letterboxed only on the other axis, with the glyphs
+rasterised for the size it is shown at (whole pixels per cell), for a program run alone
+and for the shell alike; with a shell, each machine's
 picture is drawn in its rectangle with glyphs rasterised for its size, its own page
-layout (laid out for 640 units and scaled) and its own phosphor tube. Input:
+layout (laid out for 640 units and scaled) and its own phosphor tube. **The window's
+keys:** Alt+minus and Alt+equals zoom the screen out and in (in tenths, from half the
+window's fill up to all of it), Alt+0 fills the window again, and F11 turns full screen
+on and off; like the volume keys, no program receives them. Input:
 keyboard and text; the pointer in screen units (window pixels map to 640x480
 through the same rectangle, clamped at the edges, movement at most once a frame);
 the wheel (line and pixel deltas, one step per terminal row of travel); game

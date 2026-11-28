@@ -21,7 +21,7 @@ use terse_net::Prompt;
 
 use crate::display::{
     Display, Eye, SceneLayers, ShownPrompt, VectorScene, cell_width_for, eye_point, panel_cell_width, panel_width_px, picture_rect,
-    scene_layers, surface_layers, surface_size, system_rect,
+    scene_layers, surface_layers, surface_size, zoomed_rect,
 };
 use crate::page::HostLayout;
 use crate::panels::{PANEL_FORMAT, PanelPipeline, PanelQuads, PanelTexture, Quad};
@@ -264,6 +264,8 @@ pub struct Screens {
     eye: Eye,
     /// The host's notice (R15), drawn like the prompt.
     pub notice: Option<consent::Notice>,
+    /// The user's zoom ([`crate::display::zoomed_rect`]).
+    pub zoom: f32,
 }
 
 impl Screens {
@@ -284,6 +286,7 @@ impl Screens {
             look: crate::phosphor::Look::default(),
             eye: (0.0, 0.0),
             notice: None,
+            zoom: 1.0,
         }
     }
 
@@ -342,12 +345,10 @@ impl Screens {
         prompt: Option<(&Prompt, usize, String)>,
     ) {
         let shell = system.shell();
-        if system.is_system() {
-            // The shell's screen fills the window (at 4:3), with glyphs
-            // rasterised for that size, rather than the largest whole
-            // multiple of the native grid.
-            self.shell.set_rect(device, Some(system_rect(viewport)));
-        }
+        // The shell's screen (or the program's, alone) fills the window
+        // at 4:3 (at the user's zoom), with glyphs rasterised for that
+        // size, rather than the largest whole multiple of the native grid.
+        self.shell.set_rect(device, Some(zoomed_rect(viewport, self.zoom)));
         let shown = crate::displayed_terminal(shell);
         match &prompt {
             Some((p, waiting, title)) => {
@@ -702,6 +703,10 @@ impl Display for GpuDisplay {
 
     fn set_notice(&mut self, notice: Option<consent::Notice>) {
         self.screens.notice = notice;
+    }
+
+    fn set_zoom(&mut self, zoom: f32) {
+        self.screens.zoom = zoom;
     }
 
     fn configure(&mut self, no_trails: bool, force_phosphor: bool, animate_page: bool) {

@@ -322,7 +322,10 @@ fn cockpit_gpu_against_software(displays: &mut [Box<dyn crate::display::Display>
             .collect();
         let (share, mean) = difference(&pictures[0], &pictures[1]);
         eprintln!("cockpit, {style}: GPU against software at 880 x 660: {:.3}% of pixels differ by more than 8, mean difference {mean:.3}", share * 100.0);
-        assert!(share < 0.05 && mean < 3.0, "{style}: {:.3}%, mean {mean:.3}", share * 100.0);
+        // The bound is for the whole 880 x 660 picture, which the screen
+        // now fills; before, a rectangle left from the 400 x 300 checks
+        // above drew it in a corner, the rest black on both sides.
+        assert!(share < 0.08 && mean < 3.0, "{style}: {:.3}%, mean {mean:.3}", share * 100.0);
     }
 }
 
