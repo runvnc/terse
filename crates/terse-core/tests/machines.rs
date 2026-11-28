@@ -146,6 +146,7 @@ fn start_load_route_and_order() {
     let hello = Image::parse(HELLO).unwrap();
     let mut r = Run::new(&[hello.clone(), probe()]);
     r.frames(2);
+    r.press(0x51); // from Manual down to the first built-in
     r.press(ENTER); // the shell starts hello: handle 1
     assert_eq!(r.system.state(1), state::LOADING);
     assert_eq!(r.rec.wanted, [(1, hello.id)]);
@@ -176,6 +177,7 @@ fn pointer_is_mapped_into_the_picture() {
     let hello = Image::parse(HELLO).unwrap();
     let mut r = Run::new(&[hello]);
     r.frames(2);
+    r.press(0x51); // from Manual down to the first built-in
     r.press(ENTER);
     r.frames(2);
     // One machine: at (17, 23), 605 x 454; the picture 605 x 453.
@@ -195,6 +197,7 @@ fn pointer_is_mapped_into_the_picture() {
 fn a_started_machine_cannot_use_device_8() {
     let mut r = Run::new(&[probe()]);
     r.frames(2);
+    r.press(0x51); // from Manual down to the first built-in
     r.press(ENTER);
     r.frames(2);
     let m = r.system.child(1).unwrap().machine.as_ref().unwrap();
@@ -210,6 +213,7 @@ fn fault_and_failure_are_latched() {
     let mut r = Run::new(&[crash()]);
     r.rec.images.clear(); // the crash image cannot be had at first
     r.frames(2);
+    r.press(0x51); // from Manual down to the first built-in
     r.press(ENTER);
     r.frame(&[]);
     assert_eq!(r.system.state(1), state::FAILED);
@@ -242,6 +246,7 @@ fn eight_machines_at_most() {
     let hello = Image::parse(HELLO).unwrap();
     let mut r = Run::new(&[hello]);
     r.frames(2);
+    r.press(0x51); // from Manual down to the first built-in
     for _ in 0..9 {
         r.press(ENTER);
         r.frame(&[Event::home()]);

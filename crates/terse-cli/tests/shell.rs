@@ -211,6 +211,7 @@ fn golden(name: &str, got: &str) {
 /// hello, each started from the launcher after the home key (the cursor is
 /// then on the focused machine's line, below the nine programs).
 const FOUR: &str = "\
+2 press down
 2 press enter
 10 home
 11 press up
@@ -268,7 +269,7 @@ fn launcher_at_start() {
 fn reports_is_a_built_in() {
     let reports = Image::parse(builtin::PROGRAMS[6]).unwrap();
     assert_eq!(reports.title, b"reports");
-    let script: String = (2..8).map(|f| format!("{f} press down\n")).collect::<String>() + "8 press enter\n";
+    let script: String = (1..8).map(|f| format!("{} press down\n", f.max(2))).collect::<String>() + "8 press enter\n";
     let mut s = Sys::new(&script, Setup::default());
     s.run(40);
     assert_eq!((s.state(1), s.system.child(1).unwrap().title.as_str()), (state::RUNNING, "reports"));
@@ -286,7 +287,7 @@ fn reports_is_a_built_in() {
 fn sheet_is_a_built_in() {
     let sheet = Image::parse(builtin::PROGRAMS[8]).unwrap();
     assert_eq!(sheet.title, b"sheet");
-    let script: String = (2..10).map(|f| format!("{f} press down\n")).collect::<String>() + "10 press enter\n";
+    let script: String = (1..10).map(|f| format!("{} press down\n", f.max(2))).collect::<String>() + "10 press enter\n";
     let mut s = Sys::new(&script, Setup::default());
     s.run(40);
     assert_eq!((s.state(1), s.system.child(1).unwrap().title.as_str()), (state::RUNNING, "sheet"));
@@ -335,7 +336,7 @@ fn shell_knows_the_manual_index() {
 
 #[test]
 fn one_machine_fills_the_area() {
-    let mut s = Sys::new("2 press enter\n", Setup::default());
+    let mut s = Sys::new("2 press down\n2 press enter\n", Setup::default());
     s.run(3);
     assert_eq!(s.state(1), state::LOADING, "the start in frame 2");
     s.run(1);
@@ -352,7 +353,7 @@ fn one_machine_fills_the_area() {
 
 #[test]
 fn two_machines_master_and_stack() {
-    let mut s = Sys::new("2 press enter\n10 home\n11 press up\n11 press up\n11 press up\n11 press up\n11 press up\n12 press up\n13 press enter\n", Setup::default());
+    let mut s = Sys::new("2 press down\n2 press enter\n10 home\n11 press up\n11 press up\n11 press up\n11 press up\n11 press up\n12 press up\n13 press enter\n", Setup::default());
     s.run(40);
     assert_eq!((s.state(1), s.state(2)), (state::RUNNING, state::RUNNING));
     assert_eq!(s.system.child(2).unwrap().title, "hello");
@@ -410,6 +411,7 @@ fn typed_text_reaches_only_the_focused_machine() {
     // back to the second machine and more text.
     let script = "\
 2 press down
+2 press down
 3 press down
 4 press down
 5 press enter
@@ -444,7 +446,7 @@ fn home_key_never_reaches_a_machine() {
     // F12 as a key and as the home key: hello sees neither (it would show
     // nothing for a key, so the focus is checked: the shell has it, and
     // hello's queue never held a home event).
-    let mut s = Sys::new("2 press down\n3 press down\n4 press down\n5 press enter\n20 home\n", Setup::default());
+    let mut s = Sys::new("2 press down\n2 press down\n3 press down\n4 press down\n5 press enter\n20 home\n", Setup::default());
     s.run(15);
     assert_eq!(s.system.focus(), 1);
     s.run(6);
@@ -462,7 +464,7 @@ fn a_click_in_a_tile_reaches_the_reader_mapped() {
     let ry = 60u32;
     let x = 17 + rx * 605 / 640;
     let y = 23 + ry * 453 / 480 + 1;
-    let script = format!("2 press enter\n40 click {x} {y}\n");
+    let script = format!("2 press down\n2 press enter\n40 click {x} {y}\n");
     let mut s = Sys::new(&script, Setup { article: true, ..Default::default() });
     s.run(30);
     let list = page_text(s.machine(1));
@@ -477,7 +479,7 @@ fn a_click_in_a_tile_reaches_the_reader_mapped() {
 fn a_click_focuses_a_tile_and_the_bar() {
     // Two machines (reader, hello: hello focused); a click in the
     // reader's tile focuses it; one on hello's bar segment focuses hello.
-    let script = "2 press enter\n10 home\n11 press up\n11 press up\n11 press up\n11 press up\n11 press up\n12 press up\n13 press enter\n30 click 100 100\n40 click 330 8\n";
+    let script = "2 press down\n2 press enter\n10 home\n11 press up\n11 press up\n11 press up\n11 press up\n11 press up\n12 press up\n13 press enter\n30 click 100 100\n40 click 330 8\n";
     let mut s = Sys::new(script, Setup::default());
     s.run(31);
     assert_eq!(s.system.focus(), 1);
@@ -487,7 +489,7 @@ fn a_click_focuses_a_tile_and_the_bar() {
 
 #[test]
 fn pause_and_resume() {
-    let script = "2 press down\n3 press down\n4 press down\n5 press enter\n20 home\n21 press p\n50 press p\n51 press esc\n";
+    let script = "2 press down\n2 press down\n3 press down\n4 press down\n5 press enter\n20 home\n21 press p\n50 press p\n51 press esc\n";
     let mut s = Sys::new(script, Setup::default());
     s.run(23);
     assert_eq!(s.state(1), state::PAUSED);
@@ -503,7 +505,7 @@ fn pause_and_resume() {
 
 #[test]
 fn stop() {
-    let mut s = Sys::new("2 press enter\n10 home\n11 press up\n11 press up\n11 press up\n11 press up\n11 press up\n12 press up\n13 press enter\n20 home\n21 press x\n", Setup::default());
+    let mut s = Sys::new("2 press down\n2 press enter\n10 home\n11 press up\n11 press up\n11 press up\n11 press up\n11 press up\n12 press up\n13 press enter\n20 home\n21 press x\n", Setup::default());
     s.run(25);
     assert_eq!(s.state(2), state::NONE);
     assert!(s.system.child(2).is_none());
@@ -517,6 +519,7 @@ fn stop() {
 fn exit_and_fault_are_reported() {
     // hello exits on Esc; the crash image (the sixth program) faults at once.
     let script = "\
+2 press down
 2 press down
 3 press down
 4 press down
@@ -544,7 +547,7 @@ fn exit_and_fault_are_reported() {
 fn a_start_that_fails() {
     // An extra program's ID is in no store: its title is unknown, and
     // starting it fails.
-    let script = "2 press down\n3 press down\n4 press down\n5 press down\n6 press down\n6 press down\n6 press down\n6 press down\n6 press down\n7 press enter\n";
+    let script = "2 press down\n2 press down\n3 press down\n4 press down\n5 press down\n6 press down\n6 press down\n6 press down\n6 press down\n6 press down\n7 press enter\n";
     let mut s = Sys::new(script, Setup { unknown: true, ..Setup::default() });
     s.run(5);
     assert!(s.launcher().contains("[?]{109}"), "{}", s.launcher());
@@ -567,7 +570,7 @@ fn the_same_script_gives_the_same_hashes() {
     assert_eq!(a.hashes(), b.hashes());
     assert_eq!(a.hashes().len(), 5);
     // Each machine's hash is its own: hello with the same input alone.
-    let mut alone = Sys::new("2 press down\n3 press down\n4 press down\n5 press enter\n", Setup::default());
+    let mut alone = Sys::new("2 press down\n2 press down\n3 press down\n4 press down\n5 press enter\n", Setup::default());
     alone.run(10);
     assert_ne!(a.hashes()[4], format!("4 {}", to_hex(&alone.machine(1).state_hash())));
 }
@@ -667,6 +670,7 @@ fn feed_programs() -> Vec<(String, Vec<u8>, bool)> {
 fn programs_from_feeds() {
     let script = "\
 2 press down
+2 press down
 3 press down
 4 press down
 5 press down
@@ -742,7 +746,7 @@ fn dicer() -> Vec<u8> {
 /// colour) and says so in its launcher line.
 #[test]
 fn a_program_that_lists_an_experimental_device() {
-    let script = "2 press down\n3 press down\n4 press down\n5 press down\n6 press down\n6 press down\n6 press down\n6 press down\n6 press down\n8 press enter\n20 home\n";
+    let script = "2 press down\n2 press down\n3 press down\n4 press down\n5 press down\n6 press down\n6 press down\n6 press down\n6 press down\n6 press down\n8 press enter\n20 home\n";
     let mut s = Sys::new(script, Setup { programs: vec![("Dicer".into(), dicer(), true)], ..Default::default() });
     s.run(19);
     assert_eq!((s.state(1), s.system.child(1).unwrap().title.as_str()), (state::RUNNING, "dicer"));
@@ -781,13 +785,13 @@ fn the_layout_is_remembered() {
 /// Starts `n` built-ins from the launcher (reader, sparks, fetch, hello,
 /// sketch in turn), each focused as it starts, then the home key and L
 /// twice: master, grid, the gallery. Returns the script and the first
-/// frame after it. The cursor starts on the first built-in; after the
-/// home key, Up to the top is the Manual entry, the built-ins below it.
+/// frame after it. The cursor starts on the Manual entry, the built-ins
+/// below it; after the home key, Up to the top is the Manual entry again.
 fn gallery_script(n: usize) -> (String, u32) {
     let mut out = String::new();
     let mut f = 2;
     for k in 0..n {
-        let mut down = 0;
+        let mut down = 1;
         if k > 0 {
             out += &format!("{f} home\n");
             out += &format!("{} press up\n", f + 1).repeat(14);
@@ -1043,9 +1047,10 @@ fn gallery_budget() {
     assert!(gallery.median < terse_core::BUDGET_PER_FRAME as u64 / 50, "{}", gallery.describe());
 }
 
-/// Starts launcher entries `entries` (0 the first) one after another
-/// from frame 2, each 10 frames after the one before; returns the script
-/// and the frame after the last.
+/// Starts launcher entries `entries` one after another from frame 2, each
+/// 10 frames after the one before; returns the script and the frame after
+/// the last. The first is counted from the first built-in (0: the reader),
+/// the others from the Manual entry (the home key, then Up to the top).
 fn start_script(entries: &[usize]) -> (String, u32) {
     let mut out = String::new();
     let mut f = 2;
@@ -1054,7 +1059,8 @@ fn start_script(entries: &[usize]) -> (String, u32) {
             out += &format!("{f} home\n");
             out += &format!("{} press up\n", f + 1).repeat(14);
         }
-        out += &format!("{} press down\n", f + 2).repeat(e);
+        // At start the cursor is on Manual: one more down to the first built-in.
+        out += &format!("{} press down\n", f + 2).repeat(if k == 0 { e + 1 } else { e });
         out += &format!("{} press enter\n", f + 3);
         f += 10;
     }

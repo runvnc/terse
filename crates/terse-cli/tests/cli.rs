@@ -176,7 +176,7 @@ fn hash_every_counts_by_the_frame_counter() {
 fn hash_all_lists_the_shells_machines() {
     let dir = tempfile::tempdir().unwrap();
     let p = |n: &str| dir.path().join(n).to_str().unwrap().to_string();
-    std::fs::write(p("ev"), "2 press enter\n").unwrap();
+    std::fs::write(p("ev"), "2 press down\n2 press enter\n").unwrap();
     let run = |frames: &str| {
         let out = terse_ok(&[
             "run", "--shell", "--frames", frames, "--hash-all", "--hash-every", "1", "--events", &p("ev"), "--store", &p("store"),

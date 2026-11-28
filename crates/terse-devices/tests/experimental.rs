@@ -242,6 +242,7 @@ const THREE: &str = "\
 2 press down
 2 press down
 2 press down
+2 press down
 3 press down
 4 press down
 5 press down
@@ -468,8 +469,9 @@ fn the_shell_marks_a_granted_program() {
     let opener = h.path("opener.terse");
     let o = Command::new(bin("terse")).args(["build", &src, "--title", "opener", "--device", "2:0", "-o", &opener]).output().unwrap();
     assert!(o.status.success(), "{}", String::from_utf8_lossy(&o.stderr));
-    // The opener is the 13th built-in: 12 down from the first.
-    let mut script: String = (0..12).map(|i| format!("{} press down\n", 2 + i)).collect();
+    // The opener is the 13th built-in: 13 down from Manual, where the
+    // cursor starts.
+    let mut script: String = (0..13).map(|i: u32| format!("{} press down\n", 2 + i.saturating_sub(1))).collect();
     script += "14 press enter\n30 press space\n";
     let run = |script: &str, frames: u32| {
         let events = h.path("events");

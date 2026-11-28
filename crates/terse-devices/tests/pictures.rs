@@ -277,6 +277,7 @@ fn the_bus_draws_the_phosphor_style_as_the_host_does() {
 /// from the launcher after the home key; then L: the grid; L at 200: the
 /// gallery (panels).
 const FOUR: &str = "\
+2 press down
 2 press enter
 10 home
 11 press up

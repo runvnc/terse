@@ -40,8 +40,8 @@ that it found none and stops.
 
 Or download the file for your system from the
 [latest release](https://github.com/runvnc/terse/releases/latest), unpack it
-and run `terse-host`: the window opens on the launcher. Choose **reader**,
-press **Enter**, then **M**: that is the Tersenet manual. Nothing else needs to be
+and run `terse-host`: the window opens on the launcher with **Manual** chosen.
+Press **Enter**: that is the Tersenet manual, in the reader. Nothing else needs to be
 installed. Each download also has `terse` (the command-line tool),
 `terse-relay` (for sharing) and a `README.txt`.
 
@@ -101,7 +101,8 @@ feed got the first three samples from an earlier `--demo`, publish the fourth
 
     cargo run --release -p terse-cli --bin terse -- feed publish crates/terse-host/demo/pictures.txt --title "Pictures in articles"
 
-**The shell.** The window opens on the launcher: the programs built into
+**The shell.** The window opens on the launcher: "Manual" (where the cursor starts:
+Enter opens the manual), then the programs built into
 `terse-host` (reader, sparks, fetch, hello, sketch, holo, reports, reef, sheet). Up and Down choose one, Enter
 starts it as a machine of its own, and it gets the keyboard. Start more the
 same way: **F12 is the home key**, which always brings you back to the
@@ -1363,7 +1364,7 @@ each one's screen where the shell placed it, and routes input.
   With the launcher open the ring stands right of it.
 - **The launcher** (on the page, while the shell has the keyboard: at start, and after
   F12, the home key): "Manual" (Enter opens the reader on the manual's index, see
-  [Manual](#manual)), the built-in programs by title, then "From your feeds": the
+  [Manual](#manual); the cursor starts on it), the built-in programs by title, then "From your feeds": the
   current version of each program of the feeds you follow, with its publisher's name
   and short key and `↓` while its image is not yet downloaded (read again on every
   feeds-updated event), then the machines with their state (a faulted one with the

@@ -225,7 +225,7 @@ fn golden(name: &str, got: &str) {
 /// The reader (handle 1) opens the first article ("Links"), then Tab makes
 /// link `n` current and Enter follows it.
 fn follow(n: u32) -> String {
-    let mut s = String::from("2 press enter\n20 press enter\n");
+    let mut s = String::from("2 press down\n2 press enter\n20 press enter\n");
     for i in 0..n {
         s += &format!("{} press tab\n", 30 + i);
     }
@@ -318,7 +318,7 @@ fn sheet_document_opens_the_sheet() {
         return;
     }
     // The opener is the first built-in after the nine shipped ones.
-    let script = "2 press down\n3 press down\n4 press down\n5 press down\n6 press down\n6 press down\n6 press down\n6 press down\n6 press down\n7 press enter\n20 press space\n";
+    let script = "2 press down\n2 press down\n3 press down\n4 press down\n5 press down\n6 press down\n6 press down\n6 press down\n6 press down\n6 press down\n7 press enter\n20 press space\n";
     let mut s = Sys::new(script, Setup { extra: vec![opener(&blob_id(&sheet_document()))], ..Default::default() });
     s.run(80);
     assert_eq!(s.title(1), "opener");
@@ -338,7 +338,7 @@ fn sheet_document_opens_the_sheet() {
 /// The timeline's document entry (the second): Enter opens it in Sketch.
 #[test]
 fn timeline_document_opens_sketch() {
-    let mut s = Sys::new("2 press enter\n20 press down\n22 press enter\n", Setup::default());
+    let mut s = Sys::new("2 press down\n2 press enter\n20 press down\n22 press enter\n", Setup::default());
     s.run(19);
     golden("timeline", &s.dump());
     s.run(20);
@@ -370,7 +370,7 @@ fn article_opens_a_reader() {
     if !common::have_tools() {
         return;
     }
-    let script = "2 press down\n3 press down\n4 press down\n5 press down\n6 press down\n6 press down\n6 press down\n6 press down\n6 press down\n7 press enter\n20 press space\n";
+    let script = "2 press down\n2 press down\n3 press down\n4 press down\n5 press down\n6 press down\n6 press down\n6 press down\n6 press down\n6 press down\n7 press enter\n20 press space\n";
     let mut s = Sys::new(script, Setup { extra: vec![opener(&blob_id(SECOND))], ..Default::default() });
     s.run(50);
     assert_eq!(s.title(1), "opener");
@@ -401,7 +401,7 @@ fn experimental_device_in_the_question() {
     if !common::have_tools() {
         return;
     }
-    let script = "2 press down\n3 press down\n4 press down\n5 press down\n6 press down\n6 press down\n6 press down\n6 press down\n6 press down\n7 press enter\n20 press space\n40 press y\n";
+    let script = "2 press down\n2 press down\n3 press down\n4 press down\n5 press down\n6 press down\n6 press down\n6 press down\n6 press down\n6 press down\n7 press enter\n20 press space\n40 press y\n";
     let mut s = Sys::new(script, Setup { extra: vec![opener(&blob_id(&dicer())), dicer()], ..Default::default() });
     s.run(35);
     assert_eq!(s.title(1), "opener");
@@ -422,7 +422,7 @@ fn experimental_device_in_the_question() {
 #[test]
 fn no_free_handle() {
     // Seven hellos from the launcher, then the reader (handle 8).
-    let mut script = String::from("2 press down\n3 press down\n4 press down\n5 press enter\n");
+    let mut script = String::from("2 press down\n2 press down\n3 press down\n4 press down\n5 press enter\n");
     let mut f = 10;
     for i in 0..7u32 {
         script += &format!("{f} home\n");
@@ -469,7 +469,7 @@ fn sketch_round_trip_between_hosts() {
     let dirs = Some((a_store.path().to_path_buf(), a_data.path().to_path_buf()));
     // Sketch alone fills the area: its picture is at (17, 23), 605 x 453.
     let at = |x: u32, y: u32| (17 + x * 605 / 640, 23 + y * 453 / 480 + 1);
-    let mut script = String::from("2 press down\n3 press down\n4 press down\n5 press down\n6 press enter\n");
+    let mut script = String::from("2 press down\n2 press down\n3 press down\n4 press down\n5 press down\n6 press enter\n");
     let points = [(100, 100), (200, 150), (300, 120), (400, 260)];
     for (i, &(x, y)) in points.iter().enumerate() {
         let (sx, sy) = at(x, y);
@@ -485,7 +485,7 @@ fn sketch_round_trip_between_hosts() {
     golden("sketch-drawn", &a.dump());
     // The record was saved: a new run of Sketch on host A loads it.
     drop(a);
-    let mut again = Sys::new("2 press down\n3 press down\n4 press down\n5 press down\n6 press enter\n", Setup { dirs, content: false, ..Default::default() });
+    let mut again = Sys::new("2 press down\n2 press down\n3 press down\n4 press down\n5 press down\n6 press enter\n", Setup { dirs, content: false, ..Default::default() });
     again.run(30);
     assert_eq!(again.machine(1).vector_list(), &drawn[..], "reloaded from the record");
     // The entry reached the relay as a document.
@@ -504,7 +504,7 @@ fn sketch_round_trip_between_hosts() {
     let shell = Image::parse(builtin::SHELL).unwrap();
     let mut system = System::new(&shell, true, ids);
     system.set_shell_identity(Some(ProgramId { publisher: [0; 32], name: shell.title.clone() }));
-    let headless = HeadlessSystem::new(Some(content), Script::parse("2 press enter\n20 press enter\n").unwrap());
+    let headless = HeadlessSystem::new(Some(content), Script::parse("2 press down\n2 press enter\n20 press enter\n").unwrap());
     let mut b = Sys { system, headless, _dirs: Vec::new(), shell_units: Vec::new(), twin: None };
     b.run(40);
     assert_eq!((b.state(2), b.title(2)), (state::RUNNING, "sketch".to_string()));

@@ -190,7 +190,7 @@ fn holo_cockpit() {
 /// scaled into its picture with glyphs for its size.
 #[test]
 fn shell_four_machines() {
-    let events = "5 press enter\n30 press down\n32 press down\n34 press down\n36 press enter\n45 home\n46 press up\n46 press up\n46 press up\n46 press up\n46 press up\n47 press up\n\
+    let events = "5 press down\n5 press enter\n30 press down\n32 press down\n34 press down\n36 press enter\n45 home\n46 press up\n46 press up\n46 press up\n46 press up\n46 press up\n47 press up\n\
                   48 press up\n49 press up\n50 press enter\n75 press p\n77 press enter\n85 home\n86 press up\n86 press up\n86 press up\n86 press up\n86 press up\n87 press up\n88 press up\n89 press enter\n\
                   110 home\n111 press up\n111 press up\n111 press up\n111 press up\n111 press up\n112 press up\n113 press up\n114 press up\n115 press up\n116 press up\n117 press enter\n\
                   140 press enter\n150 home\n151 press 1\n152 press esc\n160 press pagedown\n";
@@ -206,7 +206,7 @@ fn consent_prompt() {
 /// The gallery's script: the shell in its gallery layout (L twice), the
 /// reader on an article, sparks in the phosphor style, sketch with a
 /// drawing, holo; then the ring turned back to the reader.
-const GALLERY: &str = "2 press l\n3 press l\n5 press enter\n40 press enter\n60 home\n61 press up\n61 press up\n61 press up\n61 press up\n62 press up\n63 press up\n64 press up\n\
+const GALLERY: &str = "2 press l\n3 press l\n5 press down\n5 press enter\n40 press enter\n60 home\n61 press up\n61 press up\n61 press up\n61 press up\n62 press up\n63 press up\n64 press up\n\
                        65 press up\n66 press enter\n80 press p\n90 home\n91 press up\n91 press up\n91 press up\n91 press up\n92 press up\n93 press up\n94 press enter\n\
                        120 pointer 200 150 1\n121 pointer 260 120 1\n122 pointer 320 150 1\n123 pointer 380 120 1\n124 pointer 440 150 1\n\
                        125 pointer 440 260 1\n126 pointer 320 360 1\n127 pointer 200 260 1\n128 pointer 200 150 1\n129 pointer 200 150 0\n\
@@ -424,7 +424,7 @@ fn surfaces_of_a_machine(displays: &mut [Box<dyn crate::display::Display>]) {
 /// Surfaces included; a Surface showing its whole screen on its glass is
 /// the tile without it, and its sources are off its glass.
 fn surfaces_in_a_tile(displays: &mut [Box<dyn crate::display::Display>]) {
-    let mut system = system_after("2 press enter\n30 home\n31 press up\n31 press up\n31 press up\n31 press up\n32 press enter\n60 press 6\n", 90);
+    let mut system = system_after("2 press down\n2 press enter\n30 home\n31 press up\n31 press up\n31 press up\n31 press up\n32 press enter\n60 press 6\n", 90);
     let (h, holo) = system.children().find(|(_, c)| c.title == "holo").map(|(h, c)| (h, c.serial)).expect("holo started");
     let picture = system.pictures().into_iter().find(|p| p.0 == h).expect("holo in a tile").1;
     let list = |s: &terse_core::System| s.machine_by_serial(holo).unwrap().1.vector3().unwrap().list().to_vec();
@@ -456,7 +456,7 @@ fn surfaces_in_a_tile(displays: &mut [Box<dyn crate::display::Display>]) {
 
 fn a_faced_panel_is_the_flat_picture(displays: &mut [Box<dyn crate::display::Display>]) {
     // hello in the gallery, faced over 20 frames once it has loaded.
-    let mut system = system_after("2 press l\n3 press l\n4 press down\n5 press down\n6 press down\n7 press enter\n", 40);
+    let mut system = system_after("2 press l\n3 press l\n4 press down\n4 press down\n5 press down\n6 press down\n7 press enter\n", 40);
     let dev = system.shell().machines().unwrap();
     let view = *dev.view();
     assert_eq!((view.handle, view.toward), (1, true));
@@ -476,7 +476,7 @@ fn a_faced_panel_is_the_flat_picture(displays: &mut [Box<dyn crate::display::Dis
 }
 
 fn a_panel_on_the_glass_is_the_flat_picture(displays: &mut [Box<dyn crate::display::Display>]) {
-    let mut system = system_after("2 press l\n3 press l\n4 press down\n5 press down\n6 press down\n7 press enter\n10 home\n", 40);
+    let mut system = system_after("2 press l\n3 press l\n4 press down\n4 press down\n5 press down\n6 press down\n7 press enter\n10 home\n", 40);
     // The shell's list: only hello's Screen, at the identity, 640 wide.
     let list = [&[0x09u8, 0x00, 0x14, 0x00, 0x0F, 0x00, 0x00][..], &[0x0D, 1, 0x00, 0x28]].concat();
     let full = terse_core::Region { x: 0, y: 0, w: 640, h: 480 };
@@ -502,7 +502,7 @@ fn a_panel_on_the_glass_is_the_flat_picture(displays: &mut [Box<dyn crate::displ
 /// are unchanged by panels).
 #[test]
 fn no_screens_no_scene() {
-    let system = system_after("4 press down\n5 press down\n6 press down\n7 press enter\n", 20);
+    let system = system_after("4 press down\n4 press down\n5 press down\n6 press down\n7 press enter\n", 20);
     assert!(system.scene((0.0, 0.0)).is_none());
     assert!(crate::display::scene_layers(&system, (0.0, 0.0)).is_none());
 }
@@ -515,7 +515,7 @@ fn an_idle_gallery_draws_nothing() {
     let Some(looks) = looks() else { return };
     // hello on the ring, the launcher open; hello counts its frames, so
     // it is paused with P.
-    let system = system_after("2 press l\n3 press l\n4 press down\n5 press down\n6 press down\n7 press enter\n30 home\n31 press p\n", 60);
+    let system = system_after("2 press l\n3 press l\n4 press down\n4 press down\n5 press down\n6 press down\n7 press enter\n30 home\n31 press p\n", 60);
     assert!(system.scene((0.0, 0.0)).is_some());
     let glyphs = crate::glyphs::TermGlyphs::new(crate::FONT_PX, &looks.term_fonts).unwrap();
     let mut soft = crate::soft::SoftScreens::new(Box::new(glyphs), 1);

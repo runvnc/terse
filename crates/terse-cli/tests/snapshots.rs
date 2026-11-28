@@ -410,6 +410,7 @@ fn golden(name: &str, got: &str) {
 /// strokes (its picture is at 331, 253, 298 x 224 in the master layout);
 /// the launcher (home), 1 selects the reader, S saves the session.
 pub const SESSION: &str = "\
+2 press down
 2 press enter
 14 press enter
 40 press pagedown
@@ -585,7 +586,7 @@ fn a_session_with_a_missing_image_or_a_bad_snapshot() {
 fn a_session_in_the_gallery() {
     let (store, data) = (tempfile::tempdir().unwrap(), tempfile::tempdir().unwrap());
     // Reader, then hello; the home key, L twice (grid, gallery), S.
-    let script = "2 press enter\n10 home\n11 press up\n11 press up\n11 press up\n11 press up\n11 press up\n12 press up\n13 press enter\n20 home\n21 press l\n22 press l\n30 press s\n";
+    let script = "2 press down\n2 press enter\n10 home\n11 press up\n11 press up\n11 press up\n11 press up\n11 press up\n12 press up\n13 press enter\n20 home\n21 press l\n22 press l\n30 press s\n";
     let mut s = Sys::new(store.path(), data.path(), script);
     s.run_until(40);
     assert!(s.bar().contains("Session saved"), "{}", s.bar());
@@ -681,7 +682,7 @@ fn a_halted_machine_and_its_automatic_snapshot() {
     let (store, data) = (tempfile::tempdir().unwrap(), tempfile::tempdir().unwrap());
     // Hello (handle 1); later the home key, Enter on its line (restore);
     // the home key, Up to the saved state, D.
-    let script = "2 press down\n3 press down\n4 press down\n5 press enter\n35 home\n230 press enter\n250 home\n251 press up\n252 press d\n";
+    let script = "2 press down\n2 press down\n3 press down\n4 press down\n5 press enter\n35 home\n230 press enter\n250 home\n251 press up\n252 press d\n";
     let mut s = Sys::new(store.path(), data.path(), script);
     // The halt is made by hand in this system only, not in a bus twin.
     s.twin = None;

@@ -17,10 +17,10 @@
  * home key flies it back.
  *
  * The host's home key gives the focus back to the shell: command mode. A
- * launcher on the page lists "Manual" (Enter starts the built-in reader
- * with the manual's index, manual_id.h, as its argument), the built-in
- * programs (the cursor starts on the first), then the programs of
- * the feeds the user follows (content op 0Dh: each name with its
+ * launcher on the page lists "Manual" (the cursor starts on it; Enter
+ * starts the built-in reader with the manual's index, manual_id.h, as its
+ * argument), the built-in programs, then the programs of the feeds the
+ * user follows (content op 0Dh: each name with its
  * publisher's name and short key, and a mark while its image is not yet
  * downloaded), then the machines; the tiles move right to make room for
  * it. Programs are started by their identity (start_program: a built-in
@@ -206,8 +206,8 @@ static rect tile[MACH_MAX + 1], pic[MACH_MAX + 1];
 static uint8_t focus;        /* 0: the shell (command mode) */
 static uint8_t sel;          /* the selected machine, 0 if none */
 /* Command mode: the session (if offered), Manual, built-ins, feed
- * programs, then machines; it starts on the first built-in. */
-static uint8_t cursor = 1;
+ * programs, then machines; it starts on Manual. */
+static uint8_t cursor = 0;
 static uint8_t layout = MASTER, before_zoom = MASTER;
 static uint8_t dirty = 1;    /* the layout, labels, frames and launcher must be redone */
 static uint8_t doc_dirty = 1;
@@ -1499,11 +1499,11 @@ static void save_layout(void)
 }
 
 /* The session entry goes (the cursor stays on the same line; from the
- * entry itself, it goes to the first built-in). */
+ * entry itself, it goes to Manual). */
 static void drop_session_entry(void)
 {
     if (sess_n)
-        cursor = cursor ? cursor - 1 : 1;
+        cursor = cursor ? cursor - 1 : 0;
     sess_n = 0;
     doc_dirty = 1;
 }
