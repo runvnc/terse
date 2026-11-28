@@ -923,6 +923,8 @@ pub fn session() -> Vec<(&'static str, String, Vec<u8>)> {
         ("r>", "Publish reply, req 15: done (a kind not defined is stored like any other)".into(), encode_status_reply(PUBLISH_REPLY, 15, status::DONE)),
         ("c>", "Publish, req 16: the entry `kind-255` of entries.txt".into(), encode_publish(16, &reserved_kind_entry())),
         ("r>", "Publish reply, req 16: refused (kind 255 is reserved: the entry is invalid)".into(), encode_status_reply(PUBLISH_REPLY, 16, status::REFUSED)),
+        ("c>", "Info, req 17: the relay's info text".into(), encode_info(17)),
+        ("r>", "Info reply, req 17: done, an empty text (this relay gives no contact)".into(), encode_info_reply(17, status::DONE, b"")),
         ("p>", "Peer (on a connection from another relay; no reply)".into(), encode_peer()),
     ]
 }

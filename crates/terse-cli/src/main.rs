@@ -76,6 +76,7 @@ const USAGE: &str = "usage:
         add and set take options for the relay: authority=<pem> only-authority=<pem> pin=sha256:<hex>
   terse relay list|show
   terse relay fingerprint <cert.pem>   (the pin= values of a certificate and of its key)
+  terse relay info <relay>   (how to reach the relay's operator, as it says: NETWORK.md 3, Relay info)
   terse fonts list | add <file> | remove <file> | set mono|sans|bold <file>|default
   terse drivers list | add <file> [--slot <n>] [--name <name>] | remove <name> | use <slot> <name>|default
   terse --version

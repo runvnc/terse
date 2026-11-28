@@ -62,6 +62,10 @@ Limits for a public relay (README \"Running a public relay\"); all off unless gi
   --trust-proxy <addr[/bits]>[,...]   connections from these addresses are a proxy's:
                             the client is the one CF-Connecting-IP or X-Forwarded-For
                             names (repeatable; @<file>: the ranges in a file, one a line)
+  --contact <text>           how to reach you, the operator: an e-mail address or a URL
+                            (one line, at most 200 bytes; repeatable, up to 4). Given to
+                            clients that ask (`terse relay info`) and on the page a web
+                            browser gets at the relay's address, as where to report abuse
   --ping-every <time|never> a ping on a silent connection (default 30s)
   --status-every <time|never>  a status line on stderr; --status-file <path>: kept
                             up to date in a file (every 5 s), with a line for each
@@ -327,6 +331,16 @@ fn run(args: Vec<String>) -> Result<(), String> {
                 policy.status_every = optional(&v, &["never", "0"], parse_time).ok_or(bad(&v))?;
             }
             "--status-file" => policy.status_file = Some(value()?.into()),
+            "--contact" => {
+                let v = value()?;
+                if !terse_net::protocol::valid_contact(&v) {
+                    return Err(format!("--contact: one line of 1 to {} bytes (an e-mail address or a URL)", terse_net::protocol::MAX_CONTACT));
+                }
+                if policy.contact.len() == 4 {
+                    return Err("--contact: at most 4".into());
+                }
+                policy.contact.push(v);
+            }
             "--help" | "-h" => {
                 println!("{USAGE}");
                 return Ok(());

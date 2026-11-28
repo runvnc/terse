@@ -2280,6 +2280,7 @@ mod tests {
                 }
                 Request::Find { req, .. } => protocol::encode_find_reply(req, status::DONE, &s.find),
                 Request::Peer => return Ok(()),
+                Request::Info { req } => protocol::encode_info_reply(req, status::DONE, b""),
                 // The held program entry of that feed and name with the
                 // highest seq, or the forged reply if one is scripted.
                 Request::Lookup { req, feed, name, .. } => {

@@ -196,6 +196,10 @@ pub struct Policy {
     pub status_every: Option<Duration>,
     /// A file rewritten with the status every few seconds.
     pub status_file: Option<PathBuf>,
+    /// How to reach the operator (`--contact`: an e-mail address or a URL,
+    /// each [`protocol::valid_contact`]), given in the relay's info text
+    /// and on its web page (NETWORK 3, "Relay info").
+    pub contact: Vec<String>,
 }
 
 pub const KIB: u64 = 1024;
@@ -226,6 +230,7 @@ impl Policy {
             ping_every: Some(Duration::from_secs(30)),
             status_every: None,
             status_file: None,
+            contact: Vec::new(),
         }
     }
 
@@ -1405,6 +1410,8 @@ impl Relay {
                     }
                 }
             }
+            // NETWORK 3, "Relay info": the operator's contact, if any.
+            Ok(Request::Info { req }) => protocol::encode_info_reply(req, status::DONE, self.info_text().as_bytes()),
             Ok(Request::Peer) => {
                 self.mark_peer(conn);
                 return Answer::Nothing;
@@ -1425,6 +1432,29 @@ impl Relay {
             Err(Malformed::Refuse { reply, req }) => protocol::encode_status_reply(reply, req, status::REFUSED),
             Err(Malformed::Close) => return Answer::Close,
         })
+    }
+
+    /// The relay's info text (NETWORK 3, "Relay info").
+    pub fn info_text(&self) -> String {
+        protocol::info_text(&self.policy.contact)
+    }
+
+    /// The page a web browser gets (NETWORK 3, "Relay info"): what this is
+    /// and whom to tell about abuse.
+    pub fn web_page(&self) -> String {
+        let mut page = String::from(
+            "This is a Tersenet relay. Tersenet programs and readers reach it over WebSocket;\n\
+             there is nothing here for a web browser.\n\n",
+        );
+        if self.policy.contact.is_empty() {
+            page += "Its operator gives no contact.\n";
+        } else {
+            page += "To report abuse, or to reach the people who run it:\n";
+            for c in &self.policy.contact {
+                page += &format!("contact: {c}\n");
+            }
+        }
+        page
     }
 
     /// Whether `conn` may search now: fewer than [`FINDS_PER_SECOND`] finds
@@ -2137,6 +2167,85 @@ fn open_stream(tcp: TcpStream, tls: Option<Arc<ServerConfig>>) -> std::io::Resul
     }
 }
 
+/// The longest HTTP request head read before the handshake.
+const MAX_HEAD: usize = 8192;
+
+/// Reads the client's HTTP request head (up to the empty line, or
+/// [`MAX_HEAD`] bytes, or the end), and maybe a little more.
+fn read_head(stream: &mut impl std::io::Read) -> std::io::Result<Vec<u8>> {
+    let mut head = Vec::new();
+    let mut buf = [0u8; 1024];
+    while head.len() < MAX_HEAD && !head.windows(4).any(|w| w == b"\r\n\r\n") {
+        let n = stream.read(&mut buf)?;
+        if n == 0 {
+            break;
+        }
+        head.extend_from_slice(&buf[..n]);
+    }
+    Ok(head)
+}
+
+/// Whether a request head asks for a WebSocket (an `Upgrade: websocket`
+/// header): anything else that is a GET or HEAD gets the web page.
+fn wants_page(head: &[u8]) -> bool {
+    let text = String::from_utf8_lossy(head);
+    let mut lines = text.split("\r\n");
+    let first = lines.next().unwrap_or_default();
+    if !(first.starts_with("GET ") || first.starts_with("HEAD ")) {
+        return false;
+    }
+    !lines.take_while(|l| !l.is_empty()).any(|l| {
+        l.split_once(':').is_some_and(|(k, v)| k.trim().eq_ignore_ascii_case("upgrade") && v.to_ascii_lowercase().contains("websocket"))
+    })
+}
+
+/// The HTTP answer with the web page (headers only for HEAD).
+fn page_response(head: &[u8], page: &str) -> Vec<u8> {
+    let mut r = format!(
+        "HTTP/1.1 200 OK\r\nContent-Type: text/plain; charset=utf-8\r\nContent-Length: {}\r\nConnection: close\r\n\r\n",
+        page.len()
+    )
+    .into_bytes();
+    if head.starts_with(b"GET ") {
+        r.extend_from_slice(page.as_bytes());
+    }
+    r
+}
+
+/// A stream whose first bytes are given again (the request head, read
+/// before the handshake to tell a web browser from a client).
+struct Replay<S> {
+    head: Vec<u8>,
+    at: usize,
+    inner: S,
+}
+
+impl<S: std::io::Read> std::io::Read for Replay<S> {
+    fn read(&mut self, buf: &mut [u8]) -> std::io::Result<usize> {
+        if self.at < self.head.len() {
+            let n = buf.len().min(self.head.len() - self.at);
+            buf[..n].copy_from_slice(&self.head[self.at..self.at + n]);
+            self.at += n;
+            if self.at == self.head.len() {
+                self.head = Vec::new();
+                self.at = 0;
+            }
+            return Ok(n);
+        }
+        self.inner.read(buf)
+    }
+}
+
+impl<S: std::io::Write> std::io::Write for Replay<S> {
+    fn write(&mut self, buf: &[u8]) -> std::io::Result<usize> {
+        self.inner.write(buf)
+    }
+
+    fn flush(&mut self) -> std::io::Result<()> {
+        self.inner.flush()
+    }
+}
+
 /// Serves one connection; on an error, the client's address as it may be
 /// logged (truncated, [`limits::Group::for_log`]) and the error.
 fn handle(stream: TcpStream, relay: &Relay) -> Result<(), (String, tungstenite::Error)> {
@@ -2149,7 +2258,15 @@ fn handle(stream: TcpStream, relay: &Relay) -> Result<(), (String, tungstenite::
         s.set_write_timeout(Some(WRITE_TIMEOUT))
     };
     setup(&stream).map_err(|e| (who.clone(), e.into()))?;
-    let stream = open_stream(stream, relay.tls_config()).map_err(|e| (who.clone(), e.into()))?;
+    let mut stream = open_stream(stream, relay.tls_config()).map_err(|e| (who.clone(), e.into()))?;
+    // NETWORK 3, "Relay info": a web browser gets a page, not a refusal.
+    let head = read_head(&mut stream).map_err(|e| (who.clone(), e.into()))?;
+    if wants_page(&head) {
+        use std::io::Write;
+        let r = stream.write_all(&page_response(&head, &relay.web_page())).and_then(|()| stream.flush());
+        return r.map_err(|e| (who.clone(), e.into()));
+    }
+    let stream = Replay { head, at: 0, inner: stream };
     let counted = std::cell::Cell::new(None);
     let check = |request: &tungstenite::handshake::server::Request, response| {
         let header = |name: &str| request.headers().get(name).and_then(|v| v.to_str().ok()).map(String::from);
@@ -2186,8 +2303,8 @@ fn handle(stream: TcpStream, relay: &Relay) -> Result<(), (String, tungstenite::
         (who.clone(), e)
     })?;
     let ready = (|| {
-        ws.get_ref().tcp().set_read_timeout(Some(POLL))?;
-        ws.get_ref().tcp().set_write_timeout(Some(WRITE_TIMEOUT))
+        ws.get_ref().inner.tcp().set_read_timeout(Some(POLL))?;
+        ws.get_ref().inner.tcp().set_write_timeout(Some(WRITE_TIMEOUT))
     })();
     ready.map_err(|e| (who.clone(), e.into()))?;
     let conn = match client {
@@ -2200,12 +2317,12 @@ fn handle(stream: TcpStream, relay: &Relay) -> Result<(), (String, tungstenite::
     result.map_err(|e| (who, e))
 }
 
-fn serve_connection(
-    ws: &mut tungstenite::WebSocket<Stream>,
+fn serve_connection<S: std::io::Read + std::io::Write>(
+    ws: &mut tungstenite::WebSocket<S>,
     relay: &Relay,
     conn: &Connection,
 ) -> Result<(), tungstenite::Error> {
-    let send = |ws: &mut tungstenite::WebSocket<Stream>, m: Vec<u8>| {
+    let send = |ws: &mut tungstenite::WebSocket<S>, m: Vec<u8>| {
         if conn.peer.load(Ordering::Relaxed)
             && let Some(&kind) = m.first()
         {

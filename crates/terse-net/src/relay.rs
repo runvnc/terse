@@ -271,6 +271,8 @@ pub enum RelayReply {
     Found(Vec<Vec<u8>>),
     /// A lookup found an entry, not yet verified.
     LookedUp(Vec<u8>),
+    /// The relay's info text, not yet checked (NETWORK 3).
+    Info(Vec<u8>),
     NotFound,
     /// The relay refused, and why (NETWORK 3.1).
     Refused(Refusal),
@@ -348,6 +350,13 @@ impl RelayClient {
     pub fn find(&mut self, scope: u8, query: &[u8]) -> u32 {
         let req = self.next_req();
         self.send(req, protocol::encode_find(req, scope, query));
+        req
+    }
+
+    /// Asks for the relay's info text (NETWORK 3, "Relay info").
+    pub fn info(&mut self) -> u32 {
+        let req = self.next_req();
+        self.send(req, protocol::encode_info(req));
         req
     }
 
@@ -559,6 +568,8 @@ impl RelayClient {
                 Some(Reply::LookedUp { req, entry: Some(entry), .. }) => (req, RelayReply::LookedUp(entry)),
                 Some(Reply::LookedUp { req, status: status::NOT_FOUND, .. }) => (req, RelayReply::NotFound),
                 Some(Reply::LookedUp { req, status, .. }) => (req, RelayReply::Refused(Refusal::of_status(status))),
+                Some(Reply::Info { req, status: status::DONE, text }) => (req, RelayReply::Info(text)),
+                Some(Reply::Info { req, status, .. }) => (req, RelayReply::Refused(Refusal::of_status(status))),
                 Some(Reply::Get { req, status: status::NOT_FOUND, .. }) => (req, RelayReply::NotFound),
                 Some(Reply::Get { req, status, .. } | Reply::Put { req, status, .. } | Reply::Status { req, status, .. }) => {
                     (req, RelayReply::Refused(Refusal::of_status(status)))

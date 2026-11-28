@@ -233,6 +233,10 @@ pub fn relay(args: &[String]) -> Result<ExitCode, String> {
         }
         Ok(url)
     };
+    if command == "info" {
+        let [relay] = args.positional.as_slice() else { return Err(USAGE.into()) };
+        return relay_info(&typed(relay)?, &config);
+    }
     // The relay, then its options as given (authority=, only-authority=,
     // pin=: checked when saved).
     let positional: Vec<String> = match (command.as_str(), args.positional.split_first()) {
@@ -280,6 +284,40 @@ pub fn relay(args: &[String]) -> Result<ExitCode, String> {
             }
         }
         _ => return Err(USAGE.into()),
+    }
+    Ok(ExitCode::SUCCESS)
+}
+
+/// `terse relay info <relay>`: the relay's info text (NETWORK 3, "Relay
+/// info"): how to reach its operator. The user's settings for the relay's
+/// host (authorities, pins) apply.
+fn relay_info(url: &str, config: &std::path::Path) -> Result<ExitCode, String> {
+    use terse_net::relay::{DEFAULT_TIMEOUT, RelayClient, RelayReply};
+    let urls = terse_net::local::find_relays(&[url.to_string()], Some(config), 0)?.urls();
+    let url = urls.first().ok_or(format!("not a relay: {url}"))?;
+    let mut client = RelayClient::websocket(url, DEFAULT_TIMEOUT);
+    client.connect().map_err(|e| format!("{url}: {e}"))?;
+    let req = client.info();
+    let reply = loop {
+        if let Some((_, reply)) = client.poll().into_iter().find(|(r, _)| *r == req) {
+            break reply;
+        }
+    };
+    let text = match reply {
+        RelayReply::Info(text) => text,
+        RelayReply::Refused(why) => return Err(format!("{url} refused: {why:?}")),
+        _ => return Err(format!("{url} gave no info (a relay before NETWORK.md's \"Relay info\" does not answer)")),
+    };
+    let Some(contacts) = terse_net::protocol::info_contacts(&text) else {
+        return Err(format!("{url} gave an info text that is not UTF-8 or is too long"));
+    };
+    println!("relay {url}");
+    if contacts.is_empty() {
+        println!("no contact given by its operator");
+    }
+    for c in &contacts {
+        // Shown as text only (NETWORK 3): printable() keeps it one line.
+        println!("contact: {}", printable(c, false));
     }
     Ok(ExitCode::SUCCESS)
 }

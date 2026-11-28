@@ -14,6 +14,8 @@ pub const FIND: u8 = 0x06;
 pub const PEER: u8 = 0x07;
 /// A feed's current entry of a kind and name (NETWORK 4.8).
 pub const LOOKUP: u8 = 0x08;
+/// The relay's info text (NETWORK 3, "Relay info").
+pub const INFO: u8 = 0x09;
 pub const GET_REPLY: u8 = 0x81;
 pub const PUT_REPLY: u8 = 0x82;
 pub const PUBLISH_REPLY: u8 = 0x83;
@@ -21,6 +23,11 @@ pub const SUBSCRIBE_REPLY: u8 = 0x84;
 pub const UNSUBSCRIBE_REPLY: u8 = 0x85;
 pub const FIND_REPLY: u8 = 0x86;
 pub const LOOKUP_REPLY: u8 = 0x88;
+pub const INFO_REPLY: u8 = 0x89;
+/// The longest info text (NETWORK 3).
+pub const MAX_INFO: usize = 1024;
+/// The longest `contact` value in an info text (NETWORK 3).
+pub const MAX_CONTACT: usize = 200;
 /// An entry pushed by the relay; it has no `req`.
 pub const ENTRY: u8 = 0x90;
 
@@ -132,6 +139,7 @@ pub enum Request<'a> {
     Peer,
     /// `kind` and `name` are not yet checked.
     Lookup { req: u32, feed: FeedKey, kind: u8, name: &'a [u8] },
+    Info { req: u32 },
 }
 
 /// Find scopes (NETWORK 4.7).
@@ -171,6 +179,8 @@ pub enum Reply {
     Found { req: u32, status: u8, entries: Vec<Vec<u8>> },
     /// A lookup reply: the entry, not yet validated, if found.
     LookedUp { req: u32, status: u8, entry: Option<Vec<u8>> },
+    /// An info reply: the text, not yet checked (empty unless done).
+    Info { req: u32, status: u8, text: Vec<u8> },
 }
 
 fn header(kind: u8, req: u32, extra: usize) -> Vec<u8> {
@@ -286,6 +296,40 @@ pub fn encode_lookup_reply(req: u32, status: u8, entry: &[u8]) -> Vec<u8> {
     m
 }
 
+pub fn encode_info(req: u32) -> Vec<u8> {
+    header(INFO, req, 0)
+}
+
+/// Info reply; `text` is sent only with status 1.
+pub fn encode_info_reply(req: u32, status: u8, text: &[u8]) -> Vec<u8> {
+    let text = if status == status::DONE { text } else { &[] };
+    let mut m = header(INFO_REPLY, req, 1 + text.len());
+    m.push(status);
+    m.extend_from_slice(text);
+    m
+}
+
+/// Whether `value` may be a `contact` line's value (NETWORK 3): 1 to
+/// [`MAX_CONTACT`] bytes, no control characters.
+pub fn valid_contact(value: &str) -> bool {
+    (1..=MAX_CONTACT).contains(&value.len()) && !value.chars().any(|c| c.is_control())
+}
+
+/// The info text of a relay with these contacts (NETWORK 3).
+pub fn info_text(contacts: &[String]) -> String {
+    contacts.iter().map(|c| format!("contact: {c}\n")).collect()
+}
+
+/// The `contact` values of an info text (NETWORK 3): `None` if it is not
+/// UTF-8 or too long; other fields and lines are skipped.
+pub fn info_contacts(text: &[u8]) -> Option<Vec<String>> {
+    if text.len() > MAX_INFO {
+        return None;
+    }
+    let text = std::str::from_utf8(text).ok()?;
+    Some(text.split('\n').filter_map(|l| l.strip_prefix("contact: ")).filter(|v| valid_contact(v)).map(String::from).collect())
+}
+
 pub fn encode_peer() -> Vec<u8> {
     vec![PEER]
 }
@@ -302,7 +346,7 @@ fn split(msg: &[u8]) -> Option<(u8, u32, &[u8])> {
 
 /// Whether a message type is one this relay knows as a request.
 fn known_request(kind: u8) -> bool {
-    (GET..=LOOKUP).contains(&kind)
+    (GET..=INFO).contains(&kind)
 }
 
 pub fn decode_request(msg: &[u8]) -> Result<Request<'_>, Malformed> {
@@ -339,6 +383,7 @@ pub fn decode_request(msg: &[u8]) -> Result<Request<'_>, Malformed> {
             name: &rest[34..],
         }),
         (LOOKUP, req, _) => Err(Malformed::Refuse { reply: LOOKUP_REPLY, req }),
+        (INFO, req, []) => Ok(Request::Info { req }),
         _ => Err(Malformed::Close),
     }
 }
@@ -374,6 +419,7 @@ pub fn decode_reply(msg: &[u8]) -> Option<Reply> {
         FIND_REPLY if body == [0] => Some(Reply::Found { req, status, entries: Vec::new() }),
         LOOKUP_REPLY if done && !body.is_empty() => Some(Reply::LookedUp { req, status, entry: Some(body.to_vec()) }),
         LOOKUP_REPLY if !done && body.is_empty() => Some(Reply::LookedUp { req, status, entry: None }),
+        INFO_REPLY if done || body.is_empty() => Some(Reply::Info { req, status, text: body.to_vec() }),
         _ => None,
     }
 }
@@ -402,7 +448,7 @@ mod tests {
         assert_eq!(decode_request(&encode_get(5, &id)[..36]), Err(Malformed::Refuse { reply: GET_REPLY, req: 5 }));
         assert_eq!(decode_request(&[GET, 1, 2, 3]), Err(Malformed::Close));
         assert_eq!(decode_request(&[0x7F, 1, 2, 3, 4]), Err(Malformed::Unknown));
-        assert_eq!(decode_request(&[0x09]), Err(Malformed::Unknown));
+        assert_eq!(decode_request(&[0x0A]), Err(Malformed::Unknown));
         assert_eq!(decode_request(&[0x86, 1, 2, 3, 4, 1, 0]), Err(Malformed::Unknown));
         assert_eq!(decode_request(&[]), Err(Malformed::Close));
         assert_eq!(decode_request(&[PEER]), Ok(Request::Peer));
@@ -505,6 +551,26 @@ mod tests {
         // Older clients read any refusal as one: the layouts do not change.
         assert_eq!(decode_reply(&encode_put_reply(1, status::FEED_FULL, &[0; 32])), Some(Reply::Put { req: 1, status: 4, id: None }));
         assert_eq!(decode_reply(&encode_find_reply::<&[u8]>(1, 70, &[])), Some(Reply::Found { req: 1, status: 70, entries: Vec::new() }));
+    }
+
+    #[test]
+    fn info_messages() {
+        let m = encode_info(0x0403_0201);
+        assert_eq!(m, [INFO, 1, 2, 3, 4]);
+        assert_eq!(decode_request(&m), Ok(Request::Info { req: 0x0403_0201 }));
+        assert_eq!(decode_request(&[INFO, 1, 2, 3, 4, 0]), Err(Malformed::Close), "a body is malformed");
+        let text = info_text(&["abuse@relay.example".to_string()]);
+        assert_eq!(text, "contact: abuse@relay.example\n");
+        let reply = encode_info_reply(7, status::DONE, text.as_bytes());
+        assert_eq!(reply[..6], [INFO_REPLY, 7, 0, 0, 0, 1]);
+        assert_eq!(decode_reply(&reply), Some(Reply::Info { req: 7, status: 1, text: text.as_bytes().to_vec() }));
+        assert_eq!(decode_reply(&encode_info_reply(7, status::DONE, b"")), Some(Reply::Info { req: 7, status: 1, text: vec![] }));
+        assert_eq!(encode_info_reply(7, status::REFUSED, b"x"), [INFO_REPLY, 7, 0, 0, 0, 3]);
+        assert_eq!(info_contacts(b"name: x\ncontact: a@b.example\nnot a field\ncontact: https://b.example/abuse\n").unwrap(), ["a@b.example", "https://b.example/abuse"]);
+        assert_eq!(info_contacts(b"contact: \x01bad\ncontact: \n").unwrap(), Vec::<String>::new());
+        assert_eq!(info_contacts(&[0xff]), None);
+        assert_eq!(info_contacts(&vec![b'a'; MAX_INFO + 1]), None);
+        assert!(valid_contact(&"a".repeat(MAX_CONTACT)) && !valid_contact(&"a".repeat(MAX_CONTACT + 1)) && !valid_contact(""));
     }
 
     #[test]

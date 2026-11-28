@@ -597,6 +597,18 @@ so a running relay never reads half a file; the relay applies it within 2 s. `al
 does not bring back what was removed. The status line counts the denied items, what
 was removed, and the refusals (`denied-feed`, `denied-blob`, `denied-address`).
 
+**A contact for reports.** `--contact <text>` says how to reach you, the operator: an
+e-mail address or a URL, one line of at most 200 bytes (repeatable, up to 4). A client
+that asks (NETWORK.md section 3, "Relay info") gets it as `contact: <text>` lines, and
+`terse relay info <relay>` prints them; someone who types the relay's address in a web
+browser gets a short plain-text page saying that this is a Tersenet relay and that
+abuse reports go to that contact. Without `--contact` the relay answers both with no
+contact. It is optional, but a public relay should give one: it is how people tell you
+about what does not belong.
+
+    terse-relay --public ... --contact abuse@relay.example
+    terse relay info wss://relay.example
+
 **What the limits do and do not protect against.** Cloudflare absorbs floods of
 connections and traffic before they reach the server, and hides its address. The
 relay's limits bound what one address can do: how much it stores, how fast it publishes

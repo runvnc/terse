@@ -75,12 +75,14 @@ order.
 | relay → client | Get reply | `81h`, `req` (4), `status` (1), then the blob bytes if `status` is 1 |
 | client → relay | Put | `02h`, `req` (4), blob bytes |
 | relay → client | Put reply | `82h`, `req` (4), `status` (1), `id` (32) if `status` is 1 |
+| client → relay | Info | `09h`, `req` (4) |
+| relay → client | Info reply | `89h`, `req` (4), `status` (1), then if `status` is 1: the info text (the rest of the message, 0 to 1,024 bytes) |
 
 Status: `1` done, `2` not found, `3` and above refused (section 3.1 says
 why).
 
-Message types `01h`–`08h` are requests, `81h`–`86h` and `88h` replies and
-`90h` a pushed entry (sections 4.3, 4.7, 4.8, 5).
+Message types `01h`–`09h` are requests, `81h`–`86h`, `88h` and `89h`
+replies and `90h` a pushed entry (sections 4.3, 4.7, 4.8, 5).
 
 - The relay computes the ID of a put itself; the client does not send it.
 - A relay must refuse blobs larger than 1,048,576 bytes and may impose a
@@ -93,6 +95,29 @@ Message types `01h`–`08h` are requests, `81h`–`86h` and `88h` replies and
 
 Clients do not trust relays: every blob is verified against its ID on
 receipt.
+
+**Relay info.** An info request asks the relay about itself; an info
+message with anything after `req` is malformed (the relay closes the
+connection). A relay answers it with status `1` and its info text: UTF-8,
+at most 1,024 bytes, lines ending with `0Ah`, each `field: value` (the
+field, a colon, one space, the value). Fields in v0:
+
+| Field | Value |
+|---|---|
+| `contact` | How to reach the people who run the relay, for example to report abuse: an e-mail address or a URL, 1 to 200 bytes, no control characters (U+0000–U+001F, U+007F–U+009F). Zero or more lines. |
+
+- A relay whose operator gives no contact answers with no `contact`
+  line (the text may be empty).
+- A client ignores fields it does not know and lines that are not
+  `field: value`, shows the values as text only (it does not open a URL
+  or write mail on its own), and treats a reply that is not valid UTF-8
+  or is longer than 1,024 bytes as no reply.
+- A relay before this revision ignores the request (above), so a client
+  that has no reply within its usual timeout says the relay gave no info.
+- A relay should answer a plain HTTP `GET` that is not a WebSocket
+  handshake (someone typing its address in a web browser), for any path,
+  with a short `text/plain` page that says it is a Tersenet relay and
+  gives its contact, if it has one, as the place to report abuse.
 
 **The WebSocket itself** (RFC 6455):
 

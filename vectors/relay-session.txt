@@ -104,5 +104,11 @@ c> 031000000003a107bff3ce10be1d70dd18e74bc09967e4d6309ba50d5f1ddc8664125531b8010
 # Publish reply, req 16: refused (kind 255 is reserved: the entry is invalid)
 r> 831000000003
 
+# Info, req 17: the relay's info text
+c> 0911000000
+
+# Info reply, req 17: done, an empty text (this relay gives no contact)
+r> 891100000001
+
 # Peer (on a connection from another relay; no reply)
 p> 07

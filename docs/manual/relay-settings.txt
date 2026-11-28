@@ -45,3 +45,7 @@ terse relay add wss://192.168.1.20:7443 pin=sha256:…
 The pin stands for an authority and for the name check, so the certificate needs no particular name.
 
 When a relay cannot be used, the programs say why: "the relay's certificate is not trusted", "is for another name", "does not match the key pinned for it", "is not from the authority pinned for it", "this relay requires TLS (try wss://)", "this relay does not speak TLS (try ws://)".
+
+## Who runs a relay
+
+`terse relay info <relay>` asks a relay how to reach the people who run it, for example to report something that does not belong there, and prints each `contact:` line it gives: an e-mail address or a URL, shown as text. A relay whose operator gives none says so, and a relay older than this request gives no answer (`gave no info`). The same contact is on the page a web browser shows at the relay's address. An operator gives it with `terse-relay --contact <text>` (README "Running a public relay"); the request is NETWORK.md section 3, "Relay info".
