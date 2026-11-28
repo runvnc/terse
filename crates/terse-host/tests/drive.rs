@@ -26,8 +26,12 @@ fn have_weston() -> bool {
 }
 
 /// `terse-host <image> --drive <script>` with scratch directories, no
-/// relay, the renderer given.
+/// relay, the renderer given, then `extra` arguments.
 fn drive(dir: &Path, image: &Path, script: &str, renderer: &str) -> Output {
+    drive_with(dir, image, script, renderer, &[])
+}
+
+fn drive_with(dir: &Path, image: &Path, script: &str, renderer: &str, extra: &[&str]) -> Output {
     let s = dir.join(format!("script-{renderer}.txt"));
     std::fs::write(&s, script).unwrap();
     Command::new(env!("CARGO_BIN_EXE_terse-host"))
@@ -35,6 +39,7 @@ fn drive(dir: &Path, image: &Path, script: &str, renderer: &str) -> Output {
         .arg("--drive")
         .arg(&s)
         .args(["--renderer", renderer, "--consent", "deny"])
+        .args(extra)
         .env("XDG_CACHE_HOME", dir.join("cache"))
         .env("XDG_CONFIG_HOME", dir.join("xdg-config"))
         .env("XDG_DATA_HOME", dir.join("xdg-data"))
@@ -119,7 +124,13 @@ fn a_changing_picture_is_caught_and_a_still_one_is_not() {
     let still = page_image(dir.path(), "still", &[Some("the same words")]);
     let script = "settle max 120\nexpect idle 60\nquit\n";
     for renderer in ["software", "gpu"] {
-        let o = drive(dir.path(), &flicker, script, renderer);
+        // The gpu pass runs on llvmpipe here, where a loaded machine makes
+        // frames slow: the rule then sheds the look and shows its slow
+        // notice, which changes the picture and is not what this test
+        // watches. Without the rule (as sheet_window.rs and
+        // lowbell_window.rs run it) the same expectations hold.
+        let extra: &[&str] = if renderer == "gpu" { &["--perf-rule", "off", "--no-shed"] } else { &[] };
+        let o = drive_with(dir.path(), &flicker, script, renderer, extra);
         let out = String::from_utf8_lossy(&o.stdout).to_string();
         if renderer == "gpu" && String::from_utf8_lossy(&o.stderr).contains("no graphics adapter") {
             terse_testkit::skip!("gpu", "no graphics adapter in the compositor");
@@ -127,7 +138,7 @@ fn a_changing_picture_is_caught_and_a_still_one_is_not() {
         }
         assert_eq!(o.status.code(), Some(1), "{renderer}: {}", text(&o));
         assert!(out.contains("the picture changed while idle"), "{renderer}: {}", text(&o));
-        let o = drive(dir.path(), &still, script, renderer);
+        let o = drive_with(dir.path(), &still, script, renderer, extra);
         let out = String::from_utf8_lossy(&o.stdout).to_string();
         assert!(o.status.success(), "{renderer}: {}", text(&o));
         assert!(out.contains("ok: expect idle 60") && !out.contains("blinks"), "{renderer}: {}", text(&o));
