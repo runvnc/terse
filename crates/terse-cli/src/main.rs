@@ -79,7 +79,7 @@ const USAGE: &str = "usage:
   terse relay info <relay>   (how to reach the relay's operator, as it says: NETWORK.md 3, Relay info)
   terse fonts list | add <file> | remove <file> | set mono|sans|bold <file>|default
   terse drivers list | add <file> [--slot <n>] [--name <name>] | remove <name> | use <slot> <name>|default
-  terse --version
+  terse --version | --help
   (key, feed, profile, find and relay commands all take [--relay ws://...|none]... [--store <dir>]
   [--config <dir>] [--no-feed-relays])
 
@@ -108,33 +108,43 @@ also written as the link terse:feed/<address>: if your relays do not hold the fe
 for it on the hinted relays (public addresses only; not with --no-feed-relays) until the feed's
 profile names relays. `feed address` prints your own, with hints from your profile's relay
 lines, then your relays.
+
 --store defaults to $XDG_CACHE_HOME/terse/blobs (or ~/.cache/terse/blobs; ~/Library/Caches/terse/blobs on macOS; %LOCALAPPDATA%\\terse\\blobs
 on Windows); feed
 entries are kept in <store>/feeds.
+
 fonts: the fonts terse-host draws with, besides its built-in ones (<config>/fonts, read when it
 starts; README, Fonts): add lists an extra font for characters the built-in fonts lack, set
 replaces one of them (mono must be monospaced). Each file is checked as it is given.
+
 drivers: device drivers terse-bus uses instead of the ones shipped with it (<config>/drivers, read
 when it starts; DEVICES.md 2.2). add runs the driver's handshake once (with terse-bus, next to
 terse), shows its name, version, build and slots, copies it into the folder and uses it for its
 slots; use chooses an installed driver, or default for the shipped one; list shows which driver
 each slot gets and why. A driver is a native program with your full rights: add only ones you
 trust. Nothing installs a driver but this command.
+
 --config holds the identity, subscriptions, nicknames, relay list, fonts and drivers; it defaults to
 $XDG_CONFIG_HOME/terse (or ~/.config/terse; ~/Library/Application Support/terse on macOS; %APPDATA%\\terse on Windows).
+
 profile set publishes your profile: the display name (1-48 bytes), --listed to let search
 find it (default: as in your current profile, else unlisted), the description from a file
 (default: kept), and relay lines for your relays that are not loopback addresses (the
 --relay options, else your relay list). Names are not unique: listings show the key too.
+
 --auto-download: articles up to this size are fetched as entries arrive (default 16384).
+
 --no-prefetch: do not also fetch the terse: links of those articles (NETWORK 4.4).
+
 --no-program-download: do not fetch the current version of each program of the subscribed feeds
 (NETWORK 4.4; by default they are fetched whatever their size, up to the largest image).
+
 feed site writes a feed (default: your own) as a static website to --out: a page per article,
 an index newest first, the stylesheet, a page of the feed's programs, and with --base-url (the
 site's address) an Atom feed, feed.xml. It fetches the feed's entries first, and on later runs
 writes only what changed (a state file, .terse-site, remembers what was written; --force rewrites
 everything).
+
 feed publish lists each terse: link of the article first: whether this host holds what it leads
 to, whether it was uploaded with the article (what an entry of your feed names, and what no entry
 names), and whether relays keep it (an entry of your feed names it) or it is link-only (another
@@ -143,20 +153,26 @@ feed's, or unknown here). An entry names one blob, so a relay that drops blobs n
 that no entry names is warned about (publish that blob as an article of its own to keep it). An
 article that links to a blob of your feed this host does not hold is refused unless --force.
 --dry-run lists the links and publishes nothing.
+
 feed publish --program publishes an image as a program (NETWORK 4.2) under --name (default: the
 image's title); feed programs lists the current version of each program held (of one feed, or of
 all the feeds held), find --programs searches programs by name.
+
 Named records (SPEC §content.records), the data programs keep on this machine, are in <data>/records; --data
 defaults to $XDG_DATA_HOME/terse (or ~/.local/share/terse; ~/Library/Application Support/terse/data on macOS; %LOCALAPPDATA%\\terse on Windows). `run` keeps them there too. `records`
 shows them for inspection: an <owner> is builtin:<title>, program:<feed key>:<name> or
 image:<image id>; without one, `records list` lists every owner.
+
 --events: scripted input, one event per line (see README).
+
 --hash prints the state hash (STATE.md) after the last frame; --hash-every N prints
 `<counter> <hash>` after every frame that leaves the frame counter at a multiple of N (from
 reset: after the first N frames, 2N frames, ...; a frame that stops the machine counts);
 --bench prints the emulation time per frame (p50, p99, max) and the multiple of real time.
+
 --work prints, for each machine, the most its displays asked of the host in any frame (PERFORMANCE.md R10):
 the 2D list's filled area and stroke ink, the 3D list's ink, length, segments and faces, before the caps.
+
 --save-state writes the machine's snapshot (STATE.md 4) to <file> after the last frame; --load-state
 starts the machine from the snapshot in <file> instead of from reset (its image: <image|id> if given, else
 the one the snapshot names, by ID); its hash is then the hash at the moment of the snapshot. Not with
@@ -171,12 +187,16 @@ status 05h (refused) without asking. --profile program provides only the program
 --with <slot> adds a device to a profile (--profile program --with 10: with full text);
 --without <slot> withholds one. An image that requires a device the run does not provide is
 refused; an optional device it does not provide is absent (SPEC §image).
+
 pack: --device lists a required device, --optional one the program can run without (--device 10:0
 or --optional 10:0: full text, SPEC §terminal.text); `info` shows both. An experimental device (slots
 240-255, spec/experimental.md) is only optional and named: --optional 240:0=example.dice.
+
 A shell keeps the snapshots its machines' `snapshot` calls make in <data>/snapshots (SPEC §machines.snapshots).
+
 --consent: how `run` answers a program's requests that need consent (subscribe, unsubscribe, publish,
 set profile, set nickname; SPEC §content.feeds), since nobody can be asked (default deny).
+
 --shell runs a system (SPEC §machines): the image (default: the built-in shell, programs/shell) is the shell,
 with device 8; the built-in programs (reader, sparks, fetch, hello, sketch, holo, reports, reef, sheet), and each --builtin image after
 them, are put into the store and offered to it. Scripted events are the host's input: `home` is the
@@ -186,16 +206,60 @@ prints the shell's screen, then for each machine whose rectangle is not empty a 
 hash, and --hash-all after it `<handle> <hash>` for each machine the shell has after the last
 frame, in handle order (one it stopped is not listed; `-`: no machine, as its image or snapshot is
 still being fetched or its start failed).
+
 --audio-out writes what the sound device (device 6, SPEC §sound) of every machine played, mixed, as a
 WAV file (48,000 Hz, stereo, 16 bits): 800 sample pairs a frame run, silence for a frame in which
 no machine gave any. Nothing is ever played: `run` has no audio output.
+
 --dump-vectors prints the 2D list (device 3) as shapes and the 3D list (device 9) as commands, then
 `-- 3d: <n> segments, length <l> units --`: what it draws seen from the reference eye (SPEC §vector3d.caps).
+
 --dump-page prints the page (device 7) as the reference layout lays it out: a header line with
 its height and scroll, then the lines in view (y, height, x, the first span's font, the text).
+
 `run` exits with the program's exit code (0-255). If the machine stops with a fault
 (SPEC §stopping), it prints the fault and ends by signal SIGTERM, so a parent process can
 tell a fault from any exit code (a shell's $status shows 143).";
+
+/// Whether `terse --help` is coloured: standard output is a terminal,
+/// NO_COLOR is not set and TERM is not "dumb".
+fn help_color() -> bool {
+    use std::io::IsTerminal;
+    std::io::stdout().is_terminal()
+        && std::env::var_os("NO_COLOR").is_none_or(|v| v.is_empty())
+        && std::env::var("TERM").map_or(true, |t| t != "dumb")
+}
+
+/// `terse --help`: the usage forms as they are, then each topic of
+/// [`USAGE`] as a paragraph wrapped to 100 columns, a blank line between
+/// them. With `color`, the headings in cyan and option names bold (ANSI
+/// SGR); errors print the plain [`USAGE`].
+fn help_text(color: bool) -> String {
+    let paint = |s: &str, code: &str| if color { format!("\x1b[{code}m{s}\x1b[0m") } else { s.to_string() };
+    let mut blocks = USAGE.split("\n\n");
+    let forms = blocks.next().unwrap_or_default();
+    let mut out = forms.replacen("usage:", &paint("usage:", "36"), 1);
+    out += "\n";
+    for block in blocks {
+        out += "\n";
+        let mut column = 0;
+        for word in block.split_whitespace() {
+            if column > 0 && column + 1 + word.chars().count() > 100 {
+                out += "\n";
+                column = 0;
+            } else if column > 0 {
+                out += " ";
+                column += 1;
+            }
+            column += word.chars().count();
+            let bare = word.trim_start_matches(['(', '[', '`']);
+            let env = bare.starts_with("TERSE_") || bare.starts_with("$TERSE_");
+            out += &if bare.starts_with("--") { paint(word, "1") } else if env { paint(word, "36") } else { word.to_string() };
+        }
+        out += "\n";
+    }
+    out
+}
 
 /// Options for commands that use the blob store and relay.
 const NET_OPTIONS: [&str; 5] = ["--relay", "--relay-authority", "--store", "--config", "--no-feed-relays"];
@@ -253,6 +317,10 @@ fn main() -> ExitCode {
         Some("perf") => perf::perf(&args[1..]),
         Some("--version") => {
             println!("{}", terse_perflog::Identity::this("terse").line());
+            return ExitCode::SUCCESS;
+        }
+        Some("--help" | "-h" | "help") => {
+            print!("{}", help_text(help_color()));
             return ExitCode::SUCCESS;
         }
         _ => Err(USAGE.to_string()),
@@ -1179,4 +1247,21 @@ fn pack(args: &[String]) -> Result<ExitCode, String> {
     write(out, &file)?;
     println!("{out}: {} bytes, id {}", file.len(), image.id_hex());
     Ok(ExitCode::SUCCESS)
+}
+
+#[cfg(test)]
+mod help_tests {
+    use super::*;
+
+    #[test]
+    fn help_is_plain_without_colour_and_keeps_every_word() {
+        let plain = help_text(false);
+        assert!(!plain.contains('\x1b'));
+        assert_eq!(plain.split_whitespace().collect::<Vec<_>>(), USAGE.split_whitespace().collect::<Vec<_>>());
+        let body = plain.split_once("\n\n").unwrap().1;
+        assert!(body.lines().all(|l| l.chars().count() <= 100 || !l.contains(' ')), "a line over 100 columns");
+        assert!(body.matches("\n\n").count() >= 20, "topics are separated by blank lines");
+        let colour = help_text(true);
+        assert!(colour.contains("\x1b[36musage:\x1b[0m") && colour.contains("\x1b[1m--relay\x1b[0m"));
+    }
 }
