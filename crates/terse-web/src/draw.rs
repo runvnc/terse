@@ -37,7 +37,7 @@
 use std::borrow::Cow;
 use std::collections::HashMap;
 
-use terse_core::page::{FigurePath, Layout, Segment, face};
+use terse_core::page::{FigurePath, LayerBudget, LayerState, Layout, Segment, face};
 use terse_core::system_ink::Share;
 use terse_core::vector::{decode_outlines_within, decode_within};
 use terse_core::vector3::{self, Panel, SceneView};
@@ -396,10 +396,15 @@ fn draw_page(out: &mut Ops, page: &terse_core::Page, layout: &Layout, phosphor: 
         None => Vec::new(),
     };
     let mut nth = 0;
+    let mut layer_budget = LayerBudget::default();
+    let layers = page.layers();
     for line in &layout.lines {
         let is_figure = line.figure.is_some();
         let visible = line.y < scroll + r.h as u32 && line.y + line.height.max(1) > scroll;
         if !visible {
+            if is_figure && let Some(f) = figures.get(nth) {
+                let _ = f.groups(&mut layer_budget);
+            }
             nth += is_figure as usize;
             continue;
         }
@@ -420,8 +425,14 @@ fn draw_page(out: &mut Ops, page: &terse_core::Page, layout: &Layout, phosphor: 
             if let Some(f) = figures.get(nth) {
                 let fx = rx + b.x as f32;
                 out.clip(fx, top, b.shown as f32, b.height as f32);
-                for p in f.paths() {
-                    figure_path(out, &p, fx, top, phosphor);
+                for g in f.groups(&mut layer_budget) {
+                    let ls = g.layer.map(|id| layers[id as usize]);
+                    if ls.is_some_and(|s| !s.shown) {
+                        continue;
+                    }
+                    for p in &g.paths {
+                        figure_path(out, p, fx, top, ls, phosphor);
+                    }
                 }
                 out.op(UNCLIP);
             }
@@ -439,21 +450,29 @@ fn draw_page(out: &mut Ops, page: &terse_core::Page, layout: &Layout, phosphor: 
     out.op(UNCLIP);
 }
 
-/// A figure's path at (fx, fy); its points are in sixteenths of a unit.
+/// A figure's path at (fx, fy); its points are in sixteenths of a unit,
+/// transformed by `layer` when part of a layered group (SPEC §page.layers).
 /// In the phosphor style it is outlined (SPEC §vector.phosphor).
-fn figure_path(out: &mut Ops, p: &FigurePath, fx: f32, fy: f32, phosphor: bool) {
+fn figure_path(out: &mut Ops, p: &FigurePath, fx: f32, fy: f32, layer: Option<LayerState>, phosphor: bool) {
     let (mut fill, mut stroke) = (p.fill, p.stroke);
     if phosphor && let Some(f) = fill.take() {
         stroke.get_or_insert(([f[0], f[1], f[2], 255], 16));
     }
+    let (ox, oy, sx, sy) = match layer {
+        Some(ls) => {
+            let s = ls.scale as f32 / 256.0;
+            (fx + ls.x as f32 / 16.0, fy + ls.y as f32 / 16.0, if ls.mirrored { -s } else { s }, s)
+        }
+        None => (fx, fy, 1.0, 1.0),
+    };
     out.op(PATH);
     out.buf.push(fill.is_some() as u8);
     out.colour(fill.unwrap_or_default());
     out.buf.push(stroke.is_some() as u8);
     out.colour(stroke.map_or([0; 4], |s| s.0));
-    out.f(stroke.map_or(0.0, |s| s.1 as f32 / 16.0));
+    out.f(stroke.map_or(0.0, |s| s.1 as f32 / 16.0 * sy));
     out.buf.extend((p.segments.len().min(u16::MAX as usize) as u16).to_le_bytes());
-    let pt = |out: &mut Ops, x: i16, y: i16| out.fs(&[fx + x as f32 / 16.0, fy + y as f32 / 16.0]);
+    let pt = |out: &mut Ops, x: i16, y: i16| out.fs(&[ox + sx * (x as f32 / 16.0), oy + sy * (y as f32 / 16.0)]);
     for s in p.segments.iter().take(u16::MAX as usize) {
         match *s {
             Segment::Move(x, y) => {
