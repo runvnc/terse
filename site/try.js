@@ -36,7 +36,7 @@
         }
       },
     };
-    const V = "?v=20261128c";
+    const V = "?v=20261128d";
     const [inst, bundle] = await Promise.all([
       (async () => {
         const r = await fetch("terse-web.wasm" + V, { cache: "no-cache" });
@@ -379,6 +379,11 @@
     if (fill3dBox && wasm.tw_set_fill3d) {
       wasm.tw_set_fill3d(fill3dBox.checked ? 1 : 0);
       fill3dBox.addEventListener("change", () => { wasm.tw_set_fill3d(fill3dBox.checked ? 1 : 0); canvas.focus(); });
+    }
+    const parallaxBox = root.querySelector(".parallax");
+    if (parallaxBox && wasm.tw_set_parallax) {
+      wasm.tw_set_parallax(parallaxBox.checked ? 1 : 0);
+      parallaxBox.addEventListener("change", () => { wasm.tw_set_parallax(parallaxBox.checked ? 1 : 0); canvas.focus(); });
     }
 
     // ---- The frame loop: one machine frame per 1/60 s, never catching up

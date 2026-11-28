@@ -32,7 +32,6 @@ use std::collections::HashMap;
 
 pub use host::{Host, Start};
 
-#[derive(Default)]
 struct State {
     host: Option<Host>,
     last: HashMap<u32, Vec<u8>>,
@@ -41,6 +40,22 @@ struct State {
     copied: String,
     eye: (f32, f32),
     target_eye: (f32, f32),
+    parallax: bool,
+}
+
+impl Default for State {
+    fn default() -> Self {
+        State {
+            host: None,
+            last: HashMap::new(),
+            ops: draw::Ops::default(),
+            error: String::new(),
+            copied: String::new(),
+            eye: (0.0, 0.0),
+            target_eye: (0.0, 0.0),
+            parallax: true,
+        }
+    }
 }
 
 thread_local! {
@@ -167,10 +182,24 @@ pub extern "C" fn tw_pointer(x: u32, y: u32) {
     let ex = ((ux as f32 + 0.5 - 320.0) / 320.0 * max).clamp(-max, max);
     let ey = ((uy as f32 + 0.5 - 240.0) / 240.0 * max).clamp(-max, max);
     with(|s| {
-        s.target_eye = (ex, ey);
+        if s.parallax {
+            s.target_eye = (ex, ey);
+        }
         if let Some(h) = &mut s.host {
             h.input.pointer(ux as u16, uy as u16);
         }
+    });
+}
+
+/// Enables (1) or disables (0) mouse-driven 3D parallax.
+#[unsafe(no_mangle)]
+pub extern "C" fn tw_set_parallax(on: u32) {
+    with(|s| {
+        s.parallax = on != 0;
+        if !s.parallax {
+            s.target_eye = (0.0, 0.0);
+        }
+        s.last.clear();
     });
 }
 
