@@ -252,8 +252,8 @@ fn the_bus_draws_the_phosphor_style_as_the_host_does() {
         ("hello", vec![p("hello/hello.terse"), "--frames".into(), "30".into(), "--force-phosphor".into()]),
         ("hello-amber", vec![p("hello/hello.terse"), "--frames".into(), "30".into(), "--force-phosphor".into(), "--tube".into(), "amber".into(), "--vignette".into()]),
         ("holo", vec![p("holo/holo.terse"), "--frames".into(), "90".into(), "--force-phosphor".into(), "--no-trails".into()]),
-        ("shell-tiles", vec!["--shell".into(), "--events".into(), four.clone(), "--frames".into(), "120".into(), "--force-phosphor".into()]),
-        ("shell-panels", vec!["--shell".into(), "--events".into(), four.clone(), "--frames".into(), "260".into(), "--force-phosphor".into()]),
+        ("shell-tiles", vec!["--shell".into(), "tiles".into(), "--events".into(), four.clone(), "--frames".into(), "120".into(), "--force-phosphor".into()]),
+        ("shell-panels", vec!["--shell".into(), "tiles".into(), "--events".into(), four.clone(), "--frames".into(), "260".into(), "--force-phosphor".into()]),
     ];
     for (name, mut args) in cases {
         args.extend(["--size".into(), "800x600".into()]);

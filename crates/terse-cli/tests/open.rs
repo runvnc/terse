@@ -136,7 +136,7 @@ impl Sys {
         }
         node.set_records(terse_net::Records::in_data_dir(&data_dir));
         let ids = builtin::install(node.store(), &setup.extra).unwrap();
-        let shell = Image::parse(builtin::SHELL).unwrap();
+        let shell = Image::parse(builtin::TILES).unwrap();
         let identity = ProgramId { publisher: [0; 32], name: shell.title.clone() };
         // A session that publishes to a live relay hears its own entry
         // back when the relay sends it, a moment that differs from run to
@@ -501,7 +501,7 @@ fn sketch_round_trip_between_hosts() {
     let ids = builtin::install(node.store(), &[]).unwrap();
     let mut content = ContentService::start_with_consent(node, Consent::Deny);
     content.wait_caught_up(Duration::from_secs(10)).unwrap();
-    let shell = Image::parse(builtin::SHELL).unwrap();
+    let shell = Image::parse(builtin::TILES).unwrap();
     let mut system = System::new(&shell, true, ids);
     system.set_shell_identity(Some(ProgramId { publisher: [0; 32], name: shell.title.clone() }));
     let headless = HeadlessSystem::new(Some(content), Script::parse("2 press enter\n20 press enter\n").unwrap());

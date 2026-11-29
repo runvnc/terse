@@ -560,7 +560,15 @@ fn run(args: &[String]) -> Result<ExitCode, String> {
         }
         None => None,
     };
+    // `--shell desktop`, `--shell tiles`: a built-in shell by name (a file
+    // of that name is an image as before).
+    let named_shell = match args.positional.as_slice() {
+        [name] if shell && !std::path::Path::new(name).exists() => builtin::shell_named(name),
+        _ => None,
+    };
+    let builtin_shell = named_shell.is_some() || (shell && args.positional.is_empty());
     let image = match (args.positional.as_slice(), &snapshot) {
+        _ if named_shell.is_some() => Image::parse(named_shell.unwrap()).map_err(|e| format!("built-in shell: {e}"))?,
         ([], _) if shell => Image::parse(builtin::SHELL).map_err(|e| format!("built-in shell: {e}"))?,
         ([], Some(s)) => load_image(&to_hex(&s.image_id()), &mut net)?,
         _ => load_image(args.one_positional()?, &mut net)?,
@@ -635,7 +643,7 @@ fn run(args: &[String]) -> Result<ExitCode, String> {
         None => System::with_machine(Machine::with_grants(&image, grants.clone())),
     };
     // The built-in shell has the identity of a built-in (SPEC §machines.calls).
-    if shell && args.positional.is_empty() {
+    if builtin_shell {
         system.set_shell_identity(Some(terse_core::ProgramId { publisher: [0; 32], name: image.title.clone() }));
     }
     // SPEC §machines.snapshots: the shell's snapshots, as this host has them.

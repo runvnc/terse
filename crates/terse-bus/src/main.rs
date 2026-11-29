@@ -87,6 +87,8 @@ in the record's directory). --version prints this program's name, version and bu
 struct Opts {
     image: Option<String>,
     shell: bool,
+    /// `--shell tiles`, `--shell desktop`: a built-in shell by name.
+    builtin_shell: Option<&'static [u8]>,
     builtins: Vec<String>,
     frames: Option<u64>,
     events: Option<String>,
@@ -140,6 +142,7 @@ fn parse(args: Vec<String>) -> Result<Opts, String> {
     let mut o = Opts {
         image: None,
         shell: false,
+        builtin_shell: None,
         builtins: Vec::new(),
         frames: None,
         events: None,
@@ -452,11 +455,21 @@ fn run(args: Vec<String>) -> Result<ExitCode, String> {
         Some(p) => Some(Snapshot::decode(&read(p)?).map_err(|e| format!("{}: {e}", p.display()))?),
         None => None,
     };
-    // The image: a file; the built-in shell; or a snapshot's, from the store.
+    // The image: a file; a built-in shell (`--shell tiles` or `desktop`;
+    // with no name, the tiling shell: this host does not fill 3D faces); or
+    // a snapshot's, from the store.
     let store_dir = opts.content.store.clone().or_else(terse_net::default_store_dir);
+    if opts.shell
+        && let Some(name) = opts.image.as_deref()
+        && !Path::new(name).exists()
+        && let Some(b) = builtin::shell_named(name)
+    {
+        opts.builtin_shell = Some(b);
+        opts.image = None;
+    }
     let image_bytes = match (&opts.image, &snapshot) {
         (Some(p), _) => read(Path::new(p))?,
-        (None, _) if opts.shell => builtin::SHELL.to_vec(),
+        (None, _) if opts.shell => opts.builtin_shell.unwrap_or(builtin::TILES).to_vec(),
         (None, Some(s)) => {
             let store = BlobStore::open(store_dir.as_ref().ok_or("no store directory (use --store)")?, None).map_err(|e| e.to_string())?;
             store.read(&s.image_id()).map_err(|e| e.to_string())?.ok_or("the snapshot's image is not in the store")?

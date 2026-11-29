@@ -130,7 +130,7 @@ fn records_from_runs() {
     let events = u.data.path().join("l.events");
     std::fs::write(&events, "2 press l\n").unwrap();
     let data = u.data.path().to_str().unwrap();
-    u.ok(&["run", "--shell", "--frames", "5", "--events", events.to_str().unwrap(), "--data", data]);
+    u.ok(&["run", "--shell", "tiles", "--frames", "5", "--events", events.to_str().unwrap(), "--data", data]);
     let list = u.records(&["list"]);
     assert_eq!(String::from_utf8_lossy(&list.stdout), "builtin:shell  1 records, 2 bytes\n");
     let one = u.records(&["list", "builtin:shell"]);
@@ -139,10 +139,10 @@ fn records_from_runs() {
     assert_eq!(show.stdout, [2, 2], "the grid, chosen with L");
     // The same image run from a file is another owner.
     let shell = u.data.path().join("shell.terse");
-    std::fs::write(&shell, terse_net::builtin::SHELL).unwrap();
+    std::fs::write(&shell, terse_net::builtin::TILES).unwrap();
     u.ok(&["run", "--shell", shell.to_str().unwrap(), "--frames", "5", "--events", events.to_str().unwrap(), "--data", data]);
     let list = String::from_utf8(u.records(&["list"]).stdout).unwrap();
-    let image = format!("image:{}", to_hex(&blob_id(terse_net::builtin::SHELL)));
+    let image = format!("image:{}", to_hex(&blob_id(terse_net::builtin::TILES)));
     assert_eq!(list, format!("builtin:shell  1 records, 2 bytes\n{image}  1 records, 2 bytes\n"));
     // Delete; errors.
     assert!(u.records(&["delete", &image, "layout"]).status.success());

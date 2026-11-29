@@ -202,7 +202,7 @@ fn a_slow_machine_of_the_shell_is_halted_not_the_shell() {
     let events = dir.path().join("start-hello.events");
     std::fs::write(&events, "2 press down\n3 press down\n4 press down\n5 press enter\n").unwrap();
     let events_s = events.display().to_string();
-    let out = w.host(dir.path(), &["--selftest", "--shell", "--frames", "450", "--events", &events_s], &[("TERSE_HOST_SLOW", "machine1:40:120")]);
+    let out = w.host(dir.path(), &["--selftest", "--shell", "tiles", "--frames", "450", "--events", &events_s], &[("TERSE_HOST_SLOW", "machine1:40:120")]);
     let err = text(&out.stderr);
     let lines = record_lines(dir.path());
     assert!(out.status.success(), "the shell is not stopped: {err}");
@@ -349,7 +349,7 @@ fn the_built_in_programs_trip_nothing_in_600_frames() {
         .iter()
         .map(|p| (p.to_string(), vec!["--selftest".to_string(), program(p), "--frames".into(), "600".into()]))
         .collect();
-    runs.push(("shell".into(), vec!["--selftest".into(), "--shell".into(), "--frames".into(), "600".into()]));
+    runs.push(("shell".into(), vec!["--selftest".into(), "--shell".into(), "tiles".into(), "--frames".into(), "600".into()]));
     for (name, args) in runs {
         let d = dir.path().join(&name);
         let args: Vec<&str> = args.iter().map(String::as_str).collect();

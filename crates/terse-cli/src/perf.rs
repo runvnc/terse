@@ -466,7 +466,7 @@ fn shell_rows(rows: &mut Vec<Row>, runs: usize) -> Result<(), String> {
         let store = BlobStore::open(&dir, None).map_err(|e| e.to_string())?;
         let builtins = builtin::install(&store, &[])?;
         let content = service(&dir, &Net::None, None)?;
-        let image = Image::parse(builtin::SHELL).map_err(|e| e.to_string())?;
+        let image = Image::parse(builtin::TILES).map_err(|e| e.to_string())?;
         let mut system = System::new(&image, true, builtins);
         let script = Script::parse("2 press down\n3 press down\n4 press enter\n")?;
         let mut headless = HeadlessSystem::new(Some(content), script).realtime();

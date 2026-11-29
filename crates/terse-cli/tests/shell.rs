@@ -605,7 +605,7 @@ fn cli_dump_matches() {
     let events = dir.path().join("four.events");
     std::fs::write(&events, FOUR).unwrap();
     let out = common::terse_command()
-        .args(["run", "--shell", "--frames", "45", "--dump", "--hash-all", "--events"])
+        .args(["run", "--shell", "tiles", "--frames", "45", "--dump", "--hash-all", "--events"])
         .arg(&events)
         .arg("--store")
         .arg(dir.path().join("store"))

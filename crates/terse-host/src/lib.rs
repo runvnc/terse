@@ -98,7 +98,7 @@ const PHOSPHOR_FRAMES: u64 = 600;
 const SYNC_DEADLINE: Duration = Duration::from_secs(60);
 
 const USAGE: &str = "usage:
-  terse-host [<image|id|link> | --shell <image|id>] [--builtin <image|id>]... [--demo] [--relay ws://...|none]...
+  terse-host [<image|id|link> | --shell <image|id|desktop|tiles>] [--builtin <image|id>]... [--demo] [--relay ws://...|none]...
              [--no-feed-relays] [--no-prefetch] [--no-program-download] [--consent ask|allow|deny] [--store <dir>]
              [--config <dir>] [--data <dir>] [--no-trails] [--force-phosphor] [--size <W>x<H>]
              [--parallax off|pointer|always] [--eye <dx>,<dy>] [--panels perspective|flat|auto] [--volume <0-100>] [--mute]
@@ -159,10 +159,14 @@ const USAGE: &str = "usage:
   screen of ink: no smear; a third: no halo; two fifths: plain lines, as SPEC §vector.phosphor
   allows), and in a window also after 3 frames in a row that took longer than a frame to draw (one
   level more each time; one less after 120 quick frames); --no-shed keeps the whole look always.
-  With no image, runs the shell built into terse-host (programs/shell, SPEC §machines): it starts the
-  built-in programs (reader, sparks, fetch, hello, sketch, holo, reports, reef, sheet, soft-reader, stillwind, arcelite, and each --builtin image) as machines of their
-  own and shows them as tiles. F12, the home key, gives the keyboard back to the shell (its
-  launcher); F12 never reaches a program. F10 opens and closes the host's own screens: your
+  With no image, runs the shell built into terse-host, the desktop (programs/desktop, SPEC
+  §machines): it starts the built-in programs (reader, sparks, fetch, hello, sketch, holo, reports,
+  reef, sheet, soft-reader, stillwind, arcelite, lowbell, and each --builtin image) as machines of
+  their own, each in a window, with four workspaces and a front panel. --shell tiles runs the
+  earlier tiling shell (programs/shell) instead, --shell desktop the desktop. F12, the home key,
+  gives the keyboard back to the shell; F12 never reaches a program. In a system the host also
+  keeps Alt+Tab, Alt+F4, Alt+Space and Ctrl+Alt+Left/Right for the shell: each acts as the home
+  key and its home event carries the key. F10 opens and closes the host's own screens: your
   signature (key), profile, publishing, the feeds you follow and your relays, without a
   terminal (README, Getting started). --shell <image> runs another image as the shell; with
   --screenshot and --selftest, --shell alone is the built-in shell. <image> alone runs that image
@@ -209,7 +213,9 @@ const USAGE: &str = "usage:
   --3d-fill: fill 3D faces (v3_face3/v3_face4) using the dominant colour of edges touching each
   face's vertices; implies --3d-shade unless --no-3d-shade is given. --3d-shade / --no-3d-shade:
   enable or disable studio key+hemisphere lighting on filled 3D faces. --3d-shadows: cast shadows
-  between 3D faces and soft drop shadows behind elevated 3D panels. Text is drawn with the built-in fonts and
+  between 3D faces and soft drop shadows behind elevated 3D panels. All three are on for the
+  built-in desktop shell (its frames and front panel are 3D faces); --no-3d-fill and
+  --no-3d-shadows turn them off (it then shows them as line art). Text is drawn with the built-in fonts and
   those <config>/fonts names (`terse fonts`; README, Fonts), loaded at start; --version lists them.
   --bench-render runs the image (or the system) headless like --screenshot, with the page's scroll
   animated as in a window, and draws every frame offscreen with the chosen renderer, timing only the
@@ -248,7 +254,7 @@ pub fn run(args: Vec<String>) -> Result<ExitCode, String> {
     let mut frames = None;
     let mut size = None;
     let (mut selftest, mut csv, mut no_trails, mut force_phosphor) = (false, None, false, false);
-    let (mut fill_3d, mut shade_3d, mut shadows_3d) = (false, None::<bool>, false);
+    let (mut fill_3d, mut shade_3d, mut shadows_3d) = (None::<bool>, None::<bool>, None::<bool>);
     let mut version = false;
     let mut hardware_check = false;
     let mut sound_check = false;
@@ -351,13 +357,15 @@ pub fn run(args: Vec<String>) -> Result<ExitCode, String> {
             }
             "--mute" => mute = true,
             "--force-phosphor" => force_phosphor = true,
-            "--3d-fill" => fill_3d = true,
+            "--3d-fill" => fill_3d = Some(true),
+            "--no-3d-fill" => fill_3d = Some(false),
             "--3d-shade" => {
-                fill_3d = true;
+                fill_3d = Some(true);
                 shade_3d = Some(true);
             }
             "--no-3d-shade" => shade_3d = Some(false),
-            "--3d-shadows" => shadows_3d = true,
+            "--3d-shadows" => shadows_3d = Some(true),
+            "--no-3d-shadows" => shadows_3d = Some(false),
             "--csv" => csv = Some(PathBuf::from(it.next().ok_or(USAGE)?)),
             "--relay" => relays.push(it.next().ok_or(USAGE)?),
             "--relay-authority" => local::add_relay_authority(Path::new(&it.next().ok_or(USAGE)?)),
@@ -390,11 +398,24 @@ pub fn run(args: Vec<String>) -> Result<ExitCode, String> {
     for (name, value) in &look_args {
         look.set_option(name, value.as_deref())?;
     }
-    fill3d::set(fill3d::Fill3d {
-        fill: fill_3d,
-        shade: shade_3d.unwrap_or(fill_3d),
-        shadows: shadows_3d,
-    });
+    // The 3D fill, shading and shadows: as the options say; for the
+    // built-in desktop (below) on unless they say otherwise.
+    let fill_options = move |desktop: bool| {
+        let fill = fill_3d.unwrap_or(desktop);
+        fill3d::Fill3d { fill, shade: shade_3d.unwrap_or(fill), shadows: shadows_3d.unwrap_or(desktop) }
+    };
+    fill3d::set(fill_options(false));
+    // `--shell desktop` or `--shell tiles`: a built-in shell by name (a
+    // file of that name is an image as before).
+    let mut builtin_shell = builtin::SHELL;
+    if shell_flag
+        && let Some(name) = image_path.as_deref()
+        && !Path::new(name).exists()
+        && let Some(b) = builtin::shell_named(name)
+    {
+        builtin_shell = b;
+        image_path = None;
+    }
     if version {
         // The fonts this host would draw with (README "Fonts").
         let config = config.clone().or_else(default_config_dir);
@@ -602,9 +623,14 @@ pub fn run(args: Vec<String>) -> Result<ExitCode, String> {
     };
     let bytes = match (&image_path, link_bytes) {
         (_, Some(bytes)) => bytes,
-        (None, None) => builtin::SHELL.to_vec(),
+        (None, None) => builtin_shell.to_vec(),
         (Some(p), None) => image_bytes(p, &mut node)?,
     };
+    // The desktop's look is the 3D fill's: on for it unless the options
+    // say otherwise.
+    if image_path.is_none() && bytes == builtin::DESKTOP {
+        fill3d::set(fill_options(true));
+    }
     let image = Image::parse(&bytes).map_err(|e| format!("{path}: {e}"))?;
     // SPEC §machines.calls: the built-in programs, in the store for the shell.
     let mut builtins = Vec::new();
