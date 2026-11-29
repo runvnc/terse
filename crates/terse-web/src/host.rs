@@ -101,15 +101,17 @@ impl Driver for WebDriver<'_> {
             MachineIo { page: PageInput::new(Box::new(layouter)), shown, completions: Vec::new(), random }
         });
         let events = io.page.events(machine.page(), &events);
-        let completions = std::mem::take(&mut io.completions);
+        let mut completions = std::mem::take(&mut io.completions);
+        completions.extend(self.content.take_ready(who.serial));
         let input = FrameInput { events: &events, unix_time: self.unix_time, random: &io.random, completions: &completions, controllers };
         let result = machine.run_frame(&input);
         fill_random(&mut io.random[..result.random_used.min(RANDOM_PER_FRAME)]);
         io.page.after_frame(machine.page());
         for request in machine.take_content_requests() {
             let handle = request.handle;
-            let outcome = self.content.answer(machine, request);
-            io.completions.push(Completion { handle, outcome });
+            if let Some(outcome) = self.content.submit(who.serial, machine, request, self.unix_time) {
+                io.completions.push(Completion { handle, outcome });
+            }
         }
         if let Some(t) = machine.take_copied() {
             *self.copied = Some(t);
@@ -267,7 +269,7 @@ pub enum Start<'a> {
 
 pub struct Host {
     pub system: System,
-    content: Content,
+    pub content: Content,
     io: HashMap<u32, MachineIo>,
     images: Vec<(u32, Result<Image, StartFailure>)>,
     pub input: Input,
@@ -342,6 +344,7 @@ impl Host {
         };
         let none = Controller { connected: false, buttons: 0, left: (0, 0), right: (0, 0) };
         let done = self.system.frame(&events, [none; CONTROLLERS], &mut driver);
+        self.content.tick();
         self.used.clear();
         self.used.extend(done.shell.map(|r| (0, r.used)));
         self.used.extend(done.children.iter().map(|(h, r)| (*h, r.used)));

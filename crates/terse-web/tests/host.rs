@@ -120,3 +120,42 @@ fn deterministic() {
     };
     assert_eq!(hashes(), hashes());
 }
+
+#[test]
+fn persistence_and_relay_protocol() {
+    use terse_web::content::Content;
+    use terse_web::net;
+
+    // 1. Entry signing & strict Ed25519 verification (+ tamper rejection).
+    let seed = [0x42u8; 32];
+    let pk = net::public_key(&seed);
+    let body = b"hello tersenet from browser";
+    let blob_id = *blake3::hash(body).as_bytes();
+    let signed = net::sign_entry(&seed, 1, 1_700_000_000, 1, body.len() as u32, &blob_id, &[0; 32], b"Browser Post")
+        .expect("signed entry must verify");
+    let mut tampered = signed.clone();
+    tampered[0] ^= 1;
+    assert!(tersenet::verify_entry(&tampered).is_err());
+
+    // 2. Relay ENTRY push + persistence op emission + hydration round-trip.
+    let mut c = Content::default();
+    c.hydrate_identity(seed);
+    c.hydrate_sub(pk);
+    let mut frame = vec![net::ENTRY];
+    frame.extend_from_slice(&signed);
+    c.ws_recv(&frame);
+    let ops = c.take_persist();
+    assert!(!ops.is_empty() && ops[0] == net::OP_PUT_ENTRY, "pushed entry emits OP_PUT_ENTRY");
+
+    // 3. Reconnect re-subscribes followed feeds.
+    c.ws_set_connected(true);
+    let sub_msg = c.poll_ws_out().expect("reconnect emits SUBSCRIBE");
+    assert_eq!(sub_msg[0], net::SUBSCRIBE);
+    assert_eq!(&sub_msg[5..37], &pk);
+
+    // 4. Record hydration round-trip.
+    let mut c2 = Content::default();
+    c2.hydrate_record(b"owner".to_vec(), b"cmdr".to_vec(), b"JAMESON".to_vec());
+    c2.hydrate_blob(body.to_vec());
+    assert_eq!(c2.get(&blob_id), Some(&body[..]));
+}

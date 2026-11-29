@@ -116,7 +116,7 @@ fn site_has_the_try_page() {
     assert!(!page.contains("terse-web.wasm") && !page.contains("try-content.bin"), "nothing heavy before Start");
     let js = String::from_utf8(read("try.js")).unwrap();
     assert!(js.contains("\"terse-web.wasm\"") && js.contains("\"try-content.bin\""));
-    assert!(page.len() + js.len() < 40_000, "the page is small");
+    assert!(page.len() + js.len() < 50_000, "the page is small");
     let wasm = read("terse-web.wasm");
     assert!(wasm.starts_with(b"\0asm"));
     let content = read("try-content.bin");

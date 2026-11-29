@@ -14,6 +14,15 @@ main.try { max-width: 60em; }
 .terse-demo .bar { display: flex; gap: 1em; align-items: center; flex-wrap: wrap; font-size: .875em; color: var(--mute); margin-top: .4em; }
 .terse-demo .bar .status { flex: 1 1 auto; }
 .terse-demo:not(.running) .bar .controls { display: none; }
+.terse-demo .consent { display: none; align-items: center; gap: .75em; margin-top: .5em; padding: .5em .75em; border: 1px solid #d4a72c; border-radius: 4px; background: var(--box); font-size: .875em; }
+.terse-demo .consent.show { display: flex; }
+.terse-demo .consent .msg { flex: 1 1 auto; }
+.terse-demo .net-panel { display: none; flex-wrap: wrap; gap: .6em 1em; align-items: center; margin-top: .5em; padding: .6em .75em; border: 1px solid var(--rule); border-radius: 4px; background: var(--box); font-size: .85em; }
+.terse-demo .net-panel.show { display: flex; }
+.terse-demo .net-panel input[type="text"] { font: inherit; padding: .25em .5em; border: 1px solid var(--rule); border-radius: 4px; background: var(--bg); color: var(--fg); width: 22em; max-width: 100%; }
+.terse-demo .net-dot { display: inline-block; width: .6em; height: .6em; border-radius: 50%; background: #888; vertical-align: middle; margin-right: .3em; }
+.terse-demo .net-dot.on { background: #3fb950; }
+.terse-demo .net-dot.wait { background: #d4a72c; }
 </style>
 <article>
 <h1>Try Tersenet in your browser</h1>
@@ -41,10 +50,19 @@ main.try { max-width: 60em; }
 <label><input type="checkbox" class="trails" checked> Afterglow</label>
 <label><input type="checkbox" class="fill3d" checked> 3D Fill</label>
 <label><input type="checkbox" class="parallax" checked> Parallax</label>
-<label><input type="checkbox" class="sound" checked> Sound</label></span></div>
+<label><input type="checkbox" class="sound" checked> Sound</label>
+<button type="button" class="net-toggle"><span class="net-dot"></span>Network</button></span></div>
+<div class="consent"><span class="msg"></span><button type="button" class="allow">Allow</button><button type="button" class="refuse">Refuse</button></div>
+<div class="net-panel">
+  <label>Relay: <input type="text" class="relay-url" value="wss://relay.tersenet.org" spellcheck="false"></label>
+  <button type="button" class="relay-apply">Connect</button>
+  <span class="net-state">Offline</span>
+  <span class="feed-id" title="Your browser Ed25519 feed key (saved in IndexedDB)"></span>
+  <button type="button" class="clear-idb">Clear Saved Data</button>
+</div>
 </div>
 
-<p>This is the real machine: terse-core, compiled to WebAssembly, running each program at 60 frames a second within its fixed budget. In the browser it has no network, and the page is set in your browser's fonts.</p>
+<p>This is the real machine: terse-core, compiled to WebAssembly, running each program at 60 frames a second within its fixed budget. Your saved records, blobs, feed key, and subscriptions persist in IndexedDB, and WebSocket relays connect directly over <code>wss://</code>.</p>
 
 <h2>Why run it locally</h2>
 <ul>

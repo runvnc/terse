@@ -26,6 +26,7 @@ pub mod draw;
 pub mod fill3d;
 pub mod host;
 pub mod keys;
+pub mod net;
 
 use std::cell::RefCell;
 use std::collections::HashMap;
@@ -43,6 +44,10 @@ struct State {
     parallax: bool,
     audio: [i16; 2 * terse_core::sound::FRAME_SAMPLES],
     has_audio: bool,
+    persist_buf: Vec<u8>,
+    ws_out_buf: Vec<u8>,
+    consent_buf: Vec<u8>,
+    feed_key_buf: [u8; 32],
 }
 
 impl Default for State {
@@ -58,6 +63,10 @@ impl Default for State {
             parallax: true,
             audio: [0; 2 * terse_core::sound::FRAME_SAMPLES],
             has_audio: false,
+            persist_buf: Vec::new(),
+            ws_out_buf: Vec::new(),
+            consent_buf: Vec::new(),
+            feed_key_buf: [0; 32],
         }
     }
 }
@@ -303,4 +312,202 @@ pub extern "C" fn tw_take_copied() -> usize {
 #[unsafe(no_mangle)]
 pub extern "C" fn tw_copied() -> *const u8 {
     with(|s| s.copied.as_ptr())
+}
+
+// ---- IndexedDB Hydration & Persistence ------------------------------------
+
+/// Enables interactive browser consent prompts (1) or refuses all (0).
+#[unsafe(no_mangle)]
+pub extern "C" fn tw_set_consent_interactive(on: u32) {
+    with(|s| {
+        if let Some(h) = &mut s.host {
+            h.content.consent_interactive = on != 0;
+        }
+    });
+}
+
+/// Ensures an Ed25519 feed identity exists (generating a fresh seed via
+/// `tw_random` if none was hydrated) and stores the 32-byte public key.
+#[unsafe(no_mangle)]
+pub extern "C" fn tw_ensure_identity() -> *const u8 {
+    with(|s| {
+        let mut seed = [0u8; 32];
+        host::fill_random(&mut seed);
+        if let Some(h) = &mut s.host {
+            s.feed_key_buf = h.content.ensure_identity(seed);
+        }
+        s.feed_key_buf.as_ptr()
+    })
+}
+
+/// # Safety: pointers name memory from `tw_alloc`.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn tw_hydrate_record(
+    owner: *const u8,
+    owner_len: usize,
+    name: *const u8,
+    name_len: usize,
+    data: *const u8,
+    data_len: usize,
+) {
+    let o = unsafe { bytes(owner, owner_len) }.to_vec();
+    let n = unsafe { bytes(name, name_len) }.to_vec();
+    let d = unsafe { bytes(data, data_len) }.to_vec();
+    with(|s| {
+        if let Some(h) = &mut s.host {
+            h.content.hydrate_record(o, n, d);
+        }
+    });
+}
+
+/// # Safety: pointer names memory from `tw_alloc`.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn tw_hydrate_blob(data: *const u8, data_len: usize) {
+    let d = unsafe { bytes(data, data_len) }.to_vec();
+    with(|s| {
+        if let Some(h) = &mut s.host {
+            h.content.hydrate_blob(d);
+        }
+    });
+}
+
+/// # Safety: pointer names 32 bytes from `tw_alloc`.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn tw_hydrate_identity(seed: *const u8, seed_len: usize) {
+    let b = unsafe { bytes(seed, seed_len) };
+    if b.len() != 32 {
+        return;
+    }
+    let mut arr = [0u8; 32];
+    arr.copy_from_slice(b);
+    with(|s| {
+        if let Some(h) = &mut s.host {
+            h.content.hydrate_identity(arr);
+            s.feed_key_buf = net::public_key(&arr);
+        }
+    });
+}
+
+/// # Safety: pointer names 32 bytes from `tw_alloc`.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn tw_hydrate_sub(feed: *const u8, feed_len: usize) {
+    let b = unsafe { bytes(feed, feed_len) };
+    if b.len() != 32 {
+        return;
+    }
+    let mut arr = [0u8; 32];
+    arr.copy_from_slice(b);
+    with(|s| {
+        if let Some(h) = &mut s.host {
+            h.content.hydrate_sub(arr);
+        }
+    });
+}
+
+/// # Safety: pointer names memory from `tw_alloc`.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn tw_hydrate_entry(entry: *const u8, entry_len: usize) {
+    let d = unsafe { bytes(entry, entry_len) }.to_vec();
+    with(|s| {
+        if let Some(h) = &mut s.host {
+            h.content.hydrate_entry(d);
+        }
+    });
+}
+
+/// # Safety: pointers name memory from `tw_alloc`.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn tw_hydrate_nick(feed: *const u8, feed_len: usize, name: *const u8, name_len: usize) {
+    let f = unsafe { bytes(feed, feed_len) };
+    if f.len() != 32 {
+        return;
+    }
+    let mut arr = [0u8; 32];
+    arr.copy_from_slice(f);
+    let n = String::from_utf8_lossy(unsafe { bytes(name, name_len) }).into_owned();
+    with(|s| {
+        if let Some(h) = &mut s.host {
+            h.content.hydrate_nick(arr, n);
+        }
+    });
+}
+
+/// Drains queued persistence ops for IndexedDB; returns byte length (0: none).
+#[unsafe(no_mangle)]
+pub extern "C" fn tw_persist_take() -> usize {
+    with(|s| {
+        s.persist_buf = s.host.as_mut().map_or_else(Vec::new, |h| h.content.take_persist());
+        s.persist_buf.len()
+    })
+}
+
+#[unsafe(no_mangle)]
+pub extern "C" fn tw_persist_ptr() -> *const u8 {
+    with(|s| s.persist_buf.as_ptr())
+}
+
+// ---- WebSocket Relay Bridge -----------------------------------------------
+
+#[unsafe(no_mangle)]
+pub extern "C" fn tw_ws_state(connected: u32) {
+    with(|s| {
+        if let Some(h) = &mut s.host {
+            h.content.ws_set_connected(connected != 0);
+        }
+    });
+}
+
+/// # Safety: pointer names memory from `tw_alloc`.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn tw_ws_recv(ptr: *const u8, len: usize) {
+    let data = unsafe { bytes(ptr, len) };
+    with(|s| {
+        if let Some(h) = &mut s.host {
+            h.content.ws_recv(data);
+        }
+    });
+}
+
+/// Pops the next outbound binary relay message; returns byte length (0: none).
+#[unsafe(no_mangle)]
+pub extern "C" fn tw_ws_poll() -> usize {
+    with(|s| {
+        s.ws_out_buf = s.host.as_mut().and_then(|h| h.content.poll_ws_out()).unwrap_or_default();
+        s.ws_out_buf.len()
+    })
+}
+
+#[unsafe(no_mangle)]
+pub extern "C" fn tw_ws_out_ptr() -> *const u8 {
+    with(|s| s.ws_out_buf.as_ptr())
+}
+
+// ---- Interactive Consent Bridge -------------------------------------------
+
+/// Returns the UTF-8 byte length of the active consent prompt (0: none).
+#[unsafe(no_mangle)]
+pub extern "C" fn tw_consent_prompt() -> usize {
+    with(|s| {
+        s.consent_buf = s
+            .host
+            .as_ref()
+            .and_then(|h| h.content.consent_prompt())
+            .map(|p| p.as_bytes().to_vec())
+            .unwrap_or_default();
+        s.consent_buf.len()
+    })
+}
+
+#[unsafe(no_mangle)]
+pub extern "C" fn tw_consent_ptr() -> *const u8 {
+    with(|s| s.consent_buf.as_ptr())
+}
+
+#[unsafe(no_mangle)]
+pub extern "C" fn tw_consent_reply(allow: u32) {
+    with(|s| {
+        if let Some(h) = &mut s.host {
+            h.content.consent_reply(allow != 0);
+        }
+    });
 }
