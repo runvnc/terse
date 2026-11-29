@@ -1647,7 +1647,7 @@ static void beam_draw(void)
  * detail. */
 
 #define DETAIL_SLOTS 4
-#define DETAIL_QUOTA 6144            /* bytes of detail copied in one frame */
+#define DETAIL_QUOTA 16384           /* bytes of detail copied in one frame (all of one: about 9% of a frame) */
 #define DETAIL_SIZE ((DETAIL_MAX + 3) & ~3)
 enum { DS_EMPTY, DS_LOADING, DS_READY, DS_FAILED };
 static uint32_t detail_mem[DETAIL_SLOTS][DETAIL_SIZE / 4];
