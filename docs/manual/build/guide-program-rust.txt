@@ -48,6 +48,6 @@ The screen is the C program's, word for word, and the `esc.txt` of the last page
 
 ## What you have now
 
-The same program in Rust, built, run and tested the same way. It is `examples/program/rust/hello.rs` in the Tersenet sources. Next, draw and react to keys: [Draw a line and read a key](terse:3bd5b9aa240a10fce66067f5e5b10bf1b8319989844dd46e1d9b222282220946), in C, then in Rust.
+The same program in Rust, built, run and tested the same way. It is `examples/program/rust/hello.rs` in the Tersenet sources. Next, draw and react to keys: [Draw a line and read a key](terse:315650a71188a492cbd2e96ea9c7a8739d8b826d9091fb7d74e36e16db3bb105), in C, then in Rust.
 
-What the runtime gives, what things cost and how to build a larger program with cargo is in [Rust programs](terse:643de017975d1351682d0fce24d8510c29dc157be1ac68d4f7cad3503cf19662).
+What the runtime gives, what things cost and how to build a larger program with cargo is in [Rust programs](terse:b39c98e6bf0ff26e3c7c8c3eb4d13955f35c86e97335ab02f8378c1dcf12b10c).

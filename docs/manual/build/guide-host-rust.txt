@@ -14,7 +14,7 @@ A program file (`.terse`) is a 32-byte header, two bytes for each device the pro
 | 10 | 1 | the number of devices, at most 16 |
 | 32 | 2 each | each device: its slot and version (`80h`: optional) |
 
-Bytes 11 to 31 hold a title, which a host does not need. The rest is in [The Terse32 machine](terse:c69345d0c7c5c9f24e505b925d851aac44d33220bb280506fb39c7edeb3654f1), "The image format".
+Bytes 11 to 31 hold a title, which a host does not need. The rest is in [The Terse32 machine](terse:020de88c9e0d0f65438a7e74a52413eac90f861804e5b0e6d5dd3fb6a4020cc6), "The image format".
 
 ```rust from examples/host/rust/src/image.rs
 use crate::cpu::{Cpu, RAM_BASE, ROM_BASE, SP};
@@ -337,8 +337,8 @@ prints `186`. The reference gives the same: `terse run exit.terse --frames 1`, t
 
 ## What you have now
 
-A Terse32 processor that runs a program to its end: `cpu.rs` (219 lines), `decode.rs` (183), `image.rs` (54) and `bin/step1.rs` (25). Next, make it keep time: [Make a host in Rust, step 2: frames and the budget](terse:3fb4f62aa4657195a8a513cda43f540d932c9e0c8cd47bc6a81679ac1a592b9c).
+A Terse32 processor that runs a program to its end: `cpu.rs` (219 lines), `decode.rs` (183), `image.rs` (54) and `bin/step1.rs` (25). Next, make it keep time: [Make a host in Rust, step 2: frames and the budget](terse:6793f6b995a8891832505eab992032ba670dea0082f9d57cfc7615c12dd1d53e).
 
 - The same step in Go: "Make a host in Go, step 1: run a program to its end", the page before this one.
 - Full implementations: `native/core-c/cpu.c` (C) and `crates/terse-core/src/cpu.rs` (the reference).
-- The rules: [The Terse32 machine](terse:c69345d0c7c5c9f24e505b925d851aac44d33220bb280506fb39c7edeb3654f1), sections "CPU", "Memory map", "Reset state", "Stopping and faults", "The image format" and "Calls".
+- The rules: [The Terse32 machine](terse:020de88c9e0d0f65438a7e74a52413eac90f861804e5b0e6d5dd3fb6a4020cc6), sections "CPU", "Memory map", "Reset state", "Stopping and faults", "The image format" and "Calls".

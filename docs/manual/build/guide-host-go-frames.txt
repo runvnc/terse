@@ -192,8 +192,8 @@ prints `6`, as `terse run frames.terse --frames 10` does. Each pass of the loop 
 
 ## What you have now
 
-A machine that runs programs at exactly the reference's speed: `frames.go`, 90 lines, and `step2/main.go`, 32. Next, give it a screen: [Make a host in Go, step 3: a driver shows hello](terse:ae8552f47394f95a4348787cf9a0ab8f151362dca7f4b509550761573d0f888b).
+A machine that runs programs at exactly the reference's speed: `frames.go`, 90 lines, and `step2/main.go`, 32. Next, give it a screen: [Make a host in Go, step 3: a driver shows hello](terse:1a4a67deb914dbdeb698f8e776e201ead55e1c576277e88c456d42357278d6e9).
 
-- The same step in Rust: [Make a host in Rust, step 2: frames and the budget](terse:3fb4f62aa4657195a8a513cda43f540d932c9e0c8cd47bc6a81679ac1a592b9c).
+- The same step in Rust: [Make a host in Rust, step 2: frames and the budget](terse:6793f6b995a8891832505eab992032ba670dea0082f9d57cfc7615c12dd1d53e).
 - Full implementations: `native/core-c/main.c` (the frame loop) and `machine.c` (all ten System calls); the reference's `crates/terse-core/src/machine.rs` and `system.rs`.
-- The rules: [The Terse32 machine](terse:c69345d0c7c5c9f24e505b925d851aac44d33220bb280506fb39c7edeb3654f1), section "Frames and the budget"; [The system device (device 1)](terse:d82fda279d5dea1e077e192dfe84c922dcdfa3b8f38710ec16965a0aa6e7be0e); [Charges and limits](terse:09634702ff9ba8ea7156b40fce12e8c7c6f0f698b1a99ce270ca765adb740ccc).
+- The rules: [The Terse32 machine](terse:020de88c9e0d0f65438a7e74a52413eac90f861804e5b0e6d5dd3fb6a4020cc6), section "Frames and the budget"; [The system device (device 1)](terse:d82fda279d5dea1e077e192dfe84c922dcdfa3b8f38710ec16965a0aa6e7be0e); [Charges and limits](terse:09634702ff9ba8ea7156b40fce12e8c7c6f0f698b1a99ce270ca765adb740ccc).

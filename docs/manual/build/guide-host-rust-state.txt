@@ -176,7 +176,7 @@ This host runs `hello` and proves it, nothing more. The rest of a complete host,
 
 ## What you have now
 
-A host that runs Terse32 programs exactly as the reference does, and proves it: `state.rs`, 54 lines, `bin/step4.rs`, 51; 1,060 lines in all. Next, write a device as a separate program: [Make a device](terse:b5cacd78484ea4ab0eedafda0a353d912136b7d3616f62b1b06fa2841fd3dc82).
+A host that runs Terse32 programs exactly as the reference does, and proves it: `state.rs`, 54 lines, `bin/step4.rs`, 51; 1,060 lines in all. Next, write a device as a separate program: [Make a device](terse:6ba3ed306dcde9c4a2268747b0107006f18db5cfb39cf64e30f12989c37cefb9).
 
 - The same step in Go: "Make a host in Go, step 4: prove it exact", the page before this one.
-- The rules: [State, replay and conformance](terse:0b7b809abadeaf7db4fde23fea2333db9ff920cc381d98110e9de078ead92f42), sections "The state serialization", "The hash", "Snapshots" and "The conformance image"; the input in [Events and input](terse:34db407b7cf827ce0fa41da61d30ebc89c429c0c39462448a57de7325c23c221).
+- The rules: [State, replay and conformance](terse:783b951e72172323c08451ddf96ee783d63bd3007e9ac15f5ec090a7f5588946), sections "The state serialization", "The hash", "Snapshots" and "The conformance image"; the input in [Events and input](terse:34db407b7cf827ce0fa41da61d30ebc89c429c0c39462448a57de7325c23c221).

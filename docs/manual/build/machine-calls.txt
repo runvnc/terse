@@ -22,7 +22,7 @@ device's state). System and Machines calls cost 4.
 | `109h` | `device` | `a0` = device slot | its version, or `FFFF_FFFFh` if absent |
 | `10Ah` | `copy` | `a0` = text (read), `a1` = length, at most 65,536 | 0 (the host takes it only for the user's copy key, Enter or press) |
 
-[The terminal](terse:ab6ae503691b2eb1003ec6e5195a097d956788653952c726ed98181ce708979a), slot 2:
+[The terminal](terse:b8d5b4cfaf07752716d849aab6f67cc92b8182e616a32a448b13bbfe10c7adf6), slot 2:
 
 | `a7` | Call | Arguments | Result | Class |
 |---|---|---|---|---|
@@ -37,7 +37,7 @@ device's state). System and Machines calls cost 4.
 | `208h` | `palette_set` | `a0` = first entry, `a1` = buffer (read), `a2` = count | the count | deferred |
 | `209h` | `size` | none | `a0` = 80 columns, `a1` = 30 rows | deferred |
 
-[The 2D vector display](terse:704e89885beddc739913245ab28673b6af6ff7ce2c8eb36357ba9f990e950647), slot 3:
+[The 2D vector display](terse:7f3a6e15239d8bda9b08a40abebd80e0a01c886b1fa7d7cbca70afeac2d6d9b5), slot 3:
 
 | `a7` | Call | Arguments | Result | Class |
 |---|---|---|---|---|

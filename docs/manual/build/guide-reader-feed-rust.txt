@@ -145,4 +145,4 @@ A complete reader keeps its subscriptions and every entry it receives, lists the
 
 A Tersenet reader in Rust: it follows a feed, checks everything it receives against its signature and hash, and shows the articles.
 
-Next, if you want to go further: Tersenet can also carry small programs, run by the Terse32 virtual machine. Nothing so far needs it. [Write a program](terse:59d70f8005b5f9f5a5da390e4437d18c868b7c2f359e4caebeea19192244e750).
+Next, if you want to go further: Tersenet can also carry small programs, run by the Terse32 virtual machine. Nothing so far needs it. [Write a program](terse:e40017791a7145f8edede1d28807e77a58fad7043d2bcbc5db3cd09d023a9296).
