@@ -539,22 +539,27 @@ fn an_idle_gallery_draws_nothing() {
 }
 
 /// The software renderer redraws only what changed in a screen's image
-/// (the page's quads and the vector list's shapes that differ, compared
-/// from both ends of their lists: a walker's layer moved damages its old
-/// and new boxes). Over a walk in stillwind (its scenes in the store) and
-/// in painted-test, clean and then phosphor, every frame drawn so is
-/// pixel for pixel the frame drawn whole.
+/// (clean style: the page's quads and the vector list's shapes that
+/// differ, compared from both ends of their lists, so a walker's layer
+/// moved damages its old and new boxes; phosphor style: with the beams'
+/// light steady, only the text rows that changed). Over a walk in
+/// stillwind (its scenes in the store) and in painted-test, clean and then
+/// phosphor, typing in both, and over lowbell's typing, every frame drawn
+/// so is pixel for pixel the frame drawn whole.
 #[test]
 fn damaged_redraws_equal_whole_redraws() {
     let root = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../programs");
     let walk = "40 down left\n100 up left\n105 down up\n140 up up\n145 down right\n215 up right\n220 down down\n240 up down\n\
-                250 text phosphor\n251 press enter\n270 down left\n330 up left\n335 down right\n380 up right\n";
-    for name in ["stillwind", "painted-test"] {
+                250 text phosphor\n251 press enter\n270 down left\n330 up left\n335 down right\n380 up right\n\
+                400 text look\n404 press backspace\n420 text look\n421 press enter\n470 text hint\n";
+    let typing = "30 press enter\n34 press esc\n40 text look\n41 press enter\n120 text hint\n130 press backspace\n131 press backspace\n\
+                  180 text fill lantern\n181 press enter\n260 text abc\n";
+    for (name, events, frames) in [("stillwind", walk, 500), ("painted-test", walk, 500), ("lowbell", typing, 300)] {
         let image = std::fs::read(root.join(format!("{name}/{name}.terse"))).unwrap();
         let blobs: Vec<Vec<u8>> = std::fs::read_dir(root.join(format!("{name}/blobs")))
             .map(|d| d.flatten().map(|e| std::fs::read(e.path()).unwrap()).collect())
             .unwrap_or_default();
-        damaged_equals_whole(name, &image, &blobs, walk, 400);
+        damaged_equals_whole(name, &image, &blobs, events, frames);
     }
 }
 
@@ -594,6 +599,7 @@ fn damaged_equals_whole(name: &str, bytes: &[u8], blobs: &[Vec<u8>], events: &st
     for f in 0..frames {
         let done = headless.frame(&mut system);
         let ran: Vec<u32> = done.shell.iter().map(|_| 0).collect();
+        whole.redraw_whole();
         Display::update(&mut damaged, &system, size, &ran, &shown, None);
         Display::update(&mut whole, &system, size, &ran, &shown, None);
         whole.redraw_whole();
@@ -605,6 +611,8 @@ fn damaged_equals_whole(name: &str, bytes: &[u8], blobs: &[Vec<u8>], events: &st
         before = a;
         phosphor |= Display::shell_phosphor(&damaged);
     }
-    assert!(changed > 60, "{name}: only {changed} frames changed: the walk did not happen");
+    assert!(changed > 15, "{name}: only {changed} frames changed: the walk or the typing did not happen");
     assert!(phosphor, "{name}: the phosphor style was never shown");
+    eprintln!("{name}: {changed} frames changed, {} of them only the text's rows (phosphor)", damaged.text_only_frames());
+    assert!(damaged.text_only_frames() > 0, "{name}: the text was never drawn alone");
 }

@@ -227,6 +227,8 @@ pub struct SoftScreen {
     tube: Option<Tube>,
     /// The overlay drawn last over the phosphor picture.
     tube_overlay: u32,
+    /// The next picture of the phosphor put together whole (tests).
+    whole_next: bool,
     /// How the phosphor style is drawn (`--tube`, `--vignette`).
     look: Look,
     /// The sources of the machine's Surfaces (screen units), which give no
@@ -284,6 +286,7 @@ impl SoftScreen {
             drawn: Drawn::default(),
             tube: None,
             tube_overlay: 0,
+            whole_next: false,
             look: Look::default(),
             excluded: Vec::new(),
             grid_size: None,
@@ -345,11 +348,24 @@ impl SoftScreen {
         }
     }
 
+    /// Frames of the phosphor style in which only text rows were drawn
+    /// again (tests).
+    pub fn text_only_frames(&self) -> u64 {
+        self.mame.as_ref().map_or(0, |t| t.text_only_drawn)
+    }
+
     /// Draws the whole image again at the next render (clean style; the
     /// phosphor style's light is not touched): what a damaged redraw must
     /// equal, for tests.
     pub fn redraw_whole(&mut self) {
-        if !self.style.0 {
+        if self.style.0 {
+            // The phosphor's next frame computed whole (every bloom row),
+            // and the picture put together whole.
+            self.whole_next = true;
+            if let Some(t) = &mut self.mame {
+                t.whole_next = true;
+            }
+        } else {
             self.drawn.valid = false;
         }
     }
@@ -817,6 +833,31 @@ impl SoftScreen {
             self.page.quads.quads.len().hash(&mut h);
             h.finish()
         });
+        // The same, row by row (the cells and the cursor in each), and the
+        // rest (the palette, the page): the tube draws again only the rows
+        // that changed.
+        let (text_rows, text_base): (Option<Vec<u64>>, Option<u64>) = if layers.is_none() {
+            use std::hash::{Hash, Hasher};
+            let cells = if strokes_on { &self.light_cells } else { &self.cells };
+            let rows = (0..ROWS as usize)
+                .map(|r| {
+                    let mut h = cells[r * COLS..(r + 1) * COLS].iter().fold(r as u64, |h, c| super::mame::mix64(h, u64::from(c.slot) << 8 | u64::from(c.fg)));
+                    if !strokes_on && let Some((cc, cr)) = self.cursor.filter(|&(_, cr)| cr as usize == r) {
+                        h = super::mame::mix64(h, 1 << 40 | u64::from(cc));
+                        let _ = cr;
+                    }
+                    h
+                })
+                .collect();
+            let mut h = std::collections::hash_map::DefaultHasher::new();
+            self.palette.hash(&mut h);
+            strokes_on.hash(&mut h);
+            format!("{:?}", self.page.key((0.0, 0.0, rect.2, rect.3), true)).hash(&mut h);
+            self.page.quads.quads.len().hash(&mut h);
+            (Some(rows), Some(h.finish()))
+        } else {
+            (None, None)
+        };
         let grid = if strokes_on {
             Grid { cells: &self.light_cells, glyph_rows: &self.light_rows, cursor: None, ..self.grid(true) }
         } else {
@@ -826,7 +867,16 @@ impl SoftScreen {
             Some(l) => Text::Layers(l),
             None => Text::Cells { grid, page: &self.page.quads },
         };
-        let light = super::mame::Light { beams: &beams, text: &text, text_key, lin: &self.lin, dt: crate::phosphor::FRAME_SECONDS as f64, excluded: &excluded };
+        let light = super::mame::Light {
+            beams: &beams,
+            text: &text,
+            text_key,
+            text_rows: text_rows.as_deref(),
+            text_base,
+            lin: &self.lin,
+            dt: crate::phosphor::FRAME_SECONDS as f64,
+            excluded: &excluded,
+        };
         let changed = tube.frame(&light, pool);
         // The picture: the tube's top left is the rectangle's.
         let area = self.image.area;
@@ -842,11 +892,36 @@ impl SoftScreen {
         if changed || fresh {
             let rows = 0..size.1.min(area.height().saturating_sub(oy.max(0) as usize));
             let cols_fit = (ox.max(0) as usize + size.0) <= stride;
+            // Only the rows the tube drew again (the phosphor's bands that
+            // changed, the bloom they reach, the text's rows that changed):
+            // the rest of the picture is as it was.
+            let whole = std::mem::take(&mut self.whole_next);
+            let only = tube.drawn_rows.take().filter(|_| !fresh && !whole);
             if cols_fit && ox >= 0 && oy >= 0 {
-                tube.composite(&mut self.image.data, stride, ox as usize, oy as usize, rows, pool);
+                match &only {
+                    Some(runs) => {
+                        for r in runs {
+                            let r = r.start.max(rows.start)..r.end.min(rows.end);
+                            if !r.is_empty() {
+                                tube.composite(&mut self.image.data, stride, ox as usize, oy as usize, r, pool);
+                            }
+                        }
+                    }
+                    None => tube.composite(&mut self.image.data, stride, ox as usize, oy as usize, rows, pool),
+                }
             }
-            self.tube_overlay = u32::MAX;
-            self.damage.add(area);
+            match &only {
+                Some(runs) if self.overlay == 0 => {
+                    for r in runs {
+                        let y0 = area.y0 + oy.max(0) + r.start as i32;
+                        self.damage.add(IRect::new(area.x0, y0, area.x1, y0 + r.len() as i32).intersect(&area));
+                    }
+                }
+                _ => {
+                    self.tube_overlay = u32::MAX;
+                    self.damage.add(area);
+                }
+            }
         }
         self.mame = Some(tube);
         self.draw_overlay();

@@ -255,7 +255,7 @@ fn beam_lines<'a>(b: &'a mut BeamLines, lines: &[terse_core::Primitive], rect: (
     let none = super::phosphor::LightLayers { layers: Vec::new(), width: size.0, height: size.1, origin: (0, 0), extents: Vec::new() };
     let text = super::phosphor::Text::Layers(&none);
     let lin = super::phosphor::linear_table();
-    let light = super::mame::Light { beams: &beams, text: &text, text_key: Some(0), lin: &lin, dt: crate::phosphor::FRAME_SECONDS as f64, excluded: &[] };
+    let light = super::mame::Light { beams: &beams, text: &text, text_key: Some(0), text_rows: None, text_base: None, lin: &lin, dt: crate::phosphor::FRAME_SECONDS as f64, excluded: &[] };
     if t.frame(&light, pool) {
         t.composite(&mut b.picture, size.0, 0, 0, 0..size.1, pool);
     }

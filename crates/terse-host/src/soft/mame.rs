@@ -33,7 +33,7 @@
 //! (as `terse-dev-mame` does).
 
 use super::base::{Pool, pack};
-use super::phosphor::{BAND, Blocks, Mask, Text, text_light};
+use super::phosphor::{BAND, Blocks, Mask, Text, text_light_rows};
 use crate::mame::beams::BeamInstance;
 use crate::mame::params::{BLOOM_PASSES, Params};
 
@@ -435,6 +435,21 @@ pub struct Tube {
     hblocks: Blocks,
     bloom: [Vec<f32>; 2],
     bloom_m: [Vec<Mask>; 2],
+    /// The bloom as last finished (the blur passes work in `bloom`, a
+    /// window of rows at a time): what the picture is put together from.
+    bloom_out: Vec<f32>,
+    bloom_out_m: Vec<Mask>,
+    /// Each band of the phosphor's rows: a key of the beams that reach it,
+    /// and how many frames in a row it was the same. A band whose beams
+    /// stayed the same for `steady_frames` is at its fixed point and is
+    /// not drawn again; the time and what does not bloom are `global_key`.
+    band_keys: Vec<u64>,
+    band_same: Vec<u32>,
+    global_key: u64,
+    /// The next frame computed whole (the bloom over every row, the
+    /// picture put together whole): what the windowed frame must equal
+    /// (tests).
+    pub whole_next: bool,
     /// The bloom holds light (else it is all zero).
     bloom_lit: bool,
     oblocks: Blocks,
@@ -442,11 +457,15 @@ pub struct Tube {
     text_m: Vec<Mask>,
     shown_m: Vec<Mask>,
     reset: bool,
-    /// The last frame's beams, time and text, and how many frames in a
-    /// row they were the same.
-    key: u64,
-    same: u32,
+    /// The last frame's text.
     text_key: Option<u64>,
+    text_rows: Vec<u64>,
+    text_base: Option<u64>,
+    /// After a frame drawn: the picture's rows to put together again, as
+    /// runs (`None`: every row).
+    pub drawn_rows: Option<Vec<std::ops::Range<usize>>>,
+    /// Frames in which only some rows were drawn again.
+    pub text_only_drawn: u64,
     down_cols: Vec<[(u32, f32); 4]>,
     down_rows: Vec<[(u32, f32); 4]>,
     bloom_cols: Vec<(u32, u32, f32)>,
@@ -468,6 +487,12 @@ pub struct Light<'a> {
     /// always computed again).
     pub text: &'a Text<'a>,
     pub text_key: Option<u64>,
+    /// A key for each of the terminal's rows (its cells and the cursor in
+    /// it), and one for the rest of the text (the palette, the page): when
+    /// only some rows changed, only their light is computed again and,
+    /// with the beams' light steady, only their pixels drawn again.
+    pub text_rows: Option<&'a [u64]>,
+    pub text_base: Option<u64>,
     pub lin: &'a [f32; 256],
     /// Emulated seconds since the last frame (MAME's frame interval).
     pub dt: f64,
@@ -486,6 +511,36 @@ fn hash_beams(beams: &[BeamInstance], dt: f64, text: Option<u64>, excluded: &[(u
     text.hash(&mut h);
     excluded.hash(&mut h);
     h.finish()
+}
+
+/// A key of the beams that reach each band of `BAND` rows (in their
+/// order: they are drawn in that order).
+fn band_keys(beams: &[BeamInstance], nb: usize, h: usize) -> Vec<u64> {
+    let mut hs = vec![0x243F_6A88_85A3_08D3u64; nb];
+    for b in beams {
+        // The rows its quad may cover, or more ([`prep`]'s: the ends, six
+        // sigma (at least a pixel) in every direction, and the pixel).
+        let reach = (b.sigma.max(0.01) * 6.0).max(1.0) * std::f32::consts::SQRT_2 + 1.0;
+        let (lo, hi) = (b.y0.min(b.y1) - reach, b.y0.max(b.y1) + reach);
+        let (r0, r1) = ((lo.floor().max(0.0) as usize).min(h), (hi.ceil().max(0.0) as usize).min(h));
+        if r0 >= r1 {
+            continue;
+        }
+        let bytes = b.bytes();
+        let key = bytes.chunks_exact(8).fold(0u64, |k, w| mix64(k, u64::from_le_bytes(w.try_into().unwrap())));
+        for band in r0 / BAND..=(r1 - 1) / BAND {
+            hs[band] = mix64(hs[band], key);
+        }
+    }
+    hs
+}
+
+/// A fast 64-bit mixing step for keys of what is drawn (not for anything
+/// adversarial): order-dependent, every bit of `v` reaches every bit.
+#[inline]
+pub(crate) fn mix64(h: u64, v: u64) -> u64 {
+    let x = (h ^ v).wrapping_mul(0x9E37_79B9_7F4A_7C15);
+    (x ^ (x >> 29)).wrapping_mul(0xBF58_476D_1CE4_E5B9) ^ (x >> 32)
 }
 
 impl Tube {
@@ -519,9 +574,17 @@ impl Tube {
             text_m: vec![0; out.1],
             shown_m: vec![oblocks.all(); out.1],
             reset: true,
-            key: 0,
-            same: 0,
             text_key: None,
+            text_rows: Vec::new(),
+            text_base: None,
+            drawn_rows: None,
+            text_only_drawn: 0,
+            bloom_out: vec![0.0; hn],
+            bloom_out_m: vec![0; half.1],
+            band_keys: Vec::new(),
+            band_same: Vec::new(),
+            global_key: 0,
+            whole_next: false,
             down_cols: down_taps(size.0, half.0),
             down_rows: down_taps(size.1, half.1),
             bloom_cols: up_taps(half.0, out.0),
@@ -539,35 +602,75 @@ impl Tube {
     /// fixed point: the picture is as it was).
     pub fn frame(&mut self, l: &Light, pool: &Pool) -> bool {
         let p = self.settings.params;
+        self.drawn_rows = None;
+        let whole = std::mem::take(&mut self.whole_next);
         let text_same = l.text_key.is_some() && l.text_key == self.text_key;
-        let key = hash_beams(l.beams, l.dt, l.text_key, l.excluded);
-        if key == self.key && text_same && !self.reset {
-            self.same = self.same.saturating_add(1);
-            if self.same >= steady_frames(p.persistence, l.dt) {
-                self.steady += 1;
-                return false;
+        let (w, h) = self.size;
+        // Which bands of rows change: those whose beams changed, or have
+        // not yet been the same for long enough to be at their fixed point.
+        let nb = h.div_ceil(BAND);
+        let global_key = hash_beams(&[], l.dt, None, l.excluded);
+        let all = self.reset || global_key != self.global_key || self.band_keys.len() != nb;
+        self.global_key = global_key;
+        let keys = band_keys(l.beams, nb, h);
+        if self.band_keys.len() != nb {
+            self.band_keys = vec![0; nb];
+            self.band_same = vec![0; nb];
+        }
+        let steady_n = steady_frames(p.persistence, l.dt);
+        let mut dirty = vec![false; nb];
+        for b in 0..nb {
+            if all || keys[b] != self.band_keys[b] {
+                self.band_keys[b] = keys[b];
+                self.band_same[b] = 0;
+                dirty[b] = true;
+            } else {
+                self.band_same[b] = self.band_same[b].saturating_add(1);
+                dirty[b] = self.band_same[b] < steady_n;
             }
-        } else {
-            self.same = 0;
-            self.key = key;
+        }
+        let any_dirty = dirty.iter().any(|&d| d);
+        if !any_dirty && text_same {
+            self.steady += 1;
+            return false;
         }
         self.drawn += 1;
+        let mut text_runs: Option<Vec<std::ops::Range<usize>>> = Some(Vec::new());
         if !text_same {
-            text_light(self.out, self.oblocks, &mut self.text, &mut self.text_m, l.text, l.lin, pool);
+            // Only the rows whose key changed, when the rest of the text is
+            // as it was.
+            let only: Option<Vec<bool>> = match (l.text_rows, l.text_base) {
+                (Some(rows), Some(base)) if self.text_base == Some(base) && self.text_rows.len() == rows.len() => {
+                    Some(rows.iter().zip(&self.text_rows).map(|(a, b)| a != b).collect())
+                }
+                _ => None,
+            };
+            let runs = text_light_rows(self.out, self.oblocks, &mut self.text, &mut self.text_m, l.text, l.lin, pool, only.as_deref());
             self.text_key = l.text_key;
+            self.text_rows.clear();
+            self.text_rows.extend_from_slice(l.text_rows.unwrap_or(&[]));
+            self.text_base = l.text_base;
+            text_runs = only.is_some().then_some(runs);
         }
         // MAME: "Avoid an unusually large elapsed time".
         let dt = l.dt.clamp(0.0, 0.100) as f32;
-        let (w, _) = self.size;
         let stride = w * 3;
         let blocks = self.blocks;
         let decay = if self.reset { 0.0 } else { (-dt / p.persistence.max(0.001)).exp() };
         self.reset = false;
         let frame = Frame { dt, scan_persistence: p.persistence.max(dt * 10.0).max(0.001), gain: p.beam_intensity, halo: p.halo };
         let preps: Vec<Prep> = l.beams.iter().map(|b| prep(b, p.halo)).collect();
-        // Decay, then the beams, a band of rows at a time.
-        let bands: Vec<(usize, &mut [f32], &mut [Mask])> =
-            self.accum.chunks_mut(BAND * stride).zip(self.acc_m.chunks_mut(BAND)).enumerate().map(|(i, (a, m))| (i * BAND, a, m)).collect();
+        // Decay, then the beams, a band of rows at a time (the bands that
+        // change).
+        let dirty_ref = &dirty;
+        let bands: Vec<(usize, &mut [f32], &mut [Mask])> = self
+            .accum
+            .chunks_mut(BAND * stride)
+            .zip(self.acc_m.chunks_mut(BAND))
+            .enumerate()
+            .filter(|(i, _)| dirty_ref[*i])
+            .map(|(i, (a, m))| (i * BAND, a, m))
+            .collect();
         pool.each(bands, |(y0, acc, masks)| {
             for (j, m) in masks.iter_mut().enumerate() {
                 if *m == 0 {
@@ -601,26 +704,96 @@ impl Tube {
                 draw_beam(pr, &frame, acc, masks, y0, w, blocks);
             }
         });
-        if self.settings.bloom {
-            self.bloom(l.excluded, pool);
+        // The phosphor's rows drawn again, as one range.
+        let first = dirty.iter().position(|&d| d);
+        let last = dirty.iter().rposition(|&d| d);
+        let acc_range = match (first, last) {
+            (Some(a), Some(b)) => a * BAND..((b + 1) * BAND).min(h),
+            _ => 0..0,
+        };
+        let whole = whole || all || dirty.iter().all(|&d| d);
+        let bloom_range = if self.settings.bloom {
+            // The bloom's rows those phosphor rows reach.
+            let window = (!whole && !acc_range.is_empty()).then(|| {
+                let reach = |y: usize| self.down_rows[y].iter().any(|&(r, wt)| wt != 0.0 && acc_range.contains(&(r as usize)));
+                let ys: Vec<usize> = (0..self.half.1).filter(|&y| reach(y)).collect();
+                ys.first().copied().unwrap_or(0)..ys.last().map_or(0, |&y| y + 1)
+            });
+            if acc_range.is_empty() && !whole {
+                Some(0..0)
+            } else {
+                self.bloom(l.excluded, window, pool)
+            }
         } else if self.bloom_lit {
             for (b, m) in self.bloom.iter_mut().zip(&mut self.bloom_m) {
                 b.fill(0.0);
                 m.fill(0);
             }
+            self.bloom_out.fill(0.0);
+            self.bloom_out_m.fill(0);
             self.bloom_lit = false;
+            None
+        } else {
+            Some(0..0)
+        };
+        // The picture's rows to put together again: those that sample the
+        // phosphor's rows or the bloom's rows drawn again, and the text's.
+        let (Some(bloom_range), Some(text_runs), false) = (bloom_range, text_runs, whole) else {
+            self.drawn_rows = None;
+            return true;
+        };
+        let (ow, oh) = self.out;
+        let same = self.size == (ow, oh);
+        let mut want = vec![false; oh];
+        for (y, wv) in want.iter_mut().enumerate() {
+            let (a0, a1, _) = if same { (y as u32, y as u32, 0.0) } else { self.acc_rows[y] };
+            let (b0, b1, _) = self.bloom_rows[y];
+            *wv = acc_range.contains(&(a0 as usize))
+                || acc_range.contains(&(a1 as usize))
+                || bloom_range.contains(&(b0 as usize))
+                || bloom_range.contains(&(b1 as usize));
         }
+        for r in &text_runs {
+            for v in &mut want[r.start.min(oh)..r.end.min(oh)] {
+                *v = true;
+            }
+        }
+        // Runs of rows; a gap of fewer than `GAP` rows is put together too
+        // (the same pixels again, cheaper than another pass), and mostly
+        // all of it is put together whole.
+        const GAP: usize = 64;
+        let mut runs: Vec<std::ops::Range<usize>> = Vec::new();
+        for (y, &v) in want.iter().enumerate() {
+            if !v {
+                continue;
+            }
+            match runs.last_mut() {
+                Some(r) if y <= r.end + GAP => r.end = y + 1,
+                _ => runs.push(y..y + 1),
+            }
+        }
+        let covered: usize = runs.iter().map(|r| r.len()).sum();
+        self.drawn_rows = (covered * 2 < oh).then_some(runs);
+        self.text_only_drawn += 1;
         true
     }
 
     /// The bloom: the phosphor down to half size into the first target,
     /// then the blur passes (`vectorrenderer.cpp`'s `composite`).
-    fn bloom(&mut self, excluded: &[(usize, usize, usize, usize)], pool: &Pool) {
+    ///
+    /// `window`: the bloom's rows whose phosphor rows changed (`None`:
+    /// all). Each pass reaches `ty` rows further, so the rows computed are
+    /// the window widened by what the passes after it read; the rows the
+    /// last pass changes are copied to `bloom_out`, and returned (`None`:
+    /// all).
+    fn bloom(&mut self, excluded: &[(usize, usize, usize, usize)], window: Option<std::ops::Range<usize>>, pool: &Pool) -> Option<std::ops::Range<usize>> {
         let p = self.settings.params;
         let lit = self.acc_m.iter().any(|&m| m != 0);
         if !lit && !self.bloom_lit {
-            return;
+            return Some(0..0);
         }
+        // Light that went out: every row cleared.
+        let window = window.filter(|_| lit);
         self.bloom_lit = lit;
         let (w, h) = self.size;
         let (bw, bh) = self.half;
@@ -633,8 +806,23 @@ impl Tube {
             .iter()
             .map(|&(x0, y0, x1, y1)| ((x0 as f32 * sx) as usize, (y0 as f32 * sy) as usize, ((x1 as f32 * sx).ceil() as usize).min(w), ((y1 as f32 * sy).ceil() as usize).min(h)))
             .collect();
+        // "Scale the output-pixel bloom radius relative to a 1080-line reference."
+        let bloom_scale = (h as f32 / 1080.0).clamp(0.25, 2.0);
+        let radius = p.bloom_radius * bloom_scale;
+        let pass_scale = 1.0 / (BLOOM_PASSES as f32).sqrt();
+        let (wx, tx) = blur_weights(radius * bw as f32 / w as f32 * pass_scale);
+        let (wy, ty) = blur_weights(radius * bh as f32 / h as f32 * pass_scale);
+        // The rows each step computes: the last pass's (`fin`), and before
+        // it, each step's widened by what the steps after it read.
+        let widen = |r: &std::ops::Range<usize>, n: usize| r.start.saturating_sub(n)..(r.end + n).min(bh);
+        let passes = BLOOM_PASSES as usize;
+        let fin = window.as_ref().map_or(0..bh, |win| widen(win, passes * ty));
+        let rows_v = |k: usize| widen(&fin, (passes - k) * ty);
+        let rows_h = |k: usize| widen(&fin, (passes - k + 1) * ty);
         // Downsample.
         {
+            let rows_s = rows_h(1);
+            let rows_s = &rows_s;
             let (accum, acc_m, down_cols, down_rows) = (&self.accum, &self.acc_m, &self.down_cols, &self.down_rows);
             let excl = &excl;
             let [b0, _] = &mut self.bloom;
@@ -644,6 +832,9 @@ impl Tube {
                 let mut tmp = vec![0.0f32; stride];
                 for (j, m) in masks.iter_mut().enumerate() {
                     let y = y0 + j;
+                    if !rows_s.contains(&y) {
+                        continue;
+                    }
                     let taps = &down_rows[y];
                     let src: Mask = taps.iter().fold(0, |a, &(r, _)| a | acc_m[r as usize]);
                     let new = if src == 0 { 0 } else { hb.dilate(src, 1) };
@@ -692,15 +883,11 @@ impl Tube {
                 }
             });
         }
-        // "Scale the output-pixel bloom radius relative to a 1080-line reference."
-        let bloom_scale = (h as f32 / 1080.0).clamp(0.25, 2.0);
-        let radius = p.bloom_radius * bloom_scale;
-        let pass_scale = 1.0 / (BLOOM_PASSES as f32).sqrt();
-        let (wx, tx) = blur_weights(radius * bw as f32 / w as f32 * pass_scale);
-        let (wy, ty) = blur_weights(radius * bh as f32 / h as f32 * pass_scale);
-        for _ in 0..BLOOM_PASSES {
+        for k in 1..=passes {
             // Horizontal: bloom 0 into bloom 1.
             {
+                let rows_k = rows_h(k);
+                let rows_k = &rows_k;
                 let [b0, b1] = &mut self.bloom;
                 let [m0, m1] = &mut self.bloom_m;
                 let (b0, m0) = (&*b0, &*m0);
@@ -708,6 +895,9 @@ impl Tube {
                 pool.each(bands, |(y0, rows, masks)| {
                     for (j, m) in masks.iter_mut().enumerate() {
                         let y = y0 + j;
+                        if !rows_k.contains(&y) {
+                            continue;
+                        }
                         let src_m = m0[y];
                         let new = if src_m == 0 { 0 } else { hb.dilate(src_m, 1) };
                         let out = &mut rows[j * hstride..(j + 1) * hstride];
@@ -735,6 +925,8 @@ impl Tube {
             }
             // Vertical: bloom 1 into bloom 0.
             {
+                let rows_k = rows_v(k);
+                let rows_k = &rows_k;
                 let [b0, b1] = &mut self.bloom;
                 let [m0, m1] = &mut self.bloom_m;
                 let (b1, m1) = (&*b1, &*m1);
@@ -742,6 +934,9 @@ impl Tube {
                 pool.each(bands, |(y0, rows, masks)| {
                     for (j, m) in masks.iter_mut().enumerate() {
                         let y = y0 + j;
+                        if !rows_k.contains(&y) {
+                            continue;
+                        }
                         let (ra, rb) = (y.saturating_sub(ty), (y + ty + 1).min(bh));
                         let mut new: Mask = (ra..rb).fold(0, |a, r| a | m1[r]);
                         // Clamped at the edges: the edge row stands for the rows beyond.
@@ -776,6 +971,18 @@ impl Tube {
                 });
             }
         }
+        // The finished rows, for the picture.
+        let hstride = bw * 3;
+        if fin == (0..bh) {
+            // All of it: the buffers change places (what the passes leave
+            // in the other is never read before it is computed again).
+            std::mem::swap(&mut self.bloom_out, &mut self.bloom[0]);
+            std::mem::swap(&mut self.bloom_out_m, &mut self.bloom_m[0]);
+        } else {
+            self.bloom_out[fin.start * hstride..fin.end * hstride].copy_from_slice(&self.bloom[0][fin.start * hstride..fin.end * hstride]);
+            self.bloom_out_m[fin.clone()].copy_from_slice(&self.bloom_m[0][fin.clone()]);
+        }
+        window.map(|_| fin)
     }
 
     /// Writes the picture (what the last frame left) into `image`, whose
@@ -796,7 +1003,7 @@ impl Tube {
         let exposure = s.params.exposure;
         let (blocks, hb, ob) = (self.blocks, self.hblocks, self.oblocks);
         let (accum, acc_m, text, text_m) = (&self.accum, &self.acc_m, &self.text, &self.text_m);
-        let (bloom, bloom_m) = (&self.bloom[0], &self.bloom_m[0]);
+        let (bloom, bloom_m) = (&self.bloom_out, &self.bloom_out_m);
         let bloom_lit = s.bloom && self.bloom_lit;
         let (acc_cols, acc_rows, bloom_cols, bloom_rows) = (&self.acc_cols, &self.acc_rows, &self.bloom_cols, &self.bloom_rows);
         let gamma: &[u8; GAMMA_STEPS + 1] = self.gamma[..].try_into().expect("the table");
@@ -952,7 +1159,7 @@ mod tests {
         let pool = Pool::new(1);
         let grid = Text::Layers(&super::super::phosphor::LightLayers { layers: vec![], width: 640, height: 480, origin: (0, 0), extents: vec![] });
         let lin = super::super::phosphor::linear_table();
-        assert!(t.frame(&Light { beams: &i, text: &grid, text_key: Some(0), lin: &lin, dt: 1.0 / 60.0, excluded: &[] }, &pool));
+        assert!(t.frame(&Light { beams: &i, text: &grid, text_key: Some(0), text_rows: None, text_base: None, lin: &lin, dt: 1.0 / 60.0, excluded: &[] }, &pool));
         // The middle of the line: across 0, half way through the scan.
         let at = (10 * 640 + 30) * 3;
         let sigma = 0.75 * 0.085;
@@ -972,7 +1179,7 @@ mod tests {
         assert!((above - want_off).abs() < 1e-3 * want_off, "{above} {want_off}");
         assert_eq!(below, 0.0);
         // The same frame again is drawn until the phosphor is steady, then not.
-        let light = Light { beams: &i, text: &grid, text_key: Some(0), lin: &lin, dt: 1.0 / 60.0, excluded: &[] };
+        let light = Light { beams: &i, text: &grid, text_key: Some(0), text_rows: None, text_base: None, lin: &lin, dt: 1.0 / 60.0, excluded: &[] };
         let drawn: Vec<bool> = (0..5).map(|_| t.frame(&light, &pool)).collect();
         assert_eq!(drawn, [true, true, false, false, false]);
     }
@@ -1007,7 +1214,7 @@ mod tests {
         let pool = Pool::new(2);
         let grid = Text::Layers(&super::super::phosphor::LightLayers { layers: vec![], width: 640, height: 480, origin: (0, 0), extents: vec![] });
         let lin = super::super::phosphor::linear_table();
-        t.frame(&Light { beams: &i, text: &grid, text_key: Some(0), lin: &lin, dt: 1.0 / 60.0, excluded: &[] }, &pool);
+        t.frame(&Light { beams: &i, text: &grid, text_key: Some(0), text_rows: None, text_base: None, lin: &lin, dt: 1.0 / 60.0, excluded: &[] }, &pool);
         let v = |x: usize| t.accum[(20 * 640 + x) * 3];
         assert!(v(20) > v(60) && v(60) > v(100) && v(100) > 0.0, "{} {} {}", v(20), v(60), v(100));
         // The start's round cap; nothing past the butt end.

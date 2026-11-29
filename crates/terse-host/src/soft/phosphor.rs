@@ -808,10 +808,43 @@ impl Tube {
 /// glyph (or cursor) coverage times its foreground colour, linear, and the
 /// page's light over it, or the light of [`LightLayers`].
 pub(crate) fn text_light(size: (usize, usize), blocks: Blocks, text: &mut [f32], text_m: &mut [Mask], t: &Text, lin: &[f32; 256], pool: &Pool) {
+    text_light_rows(size, blocks, text, text_m, t, lin, pool, None);
+}
+
+/// [`text_light`] for the pixel rows of the cell rows `only` marks (all
+/// rows when `None`); the other rows keep the light they have. Returns
+/// the pixel rows computed again, as runs.
+#[allow(clippy::too_many_arguments)]
+pub(crate) fn text_light_rows(
+    size: (usize, usize),
+    blocks: Blocks,
+    text: &mut [f32],
+    text_m: &mut [Mask],
+    t: &Text,
+    lin: &[f32; 256],
+    pool: &Pool,
+    only: Option<&[bool]>,
+) -> Vec<std::ops::Range<usize>> {
     let (grid, page) = match t {
         Text::Cells { grid, page } => (grid, *page),
-        Text::Layers(layers) => return layer_light(size, blocks, text, text_m, layers, lin, pool),
+        Text::Layers(layers) => {
+            layer_light(size, blocks, text, text_m, layers, lin, pool);
+            return vec![0..size.1];
+        }
     };
+    // The pixel rows to compute: those of the marked cell rows.
+    let wanted: Vec<bool> = (0..size.1).map(|y| only.is_none_or(|o| grid.row(y).is_some_and(|(r, _)| o.get(r).copied().unwrap_or(true)))).collect();
+    let mut runs: Vec<std::ops::Range<usize>> = Vec::new();
+    for (y, &w) in wanted.iter().enumerate() {
+        if !w {
+            continue;
+        }
+        match runs.last_mut() {
+            Some(r) if r.end == y => r.end = y + 1,
+            _ => runs.push(y..y + 1),
+        }
+    }
+    let wanted = &wanted;
     {
         let (tw, _) = size;
         let stride = tw * 3;
@@ -824,6 +857,9 @@ pub(crate) fn text_light(size: (usize, usize), blocks: Blocks, text: &mut [f32],
             .collect();
         pool.each(bands, |(y0, rows, masks)| {
             for j in 0..masks.len() {
+                if !wanted[y0 + j] {
+                    continue;
+                }
                 for (x0, x1) in blocks.runs(masks[j]) {
                     rows[j * stride + x0 * 3..j * stride + x1 * 3].fill(0.0);
                 }
@@ -850,10 +886,24 @@ pub(crate) fn text_light(size: (usize, usize), blocks: Blocks, text: &mut [f32],
                 }
                 masks[j] = m;
             }
-            let run = IRect::new(0, y0 as i32, tw as i32, (y0 + masks.len()) as i32);
-            page.draw_light(rows, y0 as i32, tw, run, masks, shift, lin);
+            // The page's light over the rows computed again (only those:
+            // it adds to what is there).
+            let mut j = 0;
+            while j < masks.len() {
+                if !wanted[y0 + j] {
+                    j += 1;
+                    continue;
+                }
+                let start = j;
+                while j < masks.len() && wanted[y0 + j] {
+                    j += 1;
+                }
+                let run = IRect::new(0, (y0 + start) as i32, tw as i32, (y0 + j) as i32);
+                page.draw_light(rows, y0 as i32, tw, run, masks, shift, lin);
+            }
         });
     }
+    runs
 }
 
 /// The text's light from layers of light ([`LightLayers`]): each

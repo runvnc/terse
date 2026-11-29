@@ -70,6 +70,10 @@ fn differ(a: &[u8], b: &[u8]) -> (u8, f64, f64) {
 /// is the same, the GPU keeps the light in 16-bit floats.
 #[test]
 fn the_gpu_and_the_software_renderer_agree() {
+    // One at a time with the window tests: its screenshots (llvmpipe's
+    // among them) take every core, which the timed windows would count
+    // as their own drawing being late.
+    let _one = ONE_AT_A_TIME.lock().unwrap_or_else(|e| e.into_inner());
     let dir = tempfile::tempdir().unwrap();
     let scenes: [(&str, PathBuf, Vec<String>); 4] = [
         ("sparks", program("sparks"), vec!["--events".into(), root().join("programs/sparks/sessions/phosphor.txt").display().to_string(), "--frames".into(), "300".into()]),

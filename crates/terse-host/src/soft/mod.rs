@@ -162,6 +162,12 @@ impl SoftScreens {
     /// The next render draws every screen's image (clean style) and the
     /// frame whole, as a first picture is drawn: what the damaged redraw
     /// must equal (tests).
+    /// Frames of the shell's screen in the phosphor style in which only
+    /// text rows were drawn again (tests).
+    pub fn text_only_frames(&self) -> u64 {
+        self.shell.text_only_frames()
+    }
+
     pub fn redraw_whole(&mut self) {
         self.shell.redraw_whole();
         for c in self.children.values_mut() {
