@@ -559,11 +559,36 @@ fn damaged_redraws_equal_whole_redraws() {
         let blobs: Vec<Vec<u8>> = std::fs::read_dir(root.join(format!("{name}/blobs")))
             .map(|d| d.flatten().map(|e| std::fs::read(e.path()).unwrap()).collect())
             .unwrap_or_default();
-        damaged_equals_whole(name, &image, &blobs, events, frames);
+        damaged_equals_whole(name, &image, &blobs, events, frames, crate::phosphor::Look::default());
     }
 }
 
-fn damaged_equals_whole(name: &str, bytes: &[u8], blobs: &[Vec<u8>], events: &str, frames: u32) {
+/// The same on paper (`paper.rs`): a pixel's ink depends on the light near
+/// it (the pencil's wobble), so the damage grows, and every frame drawn
+/// so is still the frame drawn whole; in pencil and in engraving (whose
+/// fills are hatched), light-on-dark screens and dark-on-light ones.
+#[test]
+fn damaged_redraws_equal_whole_redraws_on_paper() {
+    let root = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../programs");
+    let walk = "40 down left\n100 up left\n105 down up\n140 up up\n145 down right\n215 up right\n220 down down\n240 up down\n\
+                250 text phosphor\n251 press enter\n270 down left\n330 up left\n335 down right\n380 up right\n\
+                400 text look\n404 press backspace\n420 text look\n421 press enter\n470 text hint\n";
+    let typing = "30 press enter\n34 press esc\n40 text look\n41 press enter\n120 text hint\n130 press backspace\n131 press backspace\n\
+                  180 text fill lantern\n181 press enter\n260 text abc\n";
+    for (name, events, frames, paper) in [
+        ("painted-test", walk, 500, crate::paper::Paper::Engraving),
+        ("stillwind", walk, 500, crate::paper::Paper::Pencil),
+        ("lowbell", typing, 300, crate::paper::Paper::Pencil),
+    ] {
+        let image = std::fs::read(root.join(format!("{name}/{name}.terse"))).unwrap();
+        let blobs: Vec<Vec<u8>> = std::fs::read_dir(root.join(format!("{name}/blobs")))
+            .map(|d| d.flatten().map(|e| std::fs::read(e.path()).unwrap()).collect())
+            .unwrap_or_default();
+        damaged_equals_whole(name, &image, &blobs, events, frames, crate::phosphor::Look { paper, ..crate::phosphor::Look::default() });
+    }
+}
+
+fn damaged_equals_whole(name: &str, bytes: &[u8], blobs: &[Vec<u8>], events: &str, frames: u32, look: crate::phosphor::Look) {
     use crate::display::Display;
     use std::sync::{Arc, Mutex};
     let Some(looks) = looks() else { return };
@@ -593,6 +618,7 @@ fn damaged_equals_whole(name: &str, bytes: &[u8], blobs: &[Vec<u8>], events: &st
     let mut whole = crate::soft::SoftScreens::new(Box::new(glyphs), 2);
     for d in [&mut damaged, &mut whole] {
         Display::configure(d, false, false, false);
+        Display::set_look(d, look);
     }
     let size = (800, 600);
     let (mut changed, mut before, mut phosphor) = (0, Vec::new(), false);

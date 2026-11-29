@@ -481,7 +481,8 @@ default, uses the GPU if a hardware graphics adapter is found and the CPU otherw
 `--threads <n>` sets the software renderer's drawing threads (default one per core);
 `--look mame|classic`, `--font-strokes arcade|hershey|drafting|off`,
 `--tube xy|p31|amber|vectrex` and `--vignette` choose how the phosphor style is drawn
-(see [Phosphor style](#phosphor-style)); `--panels flat`
+(see [Phosphor style](#phosphor-style)); `--look pencil|engraving` draws every screen
+as ink on paper instead (see [Ink on paper](#ink-on-paper)); `--panels flat`
 makes it draw the shell's panels upright instead of in perspective (`auto`, the
 default, is perspective; the GPU always draws them in perspective).
 `--screenshot <out.png> --frames N [--events <file>] [--size <W>x<H>] [--consent ask|allow|deny] [--demo] [--eye <dx>,<dy>]`
@@ -1902,6 +1903,25 @@ Try it in Sparks (P switches style):
     cargo run --release -p terse-host -- programs/sparks/sparks.terse --no-trails
     cargo run --release -p terse-host -- programs/sparks/sparks.terse --events programs/sparks/sessions/phosphor.txt --frames 900 --screenshot /tmp/phosphor.png
     cargo run --release -p terse-host -- programs/reader/reader.terse --force-phosphor
+
+#### Ink on paper
+
+`--look pencil` and `--look engraving` (`crates/terse-host/src/paper.rs`) draw
+every screen, in either style, as ink on light paper. The renderers draw the
+picture's light as usual, with no afterglow, halo or bloom (MAME's beam stays
+sharp and light still adds where lines cross), filled shapes as washes (pencil)
+or engraved hatching (engraving: spacing by tone, crossed in dark tones, the
+direction from what does not change as a shape moves; page figures' fills and
+the 3D fill's faces too, shaded away from the light), and one pass over the
+window inks the light on paper: on a light-on-dark screen (the phosphor style;
+the clean style when its backgrounds and fills are dark) brightness becomes the
+darkness of the ink, a saturated colour tints it; a dark-on-light screen is
+drawn direct, as a watercolour. The pencil's grain, pressure and wobble and the
+paper's grain are functions of the pixel's place alone, so a still picture is
+still and the software renderer's damage only grows by the wobble's reach; the
+GPU renderer runs the same arithmetic in a full-screen pass (`paperpass.rs`).
+A program's look hint (SPEC §image.hints) picks the look when no option and no
+look file does; the host says so on standard error.
 
 ## 3D vector display
 

@@ -117,6 +117,10 @@ pub struct SoftScreens {
     shell_area: IRect,
     /// The host's own screens (`you`), over the shell's screen from row 1.
     screen: Option<terse_core::Terminal>,
+    /// The paper looks (`paper.rs`): the frame's light, put together as
+    /// the frame is without them, and the paper it is inked on.
+    light: Pixels,
+    sheets: Option<crate::paper::Sheets>,
 }
 
 impl SoftScreens {
@@ -142,6 +146,8 @@ impl SoftScreens {
             zoom: 1.0,
             shell_area: IRect::EMPTY,
             screen: None,
+            light: Pixels::default(),
+            sheets: None,
         }
     }
 
@@ -203,8 +209,20 @@ impl SoftScreens {
     /// Brings the frame up to date for `viewport`: each screen draws what
     /// changed, then the frame is put together where anything did.
     pub fn render(&mut self, viewport: (u32, u32)) -> &Pixels {
+        let paper = self.look.paper;
+        if paper.on() && self.sheets.as_ref().is_none_or(|s| s.size != viewport || s.paper != paper) {
+            self.sheets = Some(crate::paper::Sheets::new(paper, viewport, &self.pool));
+            self.frame = Pixels::default();
+        }
+        if !paper.on() {
+            self.sheets = None;
+            self.light = Pixels::default();
+        }
         if self.frame.area != IRect::of_size(viewport) {
             self.frame = Pixels::new(IRect::of_size(viewport));
+            if paper.on() {
+                self.light = Pixels::new(IRect::of_size(viewport));
+            }
             self.damage = Damage::new(viewport);
             self.damage.add_all();
             self.composed = (Vec::new(), IRect::EMPTY);
@@ -290,18 +308,28 @@ impl SoftScreens {
             self.damage.add(self.composed.1);
             self.composed = (areas, overlay);
         }
+        if let Some(sheets) = &self.sheets {
+            // A pixel's ink depends on the light near it (the wobble).
+            self.damage.grow(crate::paper::reach_px(sheets.unit));
+        }
         self.last_damage = self.damage.rects();
         if self.damage.is_empty() {
             return &self.frame;
         }
-        // Put the frame together, a tile row per thread.
+        // Put the frame together, a tile row per thread (with the paper
+        // looks into the light, each screen's pixels marked with its
+        // polarity in their top byte).
+        let tag = |p: crate::paper::Polarity| if p == crate::paper::Polarity::Direct { 1u32 << 24 } else { 0 };
+        let shell_tag = tag(self.shell.polarity);
         let bottom = self.scene.as_ref().map_or(&self.shell.image, |s| &s.image);
-        let screens: Vec<&Pixels> = std::iter::once(bottom).chain(order.iter().map(|c| c.image())).collect();
+        let screens: Vec<(&Pixels, u32)> =
+            std::iter::once((bottom, shell_tag)).chain(order.iter().map(|c| (c.image(), tag(c.screen.polarity)))).collect();
         let shell = &self.shell.image;
         let rows = self.damage.rows();
         let stride = self.frame.stride();
         let area = self.frame.area;
-        let mut bands: Vec<Option<(i32, &mut [u32])>> = tile_rows(&mut self.frame.data, stride, area).into_iter().map(Some).collect();
+        let target = if self.sheets.is_some() { &mut self.light.data } else { &mut self.frame.data };
+        let mut bands: Vec<Option<(i32, &mut [u32])>> = tile_rows(target, stride, area).into_iter().map(Some).collect();
         let work: Vec<(i32, &mut [u32], Vec<IRect>)> =
             rows.into_iter().filter_map(|(ty, runs)| bands.get_mut(ty)?.take().map(|(y0, band)| (y0, band, runs))).collect();
         pool.each(work, |(y0, band, runs)| {
@@ -309,20 +337,44 @@ impl SoftScreens {
                 for y in run.y0..run.y1 {
                     let line = &mut band[(y - y0) as usize * stride..][..stride];
                     line[run.x0 as usize..run.x1 as usize].fill(0);
-                    for img in &screens {
+                    for &(img, tag) in &screens {
                         let a = img.area.intersect(&run);
                         if a.is_empty() || y < a.y0 || y >= a.y1 {
                             continue;
                         }
-                        line[a.x0 as usize..a.x1 as usize].copy_from_slice(img.row(y, a.x0, a.x1));
+                        let dst = &mut line[a.x0 as usize..a.x1 as usize];
+                        dst.copy_from_slice(img.row(y, a.x0, a.x1));
+                        if tag != 0 {
+                            dst.iter_mut().for_each(|p| *p = *p & 0xFF_FFFF | tag);
+                        }
                     }
                     let o = overlay.intersect(&run);
                     if !o.is_empty() && y >= o.y0 && y < o.y1 {
-                        line[o.x0 as usize..o.x1 as usize].copy_from_slice(shell.row(y, o.x0, o.x1));
+                        let dst = &mut line[o.x0 as usize..o.x1 as usize];
+                        dst.copy_from_slice(shell.row(y, o.x0, o.x1));
+                        if shell_tag != 0 {
+                            dst.iter_mut().for_each(|p| *p = *p & 0xFF_FFFF | shell_tag);
+                        }
                     }
                 }
             }
         });
+        // The paper looks: the light inked on paper where it changed.
+        if let Some(sheets) = &self.sheets {
+            let light = &self.light.data;
+            let rows = self.damage.rows();
+            let mut bands: Vec<Option<(i32, &mut [u32])>> = tile_rows(&mut self.frame.data, stride, area).into_iter().map(Some).collect();
+            let work: Vec<(i32, &mut [u32], Vec<IRect>)> =
+                rows.into_iter().filter_map(|(ty, runs)| bands.get_mut(ty)?.take().map(|(y0, band, )| (y0, band, runs))).collect();
+            pool.each(work, |(y0, band, runs)| {
+                for run in runs {
+                    for y in run.y0..run.y1 {
+                        let line = &mut band[(y - y0) as usize * stride..][..stride];
+                        sheets.ink_row(light, stride, y as usize, run.x0 as usize, run.x1 as usize, &mut line[run.x0 as usize..run.x1 as usize]);
+                    }
+                }
+            });
+        }
         self.damage.clear();
         &self.frame
     }
@@ -363,6 +415,14 @@ impl Display for SoftScreens {
         let (shown, overlay) = consent::host_drawn(displayed_terminal(shell), self.screen.as_ref(), &prompt, self.notice.as_ref());
         self.shell.update(&shown);
         self.shell.set_overlay(overlay);
+        if self.look.paper.on() {
+            let t = displayed_terminal(shell);
+            let was = self.shell.polarity;
+            self.shell.polarity = if self.force_phosphor { crate::paper::Polarity::Invert } else { crate::paper::Polarity::of(shell, &t, self.shell.polarity) };
+            if was != self.shell.polarity {
+                self.shell.redraw_whole();
+            }
+        }
         let eye = self.eye;
         // With Screens in effect the shell's 3D lines are drawn over the
         // panels, not in its own screen (SPEC §machines.screens); with its own
@@ -405,7 +465,15 @@ impl Display for SoftScreens {
             let own = surface_layers(machine, eye, Caps::of(share.as_ref()).ink3).filter(|_| !share.is_some_and(|s| s.plate));
             let s = &mut c.screen;
             s.set_rect(Some(rect));
-            s.update(&shown_terminal(machine, share.as_ref()));
+            let t = shown_terminal(machine, share.as_ref());
+            s.update(&t);
+            if look.paper.on() {
+                let was = s.polarity;
+                s.polarity = if force { crate::paper::Polarity::Invert } else { crate::paper::Polarity::of(machine, &t, s.polarity) };
+                if was != s.polarity {
+                    s.redraw_whole();
+                }
+            }
             show(s, machine, layout(child.serial), eye, own.is_none(), share.as_ref());
             s.set_excluded(own.as_ref().map_or(&[][..], |l| &l.rects));
             s.place(viewport);

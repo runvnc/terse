@@ -365,13 +365,16 @@ pub struct Look {
     /// The least shedding level, set by a window's governor when frames
     /// run long ([`shed_level`]); 0 for screenshots and benchmarks.
     pub floor: u8,
+    /// Ink on paper (`--look pencil`, `--look engraving`, `paper.rs`):
+    /// every screen, in either style.
+    pub paper: crate::paper::Paper,
     // An overlay (the Vectrex's coloured plastic, an RGBA image multiplied
     // over the light before the glass) would go here; none is implemented.
 }
 
 impl Default for Look {
     fn default() -> Self {
-        Look { model: Model::Mame, strokes: Some(crate::mame::stroke::Font::Arcade), preset: Preset::Xy, vignette: false, no_shed: false, floor: 0 }
+        Look { model: Model::Mame, strokes: Some(crate::mame::stroke::Font::Arcade), preset: Preset::Xy, vignette: false, no_shed: false, floor: 0, paper: crate::paper::Paper::Off }
     }
 }
 
@@ -385,7 +388,16 @@ impl Look {
     pub fn set_option(&mut self, name: &str, value: Option<&str>) -> Result<(), String> {
         let v = value.unwrap_or("");
         match name {
-            "look" => self.model = Model::parse(v).ok_or(format!("bad --look {v} (mame or classic)"))?,
+            "look" => match crate::paper::Paper::parse(v) {
+                Some(p) => {
+                    self.paper = p;
+                    self.model = Model::Mame;
+                }
+                None => {
+                    self.model = Model::parse(v).ok_or(format!("bad --look {v} (mame, classic, pencil or engraving)"))?;
+                    self.paper = crate::paper::Paper::Off;
+                }
+            },
             "font-strokes" => {
                 self.strokes = match v {
                     "off" => None,
@@ -397,6 +409,16 @@ impl Look {
             _ => return Err(format!("unknown look option {name}")),
         }
         Ok(())
+    }
+
+    /// The names of the options the settings file `path` gives.
+    pub fn settings_names(path: &std::path::Path) -> Vec<String> {
+        let Ok(text) = std::fs::read_to_string(path) else { return Vec::new() };
+        text.lines()
+            .map(|l| l.split('#').next().unwrap_or("").trim())
+            .filter(|l| !l.is_empty())
+            .map(|l| l.split_whitespace().next().unwrap_or("").trim_start_matches("--").to_string())
+            .collect()
     }
 
     /// Applies the settings file `path` (`<config>/look`): one option of
@@ -451,6 +473,13 @@ impl Look {
         }
         if no_trails {
             p.persistence = 0.0;
+        }
+        if self.paper.on() {
+            // Ink does not glow or linger: a sharp beam whose light still
+            // adds where lines cross (paper.rs).
+            p.persistence = 0.0;
+            p.halo = 0.0;
+            p.bloom_strength = 0.0;
         }
         p
     }

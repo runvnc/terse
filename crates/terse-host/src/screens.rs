@@ -273,6 +273,8 @@ pub struct Screens {
     pub zoom: f32,
     /// The host's own screens (`you`), over the shell's screen from row 1.
     pub screen: Option<terse_core::Terminal>,
+    /// The paper looks' pass (`paperpass.rs`), made when first needed.
+    paper: Option<crate::paperpass::PaperPass>,
 }
 
 impl Screens {
@@ -296,6 +298,7 @@ impl Screens {
             notice: None,
             zoom: 1.0,
             screen: None,
+            paper: None,
         }
     }
 
@@ -521,8 +524,45 @@ impl Screens {
         }
     }
 
-    /// Records the whole picture into `encoder`.
+    /// Records the whole picture into `encoder`: with a paper look
+    /// (`paper.rs`) the light into a texture of its own, then inked on
+    /// paper into `target`.
     pub fn render(
+        &mut self,
+        device: &wgpu::Device,
+        queue: &wgpu::Queue,
+        encoder: &mut wgpu::CommandEncoder,
+        target: &wgpu::TextureView,
+        viewport: (u32, u32),
+    ) {
+        let paper = self.look.paper;
+        if !paper.on() {
+            self.render_light(device, queue, encoder, target, viewport);
+            return;
+        }
+        let format = self.format;
+        let shaders = self.shell.shaders().clone();
+        let pass = self.paper.get_or_insert_with(|| crate::paperpass::PaperPass::new(&shaders, format));
+        let light = pass.light(device, viewport);
+        self.render_light(device, queue, encoder, &light, viewport);
+        // Each screen's polarity: the shell's over the whole window, then
+        // the pictures in the order they are drawn.
+        let direct = |r: &Renderer| r.polarity() == crate::paper::Polarity::Direct;
+        let mut rects = vec![([0.0, 0.0, viewport.0 as f32, viewport.1 as f32], direct(&self.shell))];
+        let mut order: Vec<_> = self.children.values().filter(|c| c.panel.is_none()).collect();
+        order.sort_by_key(|c| c.handle);
+        for c in order {
+            let (x, y, w, h) = c.renderer.screen_rect(viewport);
+            rects.push(([x, y, x + w, y + h], direct(&c.renderer)));
+        }
+        if let Some(pass) = &self.paper {
+            pass.draw(queue, encoder, target, viewport, paper, &rects);
+        }
+    }
+
+    /// Records the whole picture's light into `encoder` (the picture
+    /// itself without a paper look).
+    fn render_light(
         &mut self,
         device: &wgpu::Device,
         queue: &wgpu::Queue,
@@ -639,6 +679,10 @@ fn show(r: &mut Renderer, queue: &wgpu::Queue, machine: &Machine, layout: Option
         return;
     }
     r.update_vectors(queue, &VectorScene { vector: machine.vector(), vector3: machine.vector3().filter(|_| lines), eye, caps });
+    if r.look().paper.on() {
+        let p = if r.phosphor() { crate::paper::Polarity::Invert } else { crate::paper::Polarity::of(machine, &crate::shown_terminal(machine, share), r.polarity()) };
+        r.set_polarity(p);
+    }
     let layout = layout.filter(|_| machine.page().is_some_and(|p| p.document().is_some()));
     r.update_page(machine.page(), layout);
 }

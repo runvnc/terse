@@ -98,11 +98,14 @@ const ENTRIES: &[(&str, Kind, &str)] = &[
          threads; default one per core).",
     ),
     (
-        "--look mame|classic, --font-strokes arcade|hershey|drafting|off",
+        "--look mame|classic|pencil|engraving, --font-strokes arcade|hershey|drafting|off",
         Option,
-        "--look mame|classic (default mame: MAME's vector CRT renderer, \
+        "--look mame|classic|pencil|engraving (default mame: MAME's vector CRT renderer, \
          a sharp beam, MAME's bloom and tone map, its 2 ms persistence; classic: the earlier look with its \
-         halo and afterglow), --font-strokes arcade|hershey|drafting|off (the terminal's characters drawn by \
+         halo and afterglow; pencil and engraving: every screen as ink on light paper, brightness as the \
+         darkness of the ink, the pencil grainy and a little wobbly with fills as washes, the engraving crisp \
+         with fills, figures and 3D faces hatched; a program's look hint, SPEC §image.hints, is followed \
+         when no --look, --tube or 3D fill option and no look file says otherwise), --font-strokes arcade|hershey|drafting|off (the terminal's characters drawn by \
          the beam in that stroke font, default arcade; off: as light), both also read from <config>/look.",
     ),
     (

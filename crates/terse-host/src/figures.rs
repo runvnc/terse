@@ -47,10 +47,15 @@ pub fn rasterize_at(paths: &[FigurePath], size: (u32, u32), scale: f32, origin: 
         p.anti_alias = true;
         p
     };
-    for p in paths {
+    let engraving = crate::paper::get() == crate::paper::Paper::Engraving;
+    for (i, p) in paths.iter().enumerate() {
         let Some(path) = build(&p.segments) else { continue };
         if let Some(c) = p.fill.filter(|_| !outline) {
-            pixmap.fill_path(&path, &paint(c), FillRule::Winding, t, None);
+            if engraving {
+                engrave(&mut pixmap, &path, c, t, scale, origin, i as u32);
+            } else {
+                pixmap.fill_path(&path, &paint(c), FillRule::Winding, t, None);
+            }
         }
         let stroke = match (p.stroke, p.fill) {
             (Some(s), _) => Some(s),
@@ -63,6 +68,39 @@ pub fn rasterize_at(paths: &[FigurePath], size: (u32, u32), scale: f32, origin: 
         }
     }
     Some(pixmap)
+}
+
+/// A fill as the engraving look draws it (`paper.rs`): a faint wash of its
+/// colour and hatching in it, whose spacing follows its tone, anchored to
+/// the figure (it moves with it) at an angle seeded by the path's place
+/// and colour.
+fn engrave(pixmap: &mut Pixmap, path: &tiny_skia::Path, c: [u8; 4], t: Transform, scale: f32, origin: (i32, i32), index: u32) {
+    let Some(mut mask) = Pixmap::new(pixmap.width(), pixmap.height()) else { return };
+    let mut p = Paint::default();
+    p.set_color_rgba8(255, 255, 255, 255);
+    p.anti_alias = true;
+    mask.fill_path(path, &p, FillRule::Winding, t, None);
+    let tone = crate::paper::darkness(crate::paper::brightness([c[0], c[1], c[2]]));
+    let dir = crate::paper::seeded_dir(index.wrapping_mul(0x9E37) ^ u32::from_le_bytes(c));
+    let unit = scale.max(1.0);
+    let w = mask.width() as usize;
+    let out = pixmap.pixels_mut();
+    for (i, m) in mask.pixels().iter().enumerate() {
+        let a = m.alpha() as f32 / 255.0 * c[3] as f32 / 255.0;
+        if a <= 0.0 {
+            continue;
+        }
+        let (x, y) = ((i % w) as i32 + origin.0, (i / w) as i32 + origin.1);
+        let cov = crate::paper::hatch((x as f32 + 0.5, y as f32 + 0.5), (0.0, 0.0), dir, tone, unit);
+        let k = 0.25 + 0.75 * cov;
+        let d = out[i];
+        let mix = |s: u8, dv: u8| (s as f32 * k * a + dv as f32 * (1.0 - a) + 0.5).min(255.0) as u8;
+        let alpha = ((a + d.alpha() as f32 / 255.0 * (1.0 - a)) * 255.0 + 0.5).min(255.0) as u8;
+        let (r, g, b) = (mix(c[0], d.red()), mix(c[1], d.green()), mix(c[2], d.blue()));
+        if let Some(px) = tiny_skia::PremultipliedColorU8::from_rgba(r.min(alpha), g.min(alpha), b.min(alpha), alpha) {
+            out[i] = px;
+        }
+    }
 }
 
 fn build(segments: &[Segment]) -> Option<tiny_skia::Path> {

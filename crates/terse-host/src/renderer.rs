@@ -387,6 +387,8 @@ pub struct Renderer {
     style: (bool, u8),
     /// How the phosphor style is drawn (`--tube`, `--vignette`).
     look: phosphor::Look,
+    /// How the paper looks turn this screen's light into ink (`paper.rs`).
+    polarity: crate::paper::Polarity,
     /// The user turned trails off (persistence treated as 0).
     no_trails: bool,
     /// `--force-phosphor`: the phosphor presentation whatever the style.
@@ -618,6 +620,7 @@ impl Renderer {
             shaders: shaders.clone(),
             style: (false, 0),
             look: phosphor::Look::default(),
+            polarity: crate::paper::Polarity::Invert,
             no_trails: false,
             force_phosphor: false,
             phosphor_stale: true,
@@ -790,6 +793,22 @@ impl Renderer {
             self.stroke_key = 0;
         }
         self.look = look;
+        self.vectors.set_paper(look.paper, self.polarity);
+    }
+
+    /// The screen's polarity for the paper looks.
+    pub fn set_polarity(&mut self, polarity: crate::paper::Polarity) {
+        self.polarity = polarity;
+        self.vectors.set_paper(self.look.paper, polarity);
+    }
+
+    pub fn polarity(&self) -> crate::paper::Polarity {
+        self.polarity
+    }
+
+    /// The look it draws with.
+    pub fn look(&self) -> phosphor::Look {
+        self.look
     }
 
     /// Show the phosphor presentation whatever the program's style (for
