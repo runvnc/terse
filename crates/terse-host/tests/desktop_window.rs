@@ -149,3 +149,34 @@ fn desktop_in_the_window_gpu() {
     run("gpu", "1900x1000");
     run("gpu", "1280x960");
 }
+
+/// The built-in desktop gets the 3D fill and shadows unless the options
+/// say otherwise (README, the help's --3d-fill): its picture with no
+/// option is the one with `--3d-fill --3d-shadows`, and `--no-3d-fill`
+/// draws it as line art. Headless (`--screenshot`), software renderer.
+#[test]
+fn the_desktop_fills_its_faces_by_default() {
+    let dir = tempfile::tempdir().unwrap();
+    let shot = |name: &str, opts: &[&str]| -> Vec<u8> {
+        let out = dir.path().join(format!("{name}.png"));
+        let o = Command::new(env!("CARGO_BIN_EXE_terse-host"))
+            .args(opts)
+            .arg("--screenshot")
+            .arg(&out)
+            .args(["--frames", "10", "--size", "640x480", "--renderer", "software"])
+            .arg("--store")
+            .arg(dir.path().join("store"))
+            .arg("--config")
+            .arg(dir.path().join("config"))
+            .arg("--data")
+            .arg(dir.path().join("data"))
+            .output()
+            .unwrap();
+        assert!(o.status.success(), "{name}: {}", text(&o));
+        std::fs::read(&out).unwrap()
+    };
+    let plain = shot("default", &[]);
+    assert!(plain == shot("filled", &["--3d-fill", "--3d-shadows"]), "the desktop's default is the fill and shadows");
+    assert!(plain == shot("named", &["--shell", "desktop"]), "--shell desktop is the built-in desktop");
+    assert!(plain != shot("lines", &["--no-3d-fill"]), "--no-3d-fill turns it off");
+}
