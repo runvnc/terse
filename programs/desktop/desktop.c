@@ -1138,6 +1138,11 @@ static void draw_popup(void)
             if (item_act[i] == A_PALETTE) {
                 rect r = { popup_r.x + popup_r.w - 40, pop_row_of(i) * 16 + 2, 28, 12 };
                 plate(r, zb - 32, palettes[item_arg[i]].act);
+                /* Sunk edges a unit outside (clear of the corners, whose
+                 * edges give a filled face its colour): the swatch shows
+                 * on a row of its own colour. */
+                v3_width(16);
+                edges((rect){ r.x - 1, r.y - 1, r.w + 2, r.h + 2 }, zb - 32, 0, p->bg, 1);
             }
     }
 }
@@ -1388,7 +1393,8 @@ static void maximise(uint8_t h)
         w->sy = w->y;
         w->spw = w->pw;
         w->pw = MAX_PW;
-        w->x = (640 - (MAX_PW + 2 * BRD)) / 2;
+        /* Left of the icons' column, which it would cover. */
+        w->x = 640 - (IW + 8) - (MAX_PW + 2 * BRD) - 4;
         w->y = 10;
         w->max = 1;
     }

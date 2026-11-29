@@ -230,8 +230,8 @@ fn maximise_menu_close() {
     let script = three() + "100 click 250 82\n101 click 250 82\n";
     let mut d = Desk::new(&script, None);
     d.run(103);
-    assert_eq!(d.frame(3), (70, 10, 500, 397), "maximised");
-    assert_eq!(d.rect(3), (74, 34, 492, 369));
+    assert_eq!(d.frame(3), (56, 10, 500, 397), "maximised, left of the icons");
+    assert_eq!(d.rect(3), (60, 34, 492, 369));
     let mut d = Desk::new(&(script + "110 click 250 15\n111 click 250 15\n"), None);
     d.run(113);
     assert_eq!(d.frame(3), (96, 74, 328, 268), "restored");
