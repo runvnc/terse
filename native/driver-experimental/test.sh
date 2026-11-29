@@ -119,7 +119,7 @@ grep -q "Granted, version 0, on slot 241" "$T/m.2" && same "$T/m.2" 7 \
 grep -q "running .* other242 --" "$T/m.3" && grep -q "Not granted here" "$T/m.3" && ok "beside them, a device no driver serves: not granted, runs" || { no "shell, other242"; cat "$T/m.3"; }
 bus --shell $B --events "$T/three" --frames 60 --dump > "$T/sys0" 2>&1
 [ "$(grep -c "Not granted here" "$T/sys0")" -eq 3 ] && ok "the same shell without the driver: none granted" || { no "shell without driver"; cat "$T/sys0"; }
-"$D/terse" run --shell $B --events "$T/three" --frames 60 --dump $dirs > "$T/sys1" 2>&1
+"$D/terse" run --shell tiles $B --events "$T/three" --frames 60 --dump $dirs > "$T/sys1" 2>&1
 [ "$(grep -c "Not granted here" "$T/sys1")" -eq 3 ] && ok "terse run --shell (terse-host's devices): none granted, as before" || { no "terse run --shell"; cat "$T/sys1"; }
 
 echo "== a shell's session: saved, restored with and without the driver"
@@ -133,7 +133,7 @@ bus --shell $B --driver "example.dice=$X" --events "$T/restore" --frames 300 --d
 split_dump "$T/sys" "$T/r"
 same "$T/r.1" 13 && same "$T/r.2" 13 && ok "restored with the driver: both go on with the dice of the run that never stopped" || { no "restored"; cat "$T/sys"; }
 bus --shell $B --events "$T/restore" --frames 20 --dump > "$T/sys" 2>&1
-"$D/terse" run --shell $B --events "$T/restore" --frames 20 --dump $dirs > "$T/sys1" 2>&1
+"$D/terse" run --shell tiles $B --events "$T/restore" --frames 20 --dump $dirs > "$T/sys1" 2>&1
 f() { grep "^-- machine" "$1" | awk '{print $4}' | tr '\n' ' '; }
 [ "$(f "$T/sys")" = "failed failed running " ] && [ "$(f "$T/sys1")" = "failed failed running " ] \
     && ok "restored without the driver (terse-bus, terse run --shell): those two fail, needing a device; the third runs" || { no "restore without: $(f "$T/sys") / $(f "$T/sys1")"; }

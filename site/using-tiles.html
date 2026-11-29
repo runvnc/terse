@@ -1,0 +1,58 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>The tiling shell - the Tersenet manual</title>
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<header class="site"><nav><a href="index.html" class="home">Tersenet</a> <a href="index.html#download">Download</a> <a href="manual.html" aria-current="page">Manual</a> <a href="try.html">Try in browser</a> <a href="https://github.com/runvnc/terse">Source on GitHub</a></nav></header>
+<main>
+<article>
+<h1 id="the-tiling-shell">The tiling shell</h1>
+<p><code>terse-host --shell tiles</code> runs the earlier shell, which tiles the machines. The screen has a bar on row 0 and the machines&#39; tiles below it.</p>
+<ul>
+<li>The bar starts with the home segment <code>⌂</code>, then one segment per machine: its handle, a mark (<code>…</code> loading, <code>‖</code> paused, <code>■</code> exited, <code>!</code> faulted, <code>✗</code> failed, <code>⊘</code> halted), <code>⚗</code> if the program uses an experimental device (faint if it only could: below), its title and its share of the frame budget in its last frame (for a halted machine, the word <code>halted</code> instead). The machine with the keyboard is blue, the one selected in the launcher amber; the clock (UTC) is at the right. A click on a segment gives that machine the keyboard (in the gallery it turns the ring to it instead); a click on <code>⌂</code> opens the launcher.</li>
+<li>Each tile shows a machine&#39;s whole screen, scaled, with a blue frame round the one with the keyboard. Layouts: master and stack (the first machine on the left half, the others stacked on the right; the default), grid, the gallery (below), and zoom (one machine over the whole area, the others hidden but still running).</li>
+<li>The gallery: every machine&#39;s screen is a panel standing on a ring in 3D, in a wireframe monitor case on a stand over a faint ground grid. The selected machine is at the front, on the glass; the others are turned half way towards you. Selecting a machine in the launcher (Left, Right, Tab, Shift+Tab, 1 to 8) turns the ring over 20 frames to bring it to the front; in the gallery a click on a machine&#39;s bar segment turns the ring to it (back in the launcher if a machine had the keyboard). Giving a machine the keyboard (Enter, Esc, a click on its panel, starting a program, which joins the ring) flies the whole scene over 20 frames until its panel lies flat over the area below the bar, then shows it there as in zoom; F12 flies it back to the ring. With the launcher open the ring stands to its right. The panels move with the eye (parallax) like any 3D drawing; while the scene flies, clicks reach no machine.</li>
+<li>A click on a machine&#39;s picture or panel gives it the keyboard; the click also reaches the machine. A machine that exits or faults keeps its tile and last picture (a fault is shown on its bottom row) until you stop it; the keyboard then goes back to the shell.</li>
+</ul>
+<p>F12 is the home key: wherever the keyboard is, it brings you back to the launcher, and no program ever sees it. The launcher is shown while the shell has the keyboard (at start, and after F12), with the tiles moved to its right. It lists &quot;Manual&quot; (Enter opens the reader on this manual&#39;s index; the cursor starts there), the built-in programs by title (reader, sparks, fetch, hello, sketch, holo, reports, reef, sheet), then &quot;From your feeds&quot;: the current version of each program of the feeds you follow, with its publisher&#39;s name and short key, marked <code>↓</code> while its image is not yet downloaded. Then come the machines with their state (a faulted one with the fault kind and <code>pc</code>, a failed one with the reason: not found, not a valid image, needs a device this host does not have, no room; a halted one, as &quot;Halted machines&quot; in Using the shell says; one that uses an experimental device, below), and, under the heading SAVED BY TERSENET, the states Tersenet saved of slow machines.</p>
+<div class="table"><table>
+<thead><tr><th>Key</th><th>In the launcher</th></tr></thead>
+<tbody>
+<tr><td>Up, Down</td><td>move the cursor</td></tr>
+<tr><td>Enter</td><td>start the program under the cursor (the new machine gets the keyboard), or give the keyboard to the machine under it</td></tr>
+<tr><td>Esc</td><td>give the keyboard back to the selected machine</td></tr>
+<tr><td>Tab or Right, Shift+Tab or Left</td><td>select the next or previous machine</td></tr>
+<tr><td>1 to 8</td><td>select the machine with that handle</td></tr>
+<tr><td>X</td><td>stop the selected machine</td></tr>
+<tr><td>P</td><td>pause or resume it</td></tr>
+<tr><td>Z</td><td>zoom it; Z again goes back</td></tr>
+<tr><td>L</td><td>the next layout: master and stack, grid, gallery, zoom</td></tr>
+<tr><td>S</td><td>save the session</td></tr>
+<tr><td>D</td><td>on the restore entry: discard the saved session; on a state saved by Tersenet: delete it</td></tr>
+</tbody></table></div>
+<p>**Experimental devices.** A program may use an experimental device: one tried out before it is part of Tersenet&#39;s standard, which only <code>terse-bus</code> with that device&#39;s driver gives (the reference has <a href="experimental.html">Experimental devices</a>). Such a program may behave differently on another computer. Where it has the device, its bar segment shows <code>⚗</code> and its launcher line says, for example, &quot;Uses an experimental device (example.dice): not part of Tersenet&#39;s standard.&quot;; where it does not, it runs as standard, the <code>⚗</code> is faint and the line says &quot;Can use an experimental device (example.dice); here it runs without it.&quot; When a program opened from a link asks to start such a program, the question has that line in a second row. Without full text the mark is <code>¤</code>.</p>
+<p>A click on a program starts it; a click on a machine selects it and gives it the keyboard. Programs are started by their identity, built-ins too, so their named records follow them from version to version. The layout chosen with L and Z is kept for the next run.</p>
+<p>sheet is a small spreadsheet (&quot;Find and play a game&quot; in the user guide); a sheet document opened from the reader (<code>◆</code>) starts it on that document. reef is Lumen Reef, a game on the 3D vector display: the user guide&#39;s page &quot;Find and play a game&quot; gives its keys. holo shows the 3D vector display: 1 to 6 (or Space) choose a scene, the arrows turn the model, P switches to the phosphor style, H makes the wireframes solid. Scene 6, the cockpit, looks out of a small craft through its canopy; its three consoles show parts of holo&#39;s own terminal (instruments, a log, a list of targets) on <a href="device-vector3-surfaces.html">Surfaces</a>, and a click on a row of the list on its tilted console selects it. The arrows bank and pitch the craft; the status line stays on the glass.</p>
+<p>F10 opens the window&#39;s own screens, and F10, Esc or F12 closes them (&quot;Your feed without the command line&quot; in the user guide). They are the host&#39;s, not a program&#39;s: drawn over everything under the bar, and while they are open no program gets a key, a character or the pointer. Five pages: Signature (make your key, or take a key file you have; where it is kept; your feed address, which Copy puts on the clipboard), Profile (name, description, whether search finds you), Publish (choose a text file, preview it, publish it), Follow (follow by address or by a name found by search; stop following), Relays (the relays in use; add to and take from your relay list, with options).</p>
+<div class="table"><table>
+<thead><tr><th>Key</th><th>In the window&#39;s own screens</th></tr></thead>
+<tbody>
+<tr><td>Left, Right</td><td>on the top row: the previous or next page</td></tr>
+<tr><td>1 to 5</td><td>(outside a text field) that page</td></tr>
+<tr><td>Up, Down, Tab, Shift+Tab</td><td>the previous or next field, button or line</td></tr>
+<tr><td>Enter, Space</td><td>do what is chosen (Space types a space in a field)</td></tr>
+<tr><td>Delete</td><td>on a feed you follow or a relay of your list: take it out, after asking</td></tr>
+<tr><td>Ctrl+V</td><td>paste into the field</td></tr>
+<tr><td>Y, N or Esc</td><td>answer a question: go ahead, or do nothing</td></tr>
+<tr><td>Esc, F10, F12</td><td>close the screens (Esc first leaves a list of files or a preview)</td></tr>
+</tbody></table></div>
+</article>
+<nav class="pn"><a rel="prev" href="using.html">← Using the shell</a><a rel="next" href="using-reader.html">Using the reader →</a></nav>
+</main>
+<footer class="site"><p>Tersenet is free software under the <a href="https://github.com/runvnc/terse/blob/main/LICENSE">Apache License 2.0</a>. <a href="https://github.com/runvnc/terse">Source on GitHub</a>. Public relay: <code>relay.tersenet.org</code>. No cookies, no tracking.</p></footer>
+</body>
+</html>

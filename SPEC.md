@@ -1627,7 +1627,7 @@ the same.
 | `08h` | Page laid out | height bits 0–7 | bits 8–15 | bits 16–23 |
 | `09h` | Page anchor | anchor id bits 0–7 | bits 8–15 | bits 3–5: buttons, as in a pointer event; other bits 0 |
 | `0Ah` | Machine changed | handle | the new state | 0 |
-| `0Bh` | Home | 0 | 0 | 0 |
+| `0Bh` | Home | 0, or a window key's usage | 0, or its modifiers | 0 |
 | `0Ch` | Machine pressed | handle | buttons | 0 |
 | `0Dh` | Page located | anchor id bits 0–7 | bits 8–15 | line height |
 | `0Eh` | Page located y | y bits 0–7 | bits 8–15 | bits 16–23 |

@@ -40,6 +40,6 @@ The headless run prints what the C shell's does: `-- machine 1 running 0 0 640 4
 
 ## What you have now
 
-A shell in Rust. It is `examples/program/rust/myshell.rs` in the Tersenet sources; the full shell, `programs/shell/shell.c`, is in C. Next, a device of your own: [Invent a device](terse:718a97683c2300e743bef015485cb08c8bb5e7e5944dde5e7a15e0bd9ad8449b).
+A shell in Rust. It is `examples/program/rust/myshell.rs` in the Tersenet sources; the full shell, `programs/shell/shell.c`, is in C. Next, a device of your own: [Invent a device](terse:f45096a97ea3b58f3faabef71c840a5e0a1dfa7cb602ee69e5490aebd9882c94).
 
 Panels, the 3D view and input routing are in [Screens, panels and input](terse:c185e80545ac84fe0fddf3c361434c65438429d7c38b2679e81e8feed9f43c4a).

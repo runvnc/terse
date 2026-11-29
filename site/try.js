@@ -142,124 +142,6 @@
 
   const rgba = (b, i) => `rgba(${b[i]},${b[i + 1]},${b[i + 2]},${(b[i + 3] / 255).toFixed(3)})`;
 
-  // ---- The paper looks (terse-host's paper.rs, in the canvas's terms) ----
-  // 0 the picture as it is, 1 pencil, 2 engraving. The picture is drawn as
-  // light, as always, then inked: brightness becomes the darkness of the
-  // ink (inkPaper). Fills are washes (pencil) or hatching (engraving).
-  let paperLook = 0;
-  const WASH = 0.45;
-  // Text is type, not drawing: where play() draws text it notes the box
-  // (canvas pixels) here, and the pencil's grain is kept off it.
-  let textSink = null;
-  // A hash of integers, 0 to 1 (the same as paper.rs's).
-  function phash(x, y, seed) {
-    let h = (Math.imul(x, 0x8da6b343) ^ Math.imul(y, 0xd8163841) ^ Math.imul(seed, 0x9e3779b9)) >>> 0;
-    h = (h ^ (h >>> 13)) >>> 0;
-    h = Math.imul(h, 0x5bd1e995) >>> 0;
-    h = (h ^ (h >>> 15)) >>> 0;
-    return (h & 0xFFFFFF) / 16777215;
-  }
-  const brightness = (b, i) => (0.30 * b[i] + 0.55 * b[i + 1] + 0.15 * b[i + 2]) / 255;
-  // A fill's colour as light on paper: a wash (pencil), or the light of
-  // its hatching's lines (engraving: its hue at full strength).
-  function paperFill(b, i) {
-    if (paperLook === 1) return `rgba(${Math.round(b[i] * WASH)},${Math.round(b[i + 1] * WASH)},${Math.round(b[i + 2] * WASH)},${(b[i + 3] / 255).toFixed(3)})`;
-    const m = Math.max(1, b[i], b[i + 1], b[i + 2]);
-    return `rgba(${Math.round(b[i] / m * 255)},${Math.round(b[i + 1] / m * 255)},${Math.round(b[i + 2] / m * 255)},${(b[i + 3] / 255).toFixed(3)})`;
-  }
-  // Engraved hatching over the current path (ctx's transform maps screen
-  // units): paper (black light) under it, then parallel lines in `colour`
-  // clipped to it, their spacing following the tone, crossed when dark.
-  function hatchPath(ctx, path, b, i, seed) {
-    const tone = Math.pow(Math.min(1, brightness(b, i) * 1.45), 0.8);
-    ctx.save();
-    if (path) ctx.clip(path, "nonzero"); else ctx.clip();
-    ctx.fillStyle = `rgba(0,0,0,${(b[i + 3] / 255).toFixed(3)})`;
-    ctx.fillRect(-2000, -2000, 4640, 4480);
-    if (tone >= 0.04) {
-      const n = tone < 0.35 ? 1 : tone < 0.7 ? 2 : 3;
-      const each = 1 - Math.pow(1 - tone, 1 / n);
-      const w = 0.45, spacing = Math.min(4.5, Math.max(w * 1.6, w / each));
-      const a0 = (20 + 20 * Math.min(7, Math.floor(phash(seed >>> 0, 0x51, 9) * 8))) * Math.PI / 180;
-      ctx.strokeStyle = paperFill(b, i);
-      ctx.lineWidth = w;
-      ctx.lineCap = "butt";
-      ctx.beginPath();
-      for (const turn of [0, 70, 35].slice(0, n)) {
-        const a = a0 + turn * Math.PI / 180, dx = Math.cos(a), dy = Math.sin(a);
-        for (let k = -900; k <= 900; k += spacing) {
-          const cx = 320 - dy * k, cy = 240 + dx * k;
-          ctx.moveTo(cx - dx * 900, cy - dy * 900);
-          ctx.lineTo(cx + dx * 900, cy + dy * 900);
-        }
-      }
-      ctx.stroke();
-      ctx.lineCap = "round";
-    }
-    ctx.restore();
-  }
-  // The paper of a canvas w x h, made once per size: its colour, a faint
-  // grain, soft blotches; and the pencil's grain (dark specks lightened).
-  let paperCache = null;
-  function paperImages(w, h) {
-    if (paperCache && paperCache.w === w && paperCache.h === h) return paperCache;
-    const mk = () => { const c = document.createElement("canvas"); c.width = w; c.height = h; return c; };
-    const paperC = mk(), grainC = mk();
-    const pd = paperC.getContext("2d").createImageData(w, h), gd = grainC.getContext("2d").createImageData(w, h);
-    const unit = Math.max(1, Math.min(w / 640, h / 480)), big = 45 * unit;
-    for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
-      const o = 4 * (y * w + x);
-      const bx = Math.floor(x / big), by = Math.floor(y / big), tx = x / big - bx, ty = y / big - by;
-      const v = (a, b) => phash(bx + a, by + b, 6);
-      const blot = (v(0, 0) * (1 - tx) + v(1, 0) * tx) * (1 - ty) + (v(0, 1) * (1 - tx) + v(1, 1) * tx) * ty;
-      const tone = 1 + 0.025 * (phash(x >> 1, y >> 1, 5) - 0.5) + 0.03 * (blot - 0.5);
-      pd.data[o] = 236 * tone; pd.data[o + 1] = 228 * tone; pd.data[o + 2] = 206 * tone; pd.data[o + 3] = 255;
-      const g = phash(x, y, 7);
-      const k = 255 * (0.45 * g * Math.sqrt(g));
-      gd.data[o] = k; gd.data[o + 1] = k; gd.data[o + 2] = k; gd.data[o + 3] = 255;
-    }
-    paperC.getContext("2d").putImageData(pd, 0, 0);
-    grainC.getContext("2d").putImageData(gd, 0, 0);
-    paperCache = { w, h, paper: paperC, grain: grainC, light: mk() };
-    return paperCache;
-  }
-  // Inks the light on ctx's canvas on paper: the light's brightness (with
-  // gain) becomes darkness, its hue a tint of the ink, then the paper's
-  // colour and (pencil) its grain.
-  function inkPaper(ctx, text) {
-    const c = ctx.canvas, w = c.width, h = c.height, P = paperImages(w, h);
-    const l = P.light.getContext("2d");
-    l.globalCompositeOperation = "copy";
-    l.drawImage(c, 0, 0);
-    ctx.save();
-    ctx.setTransform(1, 0, 0, 1, 0, 0);
-    ctx.globalCompositeOperation = "lighter";
-    ctx.globalAlpha = 0.45;
-    ctx.drawImage(P.light, 0, 0);
-    ctx.globalAlpha = 1;
-    ctx.globalCompositeOperation = "difference";
-    ctx.fillStyle = "#fff";
-    ctx.fillRect(0, 0, w, h);
-    if (paperLook === 1) {
-      // The paper's tooth lets some of the graphite through (not the text's).
-      ctx.save();
-      ctx.beginPath();
-      ctx.rect(0, 0, w, h);
-      for (const [x, y, rw, rh] of text) ctx.rect(x, y, rw, rh);
-      ctx.clip("evenodd");
-      ctx.globalCompositeOperation = "screen";
-      ctx.drawImage(P.grain, 0, 0);
-      ctx.restore();
-    }
-    ctx.globalCompositeOperation = "color";
-    ctx.globalAlpha = 0.55;
-    ctx.drawImage(P.light, 0, 0);
-    ctx.globalAlpha = 1;
-    ctx.globalCompositeOperation = "multiply";
-    ctx.drawImage(P.paper, 0, 0);
-    ctx.restore();
-  }
-
   // Plays drawing commands ops[at..] on ctx (whose transform maps screen
   // units) up to an end command; returns the index after it.
   function play(ctx, ops, at, phosphor) {
@@ -271,12 +153,9 @@
     const stroke = (w, colour) => {
       if (phosphor) {
         ctx.globalCompositeOperation = "lighter";
-        if (!paperLook) {
-          // The glow (ink on paper has none; its light still adds up).
-          ctx.strokeStyle = colour.replace(/[\d.]+\)$/, (a) => (parseFloat(a) * 0.25).toFixed(3) + ")");
-          ctx.lineWidth = w * 2 + 0.67;
-          ctx.stroke();
-        }
+        ctx.strokeStyle = colour.replace(/[\d.]+\)$/, (a) => (parseFloat(a) * 0.25).toFixed(3) + ")");
+        ctx.lineWidth = w * 2 + 0.67;
+        ctx.stroke();
         ctx.strokeStyle = colour;
         ctx.lineWidth = w;
         ctx.stroke();
@@ -306,21 +185,10 @@
         }
         case 0x0B: ctx.beginPath(); ctx.moveTo(f(at), f(at + 4)); ctx.lineTo(f(at + 8), f(at + 12)); stroke(f(at + 16), rgba(ops, at + 20)); at += 24; break;
         case 0x0C: ctx.beginPath(); ctx.arc(f(at), f(at + 4), f(at + 8), 0, 2 * Math.PI); stroke(f(at + 12), rgba(ops, at + 16)); at += 20; break;
-        case 0x0D:
-          ctx.beginPath(); ctx.arc(f(at), f(at + 4), f(at + 8), 0, 2 * Math.PI);
-          if (paperLook === 2) hatchPath(ctx, null, ops, at + 12, Math.round(f(at + 8) * 16) ^ 0xD15C);
-          else { ctx.fillStyle = paperLook ? paperFill(ops, at + 12) : rgba(ops, at + 12); ctx.fill(); }
-          at += 16; break;
+        case 0x0D: ctx.beginPath(); ctx.arc(f(at), f(at + 4), f(at + 8), 0, 2 * Math.PI); ctx.fillStyle = rgba(ops, at + 12); ctx.fill(); at += 16; break;
         case 0x0E:
           ctx.beginPath(); ctx.moveTo(f(at), f(at + 4)); ctx.lineTo(f(at + 8), f(at + 12)); ctx.lineTo(f(at + 16), f(at + 20)); ctx.closePath();
-          if (paperLook === 2) {
-            // Hatched along the triangle's longest edge (paper.rs).
-            const v = [[f(at), f(at + 4)], [f(at + 8), f(at + 12)], [f(at + 16), f(at + 20)]];
-            let best = 0, e = 0;
-            for (let k = 0; k < 3; k++) { const a = v[k], b = v[(k + 1) % 3], d = (b[0] - a[0]) ** 2 + (b[1] - a[1]) ** 2; if (d > best + 1e-3) { best = d; e = k; } }
-            hatchPath(ctx, null, ops, at + 24, Math.round(Math.atan2(v[(e + 1) % 3][1] - v[e][1], v[(e + 1) % 3][0] - v[e][0]) * 40));
-          } else { ctx.fillStyle = paperLook ? paperFill(ops, at + 24) : rgba(ops, at + 24); ctx.fill(); }
-          at += 28; break;
+          ctx.fillStyle = rgba(ops, at + 24); ctx.fill(); at += 28; break;
         case 0x0F: {
           const x = f(at), y = f(at + 4), w = f(at + 8), size = f(at + 12), fam = ops[at + 16], fl = ops[at + 17];
           const len = ops[at + 22] | (ops[at + 23] << 8);
@@ -329,16 +197,12 @@
           if (want !== font) { ctx.font = want; font = want; }
           ctx.fillStyle = rgba(ops, at + 18);
           if (w > 0 && ctx.measureText(text).width > w) ctx.fillText(text, x, y, w); else ctx.fillText(text, x, y);
-          if (textSink) {
-            const m = ctx.getTransform(), tw = w > 0 ? Math.min(w, ctx.measureText(text).width) : ctx.measureText(text).width;
-            textSink.push([m.a * x + m.e - 1, m.d * (y - size) + m.f - 1, m.a * tw + 2, m.d * size * 1.35 + 2]);
-          }
           at += 24 + len; break;
         }
         case 0x10: ctx.save(); ctx.beginPath(); ctx.rect(f(at), f(at + 4), f(at + 8), f(at + 12)); ctx.clip(); at += 16; break;
         case 0x11: ctx.restore(); font = null; break;
         case 0x12: {
-          const at0 = at, filled = ops[at], fill = rgba(ops, at + 1), stroked = ops[at + 5], sc = rgba(ops, at + 6), w = f(at + 10);
+          const filled = ops[at], fill = rgba(ops, at + 1), stroked = ops[at + 5], sc = rgba(ops, at + 6), w = f(at + 10);
           const n = ops[at + 14] | (ops[at + 15] << 8);
           at += 16;
           const p = new Path2D();
@@ -350,8 +214,7 @@
             else if (kind === 3) { p.bezierCurveTo(f(at), f(at + 4), f(at + 8), f(at + 12), f(at + 16), f(at + 20)); at += 24; }
             else p.closePath();
           }
-          if (filled && paperLook === 2) hatchPath(ctx, p, ops, at0 + 1, n * 7 + ops[at0 + 1]);
-          else if (filled) { ctx.fillStyle = paperLook ? paperFill(ops, at0 + 1) : fill; ctx.fill(p, "nonzero"); }
+          if (filled) { ctx.fillStyle = fill; ctx.fill(p, "nonzero"); }
           if (stroked) { ctx.strokeStyle = sc; ctx.lineWidth = w; ctx.stroke(p); }
           break;
         }
@@ -631,7 +494,7 @@
     function layersImage(sc, w, h) {
       if (!sc.lc) { sc.lc = document.createElement("canvas"); sc.lctx = sc.lc.getContext("2d"); }
       if (sc.lc.width !== w || sc.lc.height !== h) { sc.lc.width = w; sc.lc.height = h; sc.dirty = true; sc.fresh = true; }
-      const fade = sc.phosphor && trails && !paperLook && sc.persistence > 0 && !sc.fresh;
+      const fade = sc.phosphor && trails && sc.persistence > 0 && !sc.fresh;
       if (!(sc.dirty || fade)) return false;
       const c = sc.lctx;
       c.setTransform(1, 0, 0, 1, 0, 0);
@@ -644,9 +507,7 @@
       c.setTransform(w / 640, 0, 0, h / 480, 0, 0);
       c.save();
       c.beginPath(); c.rect(0, 0, 640, 480); c.clip();
-      sc.text = []; textSink = sc.text;
       play(c, sc.ops, 0, sc.phosphor);
-      textSink = null;
       c.restore();
       sc.dirty = false; sc.fresh = false;
       return true;
@@ -741,7 +602,6 @@
       ctx.fillRect(0, 0, canvas.width, canvas.height);
       ctx.imageSmoothingQuality = "high";
       const seen = new Set();
-      const text = [];
       let at = 0, shown = null; // shown: the shell's screen (SHOW), for frames
       while (at < ops.length) {
         const op = ops[at++];
@@ -770,20 +630,15 @@
             }
           }
         } else if (op === 0x14) {
-          const key0 = u32(at);
-          const img = screenImage(key0, V.w, V.h);
+          const img = screenImage(u32(at), V.w, V.h);
           at += 4;
           shown = img;
           if (img) ctx.drawImage(img, V.x, V.y);
-          const sc0 = screens.get(key0);
-          if (img && sc0 && sc0.text) for (const [x, y, rw, rh] of sc0.text) text.push([x + V.x, y + V.y, rw, rh]);
         } else if (op === 0x15) {
           const key = u32(at), x = px(f(at + 4)), y = py(f(at + 8)), w = f(at + 12) * V.s, h = f(at + 16) * V.s;
           at += 20;
           const img = screenImage(key, w, h);
           if (img) ctx.drawImage(img, Math.round(x), Math.round(y), Math.round(w), Math.round(h));
-          const sc1 = screens.get(key);
-          if (img && sc1 && sc1.text) for (const [tx, ty, rw, rh] of sc1.text) text.push([tx + Math.round(x), ty + Math.round(y), rw, rh]);
         } else if (op === 0x1a) {
           // A frame: the shell's screen again there, over the pictures below.
           const x = px(f(at)), y = py(f(at + 4)), w = f(at + 8) * V.s, h = f(at + 12) * V.s;
@@ -828,14 +683,11 @@
           ctx.save();
           ctx.beginPath(); ctx.rect(V.x, V.y, V.w, V.h); ctx.clip();
           ctx.setTransform(V.s, 0, 0, V.s, V.x, V.y);
-          textSink = text;
           at = play(ctx, ops, at, true);
-          textSink = null;
           ctx.restore();
         } else throw new Error("terse-web: unknown command " + op);
       }
       for (const k of [...screens.keys()]) if (!seen.has(k)) screens.delete(k);
-      if (paperLook) inkPaper(ctx, text);
     }
 
     // ---- Web Audio (48 kHz stereo PCM from terse-core device 6) ----------
@@ -935,23 +787,6 @@
     }, { passive: false });
     const home = root.querySelector(".home");
     if (home) home.addEventListener("click", () => { wasm.tw_home(); canvas.focus(); });
-    // The look: as the program's hints ask (SPEC §image.hints) until the
-    // user chooses one.
-    const lookSel = root.querySelector(".look");
-    const setLook = (v) => {
-      paperLook = v;
-      if (wasm.tw_set_paper) wasm.tw_set_paper(v);
-      for (const sc of screens.values()) { sc.dirty = true; sc.blockDirty = true; sc.glassDirty = true; }
-      if (lookSel) lookSel.value = String(v);
-    };
-    if (wasm.tw_hints) {
-      const hints = dec.decode(bytes().slice(wasm.tw_hints(), wasm.tw_hints() + wasm.tw_hints_len()));
-      const look = (hints.match(/^look=(\S+)$/m) || [])[1];
-      const want = { pencil: 1, engraving: 2, phosphor: 0, classic: 0 }[look];
-      if (want !== undefined && !(lookSel && lookSel.dataset.chosen)) setLook(want);
-      else if (lookSel) setLook(Number(lookSel.value) || 0);
-    }
-    if (lookSel) lookSel.addEventListener("change", () => { lookSel.dataset.chosen = "1"; setLook(Number(lookSel.value)); canvas.focus(); });
     const trailBox = root.querySelector(".trails");
     if (trailBox) trailBox.addEventListener("change", () => { trails = trailBox.checked; canvas.focus(); });
     const fill3dBox = root.querySelector(".fill3d");

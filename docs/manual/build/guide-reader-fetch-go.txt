@@ -198,6 +198,6 @@ The program asks one relay and keeps nothing. A complete reader keeps every blob
 
 A reader that fetches an article by its ID and knows it is genuine.
 
-- Next: [Make a reader in Go, step 3: follow a feed](terse:6b47a35147da87d795748a1b3371e937f01f72b1b63c187cd0abb05e4725dd41).
-- The same step in Rust: [Make a reader in Rust, step 2: fetch an article](terse:04c271c04c7d7e62654019ea683d29b2270e736824a6a81e13579d60db244f75).
+- Next: [Make a reader in Go, step 3: follow a feed](terse:99ff70ba5b7e9fd2aef4465926ea2be5e12a8e6d92104f207cc3b18e1d532631).
+- The same step in Rust: [Make a reader in Rust, step 2: fetch an article](terse:819ffc034c5dbb26869d93dfa3e6f44519e6576d4bb9e8a35a1e4d2e80bd3181).
 - Every relay message, and why a relay refuses: [The network](terse:628d1ac0a0972aefee39025e7ce72b4a57c7a4c41db1682ad8d084d9113c83a6).

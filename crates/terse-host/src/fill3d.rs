@@ -436,31 +436,75 @@ pub fn emit_filled_faces(list: &[u8], eye: Eye, view: &Transform, out: &mut Vec<
     // 3. Default studio key light (upper-left-front in Terse's +x right, +y down, +z away).
     let light = norm([-0.42, -0.64, -0.64]);
 
-    // 3b. Soft planar cast shadows onto the glass plane (z = 0) for elevated (z < 0) 3D shapes.
+    // 3b. Planar drop shadows onto the glass plane (z = 0) for elevated
+    // (z < 0) shapes, from one light, each offset in proportion to its
+    // height. Faces that face the viewer are gathered into objects: a face
+    // whose footprint lies within an object's (a button on a title bar, a
+    // bevel round a cap, a swatch on a menu) and no farther back than it
+    // belongs to that object, which casts one shadow, its footprint at its
+    // own height; so stacked faces do not each cast a shadow of their own
+    // at another offset, darkening one another. Other faces cast their own.
     if opts.shadows {
-        let shadow_lights = [
-            (norm([-0.46, -0.70, -0.55]), 14u8),
-            (norm([-0.38, -0.58, -0.72]), 22u8),
-        ];
-        for (l_dir, alpha) in shadow_lights {
-            // On paper a shadow is ink: light, which the paper look turns dark.
-            let rgba = if crate::paper::get().on() { [255, 255, 255, alpha.saturating_mul(2)] } else { [0, 0, 0, alpha] };
-            for fp in &faces {
-                if fp.centroid[2] >= -1.0 || dot(fp.normal, light) <= 0.35 {
-                    continue;
+        let l_dir = norm([-0.42, -0.64, -0.64]);
+        // On paper a shadow is ink: light, which the paper look turns dark.
+        let rgba = if crate::paper::get().on() { [255, 255, 255, 72u8] } else { [0, 0, 0, 36u8] };
+        let proj = |p: [f64; 3]| -> [f64; 3] {
+            if p[2] >= 0.0 {
+                p
+            } else {
+                let t = -p[2] / (-l_dir[2]);
+                [p[0] - l_dir[0] * t, p[1] - l_dir[1] * t, 0.0]
+            }
+        };
+        let casts = |fp: &FacePoly| fp.centroid[2] < -1.0;
+        let flat = |fp: &FacePoly| fp.normal[2].abs() > 0.5;
+        let foot = |fp: &FacePoly| {
+            fp.v[..fp.len].iter().fold((f64::INFINITY, f64::INFINITY, f64::NEG_INFINITY, f64::NEG_INFINITY), |b, p| {
+                (b.0.min(p[0]), b.1.min(p[1]), b.2.max(p[0]), b.3.max(p[1]))
+            })
+        };
+        // Within this many units of an object's footprint, and of its depth.
+        const SLACK: f64 = 4.0;
+        let mut flats: Vec<usize> = (0..faces.len()).filter(|&i| casts(&faces[i]) && flat(&faces[i])).collect();
+        let area = |b: (f64, f64, f64, f64)| (b.2 - b.0) * (b.3 - b.1);
+        flats.sort_by(|&a, &b| area(foot(&faces[b])).total_cmp(&area(foot(&faces[a]))).then(a.cmp(&b)));
+        // Each object: its footprint, its height (its first face's), its first face, how many faces.
+        let mut objects: Vec<((f64, f64, f64, f64), f64, usize, usize)> = Vec::new();
+        for &i in &flats {
+            let f = foot(&faces[i]);
+            let z = faces[i].centroid[2];
+            let within = objects.iter_mut().find(|o| {
+                let b = o.0;
+                f.0 >= b.0 - SLACK && f.1 >= b.1 - SLACK && f.2 <= b.2 + SLACK && f.3 <= b.3 + SLACK && z <= o.1 + SLACK
+            });
+            match within {
+                Some(o) => {
+                    o.0 = (o.0.0.min(f.0), o.0.1.min(f.1), o.0.2.max(f.2), o.0.3.max(f.3));
+                    o.3 += 1;
                 }
-                let proj = |p: [f64; 3]| -> [f64; 3] {
-                    if p[2] >= 0.0 {
-                        p
-                    } else {
-                        let t = -p[2] / (-l_dir[2]);
-                        [p[0] - l_dir[0] * t, p[1] - l_dir[1] * t, 0.0]
-                    }
-                };
+                None => objects.push((f, z, i, 1)),
+            }
+        }
+        for &(b, z, first, n) in &objects {
+            if n == 1 {
+                let fp = &faces[first];
                 push_tri_projected(proj(fp.v[0]), proj(fp.v[1]), proj(fp.v[2]), eye_xy, rgba, out);
                 if fp.len == 4 {
                     push_tri_projected(proj(fp.v[0]), proj(fp.v[2]), proj(fp.v[3]), eye_xy, rgba, out);
                 }
+            } else {
+                let c = [[b.0, b.1, z], [b.2, b.1, z], [b.2, b.3, z], [b.0, b.3, z]].map(proj);
+                push_tri_projected(c[0], c[1], c[2], eye_xy, rgba, out);
+                push_tri_projected(c[0], c[2], c[3], eye_xy, rgba, out);
+            }
+        }
+        for fp in faces.iter().filter(|fp| casts(fp) && !flat(fp)) {
+            if dot(fp.normal, light) <= 0.35 {
+                continue;
+            }
+            push_tri_projected(proj(fp.v[0]), proj(fp.v[1]), proj(fp.v[2]), eye_xy, rgba, out);
+            if fp.len == 4 {
+                push_tri_projected(proj(fp.v[0]), proj(fp.v[2]), proj(fp.v[3]), eye_xy, rgba, out);
             }
         }
     }

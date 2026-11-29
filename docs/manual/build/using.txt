@@ -12,7 +12,7 @@ builds everything, sets up four sample articles and opens the shell. The first t
 
 Without `--relay` the host uses the relays listed in `relays` in the config directory (`terse relay add <url>` writes it), else a relay already listening on `ws://127.0.0.1:7878`, else one it starts itself on that port. `--relay` may be given several times; `--relay none` runs without a network. To share with someone, one of you runs a relay the other can reach, the other adds it with `terse relay add ws://their-host:7878`, and you exchange feed addresses (the key, `@` and a relay others can reach: the reader's help page and `terse feed address` show yours). How relays work is in [The network](terse:628d1ac0a0972aefee39025e7ce72b4a57c7a4c41db1682ad8d084d9113c83a6).
 
-The 3D drawings, the gallery's included, are seen from an eye that follows the pointer, except while the pointer is over a program that draws in 3D itself: there the eye stays still, so that what you point at stays where the program drew it. `--parallax off` keeps the eye still everywhere. `--renderer software` draws with the CPU instead of the GPU, and with it `--panels flat` draws the gallery's panels upright instead of in perspective (`perspective` or `auto`, the default; the GPU always draws them in perspective). Programs in the phosphor style (every program, with `--force-phosphor`) are drawn on a colour vector monitor; `--tube p31`, `amber` or `vectrex` gives a green, amber or white tube instead (`xy` is the default), `--vignette` darkens its corners and `--no-trails` turns the afterglow off. `--look pencil` draws everything as pencil on paper and `--look engraving` as an engraving, ink on paper with hatched fills (see The reference host's look); a program may ask for one with a look hint, which your own options override.
+The 3D drawings, the gallery's included, are seen from an eye that follows the pointer, except while the pointer is over a program that draws in 3D itself: there the eye stays still, so that what you point at stays where the program drew it. `--parallax off` keeps the eye still everywhere. `--renderer software` draws with the CPU instead of the GPU, and with it `--panels flat` draws the gallery's panels upright instead of in perspective (`perspective` or `auto`, the default; the GPU always draws them in perspective). Programs in the phosphor style (every program, with `--force-phosphor`) are drawn on a colour vector monitor; `--tube p31`, `amber` or `vectrex` gives a green, amber or white tube instead (`xy` is the default), `--vignette` darkens its corners and `--no-trails` turns the afterglow off.
 
 The screen fills the window at 4:3 whatever the window's size, with a dark band only on the other axis. Alt+minus and Alt+equals zoom it out and in, Alt+0 fills the window again, and F11 turns full screen on and off. No program receives these keys.
 
@@ -59,51 +59,11 @@ A machine that asks to start another program (a link in an article, a document o
 
 ## The tiling shell
 
-`terse-host --shell tiles` runs the earlier shell, which tiles the machines. The screen has a bar on row 0 and the machines' tiles below it.
-
-- The bar starts with the home segment `⌂`, then one segment per machine: its handle, a mark (`…` loading, `‖` paused, `■` exited, `!` faulted, `✗` failed, `⊘` halted), `⚗` if the program uses an experimental device (faint if it only could: below), its title and its share of the frame budget in its last frame (for a halted machine, the word `halted` instead). The machine with the keyboard is blue, the one selected in the launcher amber; the clock (UTC) is at the right. A click on a segment gives that machine the keyboard (in the gallery it turns the ring to it instead); a click on `⌂` opens the launcher.
-- Each tile shows a machine's whole screen, scaled, with a blue frame round the one with the keyboard. Layouts: master and stack (the first machine on the left half, the others stacked on the right; the default), grid, the gallery (below), and zoom (one machine over the whole area, the others hidden but still running).
-- The gallery: every machine's screen is a panel standing on a ring in 3D, in a wireframe monitor case on a stand over a faint ground grid. The selected machine is at the front, on the glass; the others are turned half way towards you. Selecting a machine in the launcher (Left, Right, Tab, Shift+Tab, 1 to 8) turns the ring over 20 frames to bring it to the front; in the gallery a click on a machine's bar segment turns the ring to it (back in the launcher if a machine had the keyboard). Giving a machine the keyboard (Enter, Esc, a click on its panel, starting a program, which joins the ring) flies the whole scene over 20 frames until its panel lies flat over the area below the bar, then shows it there as in zoom; F12 flies it back to the ring. With the launcher open the ring stands to its right. The panels move with the eye (parallax) like any 3D drawing; while the scene flies, clicks reach no machine.
-- A click on a machine's picture or panel gives it the keyboard; the click also reaches the machine. A machine that exits or faults keeps its tile and last picture (a fault is shown on its bottom row) until you stop it; the keyboard then goes back to the shell.
-
-F12 is the home key: wherever the keyboard is, it brings you back to the launcher, and no program ever sees it. The launcher is shown while the shell has the keyboard (at start, and after F12), with the tiles moved to its right. It lists "Manual" (Enter opens the reader on this manual's index; the cursor starts there), the built-in programs by title (reader, sparks, fetch, hello, sketch, holo, reports, reef, sheet), then "From your feeds": the current version of each program of the feeds you follow, with its publisher's name and short key, marked `↓` while its image is not yet downloaded. Then come the machines with their state (a faulted one with the fault kind and `pc`, a failed one with the reason: not found, not a valid image, needs a device this host does not have, no room; a halted one, below; one that uses an experimental device, below), and, under the heading SAVED BY TERSENET, the states Tersenet saved of slow machines.
-
-| Key | In the launcher |
-|---|---|
-| Up, Down | move the cursor |
-| Enter | start the program under the cursor (the new machine gets the keyboard), or give the keyboard to the machine under it |
-| Esc | give the keyboard back to the selected machine |
-| Tab or Right, Shift+Tab or Left | select the next or previous machine |
-| 1 to 8 | select the machine with that handle |
-| X | stop the selected machine |
-| P | pause or resume it |
-| Z | zoom it; Z again goes back |
-| L | the next layout: master and stack, grid, gallery, zoom |
-| S | save the session |
-| D | on the restore entry: discard the saved session; on a state saved by Tersenet: delete it |
-
-**Experimental devices.** A program may use an experimental device: one tried out before it is part of Tersenet's standard, which only `terse-bus` with that device's driver gives (the reference has [Experimental devices](terse:15dd998494b2c29d724dddbfb17c9141a13ec530783a0503eae41da31deb1ee7)). Such a program may behave differently on another computer. Where it has the device, its bar segment shows `⚗` and its launcher line says, for example, "Uses an experimental device (example.dice): not part of Tersenet's standard."; where it does not, it runs as standard, the `⚗` is faint and the line says "Can use an experimental device (example.dice); here it runs without it." When a program opened from a link asks to start such a program, the question has that line in a second row. Without full text the mark is `¤`.
-
-A click on a program starts it; a click on a machine selects it and gives it the keyboard. Programs are started by their identity, built-ins too, so their named records follow them from version to version. The layout chosen with L and Z is kept for the next run.
-
-sheet is a small spreadsheet ("Find and play a game" in the user guide); a sheet document opened from the reader (`◆`) starts it on that document. reef is Lumen Reef, a game on the 3D vector display: the user guide's page "Find and play a game" gives its keys. holo shows the 3D vector display: 1 to 6 (or Space) choose a scene, the arrows turn the model, P switches to the phosphor style, H makes the wireframes solid. Scene 6, the cockpit, looks out of a small craft through its canopy; its three consoles show parts of holo's own terminal (instruments, a log, a list of targets) on [Surfaces](terse:42f21be5a540a42b6a141df135b203896c16b6b7a753b935e23f506f5840df2a), and a click on a row of the list on its tilted console selects it. The arrows bank and pitch the craft; the status line stays on the glass.
-
-F10 opens the window's own screens, and F10, Esc or F12 closes them ("Your feed without the command line" in the user guide). They are the host's, not a program's: drawn over everything under the bar, and while they are open no program gets a key, a character or the pointer. Five pages: Signature (make your key, or take a key file you have; where it is kept; your feed address, which Copy puts on the clipboard), Profile (name, description, whether search finds you), Publish (choose a text file, preview it, publish it), Follow (follow by address or by a name found by search; stop following), Relays (the relays in use; add to and take from your relay list, with options).
-
-| Key | In the window's own screens |
-|---|---|
-| Left, Right | on the top row: the previous or next page |
-| 1 to 5 | (outside a text field) that page |
-| Up, Down, Tab, Shift+Tab | the previous or next field, button or line |
-| Enter, Space | do what is chosen (Space types a space in a field) |
-| Delete | on a feed you follow or a relay of your list: take it out, after asking |
-| Ctrl+V | paste into the field |
-| Y, N or Esc | answer a question: go ahead, or do nothing |
-| Esc, F10, F12 | close the screens (Esc first leaves a list of files or a preview) |
+`terse-host --shell tiles` runs the earlier shell, which tiles the machines under a bar, with a launcher: its bar, tiles, layouts, gallery and keys are in [The tiling shell](terse:1f0cdac6aed150358edd2918521cb6cbea69be22d206228df7e9ba68c265f05d). The sections below hold for both shells.
 
 ## Sessions
 
-S saves the session: every running or paused machine as a snapshot of its whole state, and the layout, the selected machine and how many there are. The bar says "Session saved" or "Could not save the session". When the shell starts and a session was saved, the launcher's first entry is "Restore last session (N programs)": Enter restores the machines in their order, where they were (a game mid-play, the reader on its article at the same place), with the layout and the keyboard on the machine that was selected. D, with the cursor on that entry, discards the session. A machine that cannot be restored (its image is gone from the store and no relay has it, or the snapshot is unreadable) shows why, as a failed start does. A snapshot holds one exact version of a program; named records are not in it. Nothing is saved without S. The snapshot format is in [The state hash](terse:783b951e72172323c08451ddf96ee783d63bd3007e9ac15f5ec090a7f5588946).
+S saves the session: every running or paused machine as a snapshot of its whole state, and the layout, the selected machine and how many there are. The bar says "Session saved" or "Could not save the session". When the shell starts and a session was saved, the launcher's first entry is "Restore last session (N programs)": Enter restores the machines in their order, where they were (a game mid-play, the reader on its article at the same place), with the layout and the keyboard on the machine that was selected. D, with the cursor on that entry, discards the session. A machine that cannot be restored (its image is gone from the store and no relay has it, or the snapshot is unreadable) shows why, as a failed start does. A snapshot holds one exact version of a program; named records are not in it. Nothing is saved without S. The snapshot format is in [The state hash](terse:0b7b809abadeaf7db4fde23fea2333db9ff920cc381d98110e9de078ead92f42).
 
 ## Halted machines
 

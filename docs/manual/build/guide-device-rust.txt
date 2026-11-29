@@ -377,6 +377,6 @@ All of that is in `native/driver-example/terminal.c`, 583 lines of C. The refere
 
 ## What you have now
 
-A device of your own, running under the reference core with the reference's hashes. Next, mix your parts with the reference's: [Swap in your own part](terse:8f475708e9fff1dd4a6ee4a2adaedc73c4011bd84d85ad82f01e256037e076fe).
+A device of your own, running under the reference core with the reference's hashes. Next, mix your parts with the reference's: [Swap in your own part](terse:a53d979c565dbac6ee0ce4f82f74b18b70acb79afaa4ae3573460d1b4917ab7e).
 
-The same driver in Go: "Make a device in Go", the page before this one. The rules: [The terminal (device 2)](terse:b8d5b4cfaf07752716d849aab6f67cc92b8182e616a32a448b13bbfe10c7adf6); DEVICES.md sections 1, 5, 6 (batching) and 13 (a minimal driver).
+The same driver in Go: "Make a device in Go", the page before this one. The rules: [The terminal (device 2)](terse:ab6ae503691b2eb1003ec6e5195a097d956788653952c726ed98181ce708979a); DEVICES.md sections 1, 5, 6 (batching) and 13 (a minimal driver).

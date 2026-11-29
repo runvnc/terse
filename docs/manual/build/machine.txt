@@ -201,7 +201,7 @@ and the inline functions `terse_call`, `terse_call4`, `terse_call5` and
 
 ## Call table
 
-Every call of every device, with its number, arguments, result and class, is in [the call table](terse:550e697f7155e4e159bc8ca92e27dd02e16b8ddfdefb9b10b0c42d5a5edf82de).
+Every call of every device, with its number, arguments, result and class, is in [the call table](terse:e9abe20dca35fbffb9183c88efd947ee7165a93f22ca044d784a99f61537fac5).
 
 ## Screen units
 

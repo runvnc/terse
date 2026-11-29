@@ -144,6 +144,6 @@ Enter or Delete on a relay of the list takes it out, after asking. The list is u
 
 ## What you have now
 
-Your key, your name, an article in your feed and someone to follow, without a terminal. Next, the same steps as commands, and more about keys, names and addresses: [Create your profile](terse:e391975ac4623cbd69d41865ce891b39983550806bf2055a64bc0d39ebd45564).
+Your key, your name, an article in your feed and someone to follow, without a terminal. Next, the same steps as commands, and more about keys, names and addresses: [Create your profile](terse:b5e60528e2a524b1dae43ceb544313d3c5245e66d54a25d56b26e4f37bacb779).
 
-Every key of these screens and of the shell is in [Using the shell](terse:74c3afba73f9e51d664fb6e5d35705d6641c0f65a47bd7da33448cb7d7d94b48).
+Every key of these screens and of the shell is in [Using the shell](terse:49a0c67c3caf0e4f7f9ab9d5b510b73bc7759be1c9e17ede3e7cf34e0bccff77).

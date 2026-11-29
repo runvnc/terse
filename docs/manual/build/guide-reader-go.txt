@@ -177,5 +177,5 @@ For an article of headings and paragraphs it is correct: the test `crates/terse-
 
 A Go program of 94 lines that shows the headings and paragraphs of any Tersenet article file.
 
-- Next: [Make a reader in Go, step 2: fetch an article](terse:e465c43b40c7a9c62382cec9c9821a2e9d6302d8bd0b0b27849b920d30b62088).
-- The same step in Rust: [Make a reader in Rust, step 1: show an article](terse:9f549d5435ed9c3db5f89c12c1fdb76c301c131122dc2a15989824b500da7e55).
+- Next: [Make a reader in Go, step 2: fetch an article](terse:26bb5a62a3cd33cf56c8fef5093dbda1d287286c9713646b53154b504e0487a5).
+- The same step in Rust: [Make a reader in Rust, step 1: show an article](terse:743600b2fb407fe4e49371d976eebe644fd33b4fb70b0f4735b4e8bdc3e7f392).
