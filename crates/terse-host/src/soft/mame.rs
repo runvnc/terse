@@ -115,7 +115,22 @@ struct Prep {
     sigma: f32,
     /// For an intensity the same at both ends: the Gaussians' factors.
     fixed: Option<Profile>,
+    /// The quad's corners as the GPU rasterises them (snapped to its
+    /// subpixel grid, [`SUBPIXEL`]), in order round it, and the sign that
+    /// makes its edge functions positive inside: which pixels it covers.
+    quad: [(f32, f32); 4],
+    winding: f32,
 }
+
+/// The GPU rasteriser's subpixel precision: vertex positions are snapped
+/// to 1/256 of a pixel (8 bits, as Vulkan's and Direct3D's rasterisers
+/// and llvmpipe do) before it decides which pixel centres a triangle
+/// covers. Where the beam's halo is still bright at the quad's edge (six
+/// sigma across, 3.5 sigma of halo), a pixel centre that float arithmetic
+/// puts on the other side of that edge than the GPU does is lit by one
+/// renderer and not the other, so the software renderer decides as the
+/// GPU does.
+const SUBPIXEL: f32 = 256.0;
 
 /// `fs_beam`'s Gaussians for an intensity: −½/σ² and the scale of the core
 /// and the halo (the halo's strength included), widened by the pixel.
@@ -170,6 +185,16 @@ fn prep(b: &BeamInstance, halo: f32) -> Prep {
         y1 = y1.max(y);
     }
     let fixed = (b.intensity == b.intensity_end).then(|| Profile::of(sigma, b.intensity.max(0.0), halo));
+    // `vs_beam`'s corners: (along, across) at (−pad, ±pad) and (len + pad, ±pad).
+    let at = |along: f32, across: f32| {
+        let (x, y) = (p0[0] + dir[0] * along + nrm[0] * across, p0[1] + dir[1] * along + nrm[1] * across);
+        ((x * SUBPIXEL).round() / SUBPIXEL, (y * SUBPIXEL).round() / SUBPIXEL)
+    };
+    let quad = [at(-pad, -pad), at(len + pad, -pad), at(len + pad, pad), at(-pad, pad)];
+    let area: f32 = (0..4).map(|i| {
+        let (a, b) = (quad[i], quad[(i + 1) % 4]);
+        a.0 * b.1 - b.0 * a.1
+    }).sum();
     Prep {
         p0,
         dir,
@@ -186,6 +211,8 @@ fn prep(b: &BeamInstance, halo: f32) -> Prep {
         butt: (b.butt_start > 0.5, b.butt_end > 0.5),
         sigma,
         fixed,
+        quad,
+        winding: if area > 0.0 { -1.0 } else { 1.0 },
     }
 }
 
@@ -246,15 +273,22 @@ fn draw_beam(p: &Prep, f: &Frame, acc: &mut [f32], masks: &mut [Mask], y0: usize
     let stride = width * 3;
     let ya = p.rows.0.max(y0 as i32);
     let yb = p.rows.1.min((y0 + rows) as i32);
-    let pad = p.pad;
     for y in ya..yb {
         let cy = y as f32 + 0.5;
         let ry = cy - p.p0[1];
         // along = ra + dir.x · cx, across = rc + nrm.x · cx.
         let ra = ry * p.dir[1] - p.p0[0] * p.dir[0];
         let rc = ry * p.nrm[1] - p.p0[0] * p.nrm[0];
-        let iv = within((f32::MIN, f32::MAX), ra, p.dir[0], -pad, p.len + pad, p.dir[1]);
-        let iv = within(iv, rc, p.nrm[0], -pad, pad, p.nrm[1]);
+        // The centres inside the snapped quad: each edge's function
+        // (x − xi)·ey − (y − yi)·ex, signed to be positive inside, is
+        // k + m·x on this row.
+        let mut iv = (f32::MIN, f32::MAX);
+        for i in 0..4 {
+            let ((xi, yi), (xj, yj)) = (p.quad[i], p.quad[(i + 1) % 4]);
+            let (ex, ey) = (xj - xi, yj - yi);
+            let (k, m) = (p.winding * (-xi * ey - (cy - yi) * ex), p.winding * ey);
+            iv = within(iv, k, m, 0.0, f32::MAX, -p.winding * ex);
+        }
         if iv.0 > iv.1 {
             continue;
         }
