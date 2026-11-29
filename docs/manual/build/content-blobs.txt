@@ -1,6 +1,6 @@
 # Content: blobs, requests and statuses (device 4)
 
-The content device, slot 4, version 0, is how a program reaches data outside its machine: blobs fetched from or published to the network, the user's feeds, and small named records kept on the host. Everything goes through one call, `submit` (`400h`), and one 52-byte request block. The program never hashes, verifies or transports anything; the host does all of that and only ever hands the program bytes that match the hash it asked for. How the host finds blobs is in [the network](terse:e1d055394942c8bcdcfd41d6e8a0b6221c09238e9babffff5db9706f5a428e44). The exact rules are in spec/content.md.
+The content device, slot 4, version 0, is how a program reaches data outside its machine: blobs fetched from or published to the network, the user's feeds, and small named records kept on the host. Everything goes through one call, `submit` (`400h`), and one 52-byte request block. The program never hashes, verifies or transports anything; the host does all of that and only ever hands the program bytes that match the hash it asked for. How the host finds blobs is in [the network](terse:78a35c74d87f1e876007752e10b0147af0ba61806f2342b065566b5c4a421077). The exact rules are in spec/content.md.
 
 An image gets the device by listing slot 4, version 0 in its header's device requirements (`terse pack ... --device 4:0`). If the image does not list it, `submit` returns `FFFF_FFFFh` and does nothing else. At reset no request is pending.
 
@@ -61,22 +61,22 @@ Fields an op does not use are ignored.
 |---|---|---|
 | `01h` | Get | below |
 | `02h` | Put | below |
-| `03h` | Subscriptions | [feeds](terse:132112ed3b1ab9dadf98e0f4fdeca521b7048b28bd68f86c7351768305aa49f8) |
-| `04h` | Timeline | [feeds](terse:132112ed3b1ab9dadf98e0f4fdeca521b7048b28bd68f86c7351768305aa49f8) |
-| `05h` | Subscribe | [feeds](terse:132112ed3b1ab9dadf98e0f4fdeca521b7048b28bd68f86c7351768305aa49f8) |
-| `06h` | Unsubscribe | [feeds](terse:132112ed3b1ab9dadf98e0f4fdeca521b7048b28bd68f86c7351768305aa49f8) |
-| `07h` | Publish | [feeds](terse:132112ed3b1ab9dadf98e0f4fdeca521b7048b28bd68f86c7351768305aa49f8) |
-| `08h` | Identity | [feeds](terse:132112ed3b1ab9dadf98e0f4fdeca521b7048b28bd68f86c7351768305aa49f8) |
-| `09h` | Names | [feeds](terse:132112ed3b1ab9dadf98e0f4fdeca521b7048b28bd68f86c7351768305aa49f8) |
-| `0Ah` | Find | [feeds](terse:132112ed3b1ab9dadf98e0f4fdeca521b7048b28bd68f86c7351768305aa49f8) |
-| `0Bh` | Set profile | [feeds](terse:132112ed3b1ab9dadf98e0f4fdeca521b7048b28bd68f86c7351768305aa49f8) |
-| `0Ch` | Set nickname | [feeds](terse:132112ed3b1ab9dadf98e0f4fdeca521b7048b28bd68f86c7351768305aa49f8) |
-| `0Dh` | Programs | [feeds](terse:132112ed3b1ab9dadf98e0f4fdeca521b7048b28bd68f86c7351768305aa49f8) |
+| `03h` | Subscriptions | [feeds](terse:98066cf72ea1aa69c70b802f12a9f8440326f768b201fbee23f3ce545baecb37) |
+| `04h` | Timeline | [feeds](terse:98066cf72ea1aa69c70b802f12a9f8440326f768b201fbee23f3ce545baecb37) |
+| `05h` | Subscribe | [feeds](terse:98066cf72ea1aa69c70b802f12a9f8440326f768b201fbee23f3ce545baecb37) |
+| `06h` | Unsubscribe | [feeds](terse:98066cf72ea1aa69c70b802f12a9f8440326f768b201fbee23f3ce545baecb37) |
+| `07h` | Publish | [feeds](terse:98066cf72ea1aa69c70b802f12a9f8440326f768b201fbee23f3ce545baecb37) |
+| `08h` | Identity | [feeds](terse:98066cf72ea1aa69c70b802f12a9f8440326f768b201fbee23f3ce545baecb37) |
+| `09h` | Names | [feeds](terse:98066cf72ea1aa69c70b802f12a9f8440326f768b201fbee23f3ce545baecb37) |
+| `0Ah` | Find | [feeds](terse:98066cf72ea1aa69c70b802f12a9f8440326f768b201fbee23f3ce545baecb37) |
+| `0Bh` | Set profile | [feeds](terse:98066cf72ea1aa69c70b802f12a9f8440326f768b201fbee23f3ce545baecb37) |
+| `0Ch` | Set nickname | [feeds](terse:98066cf72ea1aa69c70b802f12a9f8440326f768b201fbee23f3ce545baecb37) |
+| `0Dh` | Programs | [feeds](terse:98066cf72ea1aa69c70b802f12a9f8440326f768b201fbee23f3ce545baecb37) |
 | `0Eh` | Save | [named records](terse:acef90e2edc6e8f042c783b77a2d77062436d19648cbeac572b0bd48378d6f4e) |
 | `0Fh` | Load | [named records](terse:acef90e2edc6e8f042c783b77a2d77062436d19648cbeac572b0bd48378d6f4e) |
 | `10h` | Delete | [named records](terse:acef90e2edc6e8f042c783b77a2d77062436d19648cbeac572b0bd48378d6f4e) |
 | `11h` | Records | [named records](terse:acef90e2edc6e8f042c783b77a2d77062436d19648cbeac572b0bd48378d6f4e) |
-| `12h` | Find more | [feeds](terse:132112ed3b1ab9dadf98e0f4fdeca521b7048b28bd68f86c7351768305aa49f8) |
+| `12h` | Find more | [feeds](terse:98066cf72ea1aa69c70b802f12a9f8440326f768b201fbee23f3ce545baecb37) |
 
 Get (`01h`) asks for up to `length` bytes of blob `id` starting at `offset`, delivered to `addr`. On success `length` is the number of bytes delivered (fewer if the blob ends first) and `size` is the blob's size. A get whose `offset` is at or beyond the end of the blob completes with `01h`, `length` 0 and `size` the blob's size.
 

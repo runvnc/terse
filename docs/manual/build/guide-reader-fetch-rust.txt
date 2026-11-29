@@ -172,11 +172,11 @@ Error: "the relay does not have it"
 
 ## What it leaves out
 
-The program asks one relay and keeps nothing. A complete reader keeps every blob it fetched, so that an article opens at once the next time with no network at all, asks several relays, and matches replies to requests by their numbers. In the reference implementation that is `crates/terse-net/src/node.rs`, with the relay client in `relay.rs`, the messages in `protocol.rs` and the store in `store.rs`. A reader may also leave all of the network to a node, a separate program it asks over a local socket; [Writing a reader without the machine](terse:cc4337d021a85b57f3915f5fb0e4173355faa0139a638dfed5d50bbfa31f3924) says how.
+The program asks one relay and keeps nothing. A complete reader keeps every blob it fetched, so that an article opens at once the next time with no network at all, asks several relays, and matches replies to requests by their numbers. In the reference implementation that is `crates/terse-net/src/node.rs`, with the relay client in `relay.rs`, the messages in `protocol.rs` and the store in `store.rs`. A reader may also leave all of the network to a node, a separate program it asks over a local socket; [Writing a reader without the machine](terse:8b43268ee539ca75cb759d31af6ddaaaf76ecb570c81f70d593a87bc1ccb4961) says how.
 
 ## What you have now
 
 A reader that fetches an article by its ID and knows it is genuine.
 
-- Next: [Make a reader in Rust, step 3: follow a feed](terse:3ca1179b61835e5a93a79083815081b530f66a68b53f832d46eafd520b645fd7).
-- Every relay message, and why a relay refuses: [The network](terse:e1d055394942c8bcdcfd41d6e8a0b6221c09238e9babffff5db9706f5a428e44).
+- Next: [Make a reader in Rust, step 3: follow a feed](terse:1e0dd815b0114ddc420dce62601a699ca2eb88b54568915d90e081995e0c9f99).
+- Every relay message, and why a relay refuses: [The network](terse:78a35c74d87f1e876007752e10b0147af0ba61806f2342b065566b5c4a421077).

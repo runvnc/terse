@@ -33,7 +33,7 @@ sheet
 Up, Down choose · Enter start · the home key comes back here
 ```
 
-Up and Down move the cursor, which starts on "reader". Enter starts the program under it in a tile of its own, and that program gets the keyboard.
+Up and Down move the cursor, which starts on "Manual": Enter there opens this manual in the reader. On a program, Enter starts it in a tile of its own, and that program gets the keyboard.
 
 F12 is the home key. Wherever you are, F12 brings you back to the launcher; no program ever sees it. From there, Enter on another program starts it beside the first, and Esc goes back to the one you were using.
 
@@ -41,7 +41,7 @@ F10 opens the window's own screens, where you make your key, publish and follow 
 
 ## The reader and this manual
 
-Choose "reader" and press Enter. The reader opens on your timeline, the newest articles of the feeds you follow. It is empty for now:
+Press Down to "reader" and press Enter. The reader opens on your timeline, the newest articles of the feeds you follow. It is empty for now:
 
 ```text
 No articles yet
@@ -61,10 +61,10 @@ Press ? in the reader for every key of every view. Esc on the timeline stops the
 
 ## Quit
 
-Close the window. Nothing needs saving: what you publish and follow is kept as you go. (To keep the programs you have open for next time, press S in the launcher first: [Find and play a game](terse:7049f4e29d4f0eca6bc6343eb696a147f3ffa81514f37fe43f318c1c4c0bc0ef) shows how.)
+Close the window. Nothing needs saving: what you publish and follow is kept as you go. (To keep the programs you have open for next time, press S in the launcher first: [Find and play a game](terse:bad85e92708e5ff9964599489b7869e498b7054fddbc0f756c7506caf7b9042c) shows how.)
 
 ## What you have now
 
-Tersenet running, the launcher, and the reader with this manual in it. Next, make the key that is your identity, with F10 in this window: [Your feed without the command line](terse:7b33d698d4a8cf7d518800f011b4e1f673bb5646565133a5aeabc19a73a25b20).
+Tersenet running, the launcher, and the reader with this manual in it. Next, make the key that is your identity, with F10 in this window: [Your feed without the command line](terse:1dfd0528a557611535ce1638477e70b91ee670c9b154971092e5ec70b197a6c8).
 
-Every key of the launcher, the layouts and the tiles is in [Using the shell](terse:277cb63a0895446cb8413b1a8a58826526871a38cee8eb4c620a982b6617ddaf).
+Every key of the launcher, the layouts and the tiles is in [Using the shell](terse:2fd57b3a694d61f87d63c068a62944d4e4f0e3be2129b635062247e54f8b439e).

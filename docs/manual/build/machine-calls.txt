@@ -6,7 +6,7 @@ Class sets the base charge: 4 for a deferred call (its result and charge
 follow from its arguments), 64 for an answered one (they depend on the
 device's state). System and Machines calls cost 4.
 
-[The system device](terse:257635553a7ec3a579827e3abd00005ff4778e8f673dfd1d4d4ad3aa26f4a4de), slot 1, always present:
+[The system device](terse:f60568451107d57a41bf27efe7744f68f812b76788849ae11fb1e7d526a74d32), slot 1, always present:
 
 | `a7` | Call | Arguments | Result |
 |---|---|---|---|
@@ -47,7 +47,7 @@ device's state). System and Machines calls cost 4.
 | `303h` | `persistence` | `a0` = persistence | 0 done, 1 rejected | deferred |
 | `304h` | `fill` | `a0` = fill mode | 0 done, 1 rejected | deferred |
 
-The content device, slot 4 (see [blobs](terse:8c323b3b13e2f6ca92681cb6bfc52e28477508b69281f622c33411634248260f), [feeds](terse:132112ed3b1ab9dadf98e0f4fdeca521b7048b28bd68f86c7351768305aa49f8) and [named records](terse:acef90e2edc6e8f042c783b77a2d77062436d19648cbeac572b0bd48378d6f4e)):
+The content device, slot 4 (see [blobs](terse:e1a280b8ecc567a7603a10022a75f285c049e68c8cea0f2399f6beacb0059421), [feeds](terse:98066cf72ea1aa69c70b802f12a9f8440326f768b201fbee23f3ce545baecb37) and [named records](terse:acef90e2edc6e8f042c783b77a2d77062436d19648cbeac572b0bd48378d6f4e)):
 
 | `a7` | Call | Arguments | Result | Class |
 |---|---|---|---|---|
