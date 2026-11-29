@@ -12,6 +12,9 @@ touch C to write or change a story.
     terse-host lowbell.terse          play it
     python3 story.py --draw quay -o quay.png            draw a place's picture
     python3 story.py --draw bell_chamber --hidden --beam 110,196 -o b.svg
+    python3 story.py --draw quay --paper -o quay-paper.png  the same, as ink on paper
+    python3 art/make.py                 redraw the pictures from art/ into the story
+    python3 art/measure.py              what each picture asks of the display
     python3 story.py --import-svg sketch.svg --layer roofs --colour grey
     python3 story.py --events transcripts/walkthrough.txt -o walk.events
 
@@ -303,6 +306,9 @@ for an ending) is a list of layers, drawn in order:
 - One animation each: `flicker` (a flame's brightness), `drift DX DY FRAMES`,
   `blink ON OFF`.
 - `faint` draws it at a third of its colour.
+- `bold` draws its lines 1.5 units wide, `fine` 0.625 (the rest are one
+  unit): bold for the outlines that carry a picture, fine for hatching,
+  water and texture. Not for hidden layers, which have their own width.
 
 **Hidden lines.** A `hidden` layer is drawn only where the lantern's beam
 falls, dashed (5 units on, 3 off) and wider and brighter than the rest of
@@ -332,6 +338,27 @@ a grid with the coordinates. To sketch in a drawing program, draw a
 layer:
 
     python3 story.py --import-svg sketch.svg --layer roofs --colour grey
+
+## Low Bell's pictures: art/
+
+Low Bell's own pictures are drawn by Python modules in `art/`, not by
+hand: `art/pic_<place or ending>.py` for a place's art or an ending's
+picture, `art/fig_<object>.py` for a figure (people are in
+`art/people.py`, the bell chamber and its four endings in
+`art/chamber.py`, the crossing in `art/crossing.py`). `python3
+art/make.py [names]` writes their layers into the story in place, after a
+line `# drawn by art/...`; the layers that do something (`hidden`,
+`reveal`, and `if` unless the module redraws it) are kept as they are.
+So change a picture in its module and run make.py; never edit the lines
+after that comment by hand. `art/measure.py` prints each picture's
+segments, list bytes, ink and ROM size.
+
+The pictures are drawn for the phosphor display and for looks that draw
+dark lines on paper (pencil, engraving): `story.py --draw ... --paper`
+previews that, a line's brightness becoming the darkness of its ink.
+Each picture lists its layers most important first (the engine draws the
+beam and the things' figures before the place's art, so a picture past
+the display's limits loses its finest detail, never the beam).
 
 ## Other declarations
 

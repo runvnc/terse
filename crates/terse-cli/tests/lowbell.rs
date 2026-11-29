@@ -47,6 +47,11 @@ struct Game {
     ink: Vec<u64>,
     list_bytes: usize,
     text_at: Option<usize>,
+    /// Per place shown (the status line's
+    /// left part), frames, the most a frame used, list bytes, shapes and
+    /// ink drawn.
+    per_room: std::collections::BTreeMap<String, [u64; 5]>,
+    last_gen: u64,
 }
 
 impl Game {
@@ -62,7 +67,7 @@ impl Game {
             node.set_records(Records::in_data_dir(&dir.path().join("data")));
             ContentService::start(node)
         });
-        let mut g = Game { m, content, completions: vec![], _dir: dir, used: vec![], spilled: 0, ink: vec![], list_bytes: 0, text_at: None };
+        let mut g = Game { m, content, completions: vec![], _dir: dir, used: vec![], spilled: 0, ink: vec![], list_bytes: 0, text_at: None, per_room: Default::default(), last_gen: 0 };
         g.frames(3);
         g
     }
@@ -83,7 +88,26 @@ impl Game {
         if let Some(v) = self.m.vector() {
             let list = v.list();
             self.list_bytes = self.list_bytes.max(list.len());
-            self.ink.push(terse_core::vector::decode(list).map(|p| terse_core::vector::ink(&p)).sum());
+            let ink: u64 = terse_core::vector::decode(list).map(|p| terse_core::vector::ink(&p)).sum();
+            let shapes = terse_core::vector::decode(list).count() as u64;
+            let bytes = list.len() as u64;
+            self.ink.push(ink);
+            let screen = self.m.terminal().map(|t| t.text()).unwrap_or_default();
+            let status = screen.lines().nth(16).unwrap_or("").to_string();
+            let room = status.split("  ").next().unwrap_or("").trim().to_string();
+            let key = if screen.contains("Type RESTART") { format!("{room} (ending)") } else { room };
+            // The list counts for the place only in a frame that made a new
+            // one (otherwise it is still the last place's).
+            let fresh = v.generation() != self.last_gen;
+            self.last_gen = v.generation();
+            let e = self.per_room.entry(key).or_insert([0; 5]);
+            e[0] += 1;
+            e[1] = e[1].max(r.used);
+            if fresh {
+                e[2] = e[2].max(bytes);
+                e[3] = e[3].max(shapes);
+                e[4] = e[4].max(ink);
+            }
         }
         r
     }
@@ -334,8 +358,8 @@ fn walkthrough_through_terse_run() {
 }
 
 /// The walkthrough's frames, every one: well inside the budget (a command
-/// with its reply, a new scene, the beam), and the picture far from the
-/// ink cap.
+/// with its reply, a new scene, the beam), and the picture well under the
+/// ink cap (at most 40% of it).
 #[test]
 fn frames_stay_inside_the_budget_and_ink() {
     let text = std::fs::read_to_string(dir().join("transcripts/walkthrough.txt")).unwrap();
@@ -357,7 +381,9 @@ fn frames_stay_inside_the_budget_and_ink() {
         eprintln!("lowbell: {}; most ink {ink}", stats.describe());
         assert!(common::pct(stats.busiest) < 50.0, "busiest frame {} units", stats.busiest);
         assert!(common::pct(stats.median) < 15.0, "typical frame {} units", stats.median);
-        assert!(ink < 230_400 / 4, "ink {ink}");
+        // The pictures are drawn to use 30 to 40% of the cap (beam and
+        // figures included), never near it.
+        assert!(ink < 230_400 * 2 / 5, "ink {ink}");
         assert_eq!(g.spilled, 0);
     }
 }
@@ -438,4 +464,32 @@ fn story_check_names_mistakes() {
     ] {
         assert!(err.contains(want), "missing {want:?} in:\n{err}");
     }
+}
+
+
+/// Every transcript played, and per place
+/// shown, the busiest frame's share of the budget, the largest list, the
+/// most shapes and ink drawn (after the cap). Run with --ignored --nocapture.
+#[test]
+#[ignore]
+fn measure_pictures() {
+    let mut all: std::collections::BTreeMap<String, [u64; 5]> = Default::default();
+    let mut spilled = 0;
+    for (name, text) in &transcripts() {
+        let mut g = Game::new(None);
+        let _ = play(name, text, &mut g);
+        spilled += g.spilled;
+        for (k, v) in g.per_room {
+            let e = all.entry(k).or_insert([0; 5]);
+            e[0] += v[0];
+            for i in 1..5 {
+                e[i] = e[i].max(v[i]);
+            }
+        }
+    }
+    println!("{:28} {:>7} {:>8} {:>7} {:>7} {:>8} {:>6}", "place", "frames", "busiest%", "bytes", "shapes", "ink", "ink%");
+    for (k, v) in &all {
+        println!("{:28} {:>7} {:>7.1}% {:>7} {:>7} {:>8} {:>5.1}%", k, v[0], common::pct(v[1]), v[2], v[3], v[4], v[4] as f64 * 100.0 / 230_400.0);
+    }
+    println!("frames whose work ran into the next: {spilled}");
 }
