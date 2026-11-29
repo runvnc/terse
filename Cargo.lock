@@ -3069,6 +3069,7 @@ dependencies = [
  "sha2",
  "tempfile",
  "terse-core",
+ "terse-host",
  "terse-testkit",
  "tersenet",
 ]

@@ -32,7 +32,24 @@
 //!   picture; `15` flat: key, x y w h (shell units); `16` panel: key (0: a
 //!   plate seen from behind), source x y w h (the machine's units), its
 //!   four corners on the glass x y each (shell units); `17` drawing
-//!   commands over the picture in shell units, up to `02`.
+//!   commands over the picture in shell units, up to `02`; `18` one of
+//!   the shell's own Surfaces among the panels: key (0), then a surface
+//!   (below), from the shell's 2D layers (its screen before `19`).
+//!
+//! A machine whose 3D list has Surfaces in effect (SPEC §vector3d.presentation) has, after
+//! its screen's `02`, `19` surfaces: u8 n, n sources x y w h (left black
+//! on the glass), u8 m, m surfaces far to near, then the drawing commands
+//! of its 3D lines up to `02`. A surface: u8 front, its source x y w h,
+//! u8 columns (m), u8 rows (n), then (m + 1) × (n + 1) points x y on the
+//! glass, row by row from the top left: the panel cut into m × n cells,
+//! each small enough that drawing it as the affine image of its part of
+//! the source that fits its four corners best is as good as the
+//! perspective (a point behind the near plane is NaN: its cells are
+//! not drawn). The page draws the 2D layers (the screen's commands before
+//! `19`), the glass from them with the sources black, each surface's
+//! cells from the layers, then the lines. The shell's own Surfaces when
+//! Screens are in effect come as `18` among the panels, and its `19` has
+//! the sources and no surfaces or lines.
 
 use std::borrow::Cow;
 use std::collections::HashMap;
@@ -60,6 +77,8 @@ const SHOW: u8 = 0x14;
 const FLAT: u8 = 0x15;
 const PANEL: u8 = 0x16;
 const DIRECT: u8 = 0x17;
+const SHELL_SURFACE: u8 = 0x18;
+const SURFACES: u8 = 0x19;
 
 /// The fonts of [`TEXT`].
 const FONT_TERMINAL: u8 = 0;
@@ -137,19 +156,28 @@ pub fn frame_with_eye(host: &Host, eye: (f32, f32), last: &mut HashMap<u32, Vec<
     let serial_of = |h: u8| system.child(h).map(|c| c.serial);
 
     // The screens shown: the shell's, then each machine's with a picture or a panel.
-    let mut shown: Vec<(u32, &Machine, Option<&Share>, bool)> = vec![(0, system.shell(), None, scene.is_none())];
-    let panels: Vec<&Panel> = scene.iter().flat_map(|s| s.panels.iter()).filter(|p| p.handle != 0).collect();
+    let panels: Vec<&Panel> = scene.iter().flat_map(|s| s.panels.iter()).collect();
+    // The shell's 3D lines and the sources of its own Surfaces, when Screens are in effect.
+    let mut segments = Vec::new();
+    let shell_rects: Vec<[u16; 4]> = match &scene {
+        Some(scene) => vector3::project_scene(&system.shell().list3(), eye, &scene.view, &mut segments, &mut Vec::new(), &mut Vec::new())
+            .surface_rects()
+            .to_vec(),
+        None => Vec::new(),
+    };
+    let mut shown: Vec<(u32, &Machine, Option<&Share>, Three)> =
+        vec![(0, system.shell(), None, if scene.is_none() { Three::Own } else { Three::Scene(&shell_rects) })];
     for (h, child) in system.children() {
         let Some(m) = &child.machine else { continue };
-        if pictures.iter().any(|p| p.0 == h) || panels.iter().any(|p| p.handle == h) {
-            shown.push((child.serial, m, shares.of(h), true));
+        if pictures.iter().any(|p| p.0 == h) || panels.iter().any(|p| p.handle != 0 && p.handle == h) {
+            shown.push((child.serial, m, shares.of(h), Three::Own));
         }
     }
     let mut screen = Ops::default();
     let mut keep = HashMap::new();
-    for (key, machine, share, with3d) in shown {
+    for (key, machine, share, three) in shown {
         screen.buf.clear();
-        draw_screen(&mut screen, machine, host.layout(key).as_deref(), share, with3d, eye);
+        draw_screen(&mut screen, machine, host.layout(key).as_deref(), share, three, eye);
         let phosphor = machine.vector().is_some_and(|v| v.phosphor());
         let changed = last.get(&key) != Some(&screen.buf);
         out.op(SCREEN);
@@ -158,7 +186,6 @@ pub fn frame_with_eye(host: &Host, eye: (f32, f32), last: &mut HashMap<u32, Vec<
         out.buf.push(machine.vector().map_or(0, |v| v.persistence()));
         if changed {
             out.buf.extend_from_slice(&screen.buf);
-            out.op(END);
         }
         keep.insert(key, std::mem::take(&mut screen.buf));
     }
@@ -170,6 +197,12 @@ pub fn frame_with_eye(host: &Host, eye: (f32, f32), last: &mut HashMap<u32, Vec<
     if let Some(scene) = &scene {
         let ep = eye_point(eye);
         for p in &panels {
+            if p.is_surface() {
+                out.op(SHELL_SURFACE);
+                out.u32(0);
+                surface(out, p, ep);
+                continue;
+            }
             let key = if p.front { serial_of(p.handle).unwrap_or(0) } else { 0 };
             out.op(PANEL);
             out.u32(key);
@@ -180,10 +213,10 @@ pub fn frame_with_eye(host: &Host, eye: (f32, f32), last: &mut HashMap<u32, Vec<
             }
         }
         // The shell's 3D lines, over the panels, which hide what is behind them.
-        let mut segments = Vec::new();
         let list = system.shell().list3();
-        crate::fill3d::emit_filled_faces(&list, eye, &scene.view.view, &mut segments);
-        vector3::project_scene(&list, eye, &scene.view, &mut segments, &mut Vec::new(), &mut Vec::new());
+        let mut filled = Vec::new();
+        crate::fill3d::emit_filled_faces(&list, eye, &scene.view.view, &mut filled);
+        segments.splice(0..0, filled);
         out.op(DIRECT);
         for p in &segments {
             primitive(out, p);
@@ -225,11 +258,24 @@ fn rgb(c: [u8; 3]) -> [u8; 4] {
     [c[0], c[1], c[2], 255]
 }
 
-/// One machine's screen in its own units.
-fn draw_screen(out: &mut Ops, machine: &Machine, layout: Option<&Layout>, share: Option<&Share>, with3d: bool, eye: (f32, f32)) {
+/// How a screen's 3D list is drawn.
+#[derive(Clone, Copy)]
+enum Three<'a> {
+    /// In the screen: in its vector layer, or with its Surfaces (SPEC
+    /// §vector3d.presentation) if it has any in effect.
+    Own,
+    /// In the shell's scene (SPEC §machines.screens): not in the screen,
+    /// which leaves these sources of the shell's own Surfaces black.
+    Scene(&'a [[u16; 4]]),
+}
+
+/// One machine's screen in its own units, up to and with its `02` (and its
+/// `19` surfaces, if it has any).
+fn draw_screen(out: &mut Ops, machine: &Machine, layout: Option<&Layout>, share: Option<&Share>, three: Three, eye: (f32, f32)) {
     if share.is_some_and(|s| s.plate) {
         // SPEC §machines.ink: a picture that did not fit is a plain plate.
         out.rect(0.0, 0.0, 640.0, 480.0, [24, 24, 28, 255]);
+        out.op(END);
         return;
     }
     let phosphor = machine.vector().is_some_and(|v| v.phosphor());
@@ -274,11 +320,25 @@ fn draw_screen(out: &mut Ops, machine: &Machine, layout: Option<&Layout>, share:
             shapes.extend(decode_within(v.list(), cap2));
         }
     }
-    if with3d && let Some(v3) = machine.vector3().filter(|v| !v.list().is_empty()) {
-        if !phosphor {
-            crate::fill3d::emit_filled_faces(v3.list(), eye, &vector3::Transform::IDENTITY, &mut shapes);
+    // The 3D lines, and the Surfaces they are drawn over if any are in
+    // effect; the filled faces stay on the glass, under the Surfaces.
+    let mut lines = Vec::new();
+    let mut own: Vec<Panel> = Vec::new();
+    let mut rects: Vec<[u16; 4]> = Vec::new();
+    match three {
+        Three::Own => {
+            if let Some(v3) = machine.vector3().filter(|v| !v.list().is_empty()) {
+                if !phosphor {
+                    crate::fill3d::emit_filled_faces(v3.list(), eye, &vector3::Transform::IDENTITY, &mut shapes);
+                }
+                let p = vector3::project_scene_within(v3.list(), eye, &SceneView::LISTED, &mut lines, &mut Vec::new(), &mut own, cap3);
+                rects = p.surface_rects().to_vec();
+                if rects.is_empty() {
+                    shapes.append(&mut lines);
+                }
+            }
         }
-        vector3::project_scene_within(v3.list(), eye, &SceneView::LISTED, &mut shapes, &mut Vec::new(), &mut Vec::new(), cap3);
+        Three::Scene(r) => rects = r.to_vec(),
     }
     for p in &shapes {
         primitive(out, p);
@@ -325,6 +385,108 @@ fn draw_screen(out: &mut Ops, machine: &Machine, layout: Option<&Layout>, share:
         let (c, r) = term.cursor();
         let cell = term.cell(c as usize, r as usize);
         out.rect(c as f32 * CELL_W, r as f32 * CELL_H + CELL_H - 2.0, CELL_W, 2.0, rgb(palette[cell.fg as usize]));
+    }
+    out.op(END);
+
+    // 5. Its Surfaces and its 3D lines over them (SPEC §vector3d.presentation).
+    if rects.is_empty() {
+        return;
+    }
+    out.op(SURFACES);
+    out.buf.push(rects.len() as u8);
+    for r in &rects {
+        out.fs(&r.map(|v| v as f32));
+    }
+    let ep = eye_point(eye);
+    out.buf.push(own.len() as u8);
+    for p in &own {
+        surface(out, p, ep);
+    }
+    for p in &lines {
+        primitive(out, p);
+    }
+    out.op(END);
+}
+
+/// Where the glass shows its part of a perspective image no further off
+/// than this (screen units) when a cell of it is drawn as an affine image.
+const SURFACE_ERROR: f64 = 0.25;
+/// The most cells along a side of a surface.
+const MAX_CELLS: usize = 24;
+
+/// A Surface seen from the eye at `eye` (a surface of `19`): cut into
+/// cells small enough to be drawn as affine images.
+fn surface(out: &mut Ops, p: &Panel, eye: (f64, f64)) {
+    out.buf.push(p.front as u8);
+    out.fs(&p.source.map(|v| v as f32));
+    let c = p.corners;
+    let near = |q: [f64; 3]| q[2] > vector3::NEAR_Z;
+    let lerp = |a: [f64; 3], b: [f64; 3], t: f64| [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t, a[2] + (b[2] - a[2]) * t];
+    let at = |u: f64, v: f64| lerp(lerp(c[0], c[3], v), lerp(c[1], c[2], v), u);
+    let glass = |u: f64, v: f64| {
+        let q = at(u, v);
+        vector3::to_glass([q[0], q[1], q[2].max(vector3::NEAR_Z + 1.0)], eye)
+    };
+    // How far off the glass a cell of m × n puts its parts, drawn as the
+    // affine image that fits its four corners best (its centre at their
+    // mean): its centre, and each corner (a quarter of the cell's twist
+    // from a parallelogram); the most of the cells along the panel's edges
+    // (the cells far in, between them in depth and shape, are no further
+    // off).
+    let off = |m: usize, n: usize| {
+        let mut e = 0.0f64;
+        let mut cell = |i: usize, j: usize| {
+            let (u0, u1) = (i as f64 / m as f64, (i + 1) as f64 / m as f64);
+            let (v0, v1) = (j as f64 / n as f64, (j + 1) as f64 / n as f64);
+            let (a, b, c, d) = (glass(u0, v0), glass(u1, v0), glass(u1, v1), glass(u0, v1));
+            let q = glass((u0 + u1) / 2.0, (v0 + v1) / 2.0);
+            let mean = ((a.0 + b.0 + c.0 + d.0) / 4.0, (a.1 + b.1 + c.1 + d.1) / 4.0);
+            let twist = (a.0 - b.0 + c.0 - d.0).hypot(a.1 - b.1 + c.1 - d.1) / 4.0;
+            e = e.max((mean.0 - q.0).hypot(mean.1 - q.1)).max(twist);
+        };
+        for i in 0..m {
+            cell(i, 0);
+            cell(i, n - 1);
+        }
+        for j in 0..n {
+            cell(0, j);
+            cell(m - 1, j);
+        }
+        e
+    };
+    // Cells across (m) and down (n): one more along whichever side brings
+    // the error down further, until it is small enough.
+    let (mut m, mut n) = (MAX_CELLS, MAX_CELLS);
+    if c.iter().all(|&q| near(q)) {
+        (m, n) = (1, 1);
+        let mut e = off(m, n);
+        while e > SURFACE_ERROR && (m < MAX_CELLS || n < MAX_CELLS) {
+            let across = if m < MAX_CELLS { off(m + 1, n) } else { f64::INFINITY };
+            let down = if n < MAX_CELLS { off(m, n + 1) } else { f64::INFINITY };
+            // Per cell added: m + 1 columns add n cells, n + 1 rows add m.
+            if (e - across) / n as f64 >= (e - down) / m as f64 {
+                m += 1;
+                e = across;
+            } else {
+                n += 1;
+                e = down;
+            }
+        }
+    }
+    let (ku, kv) = (m, n);
+    out.buf.extend([ku as u8, kv as u8]);
+    for j in 0..=kv {
+        let v = j as f64 / kv as f64;
+        let (l, r) = (lerp(c[0], c[3], v), lerp(c[1], c[2], v));
+        for i in 0..=ku {
+            let q = lerp(l, r, i as f64 / ku as f64);
+            if near(q) {
+                let (x, y) = vector3::to_glass(q, eye);
+                out.fs(&[x as f32, y as f32]);
+            } else {
+                out.fs(&[f32::NAN, f32::NAN]);
+            }
+        }
     }
 }
 
@@ -503,12 +665,71 @@ fn figure_path(out: &mut Ops, p: &FigurePath, fx: f32, fy: f32, layer: Option<La
 /// commands in order.
 pub fn texts(ops: &[u8]) -> Vec<String> {
     let mut out = Vec::new();
+    walk(ops, |t| out.push(t.to_string()), |_| {});
+    out
+}
+
+/// A Surface in a draw list (`19` or `18`), for tests.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Drawn {
+    /// The screen whose 2D layers it shows.
+    pub key: u32,
+    pub front: bool,
+    pub source: [f32; 4],
+    /// Cells across and down.
+    pub cols: usize,
+    pub rows: usize,
+    /// The (cols + 1) × (rows + 1) points on the glass, row by row.
+    pub points: Vec<(f32, f32)>,
+}
+
+impl Drawn {
+    /// Its corners: top left, top right, bottom right, bottom left.
+    pub fn corners(&self) -> [(f32, f32); 4] {
+        let (m, n) = (self.cols, self.rows);
+        [self.points[0], self.points[m], self.points[(m + 1) * (n + 1) - 1], self.points[n * (m + 1)]]
+    }
+}
+
+/// The Surfaces a draw list draws, for tests: the sources each screen
+/// leaves black (key, sources) and the surfaces, in order.
+pub fn surfaces(ops: &[u8]) -> (Vec<(u32, Vec<[f32; 4]>)>, Vec<Drawn>) {
+    let mut sources = Vec::new();
+    let mut drawn = Vec::new();
+    walk(ops, |_| {}, |s| match s {
+        Found::Sources(k, r) => sources.push((k, r)),
+        Found::Surface(d) => drawn.push(d),
+    });
+    (sources, drawn)
+}
+
+enum Found {
+    Sources(u32, Vec<[f32; 4]>),
+    Surface(Drawn),
+}
+
+/// Walks a draw list, giving its texts and its Surfaces.
+fn walk(ops: &[u8], mut text: impl FnMut(&str), mut found: impl FnMut(Found)) {
+    let f = |at: usize| f32::from_le_bytes(ops[at..at + 4].try_into().unwrap());
+    let u32_at = |at: usize| u32::from_le_bytes(ops[at..at + 4].try_into().unwrap());
+    // A surface at `at` of the screen `key`: it and its length.
+    let surface = |at: usize, key: u32| {
+        let (cols, rows) = (ops[at + 17] as usize, ops[at + 18] as usize);
+        let n = (cols + 1) * (rows + 1);
+        let points = (0..n).map(|i| (f(at + 19 + 8 * i), f(at + 23 + 8 * i))).collect();
+        let d = Drawn { key, front: ops[at] != 0, source: [f(at + 1), f(at + 5), f(at + 9), f(at + 13)], cols, rows, points };
+        (d, 19 + 8 * n)
+    };
+    let mut key = 0;
     let mut at = 0;
     while at < ops.len() {
         let op = ops[at];
         at += 1;
         at += match op {
-            SCREEN => 6,
+            SCREEN => {
+                key = u32_at(at);
+                6
+            }
             END | UNCLIP => 0,
             RECT => 20,
             LINE => 24,
@@ -517,7 +738,7 @@ pub fn texts(ops: &[u8]) -> Vec<String> {
             TRIANGLE => 28,
             TEXT => {
                 let len = u16::from_le_bytes([ops[at + 22], ops[at + 23]]) as usize;
-                out.push(String::from_utf8_lossy(&ops[at + 24..at + 24 + len]).into_owned());
+                text(&String::from_utf8_lossy(&ops[at + 24..at + 24 + len]));
                 24 + len
             }
             CLIP => 16,
@@ -534,8 +755,26 @@ pub fn texts(ops: &[u8]) -> Vec<String> {
             FLAT => 20,
             PANEL => 4 + 16 + 32,
             DIRECT => 0,
+            SHELL_SURFACE => {
+                let (d, len) = surface(at + 4, u32_at(at));
+                found(Found::Surface(d));
+                4 + len
+            }
+            SURFACES => {
+                let n = ops[at] as usize;
+                let rects = (0..n).map(|i| [0, 4, 8, 12].map(|o| f(at + 1 + 16 * i + o))).collect();
+                found(Found::Sources(key, rects));
+                let mut k = at + 1 + 16 * n;
+                let m = ops[k] as usize;
+                k += 1;
+                for _ in 0..m {
+                    let (d, len) = surface(k, key);
+                    found(Found::Surface(d));
+                    k += len;
+                }
+                k - at
+            }
             _ => panic!("unknown command {op:#x} at {}", at - 1),
         };
     }
-    out
 }
