@@ -170,9 +170,9 @@ static void apply_display_style(void)
 {
     if (phosphor_mode) {
         vec_style(VEC_STYLE_PHOSPHOR);
-        vec_persistence(145);
+        vec_persistence(110);
         v3_style(VEC_STYLE_PHOSPHOR);
-        v3_persistence(165);
+        v3_persistence(120);
     } else {
         vec_style(VEC_STYLE_CLEAN);
         vec_persistence(0);
@@ -907,12 +907,12 @@ static void emit_model_3d(uint8_t mdl_idx, const int32_t mat[9], const int32_t p
         if (col != last_col) {
             uint8_t cr = vidc_rgb[col][0], cg = vidc_rgb[col][1], cb = vidc_rgb[col][2];
             if (phosphor_mode) {
-                /* Boost dark hull tones so every ship glows vividly on the CRT tube */
-                if (cr < 85 && cg < 85 && cb < 85) { cr += 85; cg += 95; cb += 110; }
+                /* Gentle lift only for very dark hull tones to match reef's crisp glow */
+                if (cr < 70 && cg < 70 && cb < 70) { cr += 55; cg += 65; cb += 75; }
                 else {
-                    cr = (uint8_t)(cr > 195 ? 255 : cr + 60);
-                    cg = (uint8_t)(cg > 195 ? 255 : cg + 60);
-                    cb = (uint8_t)(cb > 195 ? 255 : cb + 60);
+                    cr = (uint8_t)(cr > 230 ? 255 : cr + 25);
+                    cg = (uint8_t)(cg > 230 ? 255 : cg + 25);
+                    cb = (uint8_t)(cb > 230 ? 255 : cb + 25);
                 }
             }
             v3_colour(cr, cg, cb, 255);
@@ -923,7 +923,7 @@ static void emit_model_3d(uint8_t mdl_idx, const int32_t mat[9], const int32_t p
 
         if (wireframe_mode || phosphor_mode) {
             uint8_t em = arc_emasks[m->t_off + i];
-            v3_width(phosphor_mode ? 15 : 14);
+            v3_width(14);
             if (em & 1) { v3_move(tv[a][0], tv[a][1], tv[a][2]); v3_line(tv[b][0], tv[b][1], tv[b][2]); }
             if (em & 2) { v3_move(tv[b][0], tv[b][1], tv[b][2]); v3_line(tv[c][0], tv[c][1], tv[c][2]); }
             if (em & 4) { v3_move(tv[c][0], tv[c][1], tv[c][2]); v3_line(tv[a][0], tv[a][1], tv[a][2]); }
