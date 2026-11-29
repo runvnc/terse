@@ -99,8 +99,8 @@ link form `terse:feed/<address>` and a key with capital digits). In an
 article a malformed hint list does not make the link invalid: the link
 is the key alone (ARTICLE.md 4.1; the corpus cases `links-feed-hints*`).
 
-relay-session.txt (NETWORK.md sections 3, 4.3, 4.7, 4.8, 5.2)
--------------------------------------------------------------
+relay-session.txt (NETWORK.md sections 3, 4.3, 4.7, 4.8, 4.10, 5.2)
+-------------------------------------------------------------------
 The messages of one session, in order, between a client and a relay
 that holds nothing at the start (and that keeps no entries but those
 shown). Each message is a comment line saying what it is, then a line
@@ -121,10 +121,12 @@ message with one). A node that answers the reader's messages in this
 order must send the `n>` messages, with three allowances: a pushed
 message (`C0h`, `C1h`) may come between any two replies or not at all,
 so a replay skips pushes; a refusal's reason (after status 3 in a reply
-`A0h` to `ABh`) is text for people, so only the bytes up to the status
+`A0h` to `ACh`) is text for people, so only the bytes up to the status
 are compared; and the Hello reply's last byte, `flags`, says whether
-the node answers Find and Lookup (the session uses neither), so it is
-not compared.
+the node answers Find and Lookup, and Replies (the session uses none of
+them), so it is not compared. A node that does not offer a request by
+its flags does not answer it: a replay skips the replies to such
+requests, if the session holds any.
 
 basic-text.txt (ARTICLE.md section 1.1, SPEC.md §terminal.text)
 ---------------------------------------------------------------

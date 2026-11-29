@@ -14,6 +14,8 @@ pub const FIND: u8 = 0x06;
 pub const PEER: u8 = 0x07;
 /// A feed's current entry of a kind and name (NETWORK 4.8).
 pub const LOOKUP: u8 = 0x08;
+/// The replies to an article (NETWORK 4.10).
+pub const REPLIES: u8 = 0x0A;
 pub const GET_REPLY: u8 = 0x81;
 pub const PUT_REPLY: u8 = 0x82;
 pub const PUBLISH_REPLY: u8 = 0x83;
@@ -21,6 +23,7 @@ pub const SUBSCRIBE_REPLY: u8 = 0x84;
 pub const UNSUBSCRIBE_REPLY: u8 = 0x85;
 pub const FIND_REPLY: u8 = 0x86;
 pub const LOOKUP_REPLY: u8 = 0x88;
+pub const REPLIES_REPLY: u8 = 0x8A;
 /// An entry pushed by the relay; it has no `req`.
 pub const ENTRY: u8 = 0x90;
 
@@ -135,6 +138,9 @@ pub enum Request<'a> {
     Peer,
     /// `kind` and `name` are not yet checked.
     Lookup { req: u32, feed: FeedKey, kind: u8, name: &'a [u8] },
+    /// The replies to the article with blob ID `target` (NETWORK 4.10);
+    /// `cursor` empty for the first page. Neither is checked yet.
+    Replies { req: u32, target: BlobId, cursor: &'a [u8] },
 }
 
 /// Find scopes (NETWORK 4.7).
@@ -172,9 +178,9 @@ pub enum Reply {
     Subscribed { req: u32, highest: u32 },
     /// A pushed entry, not yet validated.
     Entry(Vec<u8>),
-    /// A find reply: the entries, not yet validated (empty unless done),
-    /// and the cursor for the next page (empty: `c` 0, or a reply that
-    /// ends at the last entry, NETWORK 4.7).
+    /// A find or replies reply: the entries, not yet validated (empty
+    /// unless done), and the cursor for the next page (empty: `c` 0, or a
+    /// find reply that ends at the last entry, NETWORK 4.7, 4.10).
     Found { req: u32, status: u8, entries: Vec<Vec<u8>>, cursor: Vec<u8> },
     /// A lookup reply: the entry, not yet validated, if found.
     LookedUp { req: u32, status: u8, entry: Option<Vec<u8>> },
@@ -274,10 +280,30 @@ pub fn encode_find(req: u32, scope: u8, query: &[u8], cursor: Option<&[u8]>) -> 
 /// status 1. `None` ends the reply at the last entry, as before paging: the
 /// answer to a find that ended at its query.
 pub fn encode_find_reply<E: AsRef<[u8]>>(req: u32, status: u8, entries: &[E], cursor: Option<&[u8]>) -> Vec<u8> {
+    found_reply(FIND_REPLY, req, status, entries, cursor)
+}
+
+/// Replies (NETWORK 4.10): the target's blob ID, then `c` and the cursor
+/// (empty: the first page).
+pub fn encode_replies(req: u32, target: &BlobId, cursor: &[u8]) -> Vec<u8> {
+    let mut m = header(REPLIES, req, 33 + cursor.len());
+    m.extend_from_slice(target);
+    m.push(cursor.len() as u8);
+    m.extend_from_slice(cursor);
+    m
+}
+
+/// Replies reply (NETWORK 4.10): laid out as a find reply that has `c`;
+/// the cursor is sent only with status 1.
+pub fn encode_replies_reply<E: AsRef<[u8]>>(req: u32, status: u8, entries: &[E], cursor: &[u8]) -> Vec<u8> {
+    found_reply(REPLIES_REPLY, req, status, entries, Some(cursor))
+}
+
+fn found_reply<E: AsRef<[u8]>>(kind: u8, req: u32, status: u8, entries: &[E], cursor: Option<&[u8]>) -> Vec<u8> {
     let done = status == status::DONE;
     let entries = if done { entries } else { &[] };
     let cursor = cursor.map(|c| if done { c } else { &[][..] });
-    let mut m = header(FIND_REPLY, req, 3 + entries.iter().map(|e| 2 + e.as_ref().len()).sum::<usize>() + cursor.map_or(0, <[u8]>::len));
+    let mut m = header(kind, req, 3 + entries.iter().map(|e| 2 + e.as_ref().len()).sum::<usize>() + cursor.map_or(0, <[u8]>::len));
     m.push(status);
     m.push(entries.len() as u8);
     for e in entries {
@@ -325,7 +351,7 @@ fn split(msg: &[u8]) -> Option<(u8, u32, &[u8])> {
 
 /// Whether a message type is one this relay knows as a request.
 fn known_request(kind: u8) -> bool {
-    (GET..=LOOKUP).contains(&kind)
+    (GET..=LOOKUP).contains(&kind) || kind == REPLIES
 }
 
 pub fn decode_request(msg: &[u8]) -> Result<Request<'_>, Malformed> {
@@ -368,6 +394,10 @@ pub fn decode_request(msg: &[u8]) -> Result<Request<'_>, Malformed> {
             name: &rest[34..],
         }),
         (LOOKUP, req, _) => Err(Malformed::Refuse { reply: LOOKUP_REPLY, req }),
+        (REPLIES, req, rest) if rest.len() >= 33 && rest.len() == 33 + rest[32] as usize => {
+            Ok(Request::Replies { req, target: rest[..32].try_into().unwrap(), cursor: &rest[33..] })
+        }
+        (REPLIES, req, _) => Err(Malformed::Refuse { reply: REPLIES_REPLY, req }),
         _ => Err(Malformed::Close),
     }
 }
@@ -405,11 +435,13 @@ pub fn decode_reply(msg: &[u8]) -> Option<Reply> {
         PUT_REPLY if body.is_empty() => Some(Reply::Put { req, status, id: None }),
         SUBSCRIBE_REPLY if done => Some(Reply::Subscribed { req, highest: u32::from_le_bytes(body.try_into().ok()?) }),
         PUBLISH_REPLY | SUBSCRIBE_REPLY | UNSUBSCRIBE_REPLY if body.is_empty() => Some(Reply::Status { kind, req, status }),
-        FIND_REPLY if done => {
+        FIND_REPLY | REPLIES_REPLY if done => {
             let (entries, cursor) = decode_found(body)?;
             Some(Reply::Found { req, status, entries, cursor })
         }
-        FIND_REPLY if body == [0] || body == [0, 0] => Some(Reply::Found { req, status, entries: Vec::new(), cursor: Vec::new() }),
+        FIND_REPLY | REPLIES_REPLY if body == [0] || body == [0, 0] => {
+            Some(Reply::Found { req, status, entries: Vec::new(), cursor: Vec::new() })
+        }
         LOOKUP_REPLY if done && !body.is_empty() => Some(Reply::LookedUp { req, status, entry: Some(body.to_vec()) }),
         LOOKUP_REPLY if !done && body.is_empty() => Some(Reply::LookedUp { req, status, entry: None }),
         _ => None,
@@ -564,6 +596,29 @@ mod tests {
             decode_reply(&encode_find_reply::<&[u8]>(1, 70, &[], None)),
             Some(Reply::Found { req: 1, status: 70, entries: Vec::new(), cursor: Vec::new() })
         );
+    }
+
+    /// NETWORK 4.10: Replies and its reply.
+    #[test]
+    fn replies_messages() {
+        let target = [7; 32];
+        let first = encode_replies(0x0403_0201, &target, &[]);
+        assert_eq!(first.len(), 5 + 32 + 1);
+        assert_eq!((first[0], first[37]), (REPLIES, 0));
+        let req = 0x0403_0201;
+        assert_eq!(decode_request(&first), Ok(Request::Replies { req, target, cursor: &[] }));
+        let next = encode_replies(req, &target, b"xyz");
+        assert_eq!(next[37..], [3, b'x', b'y', b'z']);
+        assert_eq!(decode_request(&next), Ok(Request::Replies { req, target, cursor: b"xyz" }));
+        assert_eq!(decode_request(&next[..40]), Err(Malformed::Refuse { reply: REPLIES_REPLY, req }), "cursor cut short");
+        assert_eq!(decode_request(&first[..37]), Err(Malformed::Refuse { reply: REPLIES_REPLY, req }), "no c");
+        assert_eq!(decode_request(&[0x09, 1, 2, 3, 4]), Err(Malformed::Unknown), "09h is not a request");
+        let reply = encode_replies_reply(7, status::DONE, &[b"ab".to_vec()], b"next");
+        assert_eq!(reply, [REPLIES_REPLY, 7, 0, 0, 0, 1, 1, 2, 0, b'a', b'b', 4, b'n', b'e', b'x', b't']);
+        assert_eq!(decode_reply(&reply), Some(Reply::Found { req: 7, status: 1, entries: vec![b"ab".to_vec()], cursor: b"next".to_vec() }));
+        let refused = encode_replies_reply(7, status::REFUSED, &[b"ab".to_vec()], b"next");
+        assert_eq!(refused, [REPLIES_REPLY, 7, 0, 0, 0, 3, 0, 0]);
+        assert_eq!(decode_reply(&refused), Some(Reply::Found { req: 7, status: 3, entries: Vec::new(), cursor: Vec::new() }));
     }
 
     #[test]

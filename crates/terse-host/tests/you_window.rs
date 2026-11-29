@@ -185,3 +185,72 @@ fn every_page_without_the_command_line_gpu() {
         walk("gpu");
     }
 }
+
+/// The Publish page's "In reply to" field (NETWORK 4.10): an article is
+/// published, then a reply to it by its terse: link; the preview and the
+/// confirmation say what it replies to, and the relay holds the reply with
+/// that reply-to. TERSE_SHOTS_OUT: a directory to copy the shots to.
+fn reply(renderer: &str) {
+    let dir = tempfile::tempdir().unwrap();
+    let d = dir.path();
+    let docs = d.join("docs");
+    std::fs::create_dir_all(&docs).unwrap();
+    let hello = "# Hello from the window\n\nPublished without a terminal.\n";
+    std::fs::write(docs.join("hello.txt"), hello).unwrap();
+    let reply_path = docs.join("reply.txt");
+    std::fs::write(&reply_path, "# Re: hello\n\nA reply, from the window.\n").unwrap();
+    let target = to_hex(&terse_net::blob_id(hello.as_bytes()));
+    let url = relay(&d.join("relay-store"));
+    let script = format!(
+        "settle max 300\npress f10\nwait 30\npress down\npress enter\nwait 60\nexpect host contains Keep a copy of this file\n\
+         press 3\npress down\npress down\npress enter\nwait 10\npress down\npress enter\nwait 60\n\
+         expect host contains Preview: “Hello from the window”\npress p\nwait 5\npress y\nwait 150\n\
+         expect host contains is published as entry #1\n\
+         press 3\npress down\ntype {}\npress down\npress down\npress down\nexpect host contains In reply to\n\
+         type terse:{target}\nshot 11-reply-field.png\npress enter\nwait 90\n\
+         expect host contains In reply to “Hello from the window”\nshot 12-reply-preview.png\n\
+         press p\nwait 5\nexpect host contains Publish the reply “Re: hello”\nshot 13-reply-confirm.png\n\
+         press y\nwait 150\nexpect host contains is published as entry #2\npress escape\nwait 10\nquit\n",
+        reply_path.display()
+    );
+    let script_path = d.join("script.txt");
+    std::fs::write(&script_path, script).unwrap();
+    let o = Command::new(env!("CARGO_BIN_EXE_terse-host"))
+        .arg("--drive")
+        .arg(&script_path)
+        .args(["--renderer", renderer, "--size", "1280x960", "--consent", "deny", "--relay", &url])
+        .arg("--config")
+        .arg(d.join("config"))
+        .arg("--data")
+        .arg(d.join("data"))
+        .arg("--store")
+        .arg(d.join("store"))
+        .env("XDG_CACHE_HOME", d.join("cache"))
+        .env("XDG_CONFIG_HOME", d.join("xdg-config"))
+        .env("XDG_DATA_HOME", d.join("xdg-data"))
+        .env("XDG_DOCUMENTS_DIR", &docs)
+        .env_remove("TERSE_DRIVE_DISPLAY")
+        .env_remove("TERSE_DRIVE_NESTED")
+        .current_dir(d)
+        .output()
+        .unwrap();
+    if let Ok(out) = std::env::var("TERSE_SHOTS_OUT") {
+        for n in ["11-reply-field", "12-reply-preview", "13-reply-confirm"] {
+            let _ = std::fs::copy(d.join(format!("{n}.png")), Path::new(&out).join(format!("{n}.png")));
+        }
+    }
+    assert!(o.status.success(), "{renderer}: {}", text(&o));
+    let key = Identity::load(&d.join("config/identity.key")).unwrap().feed_key();
+    let feeds = FeedStore::beside_blobs(&d.join("relay-store"));
+    let bytes = feeds.get(&key, 2).unwrap().expect("the reply on the relay");
+    let e = terse_net::entry::decode(&bytes).unwrap().entry;
+    assert_eq!((e.title.as_str(), to_hex(&e.reply_to)), ("Re: hello", target));
+}
+
+#[test]
+fn reply_from_the_publish_page_software() {
+    let _one = ONE_AT_A_TIME.lock().unwrap_or_else(|e| e.into_inner());
+    if have_weston() {
+        reply("software");
+    }
+}

@@ -13,7 +13,10 @@
 // no I/O.
 package nodeapi
 
-import "time"
+import (
+	"encoding/hex"
+	"time"
+)
 
 // Entry kinds (NETWORK.md 4.2).
 const (
@@ -39,6 +42,25 @@ type Entry struct {
 	Name     string // the feed's nickname or display name, or ""
 	FullText bool   // the title, or the held article, needs full text (ARTICLE.md 1.1)
 	Raw      []byte // the complete signed entry (NETWORK.md 4.2)
+
+	// ReplyTo is the entry's reply-to (NETWORK.md 4.2), 64 hex digits, or
+	// "" when it is all zeros. An article entry with one is a reply to
+	// the article whose blob ID it is (NETWORK.md 4.10).
+	ReplyTo string
+}
+
+// ReplyToHex is a reply-to field as Entry.ReplyTo holds it: "" when it
+// is all zeros (or not 32 bytes), else its 64 hex digits.
+func ReplyToHex(b []byte) string {
+	if len(b) != 32 {
+		return ""
+	}
+	for _, c := range b {
+		if c != 0 {
+			return hex.EncodeToString(b)
+		}
+	}
+	return ""
 }
 
 // LabelOf names a feed for people: its name, if any, always with the
@@ -112,6 +134,10 @@ type Node interface {
 	// ArticleTitle is the title of the first article entry stored for a
 	// blob of that size; ok is false if none is held (a title may be "").
 	ArticleTitle(id string, size int) (title string, ok bool)
+	// ArticleEntry is the first article entry (kind 1) stored for a blob,
+	// of any size; ok is false if none is held (LOCAL.md 4.3, Article).
+	// It answers from what is held only, never from the network.
+	ArticleEntry(id string) (Entry, bool)
 
 	Relays() []Relay
 	ConfiguredRelays() []string

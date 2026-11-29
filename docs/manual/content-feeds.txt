@@ -1,6 +1,6 @@
 # Content: feeds, names, search and publishing
 
-Eleven operations of the content device (device 4) work with feeds: numbered series of signed entries, one series per author, each entry pointing at a blob. Four read what the host holds about the feeds it follows, one searches the relays, five change the user's subscriptions, feed, profile or nicknames (only with the user's consent), and one tells the program the host's own feed key. They use the same request block, `submit` call, handles, completion rules and statuses as get and put; that article, "Content: blobs, requests and statuses", comes before this one. How feeds travel is in [the network](terse:{network}).
+Eleven operations of the content device (device 4) work with feeds: numbered series of signed entries, one series per author, each entry pointing at a blob. Four read what the host holds about the feeds it follows, one searches the relays, five change the user's subscriptions, feed, profile or nicknames (only with the user's consent), and one tells the program the host's own feed key. They use the same request block, `submit` call, handles, completion rules and statuses as get and put; that article, "Content: blobs, requests and statuses", comes before this one. How feeds travel is in [the network](terse:{network}). Three more operations, replies (`13h`), article (`14h`) and write a reply (`15h`), and publishing an article in reply, are in [Content: replies](terse:{content-replies}).
 
 | `op` | Operation | C helper | Consent |
 |---|---|---|---|
@@ -70,7 +70,7 @@ A subscribe may carry the hints of the feed's address ([the network](terse:{netw
 
 ## Publish (07h)
 
-Publishes the blob `id` as the next entry of the host's own feed. `offset` is the kind: 0 or 1 for an article, 4 for a document; any other value is a bad request (`04h` at submit). The title is the `length` bytes (0 to 120, valid UTF-8, in ROM or RAM) at `addr`, copied at submit. The entry gets the blob's size, no reply-to, the title and the time from the host's clock.
+Publishes the blob `id` as the next entry of the host's own feed. `offset` is the kind: 0 or 1 for an article, 4 for a document; any other value is a bad request (`04h` at submit). The title is the `length` bytes (0 to 120, valid UTF-8, in ROM or RAM) at `addr`, copied at submit. The entry gets the blob's size, no reply-to, the title and the time from the host's clock. A kind plus 100h (100h or 101h) publishes an article in reply, with the 32-byte reply-to after the title ([Content: replies](terse:{content-replies})).
 
 | Case | Status |
 |---|---|
@@ -160,13 +160,13 @@ Sets the user's nickname for the feed `id` to the `length` bytes at `addr` (0 to
 Subscribe, unsubscribe, publish, set profile and set nickname change what the user follows, speak in the user's name or change what the user sees. The host asks the user before it carries one out; the request stays pending until the answer.
 
 - The host draws its own prompt over the bottom of the screen, on top of everything the program shows. The program cannot draw it, read it or answer it.
-- The prompt names the image's title (in a system of machines, that of the machine asking) and what is asked: the feed key, for example as `3fa9c2…c21e07`, and for a subscribe with hints the relays they name, which the host may connect to; for a publish, whether an article or a document, its title and size; for a profile, the display name and whether it will be searchable; for a nickname, the feed key and the nickname.
+- The prompt names the image's title (in a system of machines, that of the machine asking) and what is asked: the feed key, for example as `3fa9c2…c21e07`, and for a subscribe with hints the relays they name, which the host may connect to; for a publish, whether an article or a document, its title and size, and for a reply what it answers; for a profile, the display name and whether it will be searchable; for a nickname, the feed key and the nickname.
 - While it is shown the keyboard goes to the host. Y allows; N or Escape refuses; other keys, Enter included, do nothing.
 - One request is asked about at a time; others wait, in increasing handle order.
 - A refusal completes the request with `05h`.
 - Where nobody can answer (a headless run) the host answers as configured: `--consent allow` or `deny`, by default `deny`, so `05h`.
 
-Identity, names, programs, subscriptions, timeline and find need no consent. The program is not told that a request is waiting for the user.
+Identity, names, programs, subscriptions, timeline and find need no consent, nor do replies, article and write a reply. The program is not told that a request is waiting for the user.
 
 ## Example: list the timeline's titles
 

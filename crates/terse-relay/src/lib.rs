@@ -16,7 +16,9 @@
 //! [`terse_net::timeline::Arrivals`]); entries stored before the log
 //! existed are added to it at start, by feed key and then `seq`. A
 //! connection may search at most [`FINDS_PER_SECOND`] times in any second;
-//! further finds are refused. Lookups (NETWORK 4.8) count as finds.
+//! further finds are refused. Lookups (NETWORK 4.8) count as finds, and
+//! so do requests for replies (NETWORK 4.10), answered from the reply
+//! index ([`replies`]).
 //!
 //! Peers (NETWORK 5): a connection on which a Peer message arrived, or one
 //! this relay opened to a `--peer` URL. Both sides may send requests on it.
@@ -66,6 +68,7 @@ pub mod admin;
 pub mod deny;
 pub mod holdings;
 pub mod limits;
+pub mod replies;
 pub mod writers;
 
 use std::collections::{BTreeMap, HashMap, HashSet, VecDeque};
@@ -444,6 +447,8 @@ pub struct Relay {
     profiles: Mutex<HashMap<FeedKey, Profile>>,
     /// The order in which entries were stored.
     arrivals: Mutex<Arrivals>,
+    /// The replies it holds, by the article they answer (NETWORK 4.10).
+    replies: Mutex<replies::ReplyIndex>,
     /// Entries kept (on disk), for the arrival log's bound.
     kept_entries: AtomicUsize,
     /// The arrival log's compaction under way, and whether its copy has
@@ -561,8 +566,23 @@ impl Relay {
             }
         }
         drop(logged);
+        // NETWORK 4.10: the reply index, in the order the entries were
+        // stored (the arrival log's, then any it lacks).
+        let mut reply_index = replies::ReplyIndex::default();
+        let mut indexed = HashSet::new();
+        let order = arrivals.order().map(<[_]>::to_vec).unwrap_or_default();
+        for (feed, seq) in order {
+            if indexed.insert((feed, seq))
+                && let Ok(Some(bytes)) = feeds.get(&feed, seq)
+                && let Some(target) = reply_target(&bytes)
+            {
+                reply_index.add(target, (feed, seq));
+            }
+        }
+        drop(indexed);
         let mut relay = Relay {
             arrivals: Mutex::new(arrivals),
+            replies: Mutex::new(reply_index),
             kept_entries: AtomicUsize::new(kept),
             compaction: Mutex::new(None),
             compactions: AtomicU64::new(0),
@@ -756,6 +776,7 @@ impl Relay {
                     eprintln!("terse-relay: removing an entry of a denied feed: {e}");
                 } else {
                     self.purged_entries.fetch_add(1, Ordering::Relaxed);
+                    self.replies.lock().unwrap().remove(&(feed, seq));
                 }
                 // A blob no other entry names goes with it.
                 if let Some((blob, _)) = h.remove_entry(&feed, seq) {
@@ -1142,6 +1163,11 @@ impl Relay {
         let feeds = self.feeds.feeds().map_or(0, |f| f.len());
         lines.push(format!("entries {kept} kept in {feeds} feeds; bound {} per feed", p.feed_entries));
         lines.push(format!("profiles {} (one per feed with a profile)", self.profiles.lock().unwrap().len()));
+        let (replies, targets, displaced) = self.reply_index();
+        lines.push(format!(
+            "reply-index {replies} replies to {targets} articles; bound {} per article (one per reply kept); {displaced} displaced",
+            replies::MAX_REPLIES
+        ));
         {
             let state = self.state.lock().unwrap();
             let (mut clients, mut subs, mut peer_subs, mut sent) = (0, 0, 0, 0);
@@ -1417,6 +1443,21 @@ impl Relay {
                     }
                 }
             }
+            // NETWORK 4.10: counted with the finds; a cursor this relay did
+            // not make for this target is refused without counting it.
+            Ok(Request::Replies { req, target, cursor }) => {
+                let made = cursor.is_empty() || replies::decode_cursor(cursor, &target).is_some();
+                let found = if target != [0; 32] && made {
+                    self.allow_find(conn).map(|()| self.replies_page(&target, cursor))
+                } else {
+                    Ok(None)
+                };
+                match found {
+                    Ok(Some((found, next))) => protocol::encode_replies_reply(req, status::DONE, &found, &next),
+                    Ok(None) => protocol::encode_replies_reply::<&[u8]>(req, status::REFUSED, &[], &[]),
+                    Err(s) => protocol::encode_replies_reply::<&[u8]>(req, s, &[], &[]),
+                }
+            }
             Ok(Request::Peer) => {
                 self.mark_peer(conn);
                 return Answer::Nothing;
@@ -1433,6 +1474,9 @@ impl Relay {
             }
             Err(Malformed::Refuse { reply: protocol::FIND_REPLY, req }) => {
                 protocol::encode_find_reply::<&[u8]>(req, status::REFUSED, &[], None)
+            }
+            Err(Malformed::Refuse { reply: protocol::REPLIES_REPLY, req }) => {
+                protocol::encode_replies_reply::<&[u8]>(req, status::REFUSED, &[], &[])
             }
             Err(Malformed::Refuse { reply, req }) => protocol::encode_status_reply(reply, req, status::REFUSED),
             Err(Malformed::Close) => return Answer::Close,
@@ -1765,6 +1809,9 @@ impl Relay {
             Ok(Insert::New) => {
                 self.kept_entries.fetch_add(1, Ordering::Relaxed);
                 drop(self.arrivals.lock().unwrap().record(&feed, seq));
+                if let Some(target) = reply_target(&signed.bytes) {
+                    self.replies.lock().unwrap().add(target, (feed, seq));
+                }
             }
             Ok(Insert::Duplicate) => return status::DONE,
             Ok(Insert::Conflict) | Err(_) => return status::REFUSED,
@@ -1783,6 +1830,7 @@ impl Relay {
                 for s in drops {
                     // A failed removal keeps the entry, and its blob held.
                     if self.feeds.remove(&feed, s).is_ok() {
+                        self.replies.lock().unwrap().remove(&(feed, s));
                         self.dropped_entries.fetch_add(1, Ordering::Relaxed);
                         self.kept_entries.fetch_sub(1, Ordering::Relaxed);
                         if let Some((blob, size)) = h.remove_entry(&feed, s) {
@@ -1797,6 +1845,13 @@ impl Relay {
                 if let Ok(n) = self.feeds.prune_keeping(&feed, self.cap, keep) {
                     self.dropped_entries.fetch_add(n as u64, Ordering::Relaxed);
                     self.kept_entries.fetch_sub(n, Ordering::Relaxed);
+                    if n > 0 {
+                        // The pruned entries leave the reply index.
+                        let mut ix = self.replies.lock().unwrap();
+                        for &s in seqs.iter().filter(|&&s| !self.feeds.contains(&feed, s)) {
+                            ix.remove(&(feed, s));
+                        }
+                    }
                 }
             }
         }
@@ -2076,6 +2131,42 @@ fn find_tag(scope: u8, query: &[u8]) -> [u8; 8] {
 }
 
 impl Relay {
+    /// A page of the replies to `target` (NETWORK 4.10): `cursor` empty
+    /// for the first, else the cursor of the page before. The entries,
+    /// oldest stored first, and the cursor of the next page (empty if
+    /// these end the list); `None` refuses a cursor it cannot continue
+    /// from. Replies of denied feeds, and records whose entry is gone, are
+    /// left out.
+    pub fn replies_page(&self, target: &BlobId, cursor: &[u8]) -> Option<(Vec<Vec<u8>>, Vec<u8>)> {
+        let after = if cursor.is_empty() { None } else { Some(replies::decode_cursor(cursor, target)?) };
+        let list = self.replies.lock().unwrap().after(target, after)?;
+        let mut hits = Vec::new();
+        for (feed, seq) in list {
+            // One more than a page tells whether the list goes on.
+            if hits.len() > MAX_FIND_RESULTS {
+                break;
+            }
+            if self.denies_feed(&feed) {
+                continue;
+            }
+            let Ok(Some(bytes)) = self.feeds.get(&feed, seq) else { continue };
+            hits.push(((feed, seq), bytes));
+        }
+        let next = match hits.get(MAX_FIND_RESULTS - 1) {
+            Some(&(last, _)) if hits.len() > MAX_FIND_RESULTS => replies::encode_cursor(target, last),
+            _ => Vec::new(),
+        };
+        hits.truncate(MAX_FIND_RESULTS);
+        Some((hits.into_iter().map(|h| h.1).collect(), next))
+    }
+
+    /// The reply index's size: replies, articles replied to, and replies
+    /// that left it because of its bound.
+    pub fn reply_index(&self) -> (usize, usize, u64) {
+        let ix = self.replies.lock().unwrap();
+        (ix.len(), ix.targets(), ix.displaced())
+    }
+
     /// The current version of program `name` of `feed` that this relay
     /// holds: its program entry of that name with the highest `seq`.
     pub fn lookup(&self, feed: &FeedKey, name: &[u8]) -> Option<Vec<u8>> {
@@ -2135,6 +2226,13 @@ fn blob_and_size(bytes: &[u8]) -> Option<(BlobId, u32)> {
 }
 
 /// A stored entry's kind and title.
+/// The article a stored entry replies to (NETWORK 4.10): its reply-to, if
+/// it is an article entry whose reply-to is not all zeros.
+fn reply_target(bytes: &[u8]) -> Option<BlobId> {
+    let target: BlobId = bytes.get(76..108)?.try_into().ok()?;
+    (bytes.get(40) == Some(&KIND_ARTICLE) && target != [0; 32]).then_some(target)
+}
+
 fn kind_and_title(bytes: &[u8]) -> Option<(u8, &[u8])> {
     let (&kind, &n) = (bytes.get(40)?, bytes.get(108)?);
     Some((kind, bytes.get(109..109 + n as usize)?))

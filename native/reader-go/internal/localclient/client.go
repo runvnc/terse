@@ -27,6 +27,8 @@ type Client struct {
 	logs    chan string
 	closed  chan struct{}
 	once    sync.Once
+
+	noArticle bool // the node left an Article request unanswered
 }
 
 var _ nodeapi.Node = (*Client)(nil)
@@ -328,6 +330,44 @@ func (cl *Client) ArticleTitle(id string, size int) (string, bool) {
 	}
 	t := in.Short()
 	return t, !in.Bad()
+}
+
+// articleWait bounds an Article request. A node answers it from its own
+// state at once (LOCAL.md 4.5); a node that does not know the message
+// ignores it (LOCAL.md 3), so a reader must not wait long for it.
+const articleWait = time.Second
+
+// ArticleEntry asks the node for the article entry it holds for a blob
+// (LOCAL.md 4.3, Article). A node that has once left it unanswered is
+// taken not to know the message and is not asked again.
+func (cl *Client) ArticleEntry(id string) (nodeapi.Entry, bool) {
+	k, err := hex.DecodeString(id)
+	if err != nil || len(k) != 32 {
+		return nodeapi.Entry{}, false
+	}
+	cl.mu.Lock()
+	no := cl.noArticle
+	cl.mu.Unlock()
+	if no {
+		return nodeapi.Entry{}, false
+	}
+	in, err := cl.call(local.New(local.Article, 0).Raw(k), articleWait)
+	if err != nil {
+		if !errors.Is(err, ErrClosed) {
+			cl.mu.Lock()
+			cl.noArticle = true
+			cl.mu.Unlock()
+		}
+		return nodeapi.Entry{}, false
+	}
+	if cl.status(in) != nil {
+		return nodeapi.Entry{}, false
+	}
+	e := in.Record()
+	if in.Bad() || e.Kind != nodeapi.KindArticle || e.Blob != id {
+		return nodeapi.Entry{}, false
+	}
+	return e, true
 }
 
 func (cl *Client) relays() ([]nodeapi.Relay, error) {

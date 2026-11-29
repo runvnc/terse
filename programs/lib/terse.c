@@ -255,6 +255,42 @@ uint32_t content_find_more(content_req *r, uint8_t scope, void *buf, uint32_t bu
     return content_submit(r);
 }
 
+uint32_t content_replies(content_req *r, const uint8_t *article, void *buf, uint32_t buflen)
+{
+    r->op = CONTENT_REPLIES;
+    memcpy(r->id, article, 32);
+    r->offset = 0;
+    r->length = buflen;
+    r->addr = (uint32_t)buf;
+    return content_submit(r);
+}
+
+uint32_t content_article(content_req *r, const uint8_t *blob, void *buf, uint32_t buflen)
+{
+    r->op = CONTENT_ARTICLE;
+    memcpy(r->id, blob, 32);
+    r->length = buflen;
+    r->addr = (uint32_t)buf;
+    return content_submit(r);
+}
+
+uint32_t content_write_reply(content_req *r, const uint8_t *article)
+{
+    r->op = CONTENT_WRITE_REPLY;
+    memcpy(r->id, article, 32);
+    return content_submit(r);
+}
+
+uint32_t content_publish_reply(content_req *r, const uint8_t *blob, const void *buf, uint32_t len)
+{
+    r->op = CONTENT_PUBLISH;
+    memcpy(r->id, blob, 32);
+    r->offset = CONTENT_PUBLISH_REPLY | ENTRY_ARTICLE;
+    r->addr = (uint32_t)buf;
+    r->length = len;
+    return content_submit(r);
+}
+
 uint32_t content_set_profile(content_req *r, const void *name, uint32_t len, uint8_t listed)
 {
     r->op = CONTENT_SET_PROFILE;

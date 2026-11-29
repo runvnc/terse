@@ -178,6 +178,12 @@ pub fn prompt(p: Option<(&Prompt, usize)>) -> Vec<u8> {
             out.extend_from_slice(feed);
             put_str(&mut out, name.as_bytes());
         }
+        Asked::PublishReply { title, size, to } => {
+            out.push(6);
+            put_str(&mut out, title.as_bytes());
+            out.extend_from_slice(&size.to_le_bytes());
+            put_str(&mut out, to.as_bytes());
+        }
     }
     out
 }
@@ -194,6 +200,7 @@ pub fn read_prompt(b: &[u8]) -> Option<(Prompt, usize)> {
         3 => Asked::Publish { title: r.string().ok()?, size: r.u32().ok()?, document: r.u8().ok()? != 0 },
         4 => Asked::SetProfile { name: r.string().ok()?, listed: r.u8().ok()? != 0 },
         5 => Asked::SetNickname { feed: key(&mut r)?, name: r.string().ok()? },
+        6 => Asked::PublishReply { title: r.string().ok()?, size: r.u32().ok()?, to: r.string().ok()? },
         _ => return None,
     };
     Some((Prompt { tag, handle, asked }, waiting))
@@ -221,6 +228,8 @@ mod tests {
         let (q, n) = read_prompt(&prompt(Some((&p, 2)))).unwrap();
         assert_eq!((q, n), (p, 2));
         let p = Prompt { tag: 1, handle: 2, asked: Asked::Subscribe { feed: [9; 32], hints: "relay.example".into() } };
+        assert_eq!(read_prompt(&prompt(Some((&p, 1)))).unwrap(), (p, 1));
+        let p = Prompt { tag: 1, handle: 3, asked: Asked::PublishReply { title: "Re".into(), size: 9, to: "“Hi” by Ann (abc…def)".into() } };
         assert_eq!(read_prompt(&prompt(Some((&p, 1)))).unwrap(), (p, 1));
         assert!(read_prompt(&prompt(None)).is_none());
         let mut t: [Option<SnapshotInfo>; TABLE] = Default::default();

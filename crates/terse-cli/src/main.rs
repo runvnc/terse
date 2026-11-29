@@ -39,7 +39,8 @@ const USAGE: &str = "usage:
   terse pack --rom <raw.bin> --title <t> --ram-pages <n> [--device <slot:version>]... [--optional <slot:version>[=<name>]]...
              -o <out.terse>
   terse key new|show|import <file>
-  terse feed publish <file> --title <t> [--reply-to <id>] [--dry-run] [--force]
+  terse feed publish <file> --title <t> [--reply-to <article>] [--dry-run] [--force]
+             (<article>: terse:<blob id>, a blob id, or <feed address>/<seq>)
   terse feed publish --program <image.terse> [--name <n>]
   terse feed programs [<key>]
   terse feed subscribe|unsubscribe <address>
@@ -53,6 +54,7 @@ const USAGE: &str = "usage:
   terse profile set --name <n> [--listed|--unlisted] [--description <file>]
   terse profile show [<key>]
   terse find [--entries|--programs] [--pages <n>|--all] <text>
+  terse replies [--pages <n>|--all] <article>   (the replies to an article that the relays hold)
   terse records list [<owner>] | show <owner> <name> | delete <owner> <name>   [--data <dir>]
   terse manual build|check [--dir <docs/manual>]
   terse manual site --out <dir> [--dir <docs/manual>]   (the manual as a static website)
@@ -242,6 +244,7 @@ fn main() -> ExitCode {
         Some("drivers") => drivers::drivers(&args[1..]),
         Some("profile") => feed::profile(&args[1..]),
         Some("find") => feed::find(&args[1..]),
+        Some("replies") => feed::replies(&args[1..]),
         Some("records") => records(&args[1..]),
         Some("manual") => feed::manual(&args[1..]),
         Some("node") => node::node(&args[1..]),

@@ -77,6 +77,9 @@ Fields an op does not use are ignored.
 | `10h` | Delete | [named records](terse:{content-records}) |
 | `11h` | Records | [named records](terse:{content-records}) |
 | `12h` | Find more | [feeds](terse:{content-feeds}) |
+| `13h` | Replies | [replies](terse:{content-replies}) |
+| `14h` | Article | [replies](terse:{content-replies}) |
+| `15h` | Write a reply | [replies](terse:{content-replies}) |
 
 Get (`01h`) asks for up to `length` bytes of blob `id` starting at `offset`, delivered to `addr`. On success `length` is the number of bytes delivered (fewer if the blob ends first) and `size` is the blob's size. A get whose `offset` is at or beyond the end of the blob completes with `01h`, `length` 0 and `size` the blob's size.
 
@@ -127,7 +130,7 @@ After a restore. A machine restored from a snapshot has the requests that were p
 | `02h` | `STATUS_NOT_FOUND` | not found |
 | `03h` | `STATUS_FAILED` | failed: network error or timeout (the host decides when to give up), a host that cannot keep records, a restored request |
 | `04h` | `STATUS_BAD_REQUEST` | bad request |
-| `05h` | `STATUS_REFUSED` | refused: the user said no, the host does not permit it, the host does not provide the operation (reading profile), or the relays refused a find |
+| `05h` | `STATUS_REFUSED` | refused: the user said no, the host does not permit it, the host does not provide the operation (reading profile), the relays refused a find or replies, or the host has no screen for writing a reply |
 | `06h` | `STATUS_NO_ROOM` | no room: a save would exceed the owner's limits |
 
 ## Determinism

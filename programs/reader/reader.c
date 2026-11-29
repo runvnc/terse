@@ -171,6 +171,26 @@
  *     fetches and keeps the whole blob), at most 2 at a time and only
  *     while fewer than 4 requests of any kind are pending (program links
  *     never).
+ * Replies (NETWORK 4.10). An article that replies to another (its
+ * entry's reply-to is not all zero) has, under its details line, "In
+ * reply to" and the answered article as a link (Tab, Enter, a click):
+ * its title and feed if the host holds its entry (op 14h, asked before
+ * the head is built), else its blob ID's short form. When an article
+ * opens, the replies to it are asked of the relays (op 13h; the next
+ * page by submitting the completed block again, from "More replies"),
+ * up to RP_MAX of them (RP_CAP bytes), and listed under it: "Replies
+ * (n)", the replies of feeds the user follows (and the user's own), each
+ * its title as a link (Enter opens it as a link would: the article goes
+ * on the back stack) and its feed and date; then "From others (m)", a
+ * link that shows or hides (as O does) the replies of other feeds,
+ * collapsed at first: anyone can reply to anything; then a note that R
+ * writes a reply: the host is asked to open its own Publish page with this
+ * article as the one replied to (op 15h), since the reader cannot write
+ * an article itself; a host without one says no, and the status row
+ * says to use `terse feed publish --reply-to`. The section is written at
+ * the end of the document (rp_tail) and written again, and the document
+ * submitted again keeping the scroll value, when replies arrive or the
+ * others are shown or hidden.
  * An article without an entry (or whose entry has the same title) whose
  * first line is a heading is titled by it, and the heading is not shown
  * again. M on the timeline opens the manual's index (manual_id.h, from
@@ -349,7 +369,12 @@
 #define DOC_CAP 65536u
 #define DOC_RESERVE 128 /* kept for the closing note and End */
 #define LDOC_CAP 8192u
-#define MAX_LINKS 512
+#define ART_LINKS 512 /* the article's links that are anchors */
+/* Replies: their records' room, a page's, how many are kept. */
+#define RP_CAP 16384
+#define RP_PAGE 4096
+#define RP_MAX 64
+#define MAX_LINKS (ART_LINKS + RP_MAX + 4) /* and the replies section's */
 /* List slots: sizes, the space above each and the estimate of its height
  * (1.35 x each size, rounded up) until the first height event; heights
  * that give a slot outside E_MIN .. E_MAX are not a list's. */
@@ -408,11 +433,14 @@
 #define KEY_F1 0x3A
 #define KEY_M 0x10
 #define KEY_O 0x12
+#define KEY_R 0x15
 
 enum { TIMELINE, FEEDS, HELP, ARTICLE, SEARCH, FEED };
 enum { FETCHING, READY, NOT_FOUND, FAILED, TOO_LARGE };
-/* Kinds of link (ARTICLE.md). */
-enum { LK_ARTICLE, LK_FEED, LK_PROGRAM };
+/* Kinds of link (ARTICLE.md), and the links the reader adds: the article
+ * replied to, a reply (link_at: its index), show or hide the others'
+ * replies, more replies, write a reply. */
+enum { LK_ARTICLE, LK_FEED, LK_PROGRAM, LK_REPLYTO, LK_REPLY, LK_OTHERS, LK_MORE, LK_WRITE };
 /* A program link: "terse:program/", the key, "/" and the name. */
 #define PROG_KEY 14
 #define PROG_NAME 79
@@ -644,6 +672,27 @@ static content_req lk_req;
 static uint8_t lk_handle, lk_restart;
 static uint32_t lk_pos;
 static uint8_t lk_buf[TL_BUF_LEN];
+
+/* Replies (see the top): the request for them (one page at a time), its
+ * state, the article they are of, the records (rp_at: where each starts)
+ * and whether the relays have more, whether the others' are shown. */
+enum { RP_ASKING, RP_DONE, RP_FAILED, RP_REFUSED };
+static content_req rp_req;
+static uint8_t rp_handle, rp_st, rp_want, rp_page, rp_more, rp_others, rp_n;
+static uint8_t rp_blob[32], rp_buf[RP_CAP];
+static uint16_t rp_at[RP_MAX], rp_used;
+/* The article this one replies to, and its entry if the host holds one
+ * (op 14h, for ir_for). */
+static uint8_t art_reply_to[32];
+static content_req ir_req;
+static uint8_t ir_handle, ir_want, ir_found, ir_for[32], ir_buf[LS_REC];
+static content_req wr_req;
+static uint8_t wr_handle;
+/* The article's own links (the replies section's follow), and where the
+ * section starts in the document; doc_head makes "In reply to" a link. */
+static uint16_t art_links;
+static uint32_t rp_tail;
+static uint8_t head_links;
 
 /* The back stack: the articles a link was followed from, oldest first. */
 #define BACK_N 8
@@ -1641,7 +1690,7 @@ static void prefetch_add(const uint8_t *id);
  * link is also queued for prefetching. */
 static void put_link(uint32_t i, uint32_t len, uint8_t kind, const uint8_t *show, uint32_t n, uint32_t next)
 {
-    uint8_t sb[11 + 6 + 3 + 6 + 1 + CONTENT_MAX_HINTS], anchored = links < MAX_LINKS, name[48];
+    uint8_t sb[11 + 6 + 3 + 6 + 1 + CONTENT_MAX_HINTS], anchored = links < ART_LINKS, name[48];
     uint32_t key_end = kind == LK_FEED ? 75 : 70;
     b_text = next;
     spend(W_LINK + (next - i) * W_EMIT);
@@ -3252,6 +3301,8 @@ static void submit_doc(void)
 
 /* B_FINISH: the closing note if not all of the article is shown, End, and
  * the whole document to the device. */
+static void replies_section(void);
+
 static void finish_doc(void)
 {
     uint8_t cut = doc_overflow || art_have < art_size;
@@ -3270,6 +3321,13 @@ static void finish_doc(void)
         tb_s(" bytes]");
         doc_text(tb, tb_n);
     }
+    /* The replies, written again (from rp_tail) as they change. */
+    art_links = links;
+    rp_tail = doc_ptr - doc;
+    doc_limit = doc + DOC_CAP - 1;
+    replies_section();
+    doc_limit = doc + DOC_CAP;
+    doc_overflow = 0;
     doc_end();
     submit_doc();
     doc_state = 2;
@@ -3314,14 +3372,16 @@ static void build(void)
 {
     uint32_t limit = art_have;
     uint8_t final = art_have >= art_want, a = 1;
-    if (art_state != READY || b_phase == B_DONE || lk_handle)
+    if (art_state != READY || b_phase == B_DONE || lk_handle || (art_entry && art_reply && (ir_want || ir_handle)))
         return;
     if (b_phase == B_START) {
         art_beyond = 0;
         heading_title();
         hl_spent = 0;
         doc_begin(doc, DOC_CAP - DOC_RESERVE);
+        head_links = 1;
         doc_head();
+        head_links = 0;
         b_phase = B_FIND;
     } else {
         doc_ptr = a_ptr;
@@ -5026,6 +5086,8 @@ static const char *const help_keys[] = {
     "Enter, click", "follow the link: terse: links open the article or the feed's page; a link to a program, a program "
                     "image or a document is passed to the shell to open",
     "Esc, Backspace, \xE2\x86\x90", "back to the previous article, then to where you came from",
+    "R", "write a reply: the host opens its Publish page (F10) with this article as the one you reply to",
+    "O", "show or hide, under the article, the replies of feeds you do not follow",
     0, "Feeds",
     "\xE2\x86\x91 \xE2\x86\x93  PgUp PgDn  Home End  wheel, click", "select a feed",
     "Enter", "the feed's page",
@@ -5126,6 +5188,9 @@ static void help_doc(void)
 
 /* The title, the details line and the rule. An article known only by
  * its blob ID (a link) is titled with the ID's short form. */
+static void rp_link(uint8_t kind, uint16_t at);
+static void rp_link_end(const uint8_t *rgb);
+
 static void doc_head(void)
 {
     doc_paragraph(DOC_START, 0, 14, 0);
@@ -5165,9 +5230,32 @@ static void doc_head(void)
         }
     }
     doc_text(tb, tb_n);
+    /* NETWORK 4.10: what it replies to, a link to it. */
     if (art_entry && art_reply) {
+        doc_paragraph(DOC_START, 0, 4, 0);
         doc_rgb(rgb_reply);
-        doc_s("  \xE2\x86\xB3 reply");
+        doc_s("In reply to ");
+        if (head_links)
+            rp_link(LK_REPLYTO, 0);
+        if (ir_found && !memcmp(ir_buf + R_BLOB, art_reply_to, 32)) {
+            uint8_t k, c;
+            tb_n = 0;
+            tb_s("\xE2\x80\x9C");
+            /* The title on one line (control characters as spaces). */
+            for (k = 0; k < ir_buf[R_N]; k++) {
+                c = ir_buf[R_TITLE + k];
+                tb[tb_n++] = c < 0x20 || c == 0x7F ? ' ' : c;
+            }
+            tb_s("\xE2\x80\x9D by ");
+            tb_feed(ir_buf + R_FEED);
+        } else {
+            tb_n = 0;
+            tb_s("terse:");
+            tb_key(art_reply_to);
+        }
+        doc_text(tb, tb_n);
+        if (head_links)
+            rp_link_end(rgb_reply);
     }
     doc_paragraph(DOC_START, 0, 10, 0);
     doc_rgb(rgb_rule);
@@ -5290,6 +5378,9 @@ static void take_entry(const uint8_t *r)
     art_reply = 0;
     for (k = 0; k < 32; k++)
         art_reply |= r[R_REPLY + k];
+    memcpy(art_reply_to, r + R_REPLY, 32);
+    ir_want = art_reply != 0;
+    ir_found = 0;
     art_local = r[R_FLAGS] & TIMELINE_LOCAL;
     art_seq = get32(r + R_SEQ);
     art_time = get32(r + R_TIME);
@@ -5326,6 +5417,13 @@ static void article_start(int32_t restore, uint8_t state)
     loc_id = loc_search = tab_scrolled = place.half = tab_more = 0;
     pf_n = pf_next = 0;
     mt_state = MT_NONE;
+    /* NETWORK 4.10: its replies (asked once the request in hand, if any,
+     * is in). */
+    memcpy(rp_blob, art_blob, 32);
+    rp_st = RP_ASKING;
+    rp_want = 1;
+    rp_page = rp_n = rp_used = rp_more = rp_others = 0;
+    art_links = 0;
     dirty[STATUS_ROW] = 1;
     article_page();
 }
@@ -5399,6 +5497,7 @@ static void open_blob(const uint8_t *id, uint8_t link, int32_t restore, uint8_t 
     uint16_t i;
     memcpy(art_blob, id, 32);
     art_entry = art_tlen = 0;
+    art_reply = ir_want = 0;
     art_link = link;
     for (i = 0; i < tl_count; i++)
         if (!memcmp(tl_buf + rec_at[i] + R_BLOB, id, 32)) {
@@ -5491,6 +5590,277 @@ static void article_done(uint8_t status)
     else
         art_want = art_have;
     art_state = READY;
+}
+
+/* --- Replies ----------------------------------------------------------- */
+
+/* The article shown goes on the back stack (a link or a reply is opened
+ * from it). */
+static void back_push(void)
+{
+    if (bk_n == BACK_N) {
+        memmove(bk_blob, bk_blob + 1, sizeof bk_blob - 32);
+        memmove(bk_link, bk_link + 1, BACK_N - 1);
+        memmove(bk_scroll, bk_scroll + 1, sizeof bk_scroll - sizeof bk_scroll[0]);
+        bk_n--;
+    }
+    memcpy(bk_blob[bk_n], art_blob, 32);
+    bk_link[bk_n] = art_link;
+    bk_scroll[bk_n] = scroll;
+    bk_n++;
+}
+
+/* A link the reader adds (kind, link_at): an anchor in the link colour
+ * (the current link's if it is current); rp_link_end goes back to `rgb`. */
+static void rp_link(uint8_t kind, uint16_t at)
+{
+    if (links >= MAX_LINKS)
+        return;
+    link_at[links] = at;
+    link_len[links] = 0;
+    link_kind[links] = kind;
+    doc_anchor(++links);
+    link_doc[links - 1] = doc_ptr - doc;
+    doc_rgb(links == cur_link ? rgb_cur_link : rgb_link);
+}
+
+static void rp_link_end(const uint8_t *rgb)
+{
+    doc_anchor(0);
+    doc_rgb(rgb);
+}
+
+/* Whether a reply's feed is one the user follows, or the user's own. */
+static uint8_t followed(const uint8_t *key)
+{
+    return find_sub(key) >= 0 || (own_known && !memcmp(own_key, key, 32));
+}
+
+/* The replies of followed feeds (mine 1) or of the others: each its
+ * title, a link, then its feed and date. */
+static void rp_list(uint8_t mine)
+{
+    uint8_t i;
+    const uint8_t *r;
+    for (i = 0; i < rp_n; i++) {
+        r = rp_buf + rp_at[i];
+        if (followed(r + R_FEED) != mine)
+            continue;
+        doc_paragraph(DOC_START, 10, 8, 0);
+        doc_font(DOC_SANS, 0);
+        doc_size(BODY_SIZE);
+        rp_link(LK_REPLY, i);
+        doc_title(r + R_TITLE, r[R_N]);
+        rp_link_end(rgb_meta);
+        doc_text("\n", 1);
+        doc_size(META_SIZE);
+        tb_n = 0;
+        tb_feed(r + R_FEED);
+        tb_s("  \xC2\xB7  ");
+        tb_date(get32(r + R_TIME));
+        doc_text(tb, tb_n);
+    }
+}
+
+/* The replies section, at doc_ptr: a rule, "Replies (n)", the followed
+ * feeds' replies, the others' (collapsed unless shown), "More replies",
+ * and how to write a reply (R). */
+static void replies_section(void)
+{
+    uint8_t i, mine = 0;
+    for (i = 0; i < rp_n; i++)
+        mine += followed(rp_buf + rp_at[i] + R_FEED);
+    doc_paragraph(DOC_START, 0, 24, 0);
+    doc_rgb(rgb_rule);
+    doc_rule();
+    doc_paragraph(DOC_START, 0, 10, 0);
+    doc_font(DOC_SANS, DOC_BOLD);
+    doc_size(H2_SIZE);
+    doc_rgb(rgb_head);
+    tb_n = 0;
+    tb_s("Replies");
+    if (rp_n || rp_st == RP_DONE) {
+        tb_s(" (");
+        tb_u(rp_n);
+        tb_s(rp_more ? "+)" : ")");
+    }
+    doc_text(tb, tb_n);
+    doc_font(DOC_SANS, 0);
+    doc_size(NOTE_SIZE);
+    doc_rgb(rgb_meta);
+    if (!rp_n && rp_st != RP_DONE) {
+        doc_paragraph(DOC_START, 0, 6, 0);
+        doc_s(rp_st == RP_ASKING  ? "Asking your relays\xE2\x80\xA6"
+              : rp_st == RP_REFUSED ? "Your relays refused to say, or this host does not ask them."
+                                    : "No relay answered.");
+    } else {
+        if (!mine) {
+            doc_paragraph(DOC_START, 0, 6, 0);
+            doc_s(rp_n ? "None from the feeds you follow." : "None yet.");
+        }
+        rp_list(1);
+        if (rp_n > mine) {
+            doc_paragraph(DOC_START, 0, 12, 0);
+            doc_size(BODY_SIZE);
+            rp_link(LK_OTHERS, 0);
+            tb_n = 0;
+            tb_s("From others (");
+            tb_u(rp_n - mine);
+            tb_s(")");
+            doc_text(tb, tb_n);
+            rp_link_end(rgb_meta);
+            doc_size(NOTE_SIZE);
+            doc_s(rp_others ? "  \xC2\xB7  O hides them" : "  \xC2\xB7  feeds you do not follow: O shows them");
+            if (rp_others)
+                rp_list(0);
+        }
+        if (rp_st == RP_ASKING || rp_more) {
+            doc_paragraph(DOC_START, 0, 10, 0);
+            doc_size(NOTE_SIZE);
+            if (rp_st == RP_ASKING) {
+                doc_s("Asking your relays for more\xE2\x80\xA6");
+            } else {
+                rp_link(LK_MORE, 0);
+                doc_s("More replies");
+                rp_link_end(rgb_meta);
+            }
+        }
+    }
+    doc_paragraph(DOC_START, 0, 14, 0);
+    doc_size(NOTE_SIZE);
+    doc_s("R: write a reply, on the host's Publish page");
+}
+
+/* The replies section written again and the document submitted again,
+ * at the same place, if the article is all built. */
+static void replies_redo(void)
+{
+    if (view != ARTICLE || doc_state != 2 || b_phase != B_DONE)
+        return;
+    if (cur_link > art_links) {
+        cur_link = 0;
+        link_shown = 0;
+    }
+    doc_ptr = doc + rp_tail;
+    doc_limit = doc + DOC_CAP - 1;
+    doc_overflow = 0;
+    links = art_links;
+    replies_section();
+    doc_limit = doc + DOC_CAP;
+    doc_overflow = 0;
+    doc_end();
+    a_ptr = doc_ptr;
+    submit_len(a_ptr - doc);
+}
+
+/* Asks for the replies (a first page, or the next) and for the entry of
+ * the article replied to, when wanted and a handle is free. */
+static void replies_issue(void)
+{
+    if (rp_want && !rp_handle) {
+        if (rp_page) {
+            uint32_t room = RP_CAP - rp_used;
+            rp_req.addr = (uint32_t)(rp_buf + rp_used);
+            rp_req.length = room < RP_PAGE ? room : RP_PAGE;
+            rp_handle = content_submit(&rp_req);
+        } else {
+            rp_handle = content_replies(&rp_req, rp_blob, rp_buf, RP_PAGE);
+        }
+        if (rp_handle)
+            rp_want = 0;
+    }
+    if (ir_want && !ir_handle) {
+        ir_handle = content_article(&ir_req, art_reply_to, ir_buf, sizeof ir_buf);
+        if (ir_handle) {
+            ir_want = 0;
+            memcpy(ir_for, art_reply_to, 32);
+        }
+    }
+}
+
+static void replies_done(uint8_t status)
+{
+    uint32_t at, end;
+    rp_handle = 0;
+    /* For an article no longer shown: the one shown is asked for next. */
+    if (memcmp(rp_req.id, rp_blob, 32))
+        return;
+    if (status == STATUS_DONE) {
+        at = rp_used;
+        end = rp_used + rp_req.length;
+        while (at < end && rp_n < RP_MAX) {
+            rp_at[rp_n++] = at;
+            at += 1 + rp_buf[at];
+        }
+        rp_used = at;
+        rp_more = content_replies_has_more(&rp_req) && rp_n < RP_MAX && RP_CAP - rp_used >= LS_REC;
+        rp_st = RP_DONE;
+    } else if (rp_page) {
+        rp_more = 0;
+        rp_st = RP_DONE;
+    } else {
+        rp_st = status == STATUS_REFUSED ? RP_REFUSED : RP_FAILED;
+    }
+    replies_redo();
+}
+
+static void article_done_ir(uint8_t status)
+{
+    ir_handle = 0;
+    if (memcmp(ir_for, art_reply_to, 32)) {
+        ir_want = art_reply;
+        return;
+    }
+    ir_found = status == STATUS_DONE && ir_req.length > R_TITLE;
+}
+
+/* O: the replies of feeds the user does not follow, shown or hidden. */
+static void rp_toggle(void)
+{
+    if (rp_st != RP_DONE && !rp_n)
+        return;
+    rp_others = !rp_others;
+    replies_redo();
+}
+
+/* A reply opened from the list: as a link is followed (the article shown
+ * goes on the back stack), with its entry. */
+static void open_reply(uint16_t i)
+{
+    uint8_t rec[LS_REC];
+    const uint8_t *r = rp_buf + rp_at[i];
+    memcpy(rec, r, 1 + r[0]);
+    back_push();
+    take_entry(rec);
+    art_link = 1;
+    article_start(-1, FETCHING);
+}
+
+/* R: the host is asked to open its Publish page for a reply to this
+ * article. */
+static void write_reply(void)
+{
+    if (wr_handle)
+        return;
+    wr_handle = content_write_reply(&wr_req, art_blob);
+    if (!wr_handle) {
+        tb_n = 0;
+        tb_s("Busy: try again in a moment");
+        say(C_INFO);
+    }
+}
+
+static void write_done(uint8_t status)
+{
+    wr_handle = 0;
+    tb_n = 0;
+    if (status == STATUS_DONE) {
+        tb_s("The Publish page is open (F10): choose your reply's file there");
+        say(C_OK);
+    } else {
+        tb_s("No Publish page on this host: use terse feed publish --reply-to with this article");
+        say(C_INFO);
+    }
 }
 
 /* --- Links ------------------------------------------------------------- */
@@ -5655,15 +6025,37 @@ static void follow(uint16_t id)
     uint8_t target[32];
     switch (link_kind[id - 1]) {
     case LK_ARTICLE:
+    case LK_REPLYTO:
+    case LK_REPLY:
         if (art_handle || pr_handle) {
             tb_n = 0;
             tb_s(art_handle ? "Wait: this article is still being read" : "Wait: the link is being fetched");
             say(C_INFO);
             return;
         }
-        unhex(t + 6, pr_id);
+        if (link_kind[id - 1] == LK_REPLY) {
+            open_reply(link_at[id - 1]);
+            return;
+        }
+        if (link_kind[id - 1] == LK_REPLYTO)
+            memcpy(pr_id, art_reply_to, 32);
+        else
+            unhex(t + 6, pr_id);
         memcpy(pr_from, art_blob, 32);
         pr_handle = content_get(&pr_req, pr_id, 0, sizeof pr_buf, pr_buf);
+        break;
+    case LK_OTHERS:
+        rp_toggle();
+        break;
+    case LK_MORE:
+        if (rp_more && !rp_want && !rp_handle) {
+            rp_page = rp_want = 1;
+            rp_st = RP_ASKING;
+            replies_redo();
+        }
+        break;
+    case LK_WRITE:
+        write_reply();
         break;
     case LK_FEED:
         unhex(t + 11, target);
@@ -5697,16 +6089,7 @@ static void probe_done(uint8_t status)
         open_in_shell(pr_id);
         return;
     }
-    if (bk_n == BACK_N) {
-        memmove(bk_blob, bk_blob + 1, sizeof bk_blob - 32);
-        memmove(bk_link, bk_link + 1, BACK_N - 1);
-        memmove(bk_scroll, bk_scroll + 1, sizeof bk_scroll - sizeof bk_scroll[0]);
-        bk_n--;
-    }
-    memcpy(bk_blob[bk_n], art_blob, 32);
-    bk_link[bk_n] = art_link;
-    bk_scroll[bk_n] = scroll;
-    bk_n++;
+    back_push();
     open_blob(pr_id, 1, -1, status == STATUS_DONE ? FETCHING : status == STATUS_NOT_FOUND ? NOT_FOUND : FAILED);
 }
 
@@ -6618,7 +7001,30 @@ static void link_status(void)
     puts_(" Link ");
     put_u32(id);
     puts_(": ");
-    if (link_kind[id - 1] == LK_FEED) {
+    if (link_kind[id - 1] >= LK_REPLYTO) {
+        const uint8_t *r = rp_buf + rp_at[link_at[id - 1]];
+        tb_n = 0;
+        switch (link_kind[id - 1]) {
+        case LK_REPLYTO:
+            tb_s("in reply to terse:");
+            tb_key(art_reply_to);
+            tb_s("  (an article)   Enter: open");
+            break;
+        case LK_REPLY:
+            tb_s("a reply by ");
+            tb_feed(r + R_FEED);
+            tb_s("   Enter: open");
+            break;
+        case LK_OTHERS:
+            tb_s(rp_others ? "hide the replies of feeds you do not follow (O)" : "show the replies of feeds you do not follow (O)");
+            break;
+        case LK_MORE:
+            tb_s("more replies from your relays   Enter: ask");
+            break;
+        default:
+            tb_s("write a reply on the host's Publish page (R)   Enter");
+        }
+    } else if (link_kind[id - 1] == LK_FEED) {
         uint8_t key[32];
         unhex(t + 11, key);
         tb_n = 0;
@@ -6696,8 +7102,8 @@ static void draw_status(void)
             pad_to(COLS - 48);
             puts_("\xE2\x86\x91\xE2\x86\x93 scroll  T publish a test  F feeds  Esc back");
         } else {
-            pad_to(COLS - 55);
-            puts_("Tab link  Enter follow  \xE2\x86\x91\xE2\x86\x93 PgUp PgDn  Esc/\xE2\x86\x90 back");
+            pad_to(COLS - 64);
+            puts_("R reply  Tab link  Enter follow  \xE2\x86\x91\xE2\x86\x93 PgUp PgDn  Esc/\xE2\x86\x90 back");
         }
     }
     row_end();
@@ -6848,6 +7254,10 @@ static uint8_t key(uint8_t code, uint8_t mods)
         }
         if (back)
             article_back();
+        else if (plain && code == KEY_R)
+            write_reply();
+        else if (plain && code == KEY_O)
+            rp_toggle();
         else
             scroll_key(code);
         return 0;
@@ -7028,6 +7438,12 @@ static uint8_t handle_events(void)
                 find_done(0, ev.b);
             else if (done_for(pr_handle, &pr_req))
                 probe_done(ev.b);
+            else if (done_for(rp_handle, &rp_req))
+                replies_done(ev.b);
+            else if (done_for(ir_handle, &ir_req))
+                article_done_ir(ev.b);
+            else if (done_for(wr_handle, &wr_req))
+                write_done(ev.b);
             else if (done_for(dn_handle, &dn_req))
                 dn_done(ev.b);
             else if (done_for(pf_handle[0], &pf_req[0]))
@@ -7080,8 +7496,10 @@ static void render(void)
     prefetch_step();
     dn_step();
     ls_step(built);
-    if (view == ARTICLE)
+    if (view == ARTICLE) {
+        replies_issue();
         build();
+    }
     if (view == ARTICLE || view == HELP)
         send_scroll();
     if (dirty[STATUS_ROW]) {

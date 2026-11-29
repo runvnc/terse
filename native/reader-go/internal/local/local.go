@@ -38,6 +38,7 @@ const (
 	SetRelays     = 0x29
 	Sync          = 0x2a
 	Title         = 0x2b
+	Article       = 0x2c
 	Changed       = 0xc0
 	Log           = 0xc1
 )
@@ -69,8 +70,8 @@ const (
 )
 
 // IsLocalReply reports whether a reply type carries a reason after
-// status 3 (A0h to ABh).
-func IsLocalReply(t byte) bool { return t >= HelloReply && t <= Title|0x80 }
+// status 3 (A0h to ACh).
+func IsLocalReply(t byte) bool { return t >= HelloReply && t <= Article|0x80 }
 
 // --- Framing (LOCAL.md 2) ---
 
@@ -206,13 +207,14 @@ func EntryFields(b []byte) (nodeapi.Entry, bool) {
 		return nodeapi.Entry{}, false
 	}
 	return nodeapi.Entry{
-		Feed:  hex.EncodeToString(b[:32]),
-		Seq:   binary.LittleEndian.Uint32(b[32:]),
-		Time:  binary.LittleEndian.Uint32(b[36:]),
-		Kind:  b[40],
-		Size:  uint32(b[41]) | uint32(b[42])<<8 | uint32(b[43])<<16,
-		Blob:  hex.EncodeToString(b[44:76]),
-		Title: string(b[109 : 109+n]),
+		Feed:    hex.EncodeToString(b[:32]),
+		Seq:     binary.LittleEndian.Uint32(b[32:]),
+		Time:    binary.LittleEndian.Uint32(b[36:]),
+		Kind:    b[40],
+		Size:    uint32(b[41]) | uint32(b[42])<<8 | uint32(b[43])<<16,
+		Blob:    hex.EncodeToString(b[44:76]),
+		Title:   string(b[109 : 109+n]),
+		ReplyTo: nodeapi.ReplyToHex(b[76:108]),
 	}, true
 }
 

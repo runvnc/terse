@@ -329,11 +329,23 @@ fn publish(args: &[String]) -> Result<ExitCode, String> {
     let data = read(args.one_positional()?)?;
     let title = args.require("--title")?.to_string();
     account::check_article(&data, &title)?;
+    let dry_run = args.has("--dry-run");
+    // NETWORK 4.10: the article replied to, by its text or its entry
+    // (fetched from the relays if it is not held).
     let reply_to = match args.get("--reply-to") {
-        Some(id) => Some(parse_hex(id).ok_or(format!("{id} is not a blob ID (64 hex digits)"))?),
+        Some(text) => {
+            let relays = if dry_run { Vec::new() } else { relay_urls(&args, true)? };
+            let mut lookup = open_node(&args, &relays)?;
+            let target = account::resolve_article(&mut lookup, text, &mut say)?;
+            let to = match &target.entry {
+                Some(e) => format!("“{}” (#{} of {})", printable(&e.title, false), e.seq, short_key(&e.feed)),
+                None => format!("terse:{}", to_hex(&target.blob)),
+            };
+            say(Said::Note(format!("in reply to {to}")));
+            Some(target.blob)
+        }
         None => None,
     };
-    let dry_run = args.has("--dry-run");
     // A dry run needs no identity (without one, nothing counts as yours)
     // and asks no relay.
     let identity = if dry_run { load_identity(&args).ok() } else { Some(load_identity(&args)?) };
@@ -507,6 +519,8 @@ fn entry_line(entry: &Entry, article: Option<Article>, name: Option<&str>) -> St
             terse_net::entry::KIND_PROFILE => format!("[profile: {title}]"),
             terse_net::entry::KIND_PROGRAM => format!("[program: {title}]"),
             terse_net::entry::KIND_DOCUMENT => format!("[document: {title}]"),
+            // A reply (NETWORK 4.10) says what it replies to.
+            terse_net::entry::KIND_ARTICLE if entry.reply_to != [0; 32] => format!("{title}  [reply to {}]", short_key(&entry.reply_to)),
             terse_net::entry::KIND_ARTICLE => title,
             // A part of an earlier article (NETWORK 4.2): listed here only.
             terse_net::entry::KIND_ATTACHMENT => format!("[attachment of {}]", short_key(&entry.reply_to)),
@@ -849,6 +863,52 @@ fn profile_show(args: &[String]) -> Result<ExitCode, String> {
 /// `terse find [--entries|--programs] [--pages <n>|--all] <text>`: asks
 /// every relay (NETWORK 4.7), a page of up to 16 results at a time: the
 /// first page, or `n` pages, or every page (at most [`MAX_FIND_PAGES`]).
+/// `terse replies <article> [--pages <n>|--all]`: the replies to an
+/// article that the relays hold (NETWORK 4.10), merged, 16 a page, each
+/// as `feed list` shows an entry; the article is `terse:<id>`, an ID, or
+/// `<feed address>/<seq>`.
+pub fn replies(args: &[String]) -> Result<ExitCode, String> {
+    let args = Args::parse(args, &["--all"])?;
+    known(&args, &["--all", "--pages"])?;
+    if args.has("--all") && args.has("--pages") {
+        return Err(USAGE.into());
+    }
+    let pages = match args.get("--pages") {
+        Some(n) => match n.parse::<usize>() {
+            Ok(n) if (1..=MAX_FIND_PAGES).contains(&n) => n,
+            _ => return Err(format!("--pages is 1 to {MAX_FIND_PAGES}")),
+        },
+        None if args.has("--all") => MAX_FIND_PAGES,
+        None => 1,
+    };
+    let text = args.one_positional()?;
+    let relays = relay_urls(&args, true)?;
+    if relays.is_empty() {
+        return Err("no relay to ask: give --relay, or add one with `terse relay add <url>`".into());
+    }
+    let target = {
+        let mut lookup = open_node(&args, &relays)?;
+        account::resolve_article(&mut lookup, text, &mut say)?
+    };
+    let mut node = open_node(&args, &relays)?;
+    if let Some(e) = &target.entry {
+        let name = name_of(&node, &e.feed).map_or(String::new(), |n| format!(" by {n}"));
+        say(Said::Note(format!("replies to “{}”{name} ({}, #{})", printable(&e.title, false), short_key(&e.feed), e.seq)));
+    }
+    let (found, more) = account::replies(&mut node, target.blob, pages)?;
+    for s in &found {
+        let name = name_of(&node, &s.entry.feed);
+        println!("{}", entry_line(&s.entry, node.held_article(&s.entry), name.as_deref()));
+    }
+    if found.is_empty() {
+        eprintln!("terse: no replies found");
+    } else if more {
+        let hint = if pages < MAX_FIND_PAGES { format!("--pages {}", pages + 1) } else { "the reader".into() };
+        eprintln!("terse: {} shown; there are more ({hint})", found.len());
+    }
+    Ok(ExitCode::SUCCESS)
+}
+
 pub fn find(args: &[String]) -> Result<ExitCode, String> {
     let args = Args::parse(args, &["--entries", "--programs", "--all"])?;
     known(&args, &["--entries", "--programs", "--all", "--pages"])?;

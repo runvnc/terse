@@ -1193,3 +1193,56 @@ fn terse_node_and_go_node_answer_alike() {
     }
     eprintln!("terse node and tersereader node gave the same {} replies", a.len());
 }
+
+/// LOCAL.md 4.2, 4.3: Replies through the node (Hello flags bit 1), paged
+/// with the node's cursor; Article gives the record of the article entry
+/// of a blob, status 2 for a blob the node holds no article of.
+#[test]
+fn replies_and_article_through_the_node() {
+    use terse_net::protocol::{Reply, decode_reply};
+    let tmp = tempfile::tempdir().unwrap();
+    let relay = start_relay(&tmp.path().join("relay"));
+    let key = publish(&tmp.path().join("alice"), &relay, false);
+    let target = blob_id(ARTICLE.as_bytes());
+    let bob = Identity::from_seed([22; 32]);
+    let mut node = Node::new(BlobStore::open(&tmp.path().join("bob"), None).unwrap(), Some(RelayClient::websocket(&relay, TIMEOUT)));
+    node.set_identity(bob.clone());
+    for n in 0..18u32 {
+        let draft = Draft { data: format!("reply {n}").into_bytes(), title: format!("Re {n}"), reply_to: Some(target), time: 1_700_002_000 + n };
+        assert!(matches!(node.publish_article(&draft), terse_net::Done::Published { .. }));
+    }
+    subscribe_in_config(&tmp.path().join("config"), key);
+    let socket = tmp.path().join("run/node.sock");
+    let _node = spawn_terse_node(tmp.path(), &socket, &["--relay", &relay]).wait_ready();
+    let (mut c, flags) = Client::hello(&socket);
+    assert_eq!(flags & 3, 3, "answers Find and Lookup, and Replies");
+    let found = |r: u32, st: u8, rest: &[u8]| match decode_reply(&msg(0x8a, r, &[&[st], rest])) {
+        Some(Reply::Found { status, entries, cursor, .. }) => (status, entries, cursor),
+        other => panic!("{other:?}"),
+    };
+    let (st, rest) = c.ask(&msg(0x0a, 2, &[&target, &[0]]));
+    let (st, first, cursor) = found(2, st, &rest);
+    assert_eq!((st, first.len()), (1, 16));
+    assert!(!cursor.is_empty());
+    let (st, rest) = c.ask(&msg(0x0a, 3, &[&target, &short(&cursor)]));
+    let (st, second, end) = found(3, st, &rest);
+    assert_eq!((st, second.len(), end.len()), (1, 2, 0));
+    // Each one verified and a reply to the target.
+    for e in first.iter().chain(&second) {
+        let s = terse_net::entry::decode(e).unwrap();
+        assert_eq!((s.entry.feed, s.entry.reply_to), (bob.feed_key(), target));
+    }
+    // A cursor for another article, and an all-zero target: refused.
+    assert_eq!(c.ask(&msg(0x0a, 4, &[&[7; 32], &short(&cursor)])).0, 3);
+    assert_eq!(c.ask(&msg(0x0a, 5, &[&[0; 32], &[0]])).0, 3);
+    // Article: once the node holds alice's article entry.
+    let (st, _) = c.ask(&msg(0x2a, 6, &[&10_000u32.to_le_bytes()]));
+    assert_eq!(st, 1, "synced");
+    let (st, rest) = c.ask(&msg(0x2c, 7, &[&target]));
+    assert_eq!(st, 1);
+    let mut r = R(&rest);
+    let rec = &records(&mut r, 1)[0];
+    let entry = terse_net::entry::decode(&rec.entry).unwrap().entry;
+    assert_eq!((entry.feed, entry.title.as_str(), entry.blob), (key, "Through the node", target));
+    assert_eq!(c.ask(&msg(0x2c, 8, &[&[9; 32]])), (2, vec![]));
+}

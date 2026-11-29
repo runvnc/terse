@@ -78,7 +78,10 @@ impl Content {
             | RequestKind::Names { .. }
             | RequestKind::Programs { .. } => Outcome::Records { total: 0, data: Vec::new() },
             // No feed key in the page, and no relay to search.
-            RequestKind::Identity | RequestKind::Find { .. } | RequestKind::FindMore { .. } => Outcome::Failed,
+            RequestKind::Identity | RequestKind::Find { .. } | RequestKind::FindMore { .. } | RequestKind::Replies { .. } => Outcome::Failed,
+            // No entries held, and no screen for writing a reply.
+            RequestKind::Article { .. } => Outcome::NotFound,
+            RequestKind::WriteReply { .. } => Outcome::Refused,
             RequestKind::Subscribe { .. }
             | RequestKind::Unsubscribe { .. }
             | RequestKind::Publish { .. }

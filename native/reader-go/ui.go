@@ -334,13 +334,15 @@ func (u *ui) openEntry(e *nodeapi.Entry) {
 		return
 	}
 	if b, ok := u.n.HeldBlob(e.Blob); ok && uint32(len(b)) == e.Size {
-		u.openLoaded(prepare(u.n, e.Blob, b))
+		u.openLoaded(prepare(u.n, e, e.Blob, b))
 		return
 	}
-	u.fetch(e.Blob)
+	u.fetch(e, e.Blob)
 }
 
-func (u *ui) fetch(id string) {
+// fetch gets an article in the background; from is the entry it is
+// opened from, or nil.
+func (u *ui) fetch(from *nodeapi.Entry, id string) {
 	u.status = "fetching terse:" + terse.ShortKey(id) + " …"
 	go func() {
 		b, err := u.n.Blob(id)
@@ -348,7 +350,7 @@ func (u *ui) fetch(id string) {
 			u.async <- asyncResult{nil, fmt.Errorf("terse:%s: %v", terse.ShortKey(id), err)}
 			return
 		}
-		u.async <- asyncResult{prepare(u.n, id, b), nil}
+		u.async <- asyncResult{prepare(u.n, from, id, b), nil}
 	}()
 }
 
@@ -379,10 +381,10 @@ func (u *ui) follow(l *article.Link) {
 	switch l.Kind {
 	case article.LinkArticle:
 		if b, ok := u.n.HeldBlob(l.ID); ok {
-			u.openLoaded(prepare(u.n, l.ID, b))
+			u.openLoaded(prepare(u.n, nil, l.ID, b))
 			return
 		}
-		u.fetch(l.ID)
+		u.fetch(nil, l.ID)
 	case article.LinkFeed:
 		// Showing the feed never connects to its hints; subscribing may.
 		u.push(u.feedScreen(feedAddress(l)))

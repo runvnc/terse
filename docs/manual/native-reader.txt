@@ -13,7 +13,7 @@ The short list is in NETWORK.md section 6:
 - show articles by ARTICLE.md;
 - show every feed's name with its key.
 
-Everything else is optional: publishing, profiles, nicknames, search, several relays, prefetch.
+Everything else is optional: publishing, profiles, nicknames, search, replies, several relays, prefetch.
 
 ## Blobs and the relay
 

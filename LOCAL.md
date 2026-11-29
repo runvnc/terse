@@ -19,8 +19,9 @@ in `vectors/local-session.txt` (described in `vectors/README`).
 **Implementations.** Two nodes speak this protocol: the reference's
 `terse node` (`crates/terse-cli/src/node.rs`; it uses the store,
 subscriptions, nicknames and relay list of `terse` and `terse-host`, and
-answers Find and Lookup) and the independent Go reader's `tersereader
-node` (`native/reader-go`, its own store; no Find or Lookup). The Go
+answers Find, Lookup and Replies) and the independent Go reader's
+`tersereader node` (`native/reader-go`, its own store; Article, but no
+Find, Lookup or Replies). The Go
 reader is also a client, and its thin build (`-tags thin`) is a
 reader-only program. `crates/terse-cli/tests/node.rs` runs a client
 written from this document against both nodes, and the thin reader
@@ -44,8 +45,8 @@ messages of `NETWORK.md` section 3 are reused where they mean the same
 | "Something changed", and catching up | pushed entries only |
 
 So the local protocol is the relay protocol's framing ideas and message
-style, two reused messages (Get, and optionally Find and Lookup), and the
-calls for the user's own state.
+style, reused messages (Get, and optionally Find, Lookup and Replies),
+and the calls for the user's own state.
 
 ## 2. Transport
 
@@ -122,7 +123,7 @@ several readers may use one node at once.
 
 `n` (1) is a length byte followed by that many bytes, `n2` (2) a 2-byte
 length; text is UTF-8. **Status** is as on a relay: `1` done, `2` not
-found, `3` refused. In the replies `A0h` to `ABh`, status `3` is
+found, `3` refused. In the replies `A0h` to `ACh`, status `3` is
 followed by `n` (1) and a reason for people (any text; readers show it,
 tests do not compare it) and nothing else.
 
@@ -134,7 +135,8 @@ tests do not compare it) and nothing else.
 | node → reader | Hello reply | `A0h`, `req` (4), `status` (1), then if 1: `version` (1) = 0, `flags` (1) |
 
 Hello is the first message on a connection, and the only Hello. `flags`
-bit 0: the node answers Find and Lookup (section 4.2); other bits are 0.
+bit 0: the node answers Find and Lookup (section 4.2); bit 1: it answers
+Replies (section 4.2); other bits are 0.
 A node answers a version it does not speak with status 3 and waits for
 another Hello.
 
@@ -148,6 +150,8 @@ another Hello.
 | node → reader | Find reply | `86h`, as `NETWORK.md` 4.7 |
 | reader → node | Lookup | `08h`, as `NETWORK.md` 4.8 |
 | node → reader | Lookup reply | `88h`, as `NETWORK.md` 4.8 |
+| reader → node | Replies | `0Ah`, as `NETWORK.md` 4.10 |
+| node → reader | Replies reply | `8Ah`, as `NETWORK.md` 4.10 |
 
 Get answers from the store, else asks the relays (`NETWORK.md` section
 5.1) and stores the blob; status 2 when no relay has it (at once when the
@@ -161,7 +165,12 @@ searches (the reference 64, the one used least recently dropped first)
 and refuses (status 3, `count` 0, `c` 0) a cursor for a search it no
 longer keeps; the reader starts again from the first page. A Find that no relay answered (or
 that the node had no relay to ask) is refused: status 3, `count` 0; a
-Lookup that no relay answered has status 2. The relay protocol's other
+Lookup that no relay answered has status 2. Replies, if the node offers
+it (Hello flags bit 1), is the client's merged answer of `NETWORK.md`
+4.10, paged like Find (the node's cursor, the next 16 of the merged
+replies; a node counts the replies it keeps among its searches); a
+Replies that no relay answered (or that the node had no relay to ask) is
+refused like a Find. The relay protocol's other
 requests (Put, Publish, Subscribe, Unsubscribe, Peer) are not local
 messages: a node ignores them like any unknown type.
 
@@ -191,6 +200,8 @@ messages: a node ignores them like any unknown type.
 | node → reader | Sync reply | `AAh`, `req` (4), `status` (1) |
 | reader → node | Title | `2Bh`, `req` (4), `id` (32), `size` (4) |
 | node → reader | Title reply | `ABh`, `req` (4), `status` (1), then if 1: `n` (1), title |
+| reader → node | Article | `2Ch`, `req` (4), `id` (32) |
+| node → reader | Article reply | `ACh`, `req` (4), `status` (1), then if 1: a record |
 
 - **Held** answers from the store only, never from the network: status 2
   if the blob is not held.
@@ -248,6 +259,15 @@ messages: a node ignores them like any unknown type.
   blob ID and size (status 2 if none; of several, the one the node
   stored first; an empty title is status 1 with `n` 0): what a reader
   shows for an article reached by a link (`ARTICLE.md` 4.4).
+- **Article** is the record of an article entry (kind 1) the node holds
+  whose blob is `id`, of any size (status 2 if none; of several, the one
+  the node stored first): what a reader shows for the article a reply
+  answers (`NETWORK.md` 4.10, "Showing what a reply answers"). A node
+  that does not know this message ignores it (an unknown type, section
+  3), so a reader that gets no Article reply within about a second
+  shows the link alone (and need not ask that node again). An article
+  reached by a link has no entry of its own: a reader takes as its
+  reply-to that of the article entry Article gives for its blob.
 
 ### 4.4 Pushed by the node
 
@@ -269,11 +289,12 @@ never inside one. A reader ignores pushed types it does not know.
 
 ### 4.5 Answering at once
 
-Held, Timeline, Subscriptions, Feed, Relays and Title, and Get of a blob
-the node holds, are answered from the node's own state: the node asks no
-relay for them, does not wait for one to connect or answer, and does not
-hold their replies behind a request that waits on the network (a Get of
-a blob not held, Find, Lookup, Sync; replies may come in any order,
+Held, Timeline, Subscriptions, Feed, Relays, Title and Article, and Get
+of a blob the node holds, are answered from the node's own state: the
+node asks no relay for them, does not wait for one to connect or answer,
+and does not hold their replies behind a request that waits on the
+network (a Get of a blob not held, Find, Lookup, Replies, Sync; replies
+may come in any order,
 section 2). So a reader on a node sees what is held in one round trip on
 the local socket, whatever the network is doing. `PERFORMANCE.md` says
 how this is tested and gives the reference's times as targets

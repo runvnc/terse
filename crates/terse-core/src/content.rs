@@ -35,6 +35,15 @@ pub const OP_DELETE: u8 = 0x10;
 pub const OP_RECORDS: u8 = 0x11;
 /// The next results of the machine's last find of a scope (SPEC §content.feeds).
 pub const OP_FIND_MORE: u8 = 0x12;
+/// The replies to an article (SPEC §content.feeds, NETWORK 4.10).
+pub const OP_REPLIES: u8 = 0x13;
+/// The entry of an article the host holds, by its blob (SPEC §content.feeds).
+pub const OP_ARTICLE: u8 = 0x14;
+/// Opens the host's own screen for writing a reply (SPEC §content.feeds).
+pub const OP_WRITE_REPLY: u8 = 0x15;
+/// Added to a publish's kind (`offset`): an article in reply, its
+/// reply-to after the title (SPEC §content.feeds).
+pub const PUBLISH_REPLY: u32 = 0x100;
 
 /// Entry kinds a program may publish (SPEC §content.feeds, NETWORK 4.2).
 pub const ENTRY_ARTICLE: u8 = 1;
@@ -193,8 +202,9 @@ pub enum RequestKind {
     /// `title` (valid UTF-8, at most 120 bytes, copied at submit); needs the
     /// user's consent.
     /// `kind` is the entry's kind: [`ENTRY_ARTICLE`] or [`ENTRY_DOCUMENT`]
-    /// (SPEC §content.feeds).
-    Publish { blob: [u8; 32], title: Vec<u8>, kind: u8 },
+    /// (SPEC §content.feeds). `reply_to`: all zeros, or for an article in
+    /// reply the blob ID of the article it replies to (copied at submit).
+    Publish { blob: [u8; 32], title: Vec<u8>, kind: u8, reply_to: [u8; 32] },
     /// The host's own feed key.
     Identity,
     /// Names records from index `offset`, at most `length` bytes (SPEC §content.feeds).
@@ -207,6 +217,17 @@ pub enum RequestKind {
     /// The next results of the machine's last find of `scope`, in at most
     /// `length` bytes (SPEC §content.feeds).
     FindMore { scope: u8, length: u16 },
+    /// The replies to the article with blob ID `target` (not all zeros):
+    /// the first page, or with `more` the next of the machine's last
+    /// replies request for it; results in at most `length` bytes (SPEC
+    /// §content.feeds).
+    Replies { target: [u8; 32], more: bool, length: u16 },
+    /// The record of the article entry of a subscribed feed with blob `id`
+    /// (not all zeros), in at most `length` bytes.
+    Article { id: [u8; 32], length: u16 },
+    /// Open the host's own screen for writing a reply to the article with
+    /// blob ID `target` (not all zeros).
+    WriteReply { target: [u8; 32] },
     /// Publish a new profile for the host's feed with display name `name`
     /// (copied at submit); needs the user's consent.
     SetProfile { name: Vec<u8>, listed: bool },
@@ -248,11 +269,13 @@ pub enum Outcome {
     /// A subscriptions, timeline, names, programs or records request
     /// succeeded: the number of records that exist and the whole records
     /// delivered from the requested index, as many as fit in `length` (SPEC
-    /// §content.feeds, §content.records). A find or find more: the number
-    /// of results (at most 16), with [`FIND_MORE`] set if the host has more,
-    /// and as many whole records as fit.
+    /// §content.feeds, §content.records). A find, find more or replies: the
+    /// number of results (at most 16), with [`FIND_MORE`] set if the host
+    /// has more, and as many whole records as fit. An article: 1 and the
+    /// record if it fits.
     Records { total: u32, data: Vec<u8> },
-    /// A subscribe, unsubscribe, set nickname, save or delete succeeded.
+    /// A subscribe, unsubscribe, set nickname, save, delete or write a
+    /// reply succeeded.
     Done,
     /// A publish or set profile succeeded: the new entry's `seq`, written to
     /// `size`.
@@ -290,11 +313,17 @@ enum Pending {
     /// The query's length is kept for the state record only; `more`: a
     /// find more (no query).
     Find { scope: u8, length: u16, addr: u32, query_len: u8, more: bool },
-    /// Subscribe, unsubscribe, publish, set profile and set nickname: the
-    /// `id` read at submit (zero for set profile), set profile's listed bit
-    /// or a publish's kind as given (`offset`) and the length of a
-    /// publish's title, the name or a subscribe's hints.
-    Feed { op: u8, id: [u8; 32], offset: u8, len: u8 },
+    /// Subscribe, unsubscribe, publish, set profile, set nickname and
+    /// write a reply: the `id` read at submit (zero for set profile), set
+    /// profile's listed bit or a publish's kind as given (`offset`, with
+    /// [`PUBLISH_REPLY`]) and the length of a publish's title, the name or
+    /// a subscribe's hints.
+    Feed { op: u8, id: [u8; 32], offset: u16, len: u8 },
+    /// Replies: the target, the page asked for (`offset` 1: more), the
+    /// buffer.
+    Replies { id: [u8; 32], more: bool, length: u16, addr: u32 },
+    /// Article: the blob, the buffer.
+    Article { id: [u8; 32], length: u16, addr: u32 },
     /// Identity: the buffer for the own address's hints (`length` 0: none).
     Identity { length: u16, addr: u32 },
 }
@@ -426,15 +455,24 @@ impl Content {
                 .then(|| (Pending::Identity { length: length as u16, addr: if length == 0 { 0 } else { addr } }, RequestKind::Identity)),
             // The title is copied (and charged) only once the request is
             // accepted, after step 3.
-            // SPEC §content.feeds: the kind is 0 or 1 (article) or 4 (document).
+            // SPEC §content.feeds: the kind is 0 or 1 (article) or 4 (document),
+            // or 100h or 101h, an article in reply, whose reply-to (not all
+            // zeros) follows the title in the same memory.
             OP_PUBLISH => (length as usize <= MAX_TITLE
-                && matches!(offset, 0 | 1 | 4)
-                && readable(rom, ram, addr, length as usize).is_some_and(|t| std::str::from_utf8(t).is_ok()))
+                && matches!(offset, 0 | 1 | 4 | 0x100 | 0x101)
+                && readable(rom, ram, addr, length as usize).is_some_and(|t| std::str::from_utf8(t).is_ok())
+                && (offset & PUBLISH_REPLY == 0
+                    || readable(rom, ram, addr, length as usize + 32).is_some_and(|t| t[length as usize..].iter().any(|&b| b != 0))))
             .then(|| {
                 let id: [u8; 32] = b[ID..ID + 32].try_into().unwrap();
                 (
-                    Pending::Feed { op: OP_PUBLISH, id, offset: offset as u8, len: length as u8 },
-                    RequestKind::Publish { blob: id, title: Vec::new(), kind: if offset == 4 { ENTRY_DOCUMENT } else { ENTRY_ARTICLE } },
+                    Pending::Feed { op: OP_PUBLISH, id, offset: offset as u16, len: length as u8 },
+                    RequestKind::Publish {
+                        blob: id,
+                        title: Vec::new(),
+                        kind: if offset == 4 { ENTRY_DOCUMENT } else { ENTRY_ARTICLE },
+                        reply_to: [0; 32],
+                    },
                 )
             }),
             // The query and the names are copied (and charged) after step 3,
@@ -475,8 +513,26 @@ impl Content {
             }),
             OP_SET_PROFILE => readable(rom, ram, addr, length as usize).is_some_and(valid_display_name).then(|| {
                 let listed = offset & 1 != 0;
-                (Pending::Feed { op: OP_SET_PROFILE, id: [0; 32], offset: listed as u8, len: length as u8 }, RequestKind::SetProfile { name: Vec::new(), listed })
+                (Pending::Feed { op: OP_SET_PROFILE, id: [0; 32], offset: listed as u16, len: length as u8 }, RequestKind::SetProfile { name: Vec::new(), listed })
             }),
+            // SPEC §content.feeds: a target that is not all zeros, `offset` 0
+            // or 1, and a buffer in RAM.
+            OP_REPLIES => {
+                let id: [u8; 32] = b[ID..ID + 32].try_into().unwrap();
+                (id != [0; 32] && offset <= 1 && (1..=MAX_GET_LENGTH as u32).contains(&length) && in_ram(length as usize)).then(|| {
+                    let (more, length) = (offset == 1, length as u16);
+                    (Pending::Replies { id, more, length, addr }, RequestKind::Replies { target: id, more, length })
+                })
+            }
+            OP_ARTICLE => {
+                let id: [u8; 32] = b[ID..ID + 32].try_into().unwrap();
+                (id != [0; 32] && (1..=MAX_GET_LENGTH as u32).contains(&length) && in_ram(length as usize))
+                    .then(|| (Pending::Article { id, length: length as u16, addr }, RequestKind::Article { id, length: length as u16 }))
+            }
+            OP_WRITE_REPLY => {
+                let id: [u8; 32] = b[ID..ID + 32].try_into().unwrap();
+                (id != [0; 32]).then(|| (Pending::Feed { op: OP_WRITE_REPLY, id, offset: 0, len: 0 }, RequestKind::WriteReply { target: id }))
+            }
             OP_SET_NICKNAME => (length as usize <= MAX_NAME
                 && readable(rom, ram, addr, length as usize).is_some_and(|n| n.is_empty() || valid_display_name(n)))
             .then(|| {
@@ -496,6 +552,12 @@ impl Content {
             *data = readable(rom, ram, addr, size as usize).unwrap().to_vec();
             *id = *blake3::hash(data).as_bytes();
         }
+        if let RequestKind::Publish { reply_to, .. } = &mut kind
+            && offset & PUBLISH_REPLY != 0
+        {
+            let at = length as usize;
+            reply_to.copy_from_slice(&readable(rom, ram, addr, at + 32).unwrap()[at..]);
+        }
         match &mut kind {
             RequestKind::Publish { title: bytes, .. }
             | RequestKind::SetProfile { name: bytes, .. }
@@ -514,6 +576,8 @@ impl Content {
         self.slots[index] = Some(Slot { block: block_addr, pending });
         let taken = match &kind {
             RequestKind::Put { data } | RequestKind::Save { data, .. } => data.len(),
+            // SPEC §content.charges: the title and the reply-to.
+            RequestKind::Publish { title, reply_to, .. } if *reply_to != [0; 32] => title.len() + 32,
             RequestKind::Publish { title: bytes, .. }
             | RequestKind::SetProfile { name: bytes, .. }
             | RequestKind::SetNickname { name: bytes, .. }
@@ -598,6 +662,32 @@ impl Content {
                 delivered = data.len();
                 status::DONE
             }
+            // SPEC §content.feeds: as a find; `offset` tells whether there are more.
+            (&Pending::Replies { length, addr, .. }, Outcome::Records { total, data }) => {
+                let (more, total) = (total & FIND_MORE != 0, total & !FIND_MORE);
+                if !records_fit(OP_FIND, 0, length, total, data) {
+                    return None;
+                }
+                let at = ram_range(ram.len(), addr, data.len())?;
+                ram[at..at + data.len()].copy_from_slice(data);
+                put32(ram, LENGTH, data.len() as u32);
+                put32(ram, SIZE, total);
+                put32(ram, OFFSET, more as u32);
+                delivered = data.len();
+                status::DONE
+            }
+            (&Pending::Article { length, addr, .. }, Outcome::Records { total: 1, data }) => {
+                if !records_fit(OP_TIMELINE, 0, length, 1, data) {
+                    return None;
+                }
+                let at = ram_range(ram.len(), addr, data.len())?;
+                ram[at..at + data.len()].copy_from_slice(data);
+                put32(ram, LENGTH, data.len() as u32);
+                put32(ram, SIZE, 1);
+                delivered = data.len();
+                status::DONE
+            }
+            (&Pending::Feed { op: OP_WRITE_REPLY, .. }, Outcome::Done) => status::DONE,
             (&Pending::Named { op: OP_LOAD, offset, length, addr, .. }, Outcome::Got { size, data }) => {
                 let (size, offset) = (*size as usize, offset as usize);
                 let expected = (length as usize).min(size.saturating_sub(offset));
@@ -649,11 +739,12 @@ impl Content {
                 status::DONE
             }
             (
-                &Pending::Feed { op: OP_SUBSCRIBE | OP_UNSUBSCRIBE | OP_PUBLISH | OP_SET_PROFILE | OP_SET_NICKNAME, .. },
+                &Pending::Feed { op: OP_SUBSCRIBE | OP_UNSUBSCRIBE | OP_PUBLISH | OP_SET_PROFILE | OP_SET_NICKNAME | OP_WRITE_REPLY, .. },
                 Outcome::Refused,
             ) => status::REFUSED,
-            // NETWORK 4.7: the relays refused the search.
-            (Pending::Find { .. }, Outcome::Refused) => status::REFUSED,
+            // NETWORK 4.7, 4.10: the relays refused the search; a host
+            // with the reading profile does not ask (SPEC §profiles).
+            (Pending::Find { .. } | Pending::Replies { .. } | Pending::Article { .. }, Outcome::Refused) => status::REFUSED,
             // SPEC §profiles: operations outside the machine's reading profile,
             // which such a host may refuse without carrying them out.
             (Pending::Put { .. } | Pending::Named { .. } | Pending::Records { op: OP_PROGRAMS | OP_RECORDS, .. }, Outcome::Refused) => {
@@ -684,6 +775,8 @@ impl Content {
                         (op, *block, [0; 32], scope as u32, length as u32, addr, query_len as u32)
                     }
                     Pending::Feed { op, id, offset, len } => (op, *block, id, offset as u32, len as u32, 0, 0),
+                    Pending::Replies { id, more, length, addr } => (OP_REPLIES, *block, id, more as u32, length as u32, addr, 0),
+                    Pending::Article { id, length, addr } => (OP_ARTICLE, *block, id, 0, length as u32, addr, 0),
                     Pending::Identity { length, addr } => (OP_IDENTITY, *block, [0; 32], 0, length as u32, addr, 0),
                     Pending::Named { op, name, offset, length, addr, size } => {
                         (op, *block, name, offset, length as u32, addr, size)
@@ -726,8 +819,19 @@ impl Content {
                 }
                 OP_FIND => Pending::Find { scope: small(offset)?, length: length16, addr, query_len: small(size)?, more: false },
                 OP_FIND_MORE => Pending::Find { scope: small(offset)?, length: length16, addr, query_len: small(size)?, more: true },
-                OP_SUBSCRIBE | OP_UNSUBSCRIBE | OP_PUBLISH | OP_SET_PROFILE | OP_SET_NICKNAME => {
-                    Pending::Feed { op, id, offset: small(offset)?, len: small(length)? }
+                OP_SUBSCRIBE | OP_UNSUBSCRIBE | OP_PUBLISH | OP_SET_PROFILE | OP_SET_NICKNAME | OP_WRITE_REPLY => {
+                    let offset = u16::try_from(offset).map_err(|_| bad("request field"))?;
+                    Pending::Feed { op, id, offset, len: small(length)? }
+                }
+                OP_REPLIES | OP_ARTICLE => {
+                    if length == 0 || length > MAX_GET_LENGTH as u32 || ram_range(ram_len, addr, length as usize).is_none() || offset > 1 {
+                        return Err(bad("replies buffer"));
+                    }
+                    if op == OP_REPLIES {
+                        Pending::Replies { id, more: offset == 1, length: length16, addr }
+                    } else {
+                        Pending::Article { id, length: length16, addr }
+                    }
                 }
                 OP_IDENTITY => {
                     if length > MAX_GET_LENGTH as u32 || ram_range(ram_len, addr, length as usize).is_none() {
@@ -1238,6 +1342,77 @@ mod tests {
         Completion { handle, outcome }
     }
 
+    /// SPEC §content.feeds: replies, article and write a reply are checked
+    /// at submit, complete with their own outcomes and survive in the
+    /// state record; a publish in reply copies the reply-to after the
+    /// title.
+    #[test]
+    fn replies_article_write_reply() {
+        let mut rig = Rig::new();
+        let ram_end = RAM_BASE + RAM_LEN as u32;
+        // Bad: an all-zero target, an offset over 1, no buffer, a buffer
+        // past the end of RAM.
+        for b in [
+            block(OP_REPLIES, [0; 32], 0, 100, DATA, 0),
+            block(OP_REPLIES, [7; 32], 2, 100, DATA, 0),
+            block(OP_REPLIES, [7; 32], 0, 0, DATA, 0),
+            block(OP_REPLIES, [7; 32], 0, 8, ram_end - 4, 0),
+            block(OP_ARTICLE, [0; 32], 0, 100, DATA, 0),
+            block(OP_WRITE_REPLY, [0; 32], 0, 0, 0, 0),
+        ] {
+            assert_eq!(rig.submit(BLOCK, Some(&b)), (0, 0));
+            assert_eq!(status(&rig, BLOCK), status::BAD_REQUEST);
+        }
+        assert_eq!(rig.submit(BLOCK, Some(&block(OP_REPLIES, [7; 32], 1, 400, DATA, 99))), (1, 0));
+        assert_eq!(rig.submit(BLOCK + 64, Some(&block(OP_ARTICLE, [8; 32], 5, 400, DATA + 400, 99))), (2, 0));
+        assert_eq!(rig.submit(BLOCK + 128, Some(&block(OP_WRITE_REPLY, [9; 32], 5, 7, 3, 99))), (3, 0));
+        assert_eq!(
+            rig.content.take_requests(),
+            [
+                Request { handle: 1, kind: RequestKind::Replies { target: [7; 32], more: true, length: 400 } },
+                Request { handle: 2, kind: RequestKind::Article { id: [8; 32], length: 400 } },
+                Request { handle: 3, kind: RequestKind::WriteReply { target: [9; 32] } },
+            ]
+        );
+        let mut state = Vec::new();
+        rig.content.write_state(&mut state);
+        assert_eq!((state[0], &state[5..37], state[37]), (OP_REPLIES, &[7; 32][..], 1), "the state record keeps the op, target and page");
+        let a = vec![0u8; 0];
+        assert_eq!(rig.complete(&[records(1, 0, &a)]), (0, 0));
+        assert_eq!(rig.read(BLOCK + OFFSET as u32, 4), [0, 0, 0, 0], "no more");
+        assert_eq!(rig.submit(BLOCK, Some(&block(OP_REPLIES, [7; 32], 0, 400, DATA, 0))).0, 1);
+        assert_eq!(rig.complete(&[records(1, 17 | FIND_MORE, &a)]), (1, 0), "more than 16");
+        assert_eq!(rig.complete(&[records(1, FIND_MORE, &a)]), (0, 0));
+        assert_eq!(rig.read(BLOCK + OFFSET as u32, 4), [1, 0, 0, 0], "more: submit the block again");
+        assert_eq!(rig.complete(&[records(2, 2, &a)]), (1, 0), "an article is one record");
+        assert_eq!(rig.complete(&[done(2, Outcome::NotFound)]), (0, 0));
+        assert_eq!(status(&rig, BLOCK + 64), status::NOT_FOUND);
+        assert_eq!(rig.complete(&[done(3, Outcome::Refused)]), (0, 0));
+        assert_eq!(status(&rig, BLOCK + 128), status::REFUSED);
+
+        rig.content.take_requests();
+        // Publish in reply: 100h or 101h; the 32 bytes after the title,
+        // not all zero, in the same memory.
+        rig.write(DATA, b"Re");
+        rig.write(DATA + 2, &[6; 32]);
+        assert_eq!(rig.submit(BLOCK, Some(&block(OP_PUBLISH, [5; 32], 0x101, 2, DATA, 0))), (1, 34), "charged for the title and the reply-to");
+        rig.write(DATA + 2, &[0; 32]);
+        assert_eq!(rig.submit(BLOCK + 64, Some(&block(OP_PUBLISH, [5; 32], 0x100, 2, DATA, 0))).0, 0, "an all-zero reply-to");
+        assert_eq!(rig.submit(BLOCK + 64, Some(&block(OP_PUBLISH, [5; 32], 0x104, 2, DATA, 0))).0, 0, "a document in reply");
+        assert_eq!(rig.submit(BLOCK + 64, Some(&block(OP_PUBLISH, [5; 32], 0x101, 2, ram_end - 20, 0))).0, 0, "past RAM");
+        assert_eq!(
+            rig.content.take_requests(),
+            [Request { handle: 1, kind: RequestKind::Publish { blob: [5; 32], title: b"Re".to_vec(), kind: 1, reply_to: [6; 32] } }]
+        );
+        let mut state = Vec::new();
+        rig.content.write_state(&mut state);
+        let mut restored = Content::default();
+        restored.restore(&mut crate::snapshot::Reader::new(&state), RAM_LEN).unwrap();
+        let mut again = Vec::new();
+        restored.write_state(&mut again);
+        assert_eq!(again, state, "a publish in reply survives a snapshot");
+    }
+
     /// SPEC §content.feeds: a publish's `offset` is the kind (0 or 1 article, 4
     /// document; others are bad requests); a document whose blob has no
     /// header completes with 04h. SPEC §content.documents: the document header.
@@ -1250,7 +1425,7 @@ mod tests {
             match want {
                 None => assert_eq!((handle, status(&rig, BLOCK)), (0, status::BAD_REQUEST), "kind {kind}"),
                 Some(k) => {
-                    assert_eq!(rig.content.take_requests(), [Request { handle, kind: RequestKind::Publish { blob: [5; 32], title: b"T".to_vec(), kind: k } }]);
+                    assert_eq!(rig.content.take_requests(), [Request { handle, kind: RequestKind::Publish { blob: [5; 32], title: b"T".to_vec(), kind: k, reply_to: [0; 32] } }]);
                     assert_eq!(rig.complete(&[done(handle, Outcome::BadRequest)]), (0, 0));
                     assert_eq!(status(&rig, BLOCK), status::BAD_REQUEST);
                 }
@@ -1290,10 +1465,10 @@ mod tests {
             [
                 Request { handle: 1, kind: RequestKind::Subscribe { feed: [3; 32], hints: Vec::new() } },
                 Request { handle: 2, kind: RequestKind::Unsubscribe { feed: [4; 32] } },
-                Request { handle: 3, kind: RequestKind::Publish { blob: [5; 32], title: "Hello, ünïcode".into(), kind: 1 } },
+                Request { handle: 3, kind: RequestKind::Publish { blob: [5; 32], title: "Hello, ünïcode".into(), kind: 1, reply_to: [0; 32] } },
                 Request { handle: 4, kind: RequestKind::Identity },
-                Request { handle: 5, kind: RequestKind::Publish { blob: [7; 32], title: b"rom".to_vec(), kind: 1 } },
-                Request { handle: 6, kind: RequestKind::Publish { blob: [8; 32], title: Vec::new(), kind: 1 } },
+                Request { handle: 5, kind: RequestKind::Publish { blob: [7; 32], title: b"rom".to_vec(), kind: 1, reply_to: [0; 32] } },
+                Request { handle: 6, kind: RequestKind::Publish { blob: [8; 32], title: Vec::new(), kind: 1, reply_to: [0; 32] } },
             ]
         );
         // Outcomes that do not fit the request are ignored.

@@ -414,6 +414,14 @@ fn hello_entry() -> SignedEntry {
     signed(Entry::article(id.feed_key(), 1, TIME, HELLO, None, "Hello"), &id)
 }
 
+/// A reply to `article` (NETWORK.md 4.2, 4.10), of entries.txt and the session.
+const REPLY: &[u8] = b"A reply.\n";
+
+fn reply_entry() -> SignedEntry {
+    let id = test_identity();
+    signed(Entry::article(id.feed_key(), 5, TIME + 240, REPLY, Some(hello_entry().entry.blob), "Re: Hello"), &id)
+}
+
 /// An entry of a kind NETWORK.md does not define (9): valid.
 const LATER: &[u8] = b"Something a later revision defines.\n";
 
@@ -535,9 +543,7 @@ fn entries_file() -> String {
     valid_entry(&mut out, "program", &signed(Entry::program(key, 3, TIME + 120, image, "Sketch pad"), &id), image);
     let doc = b"TDOC\x00 a document";
     valid_entry(&mut out, "document", &signed(Entry::document(key, 4, TIME + 180, doc, "Notes, 1st draft"), &id), doc);
-    let reply = b"A reply.\n";
-    let e = Entry::article(key, 5, TIME + 240, reply, Some(hello.entry.blob), "Re: Hello");
-    valid_entry(&mut out, "article-reply", &signed(e, &id), reply);
+    valid_entry(&mut out, "article-reply", &reply_entry(), REPLY);
     let untitled = b"No title.\n";
     valid_entry(&mut out, "article-no-title", &signed(Entry::article(key, 6, TIME, untitled, None, ""), &id), untitled);
     let t120 = "é".repeat(60);
@@ -927,6 +933,12 @@ pub fn session() -> Vec<(&'static str, String, Vec<u8>)> {
         ("r>", "Find reply, req 17: done, 1 result, c 0 (the list ends)".into(), encode_find_reply(17, status::DONE, &[&hello.bytes], Some(&[]))),
         ("c>", "Find, req 18: scope 2, \"hello\", a cursor of 3 bytes the relay did not make".into(), encode_find(18, SCOPE_ENTRIES, b"hello", Some(b"abc"))),
         ("r>", "Find reply, req 18: refused, count 0, c 0 (the client starts again from the first page)".into(), encode_find_reply::<&[u8]>(18, status::REFUSED, &[], Some(&[]))),
+        ("c>", "Publish, req 19: the entry `article-reply` of entries.txt (seq 5, a reply to seq 1's blob)".into(), encode_publish(19, &reply_entry().bytes)),
+        ("r>", "Publish reply, req 19: done".into(), encode_status_reply(PUBLISH_REPLY, 19, status::DONE)),
+        ("c>", "Replies, req 20: to the blob of seq 1, c 0: the first page".into(), encode_replies(20, &hello.entry.blob, &[])),
+        ("r>", "Replies reply, req 20: done, 1 result, c 0 (the list ends)".into(), encode_replies_reply(20, status::DONE, &[&reply_entry().bytes], &[])),
+        ("c>", "Replies, req 21: an all-zero target".into(), encode_replies(21, &[0; 32], &[])),
+        ("r>", "Replies reply, req 21: refused, count 0, c 0".into(), encode_replies_reply::<&[u8]>(21, status::REFUSED, &[], &[])),
         ("p>", "Peer (on a connection from another relay; no reply)".into(), encode_peer()),
     ]
 }
@@ -1356,8 +1368,8 @@ link form `terse:feed/<address>` and a key with capital digits). In an
 article a malformed hint list does not make the link invalid: the link
 is the key alone (ARTICLE.md 4.1; the corpus cases `links-feed-hints*`).
 
-relay-session.txt (NETWORK.md sections 3, 4.3, 4.7, 4.8, 5.2)
--------------------------------------------------------------
+relay-session.txt (NETWORK.md sections 3, 4.3, 4.7, 4.8, 4.10, 5.2)
+-------------------------------------------------------------------
 The messages of one session, in order, between a client and a relay
 that holds nothing at the start (and that keeps no entries but those
 shown). Each message is a comment line saying what it is, then a line
@@ -1378,10 +1390,12 @@ message with one). A node that answers the reader's messages in this
 order must send the `n>` messages, with three allowances: a pushed
 message (`C0h`, `C1h`) may come between any two replies or not at all,
 so a replay skips pushes; a refusal's reason (after status 3 in a reply
-`A0h` to `ABh`) is text for people, so only the bytes up to the status
+`A0h` to `ACh`) is text for people, so only the bytes up to the status
 are compared; and the Hello reply's last byte, `flags`, says whether
-the node answers Find and Lookup (the session uses neither), so it is
-not compared.
+the node answers Find and Lookup, and Replies (the session uses none of
+them), so it is not compared. A node that does not offer a request by
+its flags does not answer it: a replay skips the replies to such
+requests, if the session holds any.
 
 basic-text.txt (ARTICLE.md section 1.1, SPEC.md §terminal.text)
 ---------------------------------------------------------------

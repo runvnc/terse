@@ -58,11 +58,28 @@ The article fills the screen above the status row as a centred column 512 units 
 | wheel | 60 units a step |
 | Tab, Shift+Tab | the next or previous link |
 | Enter, click | follow the current link |
+| R | write a reply (below) |
+| O | show or hide the replies from others (below) |
 | Esc, Backspace, Left | back |
 
 The current link is amber, its target is on the status row and the page scrolls just enough to show it. After you scroll, Tab starts again from the first link in view (Shift+Tab from the last). Following a link opens an article (`terse:` and a blob ID) or a feed's page (`terse:feed/`); a link to a program, a program image or a document is passed to the shell, which asks you first unless it is a built-in program (see "Open requests" in Using the shell). Articles have no links to web pages: an address such as `http://example.org` is ordinary text. Esc goes back through the articles you followed, up to 8, each at the place it was scrolled to, then to where you started. The reader shows at most 48 KiB of an article: one opened from the timeline that is longer ends with a note saying how much is shown; one opened by a link that is longer is not shown, and a page says so, as it does for an article that is missing or cannot be fetched.
 
 The reader also gets the first 8 article links of an article as you open it, so they open at once when you follow them.
+
+## Replies
+
+A reply is an article that answers another ([Replies](terse:{replies})). The key hints of an article include "R reply".
+
+At the top of an article that is a reply, under the grey line: "In reply to “title” by name (short key)" when the host holds the answered article's entry, else "In reply to terse:" and the short ID. It is a link: Tab reaches it, Enter or a click opens the article it answers, Esc comes back.
+
+Under the article, "Replies (n)": the replies your relays hold, asked for when the article opens, "n+" when they have more. Then:
+
+- the replies from the feeds you follow and your own, each a title (a link: Enter or a click opens it, Esc comes back) and a line with the feed's name, short key and date; with none, "None from the feeds you follow.";
+- "From others (m)", a link: the replies from feeds you do not follow, folded. O, or Enter or a click on it, shows them in the same form; O again hides them. Anyone can reply to anything, so these are not shown unasked;
+- "More replies", a link, when the relays have more: Enter adds the next page;
+- "Write a reply (R)", a link: R, or Enter on it, opens the window's own Publish page (F10) with "In reply to" filled in with this article's link. Choose the text file of your reply there, preview it and publish it. The reader cannot write text itself; publishing always goes through the window's screen and your Y.
+
+On a host without those screens (headless `terse run`, or a host that only reads) R does not open anything, and the status row says to use `terse feed publish <file> --title <t> --reply-to terse:<id>` instead.
 
 ## Where to go next
 

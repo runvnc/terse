@@ -160,10 +160,11 @@ All but the request block's 52 bytes are provisional.
 | Blob | 1 to 1,048,576 bytes |
 | Request block | 52 bytes, in RAM |
 | Pending requests | 8 (handles 1 to 8) |
-| `length` of get, load, records, find, find more | 1 to 16,384 |
+| `length` of get, load, records, find, find more, replies, article | 1 to 16,384 |
 | Publish title | 0 to 120 bytes |
 | Display name, nickname, find query | 1 to 48 bytes (a nickname may be 0: removes it) |
 | Find results | at most 16 a page (find more for the next) |
+| Replies results | at most 16 a page (the block submitted again for the next) |
 | Named records per owner | 256 records, 1,048,576 bytes in all |
 | One named record | 0 to 65,536 bytes |
 | Record name | 1 to 32 bytes |

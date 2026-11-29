@@ -249,7 +249,7 @@ func run(cfg *config) error {
 	}
 	defer n.Close()
 	if cfg.dump != "" {
-		return showID(cfg, n, cfg.dump)
+		return showID(cfg, n, nil, cfg.dump)
 	}
 	if len(cfg.args) == 0 {
 		return runInteractive(cfg, n)
@@ -493,8 +493,10 @@ type loaded struct {
 
 // prepare parses an article. The title is that of an entry held for the
 // blob, else the article's first heading (then not shown again), else a
-// short form of the ID (ARTICLE.md 4.4, 9).
-func prepare(n nodeapi.Node, id string, b []byte) *loaded {
+// short form of the ID (ARTICLE.md 4.4, 9). from is the entry the article
+// is opened from, or nil; if it (or, without one, the article entry held
+// for the blob) is a reply, a line saying what it replies to comes first.
+func prepare(n nodeapi.Node, from *nodeapi.Entry, id string, b []byte) *loaded {
 	l := &loaded{id: id, doc: article.Parse(b), raw: b}
 	if n != nil {
 		l.title, _ = n.ArticleTitle(id, len(b))
@@ -512,7 +514,48 @@ func prepare(n nodeapi.Node, id string, b []byte) *loaded {
 	if l.title == "" && id != "" {
 		l.title = "terse:" + terse.ShortKey(id)
 	}
+	if n != nil && l.doc.NotArticle == "" {
+		if to := replyTo(n, from, id, len(b)); to != "" {
+			l.doc.Blocks = append([]article.Block{replyBlock(n, to)}, l.doc.Blocks...)
+		}
+	}
 	return l
+}
+
+// replyTo is the blob ID the article replies to (NETWORK.md 4.10), or
+// "": the reply-to of the entry it is opened from, else of the article
+// entry held for the blob (with the blob's size).
+func replyTo(n nodeapi.Node, from *nodeapi.Entry, id string, size int) string {
+	if from != nil && from.Blob == id {
+		return from.ReplyTo
+	}
+	if e, ok := n.ArticleEntry(id); ok && int(e.Size) == size {
+		return e.ReplyTo
+	}
+	return ""
+}
+
+// replyBlock is the line that says which article a reply answers
+// (NETWORK.md 4.10, "Showing what a reply answers"): the title of the
+// article entry held for that blob and its feed, name and short key;
+// else a link to the article by its blob ID. Either is a link to the
+// article, followed as any article link.
+func replyBlock(n nodeapi.Node, to string) article.Block {
+	link := &article.Link{Kind: article.LinkArticle, ID: to, Written: "terse:" + to}
+	in := []article.Inline{{Kind: article.Text, Text: "In reply to "}}
+	if e, ok := n.ArticleEntry(to); ok {
+		title := shownTitle(e.Title)
+		if title == "" {
+			title = "(no title)"
+		} else {
+			title = "“" + title + "”"
+		}
+		in = append(in, article.Inline{Kind: article.LinkPiece, Text: title, Link: link, WithText: true},
+			article.Inline{Kind: article.Text, Text: " by " + nodeapi.LabelOf(shownTitle(e.Name), e.Feed)})
+	} else {
+		in = append(in, article.Inline{Kind: article.LinkPiece, Text: link.Written, Link: link})
+	}
+	return article.Block{Kind: article.Paragraph, Inline: in}
 }
 
 func (cfg *config) renderOptions() render.Options {
@@ -556,7 +599,7 @@ func linkNote(l *article.Link) string {
 func cmdShow(cfg *config, n nodeapi.Node, args []string) error {
 	switch len(args) {
 	case 1:
-		return showID(cfg, n, args[0])
+		return showID(cfg, n, nil, args[0])
 	case 2:
 		f, err := n.Feed(args[0])
 		if err != nil {
@@ -567,7 +610,7 @@ func cmdShow(cfg *config, n nodeapi.Node, args []string) error {
 				if e.Kind != nodeapi.KindArticle {
 					return fmt.Errorf("seq %d is not an article: this reader cannot open it", e.Seq)
 				}
-				return showID(cfg, n, e.Blob)
+				return showID(cfg, n, &e, e.Blob)
 			}
 		}
 		return fmt.Errorf("no entry %s of that feed is held", args[1])
@@ -575,7 +618,7 @@ func cmdShow(cfg *config, n nodeapi.Node, args []string) error {
 	return errors.New("usage: tersereader show <blob-id> | show <key> <seq>")
 }
 
-func showID(cfg *config, n nodeapi.Node, id string) error {
+func showID(cfg *config, n nodeapi.Node, from *nodeapi.Entry, id string) error {
 	id = strings.TrimPrefix(strings.TrimSpace(id), "terse:")
 	if !terse.IsLowerHex64(id) {
 		return errors.New("not a blob ID (64 lowercase hex digits) nor a file")
@@ -584,7 +627,7 @@ func showID(cfg *config, n nodeapi.Node, id string) error {
 	if err != nil {
 		return err
 	}
-	writeArticle(cfg, prepare(n, id, b))
+	writeArticle(cfg, prepare(n, from, id, b))
 	return nil
 }
 
@@ -593,7 +636,7 @@ func dumpFile(cfg *config, path string) error {
 	if err != nil {
 		return err
 	}
-	l := prepare(nil, "", b)
+	l := prepare(nil, nil, "", b)
 	if l.title == "" {
 		l.title = filepath.Base(path)
 	}
