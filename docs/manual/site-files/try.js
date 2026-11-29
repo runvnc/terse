@@ -36,7 +36,7 @@
         }
       },
     };
-    const V = "?v=20261128k";
+    const V = "?v=20261128l";
     const [inst, bundle] = await Promise.all([
       (async () => {
         const r = await fetch("terse-web.wasm" + V, { cache: "no-cache" });
@@ -313,12 +313,48 @@
       for (const k of [...screens.keys()]) if (!seen.has(k)) screens.delete(k);
     }
 
+    // ---- Web Audio (48 kHz stereo PCM from terse-core device 6) ----------
+    let audioCtx = null, nextAudio = 0, soundOn = true;
+    function unlockAudio() {
+      if (!soundOn) return;
+      const AC = window.AudioContext || window.webkitAudioContext;
+      if (!AC) return;
+      if (!audioCtx) {
+        try { audioCtx = new AC({ sampleRate: 48000 }); } catch (_) { audioCtx = new AC(); }
+      }
+      if (audioCtx.state === "suspended") audioCtx.resume().catch(() => {});
+    }
+    function playAudio() {
+      if (!soundOn || !audioCtx || audioCtx.state !== "running" || !wasm.tw_audio_len) return;
+      const n = wasm.tw_audio_len();
+      if (!n) return;
+      const pcm = new Int16Array(wasm.memory.buffer, wasm.tw_audio(), n);
+      let loud = false;
+      for (let i = 0; i < n; i++) if (pcm[i] !== 0) { loud = true; break; }
+      if (!loud) return;
+      const frames = n >> 1;
+      const buf = audioCtx.createBuffer(2, frames, 48000);
+      const l = buf.getChannelData(0), r = buf.getChannelData(1);
+      for (let i = 0; i < frames; i++) {
+        l[i] = pcm[i * 2] / 32768;
+        r[i] = pcm[i * 2 + 1] / 32768;
+      }
+      const now = audioCtx.currentTime;
+      if (nextAudio < now || nextAudio > now + 0.14) nextAudio = now + 0.025;
+      const src = audioCtx.createBufferSource();
+      src.buffer = buf;
+      src.connect(audioCtx.destination);
+      src.start(nextAudio);
+      nextAudio += frames / 48000;
+    }
+
     // ---- Input -----------------------------------------------------------
 
     const mods = (e) => (e.shiftKey ? 1 : 0) | (e.ctrlKey ? 2 : 0) | (e.altKey ? 4 : 0) | (e.metaKey ? 8 : 0);
     const withStr = (s, fn) => { const b = put(enc.encode(s)); try { return fn(b[0], b[1]); } finally { free(b); } };
     let pasteKey = null;
     canvas.addEventListener("keydown", (e) => {
+      unlockAudio();
       const m = mods(e);
       // Ctrl+V and Shift+Insert paste (SPEC §events): the browser's paste event brings the text.
       const isPaste = (e.code === "KeyV" && e.ctrlKey && !e.altKey && !e.metaKey) || (e.code === "Insert" && e.shiftKey);
@@ -357,6 +393,7 @@
     const buttons = (b) => (b & 1) | (b & 2) | ((b & 4) ? 4 : 0); // DOM: 1 primary, 2 secondary, 4 middle
     canvas.addEventListener("pointermove", (e) => { const [x, y] = unitPos(e); wasm.tw_pointer(x, y); });
     canvas.addEventListener("pointerdown", (e) => {
+      unlockAudio();
       canvas.focus();
       canvas.setPointerCapture(e.pointerId);
       const [x, y] = unitPos(e); wasm.tw_pointer(x, y); wasm.tw_buttons(buttons(e.buttons));
@@ -385,6 +422,17 @@
       wasm.tw_set_parallax(parallaxBox.checked ? 1 : 0);
       parallaxBox.addEventListener("change", () => { wasm.tw_set_parallax(parallaxBox.checked ? 1 : 0); canvas.focus(); });
     }
+    const soundBox = root.querySelector(".sound");
+    if (soundBox) {
+      soundOn = soundBox.checked;
+      unlockAudio();
+      soundBox.addEventListener("change", () => {
+        soundOn = soundBox.checked;
+        if (soundOn) unlockAudio();
+        else if (audioCtx && audioCtx.state === "running") audioCtx.suspend().catch(() => {});
+        canvas.focus();
+      });
+    }
 
     // ---- The frame loop: one machine frame per 1/60 s, never catching up
     // (SPEC §frames: a host that falls behind lets virtual time lag).
@@ -395,6 +443,7 @@
         next = Math.max(next + FRAME_MS, now - FRAME_MS);
         const t0 = performance.now();
         const running = wasm.tw_frame(Date.now() / 1000);
+        playAudio();
         const t1 = performance.now();
         draw();
         const t2 = performance.now();

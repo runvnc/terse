@@ -352,4 +352,10 @@ impl Host {
     pub fn layout(&self, serial: u32) -> Option<Arc<Layout>> {
         self.io.get(&serial).and_then(|io| io.shown.lock().unwrap().clone())
     }
+
+    /// Takes the interleaved stereo PCM samples (48 kHz, 800 pairs) from the
+    /// frame just run. Returns `true` if any machine produced audio.
+    pub fn take_audio(&mut self, out: &mut [i16; 2 * terse_core::sound::FRAME_SAMPLES]) -> bool {
+        self.system.take_audio(out)
+    }
 }

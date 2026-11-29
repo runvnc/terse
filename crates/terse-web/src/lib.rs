@@ -41,6 +41,8 @@ struct State {
     eye: (f32, f32),
     target_eye: (f32, f32),
     parallax: bool,
+    audio: [i16; 2 * terse_core::sound::FRAME_SAMPLES],
+    has_audio: bool,
 }
 
 impl Default for State {
@@ -54,6 +56,8 @@ impl Default for State {
             eye: (0.0, 0.0),
             target_eye: (0.0, 0.0),
             parallax: true,
+            audio: [0; 2 * terse_core::sound::FRAME_SAMPLES],
+            has_audio: false,
         }
     }
 }
@@ -232,7 +236,29 @@ pub extern "C" fn tw_home() {
 /// system runs, 0 once it has stopped.
 #[unsafe(no_mangle)]
 pub extern "C" fn tw_frame(unix_time: f64) -> u32 {
-    with(|s| s.host.as_mut().map_or(0, |h| h.frame(unix_time as u32) as u32))
+    with(|s| match s.host.as_mut() {
+        Some(h) => {
+            let ok = h.frame(unix_time as u32);
+            s.has_audio = h.take_audio(&mut s.audio);
+            ok as u32
+        }
+        None => {
+            s.has_audio = false;
+            0
+        }
+    })
+}
+
+/// Interleaved stereo 48 kHz PCM samples (`i16`) from the last frame.
+#[unsafe(no_mangle)]
+pub extern "C" fn tw_audio() -> *const i16 {
+    with(|s| s.audio.as_ptr())
+}
+
+/// Number of `i16` samples in [`tw_audio`] for the last frame (1600, or 0 if silent).
+#[unsafe(no_mangle)]
+pub extern "C" fn tw_audio_len() -> usize {
+    with(|s| if s.has_audio { s.audio.len() } else { 0 })
 }
 
 /// Budget units the machines used in the last frame, all together.
