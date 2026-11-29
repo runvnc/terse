@@ -116,7 +116,9 @@ fn site_has_the_try_page() {
     assert!(!page.contains("terse-web.wasm") && !page.contains("try-content.bin"), "nothing heavy before Start");
     let js = String::from_utf8(read("try.js")).unwrap();
     assert!(js.contains("\"terse-web.wasm\"") && js.contains("\"try-content.bin\""));
-    assert!(page.len() + js.len() < 50_000, "the page is small");
+    // (The paper looks' drawing is in try-paper.js, loaded only when a look is chosen.)
+    assert!(page.len() + js.len() < 51_000, "the page is small");
+    assert!(read("try-paper.js").len() < 10_000, "the paper looks are small");
     let wasm = read("terse-web.wasm");
     assert!(wasm.starts_with(b"\0asm"));
     let content = read("try-content.bin");
@@ -248,6 +250,28 @@ fn runs_in_a_headless_browser() {
     let text = String::from_utf8_lossy(&out.stdout);
     eprintln!("{text}{}", String::from_utf8_lossy(&out.stderr));
     assert!(out.status.success(), "holo alone failed:\n{text}");
+    // The paper looks (the toolbar's Look): sparks in pencil, holo's solids
+    // engraved; the page logs no error and keeps drawing.
+    for (prog, steps) in [
+        ("sparks", "wait 60 look 1 wait 60 shot 12-sparks-pencil.png press Enter wait 60 shot 13-sparks-pencil-playing.png"),
+        ("holo", "wait 30 press Digit5 wait 60 look 2 wait 90 shot 14-holo-engraving.png look 0 wait 30"),
+    ] {
+        let out = Command::new("node")
+            .arg(root().join("scripts/try-browser.mjs"))
+            .arg(&chrome)
+            .arg(format!("http://127.0.0.1:{port}/try.html#{prog}"))
+            .arg(&shots)
+            .args(steps.split(' '))
+            .output()
+            .unwrap();
+        let text = String::from_utf8_lossy(&out.stdout);
+        eprintln!("{text}{}", String::from_utf8_lossy(&out.stderr));
+        assert!(out.status.success(), "{prog} on paper failed:\n{text}");
+        assert!(text.contains("frames ") && !text.contains("frames 0 "), "{text}");
+    }
+    for s in ["12-sparks-pencil.png", "14-holo-engraving.png"] {
+        assert!(shots.join(s).metadata().is_ok_and(|m| m.len() > 1000), "{s}");
+    }
     for s in ["1-shell.png", "2-manual.png", "4-launcher.png", "5-two-machines.png", "7-sparks-playing.png", "11-holo-cockpit.png"] {
         assert!(shots.join(s).metadata().is_ok_and(|m| m.len() > 1000), "{s}");
     }

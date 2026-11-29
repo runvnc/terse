@@ -54,6 +54,10 @@ struct Params {
     scale: vec2<f32>,     // pixels per sixteenth, x and y
     glow: f32,            // 1 for the phosphor style: quads leave room for the glow
     linear: f32,          // 1: the target is sRGB, colours are converted to linear light
+    paper: u32,           // the paper look's fills (paper.rs): 0 off, 1 pencil, 2 engraving
+    direct: u32,          // 1: the screen's polarity is direct
+    pad0: u32,
+    pad1: u32,
 }
 
 @group(0) @binding(0) var<uniform> u: Params;
@@ -205,10 +209,61 @@ fn fs(in: Out) -> @location(0) vec4<f32> {
         discard;
     }
     var c = in.color.rgb;
+    if u.paper != 0u && in.kind >= 2u && in.kind <= 4u {
+        c = paper_fill(in, c);
+    }
     if u.linear > 0.5 {
         c = to_linear(c);
     }
     return vec4<f32>(c, in.color.a * cover);
+}
+
+// A hatch direction from a seed (paper.rs's seeded_dir).
+fn paper_seeded_dir(seed: u32) -> vec2<f32> {
+    let a = radians(20.0 + 20.0 * min(floor(paper_hash(seed, 0x51u, 9u) * 8.0), 7.0));
+    return vec2<f32>(cos(a), sin(a));
+}
+
+// A fill's light on paper (paper.rs's fill_light and hatch_frame), its
+// coordinates in sixteenths.
+fn paper_fill(in: Out, c: vec3<f32>) -> vec3<f32> {
+    var anchor = in.ends.xy;
+    var dir = vec2<f32>(1.0, 0.0);
+    if in.kind == 4u {
+        var v = array<vec2<f32>, 3>(in.ends.xy, in.ends.zw, in.deposit);
+        var a = v[0];
+        var b = v[1];
+        var best = dot(b - a, b - a);
+        for (var i = 1u; i < 3u; i = i + 1u) {
+            let e0 = v[i];
+            let e1 = v[(i + 1u) % 3u];
+            let l = dot(e1 - e0, e1 - e0);
+            if l > best + 1e-3 {
+                best = l;
+                a = e0;
+                b = e1;
+            }
+        }
+        if b.x < a.x || (b.x == a.x && b.y < a.y) {
+            let t = a;
+            a = b;
+            b = t;
+        }
+        anchor = a;
+        dir = (b - a) / max(sqrt(dot(b - a, b - a)), 1e-3);
+    } else if in.kind == 3u {
+        let w = u32(abs(i32(in.ends.z) - i32(in.ends.x)));
+        let h = u32(abs(i32(in.ends.w) - i32(in.ends.y)));
+        anchor = min(in.ends.xy, in.ends.zw);
+        dir = paper_seeded_dir(w ^ (h << 16u));
+    } else {
+        dir = paper_seeded_dir(u32(in.shape.x) ^ 0xD15Cu);
+    }
+    let unit = max(u.scale.x * 16.0, 1.0);
+    let q = in.pos.xy;
+    let anchor_px = u.origin + anchor * u.scale;
+    let rgb = floor(c * 255.0 + 0.5) / 255.0;
+    return paper_fill_light(u.paper, u.direct != 0u, rgb, q, anchor_px, dir, unit);
 }
 
 fn to_linear(c: vec3<f32>) -> vec3<f32> {
@@ -408,16 +463,22 @@ pub struct VectorLayer {
     /// The target is sRGB and takes linear light (shapes drawn straight
     /// into a target rather than into the layer).
     linear: bool,
+    /// The paper look's fills: its code and the screen's polarity
+    /// (`paper.rs`).
+    paper: [u32; 2],
 }
 
 /// The shader's parameters for a target of `viewport` pixels in which the
 /// screen is `rect`.
-fn params_bytes(viewport: (u32, u32), rect: (f32, f32, f32, f32), glow: bool, linear: bool) -> Vec<u8> {
+fn params_bytes(viewport: (u32, u32), rect: (f32, f32, f32, f32), glow: bool, linear: bool, paper: [u32; 2]) -> Vec<u8> {
     let (x, y, w, h) = rect;
     let mut bytes = Vec::with_capacity(32);
     // Equal for a 4:3 rectangle (Renderer::grid_size).
     let (sx, sy) = (w / (SCREEN_WIDTH as f32 * 16.0), h / (SCREEN_HEIGHT as f32 * 16.0));
     for v in [x, y, viewport.0 as f32, viewport.1 as f32, sx, sy, glow as u32 as f32, linear as u32 as f32] {
+        bytes.extend_from_slice(&v.to_le_bytes());
+    }
+    for v in [paper[0], paper[1], 0, 0] {
         bytes.extend_from_slice(&v.to_le_bytes());
     }
     bytes
@@ -453,7 +514,7 @@ impl VectorLayer {
         let uniform = |label| {
             device.create_buffer(&wgpu::BufferDescriptor {
                 label: Some(label),
-                size: 32,
+                size: 48,
                 usage: wgpu::BufferUsages::UNIFORM | wgpu::BufferUsages::COPY_DST,
                 mapped_at_creation: false,
             })
@@ -506,7 +567,7 @@ impl VectorLayer {
         };
         let bind_group = group(&params);
         let phosphor_bind_group = group(&phosphor_params);
-        let shader = shaders.module("vectors", || format!("{}{SHADER}", phosphor::wgsl()));
+        let shader = shaders.module("vectors", || format!("{}{}{SHADER}", phosphor::wgsl(), crate::paper::wgsl()));
         let pipeline_layout = device.create_pipeline_layout(&wgpu::PipelineLayoutDescriptor {
             label: Some("vectors"),
             bind_group_layouts: &[Some(&layout)],
@@ -607,6 +668,7 @@ impl VectorLayer {
             deposits: Vec::new(),
             scratch: Vec::with_capacity(DEPOSIT_BUDGET * INSTANCE_BYTES),
             linear: false,
+            paper: [0, 0],
         }
     }
 
@@ -614,6 +676,11 @@ impl VectorLayer {
     /// holds: their colours are converted to linear light.
     pub fn for_target(shaders: &crate::renderer::Shaders, format: wgpu::TextureFormat) -> Self {
         VectorLayer { linear: format.is_srgb(), ..Self::new(shaders, format) }
+    }
+
+    /// How fills are drawn for the paper looks.
+    pub fn set_paper(&mut self, paper: crate::paper::Paper, polarity: crate::paper::Polarity) {
+        self.paper = [paper.code(), (polarity == crate::paper::Polarity::Direct) as u32];
     }
 
     /// Uploads `shapes` as they are (no vertex dwell), unless they are
@@ -682,7 +749,7 @@ impl VectorLayer {
             return;
         }
         let (x, y, w, h) = rect;
-        queue.write_buffer(&self.params, 0, &params_bytes(viewport, rect, false, self.linear));
+        queue.write_buffer(&self.params, 0, &params_bytes(viewport, rect, false, self.linear, self.paper));
         // Clip to the screen rectangle (SPEC §vector.coordinates).
         let x0 = x.max(0.0).floor() as u32;
         let y0 = y.max(0.0).floor() as u32;
@@ -738,7 +805,7 @@ impl VectorLayer {
         shed: u8,
     ) {
         let rect = (0.0, 0.0, size.0 as f32, size.1 as f32);
-        queue.write_buffer(&self.phosphor_params, 0, &params_bytes(size, rect, true, false));
+        queue.write_buffer(&self.phosphor_params, 0, &params_bytes(size, rect, true, false, [0, 0]));
         let trails = persistence > 0;
         let slow_decay = phosphor::slow_decay(persistence);
         if advance {

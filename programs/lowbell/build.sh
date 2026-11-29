@@ -18,6 +18,9 @@ else
 fi
 
 "${PYTHON:-python3}" "$here/story.py" "${STORY:-$here/story}" -o "$here/story_data.h"
+# To ask hosts to draw Low Bell in pencil (SPEC §image.hints, advice a host
+# may ignore and the user overrides), add `--hint look=pencil` to the build
+# line below. Not set: that is the owner's choice.
 # The pictures' details (story.py writes them to blobs/), listed in the
 # image (SPEC §image.blobs) so that a host gets them with it; to play from
 # the file with them, put them in the store the host uses:

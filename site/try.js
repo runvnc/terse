@@ -142,6 +142,13 @@
 
   const rgba = (b, i) => `rgba(${b[i]},${b[i + 1]},${b[i + 2]},${(b[i + 3] / 255).toFixed(3)})`;
 
+  // Paper looks: try-paper.js.
+  let paperLook = 0, textSink = null, paperJs = null;
+  const TP = () => window.TersePaper;
+  const loadPaper = () => paperJs || (paperJs = new Promise((ok, no) => {
+    const el = document.createElement("script"); el.src = "try-paper.js"; el.onload = ok; el.onerror = no; document.head.appendChild(el);
+  }));
+
   // Plays drawing commands ops[at..] on ctx (whose transform maps screen
   // units) up to an end command; returns the index after it.
   function play(ctx, ops, at, phosphor) {
@@ -155,7 +162,7 @@
         ctx.globalCompositeOperation = "lighter";
         ctx.strokeStyle = colour.replace(/[\d.]+\)$/, (a) => (parseFloat(a) * 0.25).toFixed(3) + ")");
         ctx.lineWidth = w * 2 + 0.67;
-        ctx.stroke();
+        if (!paperLook) ctx.stroke();
         ctx.strokeStyle = colour;
         ctx.lineWidth = w;
         ctx.stroke();
@@ -185,10 +192,12 @@
         }
         case 0x0B: ctx.beginPath(); ctx.moveTo(f(at), f(at + 4)); ctx.lineTo(f(at + 8), f(at + 12)); stroke(f(at + 16), rgba(ops, at + 20)); at += 24; break;
         case 0x0C: ctx.beginPath(); ctx.arc(f(at), f(at + 4), f(at + 8), 0, 2 * Math.PI); stroke(f(at + 12), rgba(ops, at + 16)); at += 20; break;
-        case 0x0D: ctx.beginPath(); ctx.arc(f(at), f(at + 4), f(at + 8), 0, 2 * Math.PI); ctx.fillStyle = rgba(ops, at + 12); ctx.fill(); at += 16; break;
+        case 0x0D: ctx.beginPath(); ctx.arc(f(at), f(at + 4), f(at + 8), 0, 2 * Math.PI); ctx.fillStyle = rgba(ops, at + 12);
+          if (paperLook) TP().fill(ctx, null, ops, at + 12, [f(at), f(at + 4), f(at + 8)]); else ctx.fill(); at += 16; break;
         case 0x0E:
           ctx.beginPath(); ctx.moveTo(f(at), f(at + 4)); ctx.lineTo(f(at + 8), f(at + 12)); ctx.lineTo(f(at + 16), f(at + 20)); ctx.closePath();
-          ctx.fillStyle = rgba(ops, at + 24); ctx.fill(); at += 28; break;
+          ctx.fillStyle = rgba(ops, at + 24);
+          if (paperLook) TP().fill(ctx, null, ops, at + 24, [0, 4, 8, 12, 16, 20].map((k) => f(at + k))); else ctx.fill(); at += 28; break;
         case 0x0F: {
           const x = f(at), y = f(at + 4), w = f(at + 8), size = f(at + 12), fam = ops[at + 16], fl = ops[at + 17];
           const len = ops[at + 22] | (ops[at + 23] << 8);
@@ -197,12 +206,13 @@
           if (want !== font) { ctx.font = want; font = want; }
           ctx.fillStyle = rgba(ops, at + 18);
           if (w > 0 && ctx.measureText(text).width > w) ctx.fillText(text, x, y, w); else ctx.fillText(text, x, y);
+          if (textSink) TP().text(ctx, textSink, text, x, y, w, size);
           at += 24 + len; break;
         }
         case 0x10: ctx.save(); ctx.beginPath(); ctx.rect(f(at), f(at + 4), f(at + 8), f(at + 12)); ctx.clip(); at += 16; break;
         case 0x11: ctx.restore(); font = null; break;
         case 0x12: {
-          const filled = ops[at], fill = rgba(ops, at + 1), stroked = ops[at + 5], sc = rgba(ops, at + 6), w = f(at + 10);
+          const at0 = at, filled = ops[at], fill = rgba(ops, at + 1), stroked = ops[at + 5], sc = rgba(ops, at + 6), w = f(at + 10);
           const n = ops[at + 14] | (ops[at + 15] << 8);
           at += 16;
           const p = new Path2D();
@@ -214,7 +224,8 @@
             else if (kind === 3) { p.bezierCurveTo(f(at), f(at + 4), f(at + 8), f(at + 12), f(at + 16), f(at + 20)); at += 24; }
             else p.closePath();
           }
-          if (filled) { ctx.fillStyle = fill; ctx.fill(p, "nonzero"); }
+          if (filled && paperLook) TP().fill(ctx, p, ops, at0 + 1, n * 7 + ops[at0 + 1]);
+          else if (filled) { ctx.fillStyle = fill; ctx.fill(p, "nonzero"); }
           if (stroked) { ctx.strokeStyle = sc; ctx.lineWidth = w; ctx.stroke(p); }
           break;
         }
@@ -494,7 +505,7 @@
     function layersImage(sc, w, h) {
       if (!sc.lc) { sc.lc = document.createElement("canvas"); sc.lctx = sc.lc.getContext("2d"); }
       if (sc.lc.width !== w || sc.lc.height !== h) { sc.lc.width = w; sc.lc.height = h; sc.dirty = true; sc.fresh = true; }
-      const fade = sc.phosphor && trails && sc.persistence > 0 && !sc.fresh;
+      const fade = sc.phosphor && trails && !paperLook && sc.persistence > 0 && !sc.fresh;
       if (!(sc.dirty || fade)) return false;
       const c = sc.lctx;
       c.setTransform(1, 0, 0, 1, 0, 0);
@@ -507,7 +518,9 @@
       c.setTransform(w / 640, 0, 0, h / 480, 0, 0);
       c.save();
       c.beginPath(); c.rect(0, 0, 640, 480); c.clip();
+      textSink = sc.text = paperLook ? [] : null;
       play(c, sc.ops, 0, sc.phosphor);
+      textSink = null;
       c.restore();
       sc.dirty = false; sc.fresh = false;
       return true;
@@ -602,6 +615,7 @@
       ctx.fillRect(0, 0, canvas.width, canvas.height);
       ctx.imageSmoothingQuality = "high";
       const seen = new Set();
+      const text = [];
       let at = 0, shown = null; // shown: the shell's screen (SHOW), for frames
       while (at < ops.length) {
         const op = ops[at++];
@@ -634,11 +648,13 @@
           at += 4;
           shown = img;
           if (img) ctx.drawImage(img, V.x, V.y);
+          if (img) text.push([screens.get(u32(at - 4)).text, V.x, V.y]);
         } else if (op === 0x15) {
           const key = u32(at), x = px(f(at + 4)), y = py(f(at + 8)), w = f(at + 12) * V.s, h = f(at + 16) * V.s;
           at += 20;
           const img = screenImage(key, w, h);
           if (img) ctx.drawImage(img, Math.round(x), Math.round(y), Math.round(w), Math.round(h));
+          if (img) text.push([screens.get(key).text, Math.round(x), Math.round(y)]);
         } else if (op === 0x1a) {
           // A frame: the shell's screen again there, over the pictures below.
           const x = px(f(at)), y = py(f(at + 4)), w = f(at + 8) * V.s, h = f(at + 12) * V.s;
@@ -683,11 +699,14 @@
           ctx.save();
           ctx.beginPath(); ctx.rect(V.x, V.y, V.w, V.h); ctx.clip();
           ctx.setTransform(V.s, 0, 0, V.s, V.x, V.y);
+          text.push([textSink = paperLook ? [] : null, 0, 0]);
           at = play(ctx, ops, at, true);
+          textSink = null;
           ctx.restore();
         } else throw new Error("terse-web: unknown command " + op);
       }
       for (const k of [...screens.keys()]) if (!seen.has(k)) screens.delete(k);
+      if (paperLook) TP().ink(ctx, text);
     }
 
     // ---- Web Audio (48 kHz stereo PCM from terse-core device 6) ----------
@@ -787,6 +806,16 @@
     }, { passive: false });
     const home = root.querySelector(".home");
     if (home) home.addEventListener("click", () => { wasm.tw_home(); canvas.focus(); });
+    const lookSel = root.querySelector(".look");
+    const setLook = async (v) => {
+      lookSel.value = v;
+      if (v) { await loadPaper(); TP().look = v; }
+      paperLook = v; wasm.tw_set_paper(v);
+      for (const sc of screens.values()) sc.dirty = sc.blockDirty = sc.glassDirty = true;
+    };
+    const hint = dec.decode(bytes().slice(wasm.tw_hints(), wasm.tw_hints() + wasm.tw_hints_len())).match(/^look=(\w+)/m);
+    setLook({ pencil: 1, engraving: 2 }[hint && hint[1]] || 0);
+    lookSel.addEventListener("change", () => { setLook(+lookSel.value); canvas.focus(); });
     const trailBox = root.querySelector(".trails");
     if (trailBox) trailBox.addEventListener("change", () => { trails = trailBox.checked; canvas.focus(); });
     const fill3dBox = root.querySelector(".fill3d");

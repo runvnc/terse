@@ -129,6 +129,18 @@ pub unsafe extern "C" fn tw_start(bundle: *const u8, bundle_len: usize, title: *
     })
 }
 
+/// The look hints of the program started (SPEC §image.hints), `key=value`
+/// lines: their address; [`tw_hints_len`] their length.
+#[unsafe(no_mangle)]
+pub extern "C" fn tw_hints() -> *const u8 {
+    with(|s| s.host.as_ref().map_or(std::ptr::null(), |h| h.hints.as_ptr()))
+}
+
+#[unsafe(no_mangle)]
+pub extern "C" fn tw_hints_len() -> usize {
+    with(|s| s.host.as_ref().map_or(0, |h| h.hints.len()))
+}
+
 /// The last error's text: its address; [`tw_error_len`] its length.
 #[unsafe(no_mangle)]
 pub extern "C" fn tw_error() -> *const u8 {
@@ -214,6 +226,14 @@ pub extern "C" fn tw_set_parallax(on: u32) {
         }
         s.last.clear();
     });
+}
+
+/// The page's paper look (0 off, 1 pencil, 2 engraving): the 3D fill
+/// shades faces as ink (try.js inks the picture).
+#[unsafe(no_mangle)]
+pub extern "C" fn tw_set_paper(code: u32) {
+    fill3d::set_paper(code.min(2) as u8);
+    with(|s| s.last.clear());
 }
 
 /// Enables (1) or disables (0) 3D face fill, studio lighting, and cast shadows.

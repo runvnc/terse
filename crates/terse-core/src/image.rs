@@ -109,6 +109,77 @@ pub fn blob_list_table(blobs: &[ListedBlob]) -> Vec<u8> {
     out
 }
 
+/// The end of an image's look hints (SPEC §image.hints): its last 3 bytes.
+pub const LOOK_HINTS_MAGIC: [u8; 3] = *b"TLH";
+/// The most bytes the hints' text may have.
+pub const LOOK_HINTS_MAX_BYTES: usize = 256;
+/// The most hints an image may give.
+pub const LOOK_HINTS_MAX: usize = 8;
+/// The longest key and the longest value of a hint.
+pub const LOOK_HINT_WORD_MAX: usize = 32;
+
+/// Whether `s` may be a hint's key or value: 1 to 32 bytes of `a`-`z`,
+/// `0`-`9`, `-` and `.`.
+fn hint_word(s: &str) -> bool {
+    (1..=LOOK_HINT_WORD_MAX).contains(&s.len()) && s.bytes().all(|b| b.is_ascii_lowercase() || b.is_ascii_digit() || b == b'-' || b == b'.')
+}
+
+/// Why look hints cannot be written (SPEC §image.hints): 1 to 8, each key
+/// and value 1 to 32 bytes of a-z 0-9 - ., no key twice, at most 256 bytes
+/// of text in all.
+pub fn check_look_hints(hints: &[(String, String)]) -> Result<(), String> {
+    if hints.is_empty() || hints.len() > LOOK_HINTS_MAX {
+        return Err(format!("an image gives 1 to {LOOK_HINTS_MAX} look hints, not {}", hints.len()));
+    }
+    for (i, (k, v)) in hints.iter().enumerate() {
+        if !hint_word(k) || !hint_word(v) {
+            return Err(format!("a hint is key=value, each 1 to 32 of a-z 0-9 - . (not {k}={v})"));
+        }
+        if hints[..i].iter().any(|(a, _)| a == k) {
+            return Err(format!("the hint {k} is given twice"));
+        }
+    }
+    let n = look_hints_text(hints).len();
+    if n > LOOK_HINTS_MAX_BYTES {
+        return Err(format!("the hints are {n} bytes of text; at most {LOOK_HINTS_MAX_BYTES}"));
+    }
+    Ok(())
+}
+
+/// The hints as their table holds them: `key=value` lines joined by 0Ah.
+fn look_hints_text(hints: &[(String, String)]) -> String {
+    hints.iter().map(|(k, v)| format!("{k}={v}")).collect::<Vec<_>>().join("\n")
+}
+
+/// The look hints table for `hints`, the bytes `terse pack` puts at the
+/// end of the ROM before the blob list (SPEC §image.hints). The caller
+/// checks them ([`check_look_hints`]).
+pub fn look_hints_table(hints: &[(String, String)]) -> Vec<u8> {
+    let mut out = look_hints_text(hints).into_bytes();
+    out.extend_from_slice(&(out.len() as u16).to_le_bytes());
+    out.extend_from_slice(&LOOK_HINTS_MAGIC);
+    out
+}
+
+/// The hints of a table that ends at the end of `rom`, or `None` if it
+/// does not end with a valid one.
+fn parse_look_hints(rom: &[u8]) -> Option<Vec<(String, String)>> {
+    let end = rom.len();
+    if end < 5 || rom[end - 3..] != LOOK_HINTS_MAGIC {
+        return None;
+    }
+    let n = u16::from_le_bytes([rom[end - 5], rom[end - 4]]) as usize;
+    if !(1..=LOOK_HINTS_MAX_BYTES).contains(&n) {
+        return None;
+    }
+    let start = (end - 5).checked_sub(n)?;
+    let text = std::str::from_utf8(&rom[start..end - 5]).ok()?;
+    let hints: Vec<(String, String)> =
+        text.split('\n').map(|l| l.split_once('=').map(|(k, v)| (k.to_string(), v.to_string()))).collect::<Option<_>>()?;
+    check_look_hints(&hints).ok()?;
+    Some(hints)
+}
+
 /// Device slots and versions this implementation provides (SPEC §image).
 pub const SUPPORTED_DEVICES: [DeviceReq; 9] = [
     DeviceReq::new(1, 0),
@@ -401,6 +472,26 @@ impl Image {
         blobs
     }
 
+    /// The look hints the image gives (SPEC §image.hints), in its order:
+    /// empty if it gives none or its table is not valid. The table ends
+    /// where the blob list begins, if the image has a valid one, else where
+    /// a blob list would end.
+    pub fn look_hints(&self) -> Vec<(String, String)> {
+        let k = self.devices.iter().filter(|d| d.experimental()).count();
+        let table = if k == 0 { 0 } else { 4 + EXPERIMENTAL_ENTRY * k };
+        let Some(mut end) = self.rom.len().checked_sub(table) else { return Vec::new() };
+        let listed = self.blob_list().len();
+        if listed > 0 {
+            end -= 4 + BLOB_LIST_ENTRY * listed;
+        }
+        parse_look_hints(&self.rom[..end]).unwrap_or_default()
+    }
+
+    /// The value of the look hint `key`, if the image gives it.
+    pub fn look_hint(&self, key: &str) -> Option<String> {
+        self.look_hints().into_iter().find(|(k, _)| k == key).map(|(_, v)| v)
+    }
+
     /// The name of the experimental device on `slot`, if the image lists one
     /// there and its table is valid.
     pub fn experimental_name(&self, slot: u8) -> Option<String> {
@@ -648,6 +739,45 @@ mod tests {
 
     /// SPEC §image.blobs: the list at the end of the ROM, before an
     /// experimental device table; an invalid one is no list.
+    #[test]
+    fn look_hints() {
+        let h = |v: &[(&str, &str)]| v.iter().map(|(k, v)| (k.to_string(), v.to_string())).collect::<Vec<_>>();
+        let hints = h(&[("look", "pencil"), ("3d-fill", "wanted"), ("tube", "amber")]);
+        check_look_hints(&hints).unwrap();
+        // Bounds: none, nine, a bad word, a key twice, too long.
+        assert!(check_look_hints(&[]).is_err());
+        assert!(check_look_hints(&(0..9).map(|i| (format!("k{i}"), "v".to_string())).collect::<Vec<_>>()).is_err());
+        assert!(check_look_hints(&h(&[("Look", "pencil")])).is_err());
+        assert!(check_look_hints(&h(&[("look", "pen cil")])).is_err());
+        assert!(check_look_hints(&h(&[("look", "a"), ("look", "b")])).is_err());
+        assert!(check_look_hints(&h(&[("k", &"v".repeat(33))])).is_err());
+        let long: Vec<(String, String)> = (0..8).map(|i| (format!("key-{i}-{}", "x".repeat(20)), "y".repeat(10))).collect();
+        assert!(check_look_hints(&long).unwrap_err().contains("256"));
+        // Alone, before a blob list.
+        let code = vec![0x13u8, 0, 0, 0];
+        let devices = [DeviceReq::new(2, 0)];
+        let mut rom = code.clone();
+        rom.extend(look_hints_table(&hints));
+        let image = Image::parse(&Image::build("hints", 1, &devices, &rom)).unwrap();
+        assert_eq!(image.look_hints(), hints);
+        assert_eq!(image.look_hint("tube").as_deref(), Some("amber"));
+        assert_eq!(image.look_hint("vignette"), None);
+        assert!(image.blob_list().is_empty());
+        let blob = ListedBlob { id: [7; 32], size: 100 };
+        rom.extend(blob_list_table(&[blob]));
+        let image = Image::parse(&Image::build("hints", 1, &devices, &rom)).unwrap();
+        assert_eq!(image.look_hints(), hints);
+        assert_eq!(image.blob_list(), vec![blob]);
+        // An image without hints, or with a damaged table, has none.
+        let image = Image::parse(&Image::build("plain", 1, &devices, &code)).unwrap();
+        assert!(image.look_hints().is_empty());
+        let mut bad = code.clone();
+        let mut t = look_hints_table(&hints);
+        t[0] = b'L';
+        bad.extend(t);
+        assert!(Image::parse(&Image::build("bad", 1, &devices, &bad)).unwrap().look_hints().is_empty());
+    }
+
     #[test]
     fn blob_lists() {
         let a = ListedBlob { id: [1; 32], size: 30_000 };

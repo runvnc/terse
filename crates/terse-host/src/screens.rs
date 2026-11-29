@@ -273,6 +273,10 @@ pub struct Screens {
     pub zoom: f32,
     /// The host's own screens (`you`), over the shell's screen from row 1.
     pub screen: Option<terse_core::Terminal>,
+    /// The paper looks' pass (`paperpass.rs`), made when first needed.
+    paper: Option<crate::paperpass::PaperPass>,
+    /// The terminals' cells that hold text (pixels; `paper::TextMask`).
+    text_rects: Vec<[i32; 4]>,
     /// The handles in use in the stacking order (SPEC §machines.calls
     /// `stack`), each with its frame in viewport pixels, if it has one.
     stack: Vec<(u8, Option<(f32, f32, f32, f32)>)>,
@@ -299,6 +303,8 @@ impl Screens {
             notice: None,
             zoom: 1.0,
             screen: None,
+            paper: None,
+            text_rects: Vec::new(),
             stack: Vec::new(),
         }
     }
@@ -364,6 +370,10 @@ impl Screens {
         self.shell.set_rect(device, Some(zoomed_rect(viewport, self.zoom)));
         let (shown, overlay) = consent::host_drawn(crate::displayed_terminal(shell), self.screen.as_ref(), &prompt, self.notice.as_ref());
         self.shell.update(queue, &shown);
+        self.text_rects.clear();
+        if self.look.paper.on() {
+            crate::paper::text_cell_rects(self.shell.screen_rect(viewport), &shown, &mut self.text_rects);
+        }
         self.shell.set_overlay(overlay);
         let eye = self.eye;
         // With Screens in effect the shell's 3D lines are drawn over the
@@ -434,7 +444,11 @@ impl Screens {
             let own = surface_layers(machine, eye, Caps::of(share.as_ref()).ink3).filter(|_| !share.is_some_and(|s| s.plate));
             let r = &mut c.renderer;
             r.set_rect(device, Some(rect));
-            r.update(queue, &shown_terminal(machine, share.as_ref()));
+            let t = shown_terminal(machine, share.as_ref());
+            r.update(queue, &t);
+            if look.paper.on() {
+                crate::paper::text_cell_rects(rect, &t, &mut self.text_rects);
+            }
             show(r, queue, machine, layout(child.serial), eye, own.is_none(), share.as_ref());
             r.set_excluded(own.as_ref().map_or(&[][..], |l| &l.rects));
             if fresh || ran.contains(&child.serial) {
@@ -526,8 +540,56 @@ impl Screens {
         }
     }
 
-    /// Records the whole picture into `encoder`.
+    /// Records the whole picture into `encoder`: with a paper look
+    /// (`paper.rs`) the light into a texture of its own, then inked on
+    /// paper into `target`.
     pub fn render(
+        &mut self,
+        device: &wgpu::Device,
+        queue: &wgpu::Queue,
+        encoder: &mut wgpu::CommandEncoder,
+        target: &wgpu::TextureView,
+        viewport: (u32, u32),
+    ) {
+        let paper = self.look.paper;
+        if !paper.on() {
+            self.render_light(device, queue, encoder, target, viewport);
+            return;
+        }
+        let format = self.format;
+        let shaders = self.shell.shaders().clone();
+        let pass = self.paper.get_or_insert_with(|| crate::paperpass::PaperPass::new(&shaders, format));
+        let light = pass.light(device, viewport);
+        self.render_light(device, queue, encoder, &light, viewport);
+        // Each screen's polarity: the shell's over the whole window, then
+        // the pictures in the order they are drawn.
+        let direct = |r: &Renderer| (r.polarity() == crate::paper::Polarity::Direct, r.paper_level());
+        let mut rects = vec![([0.0, 0.0, viewport.0 as f32, viewport.1 as f32], direct(&self.shell))];
+        let order: Vec<_> = self.children.values().filter(|c| c.panel.is_none()).collect();
+        for &(h, frame) in &self.stack {
+            if let Some((x, y, w, hh)) = frame {
+                rects.push(([x, y, x + w, y + hh], direct(&self.shell)));
+            }
+            if let Some(c) = order.iter().find(|c| c.handle == h) {
+                let (x, y, w, h) = c.renderer.screen_rect(viewport);
+                rects.push(([x, y, x + w, y + h], direct(&c.renderer)));
+            }
+        }
+        // Text is inked crisp (paper::TextMask).
+        let mut text = self.text_rects.clone();
+        text.extend_from_slice(self.shell.page_text_rects());
+        for c in self.children.values().filter(|c| c.panel.is_none()) {
+            text.extend_from_slice(c.renderer.page_text_rects());
+        }
+        let mask = crate::paper::TextMask::from_rects(viewport, &text);
+        if let Some(pass) = &self.paper {
+            pass.draw(queue, encoder, target, viewport, paper, &rects, &mask);
+        }
+    }
+
+    /// Records the whole picture's light into `encoder` (the picture
+    /// itself without a paper look).
+    fn render_light(
         &mut self,
         device: &wgpu::Device,
         queue: &wgpu::Queue,
@@ -650,6 +712,12 @@ fn show(r: &mut Renderer, queue: &wgpu::Queue, machine: &Machine, layout: Option
         return;
     }
     r.update_vectors(queue, &VectorScene { vector: machine.vector(), vector3: machine.vector3().filter(|_| lines), eye, caps });
+    if r.look().paper.on() {
+        let p = if r.phosphor() { crate::paper::Polarity::Invert } else { crate::paper::Polarity::of(machine, &crate::shown_terminal(machine, share), r.polarity()) };
+        r.set_polarity(p);
+        let t = crate::shown_terminal(machine, share);
+        r.set_paper_level(crate::paper::level(machine, &t, p, r.phosphor()));
+    }
     let layout = layout.filter(|_| machine.page().is_some_and(|p| p.document().is_some()));
     r.update_page(machine.page(), layout);
 }

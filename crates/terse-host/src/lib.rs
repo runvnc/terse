@@ -50,6 +50,9 @@ mod beamlines;
 #[cfg(feature = "gpu")]
 mod panels;
 pub mod phosphor;
+pub mod paper;
+#[cfg(feature = "gpu")]
+mod paperpass;
 #[cfg(test)]
 mod reference;
 #[cfg(feature = "gpu")]
@@ -97,6 +100,50 @@ const PHOSPHOR_FRAMES: u64 = 600;
 
 /// How long `--screenshot` waits for feeds to catch up before frame 0.
 const SYNC_DEADLINE: Duration = Duration::from_secs(60);
+
+/// Applies an image's look hints (SPEC §image.hints) to `look` and the 3D
+/// fill where the user chose nothing: `user_look` are the look options the
+/// user gave (`look`, `tube`, ...; on the command line or in the look
+/// file), `user_3d` whether any 3D fill option was given. Unknown keys and
+/// values are ignored. Returns a line for each hint applied.
+pub fn apply_hints(hints: &[(String, String)], look: &mut phosphor::Look, user_look: &[String], user_3d: bool, shadows_3d: bool) -> Vec<String> {
+    let mut notes = Vec::new();
+    for (k, v) in hints {
+        let user = |name: &str| user_look.iter().any(|n| n == name);
+        let applied = match (k.as_str(), v.as_str()) {
+            ("look", "pencil" | "engraving") if !user("look") => {
+                look.paper = paper::Paper::parse(v).unwrap();
+                look.model = phosphor::Model::Mame;
+                if !user("font-strokes") {
+                    look.strokes = None;
+                }
+                true
+            }
+            ("look", "phosphor" | "classic") if !user("look") => {
+                look.paper = paper::Paper::Off;
+                look.model = if v == "classic" { phosphor::Model::Classic } else { phosphor::Model::Mame };
+                true
+            }
+            ("tube", _) if !user("tube") => match phosphor::Preset::parse(v) {
+                Some(p) if ["xy", "p31", "amber", "vectrex"].contains(&v.as_str()) => {
+                    look.preset = p;
+                    true
+                }
+                _ => false,
+            },
+            ("3d-fill", "wanted") if !user_3d => {
+                fill3d::set(fill3d::Fill3d { fill: true, shade: true, shadows: shadows_3d });
+                true
+            }
+            _ => false,
+        };
+        if applied {
+            notes.push(format!("the program's look hint {k}={v} is followed (an option or the look file overrides it)"));
+        }
+    }
+    paper::set(look.paper);
+    notes
+}
 
 /// The plain help, as printed with an error.
 fn usage() -> String {
@@ -263,14 +310,17 @@ pub fn run(args: Vec<String>) -> Result<ExitCode, String> {
         }
     }
     // The look: <config>/look, then the options given (README, "The phosphor look").
+    let mut user_look: Vec<String> = look_args.iter().map(|(n, _)| n.clone()).collect();
     if let Some(dir) = config.clone().or_else(default_config_dir) {
         for note in look.read_settings(&dir.join("look")) {
             eprintln!("terse-host: {note}");
         }
+        user_look.extend(phosphor::Look::settings_names(&dir.join("look")));
     }
     for (name, value) in &look_args {
         look.set_option(name, value.as_deref())?;
     }
+    paper::set(look.paper);
     // The 3D fill, shading and shadows: as the options say; for the
     // built-in desktop (below) on unless they say otherwise.
     let fill_options = move |desktop: bool| {
@@ -505,6 +555,12 @@ pub fn run(args: Vec<String>) -> Result<ExitCode, String> {
         fill3d::set(fill_options(true));
     }
     let image = Image::parse(&bytes).map_err(|e| format!("{path}: {e}"))?;
+    // SPEC §image.hints: the program's advice on how to draw it, followed
+    // where the user chose nothing (options and the look file win).
+    let user_3d = fill_3d.is_some() || shade_3d.is_some() || shadows_3d.is_some();
+    for note in apply_hints(&image.look_hints(), &mut look, &user_look, user_3d, shadows_3d.unwrap_or(false)) {
+        eprintln!("terse-host: {note}");
+    }
     // SPEC §machines.calls: the built-in programs, in the store for the shell.
     let mut builtins = Vec::new();
     if shell {

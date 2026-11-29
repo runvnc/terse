@@ -178,5 +178,5 @@ The program asks one relay and keeps nothing. A complete reader keeps every blob
 
 A reader that fetches an article by its ID and knows it is genuine.
 
-- Next: [Make a reader in Rust, step 3: follow a feed](terse:13c82227fd4057745e13ade865d99c71b6efdc99f51962ce523917fb8cff4204).
+- Next: [Make a reader in Rust, step 3: follow a feed](terse:9702670d9f3b0049fa470d07df68f0c736b635617305720efe5e21e1948bf7d6).
 - Every relay message, and why a relay refuses: [The network](terse:628d1ac0a0972aefee39025e7ce72b4a57c7a4c41db1682ad8d084d9113c83a6).

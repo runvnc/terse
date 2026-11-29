@@ -1125,6 +1125,9 @@ pub struct PageLayer {
     /// place (SPEC §page.layout: re-submitting never makes a figure blink).
     figure_shown: HashMap<usize, FigureKey>,
     text_count: u32,
+    /// The rectangles of the glyphs prepared last (target pixels), for the
+    /// paper looks (`paper::TextMask`).
+    pub text_rects: Vec<[i32; 4]>,
     /// Whether filled shapes are drawn as outlines (the vector display's
     /// fill mode 1); the phosphor style always outlines.
     outlines: bool,
@@ -1271,6 +1274,7 @@ impl PageLayer {
             figure_draws: Vec::new(),
             figure_shown: HashMap::new(),
             text_count: 0,
+            text_rects: Vec::new(),
             outlines: false,
             sync_figures: false,
         }
@@ -1366,6 +1370,7 @@ impl PageLayer {
     ) {
         self.count = 0;
         self.scissor = None;
+        self.text_rects.clear();
         let Some(view) = self.view else { return };
         let layout = self.layout.clone();
         let layout = layout.as_deref();
@@ -1394,6 +1399,7 @@ impl PageLayer {
         }
         for attempt in 0..2 {
             self.scratch.clear();
+            self.text_rects.clear();
             let mut full = false;
             let bg = view.background;
             if !phosphor && bg[3] > 0 {
@@ -1428,6 +1434,8 @@ impl PageLayer {
                         let uv = [slot.x as f32, slot.y as f32, (slot.x + slot.w) as f32, (slot.y + slot.h) as f32];
                         let mode = if slot.colour { 2 } else { 1 };
                         push(&mut self.scratch, [gx, gy, gx + slot.w as f32, gy + slot.h as f32], uv, [cr, cg, cb, 255], mode);
+                        let clip = |v: f32, lo: u32, hi: u32| (v as i32).clamp(lo as i32, hi as i32);
+                        self.text_rects.push([clip(gx, x0, x1), clip(gy, y0, y1), clip(gx + slot.w as f32, x0, x1), clip(gy + slot.h as f32, y0, y1)]);
                     }
                 }
             }

@@ -247,6 +247,12 @@ pub struct SoftScreen {
     stroke_key: u64,
     light_cells: Vec<CellDraw>,
     light_rows: [bool; ROWS],
+    /// How the paper looks turn this screen's light into ink (`paper.rs`).
+    pub polarity: crate::paper::Polarity,
+    /// Its paper's level (`paper::level`).
+    pub paper_level: u8,
+    /// Its terminal's cells that hold text (pixels; `paper::TextMask`).
+    pub text_rects: Vec<[i32; 4]>,
 }
 
 impl SoftScreen {
@@ -296,6 +302,9 @@ impl SoftScreen {
             stroke_key: 0,
             light_cells: vec![CellDraw::default(); COLS * ROWS],
             light_rows: [false; ROWS],
+            polarity: crate::paper::Polarity::Invert,
+            paper_level: 0,
+            text_rects: Vec::new(),
         }
     }
 
@@ -315,6 +324,21 @@ impl SoftScreen {
     }
 
     /// How the phosphor style is drawn: the tube's preset and its glass.
+    /// Its text for the paper looks: its cells' and its page's glyphs
+    /// (pixels), into `out`.
+    pub fn paper_text(&self, out: &mut Vec<[i32; 4]>) {
+        out.extend_from_slice(&self.text_rects);
+        let s = self.page.quads.scissor;
+        for q in &self.page.quads.quads {
+            if matches!(q.paint, super::page::Paint::Mask(..) | super::page::Paint::Colour(..)) {
+                let r = q.r.intersect(&s);
+                if !r.is_empty() {
+                    out.push([r.x0, r.y0, r.x1, r.y1]);
+                }
+            }
+        }
+    }
+
     pub fn set_look(&mut self, look: Look) {
         if look != self.look {
             if look.model != self.look.model {
@@ -1089,6 +1113,8 @@ impl SoftScreen {
             palette: &self.palette_px,
             overlay: self.overlay as usize,
             col_px: &self.col_px,
+            paper: self.look.paper,
+            polarity: self.polarity,
         };
         let rows = damage.rows();
         let mut work = Vec::new();
@@ -1126,6 +1152,9 @@ struct Clean<'a> {
     overlay: usize,
     /// Each cell column's pixels (frame coordinates).
     col_px: &'a [(i32, i32)],
+    /// The paper looks' fills (`paper::fill_light`).
+    paper: crate::paper::Paper,
+    polarity: crate::paper::Polarity,
 }
 
 impl Clean<'_> {
@@ -1196,6 +1225,22 @@ impl Clean<'_> {
                 }
                 let c = [r as f32, gg as f32, b as f32];
                 let alpha = a as f32 / 255.0;
+                if self.paper.on()
+                    && let Some((anchor, dir)) = paper_frame(s)
+                {
+                    // A fill on paper: a wash, or engraved hatching.
+                    let g = &self.geom;
+                    let unit = (g.scale.0 * 16.0).max(1.0);
+                    let anchor = (g.origin.0 + anchor.0 * g.scale.0, g.origin.1 + anchor.1 * g.scale.1);
+                    let (paper, polarity) = (self.paper, self.polarity);
+                    let plan = crate::paper::FillPlan::new(paper, polarity, [r, gg, b], anchor, dir, unit);
+                    visit(s, g, Mode::Cover, clip, |x, y, v| {
+                        let l = plan.light((x as f32 + 0.5, y as f32 + 0.5));
+                        let p = &mut band[(y - y0) as usize * stride + (x - ax) as usize];
+                        *p = over(*p, l.map(|v| v as f32), alpha * v);
+                    });
+                    continue;
+                }
                 visit(s, &self.geom, Mode::Cover, clip, |x, y, v| {
                     let p = &mut band[(y - y0) as usize * stride + (x - ax) as usize];
                     *p = over(*p, c, alpha * v);
@@ -1243,6 +1288,19 @@ impl Clean<'_> {
             }
         }
     }
+}
+
+/// A filled shape's hatching frame (`paper::hatch_frame`), sixteenths.
+pub(crate) fn paper_frame(s: &Shape) -> Option<((f32, f32), (f32, f32))> {
+    let i = |v: f32| v as i16;
+    let rgba = [0; 4];
+    let p = match *s {
+        Shape::Triangle { p, .. } => Primitive::Triangle { x0: i(p[0].0), y0: i(p[0].1), x1: i(p[1].0), y1: i(p[1].1), x2: i(p[2].0), y2: i(p[2].1), rgba },
+        Shape::Rect { a, b, .. } => Primitive::Rect { x0: i(a.0), y0: i(a.1), x1: i(b.0), y1: i(b.1), rgba },
+        Shape::Disc { c, r, .. } => Primitive::Disc { x: i(c.0), y: i(c.1), radius: r as u16, rgba },
+        _ => return None,
+    };
+    crate::paper::hatch_frame(&p)
 }
 
 /// A shape in a monochrome tube's colour (`Look::tint_bytes`).

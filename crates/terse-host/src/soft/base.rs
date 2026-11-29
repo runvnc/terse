@@ -206,6 +206,17 @@ impl Damage {
         out
     }
 
+    /// Grows every damaged rectangle by `px` pixels on each side (the paper
+    /// looks: a pixel's ink depends on the light near it).
+    pub fn grow(&mut self, px: i32) {
+        if !self.any || px <= 0 {
+            return;
+        }
+        for r in self.rects() {
+            self.add(IRect::new(r.x0 - px, r.y0 - px, r.x1 + px, r.y1 + px));
+        }
+    }
+
     /// The damaged rectangles: each tile row's runs, those of consecutive
     /// rows with the same span joined.
     pub fn rects(&self) -> Vec<IRect> {

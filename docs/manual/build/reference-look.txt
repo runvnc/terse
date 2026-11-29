@@ -8,7 +8,15 @@ The reference simulates an arcade vector monitor with the renderer of MAME's vec
 
 The terminal's text is drawn by the beam in a vector font. `--font-strokes` chooses it: `arcade` (the default, a vector monitor's character generator), `hershey` (Hershey Roman Simplex), `drafting`, or `off` (the glyphs as light). A character the stroke font does not draw, and an article's text, are drawn as light in their colours.
 
-`--look classic` gives the earlier look: a softer beam on a wide glow, with an afterglow whose tail follows the program's persistence and a smear behind moving shapes. `--tube p31|amber|vectrex` makes the colours a monochrome tube's, `--vignette` darkens the glass towards its edges, and `--no-trails` clears what lingers every frame. The look's options can be kept as lines in the file `look` of Tersenet's settings folder (`look classic`, `font-strokes drafting`); the command line wins.
+`--look classic` gives the earlier look: a softer beam on a wide glow, with an afterglow whose tail follows the program's persistence and a smear behind moving shapes. `--tube p31|amber|vectrex` makes the colours a monochrome tube's, `--vignette` darkens the glass towards its edges, and `--no-trails` clears what lingers every frame. The look's options can be kept as lines in the file `look` of Tersenet's settings folder (`look classic`, `look pencil`, `font-strokes drafting`); the command line wins.
+
+## Ink on paper
+
+`--look pencil` and `--look engraving` draw every screen, in either style, as ink on light paper instead of light on black. A line's brightness becomes the darkness of its ink: the brightest lines are nearly black, dim ones a light grey, and where light would add up (lines crossing) the ink is darker. A coloured line keeps its hue as a tint of its ink. A screen that is dark on light already (a light desktop, a painting) is drawn as it is, as a watercolour: light is paper, dark is ink.
+
+The pencil has the grain of graphite on paper, a pressure that varies slowly over the sheet and a slight wobble in every line; filled shapes are light washes. The engraving's lines are crisp; filled shapes, the page's figures' fills and, with `--3d-fill`, 3D faces are shaded by hatching: parallel lines, wider apart in lighter tones, crossed in darker ones, the side of a solid away from the light the darkest. Text is type, not drawing: the terminal's characters (drawn with the font, not the beam, unless `--font-strokes` says otherwise) and the page's text are crisp dark ink on the paper in both looks, without grain, pressure or wobble. The grain, the pressure and the wobble belong to the paper, not to the moment: a still picture stays exactly still. Neither look glows or leaves an afterglow. `--look mame` or `--look classic` goes back to light.
+
+A program may say which look it would like (its look hints, see the image format); the host follows a hint only where you chose nothing, and says so when it does. Your options and your look file always win.
 
 ## The 3D display
 
