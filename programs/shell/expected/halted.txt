@@ -71,6 +71,9 @@ holo
 reports
 reef
 sheet
+soft-reader
+stillwind
+arcelite
 SAVED BY TERSENET
 hello
 saved at 00:00 UTC, frame 34

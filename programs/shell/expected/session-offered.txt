@@ -41,5 +41,8 @@ holo
 reports
 reef
 sheet
+soft-reader
+stillwind
+arcelite
 Up, Down choose · Enter start · the home key comes back
 here · D discards the session

@@ -40,5 +40,8 @@ PROGRAMS
 [reports]{106}
 [reef]{107}
 [sheet]{108}
+[soft-reader]{109}
+[stillwind]{110}
+[arcelite]{111}
 Up, Down choose · Enter start · the home key comes back
 here

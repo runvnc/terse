@@ -40,6 +40,9 @@ PROGRAMS
 [reports]{106}
 [reef]{107}
 [sheet]{108}
+[soft-reader]{109}
+[stillwind]{110}
+[arcelite]{111}
 FROM YOUR FEEDS
 [Broken]{200}
 [Alice 66be7e…0c473a]{200}

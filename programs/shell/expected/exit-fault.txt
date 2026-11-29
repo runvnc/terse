@@ -102,7 +102,10 @@ PROGRAMS
 [reports]{106}
 [reef]{107}
 [sheet]{108}
-[crash]{109}
+[soft-reader]{109}
+[stillwind]{110}
+[arcelite]{111}
+[crash]{112}
 MACHINES
 [1  hello]{1}[  exited 0]{1}
 [2  crash]{2}[  faulted]{2}
