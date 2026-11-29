@@ -125,6 +125,8 @@ pub struct SoftScreens {
     /// the frame is without them, and the paper it is inked on.
     light: Pixels,
     sheets: Option<crate::paper::Sheets>,
+    /// The paper looks' text (`paper::TextMask`) as inked last.
+    text: crate::paper::TextMask,
 }
 
 impl SoftScreens {
@@ -153,6 +155,7 @@ impl SoftScreens {
             screen: None,
             light: Pixels::default(),
             sheets: None,
+            text: crate::paper::TextMask::default(),
         }
     }
 
@@ -323,6 +326,19 @@ impl SoftScreens {
             self.composed = (areas, overlay);
         }
         if let Some(sheets) = &self.sheets {
+            // Text is inked crisp: where the text changed, the ink changes.
+            let mut rects = Vec::new();
+            self.shell.paper_text(&mut rects);
+            for c in &order {
+                c.screen.paper_text(&mut rects);
+            }
+            let text = crate::paper::TextMask::from_rects(viewport, &rects);
+            if text != self.text {
+                for r in text.changed_rows(&self.text, viewport.0) {
+                    self.damage.add(IRect::new(r[0], r[1], r[2], r[3]));
+                }
+                self.text = text;
+            }
             // A pixel's ink depends on the light near it (the wobble).
             self.damage.grow(crate::paper::reach_px(sheets.unit));
         }
@@ -333,8 +349,8 @@ impl SoftScreens {
         // Put the frame together, a tile row per thread (with the paper
         // looks into the light, each screen's pixels marked with its
         // polarity in their top byte).
-        let tag = |p: crate::paper::Polarity| if p == crate::paper::Polarity::Direct { 1u32 << 24 } else { 0 };
-        let shell_tag = tag(self.shell.polarity);
+        let tag = |s: &SoftScreen| (s.polarity == crate::paper::Polarity::Direct) as u32 * (1 << 24) | (s.paper_level as u32) << 25;
+        let shell_tag = tag(&self.shell);
         let bottom = self.scene.as_ref().map_or(&self.shell.image, |s| &s.image);
         let shell = &self.shell.image;
         // From the bottom: an image, or the shell's image within a frame.
@@ -344,7 +360,7 @@ impl SoftScreens {
                 screens.push((shell, Some(frame), shell_tag));
             }
             if let Some(c) = order.iter().find(|c| c.handle == h) {
-                screens.push((c.image(), None, tag(c.screen.polarity)));
+                screens.push((c.image(), None, tag(&c.screen)));
             }
         }
         let rows = self.damage.rows();
@@ -385,6 +401,7 @@ impl SoftScreens {
         // The paper looks: the light inked on paper where it changed.
         if let Some(sheets) = &self.sheets {
             let light = &self.light.data;
+            let text = &self.text;
             let rows = self.damage.rows();
             let mut bands: Vec<Option<(i32, &mut [u32])>> = tile_rows(&mut self.frame.data, stride, area).into_iter().map(Some).collect();
             let work: Vec<(i32, &mut [u32], Vec<IRect>)> =
@@ -393,7 +410,8 @@ impl SoftScreens {
                 for run in runs {
                     for y in run.y0..run.y1 {
                         let line = &mut band[(y - y0) as usize * stride..][..stride];
-                        sheets.ink_row(light, stride, y as usize, run.x0 as usize, run.x1 as usize, &mut line[run.x0 as usize..run.x1 as usize]);
+                        let spans = text.rows.get(y as usize).map_or(&[][..], |r| &r[..]);
+                        sheets.ink_row(light, stride, y as usize, run.x0 as usize, run.x1 as usize, spans, &mut line[run.x0 as usize..run.x1 as usize]);
                     }
                 }
             });
@@ -439,10 +457,14 @@ impl Display for SoftScreens {
         self.shell.update(&shown);
         self.shell.set_overlay(overlay);
         if self.look.paper.on() {
+            self.shell.text_rects.clear();
+            crate::paper::text_cell_rects(self.shell.screen_rect(viewport), &shown, &mut self.shell.text_rects);
             let t = displayed_terminal(shell);
             let was = self.shell.polarity;
             self.shell.polarity = if self.force_phosphor { crate::paper::Polarity::Invert } else { crate::paper::Polarity::of(shell, &t, self.shell.polarity) };
-            if was != self.shell.polarity {
+            let level = crate::paper::level(shell, &t, self.shell.polarity, self.shell.phosphor() || self.force_phosphor);
+            if was != self.shell.polarity || level != self.shell.paper_level {
+                self.shell.paper_level = level;
                 self.shell.redraw_whole();
             }
         }
@@ -497,9 +519,13 @@ impl Display for SoftScreens {
             let t = shown_terminal(machine, share.as_ref());
             s.update(&t);
             if look.paper.on() {
+                s.text_rects.clear();
+                crate::paper::text_cell_rects(rect, &t, &mut s.text_rects);
                 let was = s.polarity;
                 s.polarity = if force { crate::paper::Polarity::Invert } else { crate::paper::Polarity::of(machine, &t, s.polarity) };
-                if was != s.polarity {
+                let level = crate::paper::level(machine, &t, s.polarity, s.phosphor() || force);
+                if was != s.polarity || level != s.paper_level {
+                    s.paper_level = level;
                     s.redraw_whole();
                 }
             }

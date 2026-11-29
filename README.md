@@ -1975,7 +1975,9 @@ the 3D fill's faces too, shaded away from the light), and one pass over the
 window inks the light on paper: on a light-on-dark screen (the phosphor style;
 the clean style when its backgrounds and fills are dark) brightness becomes the
 darkness of the ink, a saturated colour tints it; a dark-on-light screen is
-drawn direct, as a watercolour. The pencil's grain, pressure and wobble and the
+drawn direct, as a watercolour. Text (the terminal's cells that hold a
+character, drawn with the font rather than the beam, and the page's glyphs) is
+inked crisp, without grain, pressure or wobble. The pencil's grain, pressure and wobble and the
 paper's grain are functions of the pixel's place alone, so a still picture is
 still and the software renderer's damage only grows by the wobble's reach; the
 GPU renderer runs the same arithmetic in a full-screen pass (`paperpass.rs`).

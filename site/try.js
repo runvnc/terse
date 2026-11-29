@@ -148,6 +148,9 @@
   // ink (inkPaper). Fills are washes (pencil) or hatching (engraving).
   let paperLook = 0;
   const WASH = 0.45;
+  // Text is type, not drawing: where play() draws text it notes the box
+  // (canvas pixels) here, and the pencil's grain is kept off it.
+  let textSink = null;
   // A hash of integers, 0 to 1 (the same as paper.rs's).
   function phash(x, y, seed) {
     let h = (Math.imul(x, 0x8da6b343) ^ Math.imul(y, 0xd8163841) ^ Math.imul(seed, 0x9e3779b9)) >>> 0;
@@ -176,7 +179,7 @@
     if (tone >= 0.04) {
       const n = tone < 0.35 ? 1 : tone < 0.7 ? 2 : 3;
       const each = 1 - Math.pow(1 - tone, 1 / n);
-      const w = 0.45, spacing = Math.min(4.5, Math.max(w * 1.3, w / each));
+      const w = 0.45, spacing = Math.min(4.5, Math.max(w * 1.6, w / each));
       const a0 = (20 + 20 * Math.min(7, Math.floor(phash(seed >>> 0, 0x51, 9) * 8))) * Math.PI / 180;
       ctx.strokeStyle = paperFill(b, i);
       ctx.lineWidth = w;
@@ -223,7 +226,7 @@
   // Inks the light on ctx's canvas on paper: the light's brightness (with
   // gain) becomes darkness, its hue a tint of the ink, then the paper's
   // colour and (pencil) its grain.
-  function inkPaper(ctx) {
+  function inkPaper(ctx, text) {
     const c = ctx.canvas, w = c.width, h = c.height, P = paperImages(w, h);
     const l = P.light.getContext("2d");
     l.globalCompositeOperation = "copy";
@@ -238,9 +241,15 @@
     ctx.fillStyle = "#fff";
     ctx.fillRect(0, 0, w, h);
     if (paperLook === 1) {
-      // The paper's tooth lets some of the graphite through.
+      // The paper's tooth lets some of the graphite through (not the text's).
+      ctx.save();
+      ctx.beginPath();
+      ctx.rect(0, 0, w, h);
+      for (const [x, y, rw, rh] of text) ctx.rect(x, y, rw, rh);
+      ctx.clip("evenodd");
       ctx.globalCompositeOperation = "screen";
       ctx.drawImage(P.grain, 0, 0);
+      ctx.restore();
     }
     ctx.globalCompositeOperation = "color";
     ctx.globalAlpha = 0.55;
@@ -320,6 +329,10 @@
           if (want !== font) { ctx.font = want; font = want; }
           ctx.fillStyle = rgba(ops, at + 18);
           if (w > 0 && ctx.measureText(text).width > w) ctx.fillText(text, x, y, w); else ctx.fillText(text, x, y);
+          if (textSink) {
+            const m = ctx.getTransform(), tw = w > 0 ? Math.min(w, ctx.measureText(text).width) : ctx.measureText(text).width;
+            textSink.push([m.a * x + m.e - 1, m.d * (y - size) + m.f - 1, m.a * tw + 2, m.d * size * 1.35 + 2]);
+          }
           at += 24 + len; break;
         }
         case 0x10: ctx.save(); ctx.beginPath(); ctx.rect(f(at), f(at + 4), f(at + 8), f(at + 12)); ctx.clip(); at += 16; break;
@@ -631,7 +644,9 @@
       c.setTransform(w / 640, 0, 0, h / 480, 0, 0);
       c.save();
       c.beginPath(); c.rect(0, 0, 640, 480); c.clip();
+      sc.text = []; textSink = sc.text;
       play(c, sc.ops, 0, sc.phosphor);
+      textSink = null;
       c.restore();
       sc.dirty = false; sc.fresh = false;
       return true;
@@ -726,7 +741,8 @@
       ctx.fillRect(0, 0, canvas.width, canvas.height);
       ctx.imageSmoothingQuality = "high";
       const seen = new Set();
-      let at = 0;
+      const text = [];
+      let at = 0, shown = null; // shown: the shell's screen (SHOW), for frames
       while (at < ops.length) {
         const op = ops[at++];
         if (op === 0x01) {
@@ -754,14 +770,30 @@
             }
           }
         } else if (op === 0x14) {
-          const img = screenImage(u32(at), V.w, V.h);
+          const key0 = u32(at);
+          const img = screenImage(key0, V.w, V.h);
           at += 4;
+          shown = img;
           if (img) ctx.drawImage(img, V.x, V.y);
+          const sc0 = screens.get(key0);
+          if (img && sc0 && sc0.text) for (const [x, y, rw, rh] of sc0.text) text.push([x + V.x, y + V.y, rw, rh]);
         } else if (op === 0x15) {
           const key = u32(at), x = px(f(at + 4)), y = py(f(at + 8)), w = f(at + 12) * V.s, h = f(at + 16) * V.s;
           at += 20;
           const img = screenImage(key, w, h);
           if (img) ctx.drawImage(img, Math.round(x), Math.round(y), Math.round(w), Math.round(h));
+          const sc1 = screens.get(key);
+          if (img && sc1 && sc1.text) for (const [tx, ty, rw, rh] of sc1.text) text.push([tx + Math.round(x), ty + Math.round(y), rw, rh]);
+        } else if (op === 0x1a) {
+          // A frame: the shell's screen again there, over the pictures below.
+          const x = px(f(at)), y = py(f(at + 4)), w = f(at + 8) * V.s, h = f(at + 12) * V.s;
+          at += 16;
+          const img = shown;
+          if (img && w > 0 && h > 0) {
+            const kx = img.width / V.w, ky = img.height / V.h;
+            const dx = Math.round(x), dy = Math.round(y), dw = Math.round(w), dh = Math.round(h);
+            ctx.drawImage(img, (dx - V.x) * kx, (dy - V.y) * ky, dw * kx, dh * ky, dx, dy, dw, dh);
+          }
         } else if (op === 0x16) {
           const key = u32(at), src = [f(at + 4), f(at + 8), f(at + 12), f(at + 16)];
           const c = [0, 1, 2, 3].map((i) => [px(f(at + 20 + 8 * i)), py(f(at + 24 + 8 * i))]);
@@ -796,12 +828,14 @@
           ctx.save();
           ctx.beginPath(); ctx.rect(V.x, V.y, V.w, V.h); ctx.clip();
           ctx.setTransform(V.s, 0, 0, V.s, V.x, V.y);
+          textSink = text;
           at = play(ctx, ops, at, true);
+          textSink = null;
           ctx.restore();
         } else throw new Error("terse-web: unknown command " + op);
       }
       for (const k of [...screens.keys()]) if (!seen.has(k)) screens.delete(k);
-      if (paperLook) inkPaper(ctx);
+      if (paperLook) inkPaper(ctx, text);
     }
 
     // ---- Web Audio (48 kHz stereo PCM from terse-core device 6) ----------

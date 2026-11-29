@@ -5,7 +5,7 @@
 
 /// Most screens whose polarity the pass tells apart (the shell's, over the
 /// whole window, then the machines' pictures in drawing order).
-pub const MAX_RECTS: usize = 16;
+pub const MAX_RECTS: usize = 32;
 
 const SHADER: &str = r#"
 struct Params {
@@ -16,11 +16,29 @@ struct Params {
     srgb_out: u32,       // the target is sRGB: write linear light
     direct: u32,         // bit i: rect i is direct
     unit: f32,
-    rects: array<vec4<f32>, 16>,  // x0, y0, x1, y1 (pixels)
+    rects: array<vec4<f32>, 32>,  // x0, y0, x1, y1 (pixels)
+    levels: array<vec4<u32>, 8>,  // rect i's paper level (paper::level): levels[i / 4][i % 4]
 }
 
 @group(0) @binding(0) var<uniform> p: Params;
 @group(0) @binding(1) var light: texture_2d<f32>;
+// The text (paper.rs TextMask): for each window row its first span and
+// count in `spans`; a span is x0 | x1 << 16.
+@group(0) @binding(2) var<storage, read> text_rows: array<u32>;
+@group(0) @binding(3) var<storage, read> spans: array<u32>;
+
+fn is_text(x: u32, y: u32) -> bool {
+    let r = text_rows[y];
+    let first = r & 0xFFFFFu;
+    let count = r >> 20u;
+    for (var i = 0u; i < count; i = i + 1u) {
+        let s = spans[first + i];
+        if x >= (s & 0xFFFFu) && x < (s >> 16u) {
+            return true;
+        }
+    }
+    return false;
+}
 
 @vertex
 fn vs(@builtin(vertex_index) i: u32) -> @builtin(position) vec4<f32> {
@@ -56,14 +74,17 @@ fn fs(@builtin(position) pos: vec4<f32>) -> @location(0) vec4<f32> {
     let y = u32(pos.y);
     let centre = pos.xy;
     var direct = false;
+    var level = 0u;
     for (var i = 0u; i < p.count; i = i + 1u) {
         let r = p.rects[i];
         if centre.x >= r.x && centre.y >= r.y && centre.x < r.z && centre.y < r.w {
             direct = ((p.direct >> i) & 1u) != 0u;
+            level = p.levels[i / 4u][i % 4u];
         }
     }
     var c: vec3<f32>;
-    if p.look == 1u {
+    let text = is_text(x, y);
+    if p.look == 1u && !text {
         let w = paper_sheet_wobble(x, y, p.unit);
         let s = vec2<f32>(f32(x), f32(y)) + w;
         let f = floor(s);
@@ -81,8 +102,11 @@ fn fs(@builtin(position) pos: vec4<f32>) -> @location(0) vec4<f32> {
         c = at(i32(x), i32(y));
     }
     let paper = paper_sheet_colour(x, y, p.unit);
-    let take = paper_sheet_take(p.look, x, y, p.unit);
-    var out = paper_ink(p.look, direct, c, paper, take);
+    var take = paper_sheet_take(p.look, x, y, p.unit);
+    if text {
+        take = 1.0;
+    }
+    var out = paper_ink(p.look, direct, level, c, paper, take);
     out = floor(clamp(out, vec3<f32>(0.0), vec3<f32>(1.0)) * 255.0 + 0.5) / 255.0;
     if p.srgb_out != 0u {
         out = to_linear(out);
@@ -98,12 +122,26 @@ pub struct PaperPass {
     format: wgpu::TextureFormat,
     /// The light: its size, view and the bind group that reads it.
     light: Option<((u32, u32), wgpu::TextureView, wgpu::BindGroup)>,
+    /// The text mask's rows and spans.
+    text_rows: wgpu::Buffer,
+    spans: wgpu::Buffer,
 }
+
+/// The tallest window and the most text spans the pass takes (more spans
+/// are inked as drawing).
+const MAX_ROWS: u64 = 8192;
+const MAX_SPANS: usize = 1 << 18;
 
 impl PaperPass {
     pub fn new(shaders: &crate::renderer::Shaders, format: wgpu::TextureFormat) -> Self {
         let device = shaders.device();
         let shader = shaders.module("paper", || format!("{}{SHADER}", crate::paper::wgsl()));
+        let storage = |binding| wgpu::BindGroupLayoutEntry {
+            binding,
+            visibility: wgpu::ShaderStages::FRAGMENT,
+            ty: wgpu::BindingType::Buffer { ty: wgpu::BufferBindingType::Storage { read_only: true }, has_dynamic_offset: false, min_binding_size: None },
+            count: None,
+        };
         let layout = device.create_bind_group_layout(&wgpu::BindGroupLayoutDescriptor {
             label: Some("paper"),
             entries: &[
@@ -123,6 +161,8 @@ impl PaperPass {
                     },
                     count: None,
                 },
+                storage(2),
+                storage(3),
             ],
         });
         let pipeline_layout = device.create_pipeline_layout(&wgpu::PipelineLayoutDescriptor {
@@ -148,11 +188,21 @@ impl PaperPass {
         });
         let params = device.create_buffer(&wgpu::BufferDescriptor {
             label: Some("paper"),
-            size: 32 + 16 * MAX_RECTS as u64,
+            size: 32 + 16 * MAX_RECTS as u64 + 4 * MAX_RECTS as u64,
             usage: wgpu::BufferUsages::UNIFORM | wgpu::BufferUsages::COPY_DST,
             mapped_at_creation: false,
         });
-        PaperPass { pipeline, layout, params, format, light: None }
+        let buffer = |label, size| {
+            device.create_buffer(&wgpu::BufferDescriptor {
+                label: Some(label),
+                size,
+                usage: wgpu::BufferUsages::STORAGE | wgpu::BufferUsages::COPY_DST,
+                mapped_at_creation: false,
+            })
+        };
+        let text_rows = buffer("paper text rows", 4 * MAX_ROWS);
+        let spans = buffer("paper text spans", 4 * MAX_SPANS as u64);
+        PaperPass { pipeline, layout, params, format, light: None, text_rows, spans }
     }
 
     /// The light texture for a window of `size` (made once per size): what
@@ -176,6 +226,8 @@ impl PaperPass {
                 entries: &[
                     wgpu::BindGroupEntry { binding: 0, resource: self.params.as_entire_binding() },
                     wgpu::BindGroupEntry { binding: 1, resource: wgpu::BindingResource::TextureView(&view) },
+                    wgpu::BindGroupEntry { binding: 2, resource: self.text_rows.as_entire_binding() },
+                    wgpu::BindGroupEntry { binding: 3, resource: self.spans.as_entire_binding() },
                 ],
             });
             self.light = Some((size, view, group));
@@ -193,12 +245,13 @@ impl PaperPass {
         target: &wgpu::TextureView,
         size: (u32, u32),
         paper: crate::paper::Paper,
-        rects: &[([f32; 4], bool)],
+        rects: &[([f32; 4], (bool, u8))],
+        text: &crate::paper::TextMask,
     ) {
         let Some((_, _, group)) = &self.light else { return };
         let mut b = Vec::with_capacity(32 + 16 * MAX_RECTS);
         let n = rects.len().min(MAX_RECTS);
-        let direct = rects.iter().take(n).enumerate().fold(0u32, |m, (i, r)| m | (r.1 as u32) << i);
+        let direct = rects.iter().take(n).enumerate().fold(0u32, |m, (i, r)| m | (r.1.0 as u32) << i);
         let srgb = self.format.is_srgb() as u32;
         for v in [size.0, size.1, paper.code(), n as u32, srgb, srgb, direct] {
             b.extend_from_slice(&v.to_le_bytes());
@@ -210,7 +263,25 @@ impl PaperPass {
                 b.extend_from_slice(&v.to_le_bytes());
             }
         }
+        for i in 0..MAX_RECTS {
+            let l = rects.get(i).map_or(0u32, |r| r.1.1 as u32);
+            b.extend_from_slice(&l.to_le_bytes());
+        }
         queue.write_buffer(&self.params, 0, &b);
+        let (mut rows, mut spans) = (Vec::with_capacity(size.1 as usize * 4), Vec::new());
+        for y in 0..(size.1 as usize).min(MAX_ROWS as usize) {
+            let first = spans.len() / 4;
+            let row = text.rows.get(y).map_or(&[][..], |r| &r[..]);
+            let n = row.len().min(MAX_SPANS - first).min(0xFFF);
+            for &(a, b) in &row[..n] {
+                spans.extend_from_slice(&(a.min(0xFFFF) | b.min(0xFFFF) << 16).to_le_bytes());
+            }
+            rows.extend_from_slice(&((first as u32 & 0xFFFFF) | (n as u32) << 20).to_le_bytes());
+        }
+        queue.write_buffer(&self.text_rows, 0, &rows);
+        if !spans.is_empty() {
+            queue.write_buffer(&self.spans, 0, &spans);
+        }
         let mut pass = encoder.begin_render_pass(&wgpu::RenderPassDescriptor {
             label: Some("paper"),
             color_attachments: &[Some(wgpu::RenderPassColorAttachment {

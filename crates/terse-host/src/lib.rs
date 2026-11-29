@@ -114,6 +114,9 @@ pub fn apply_hints(hints: &[(String, String)], look: &mut phosphor::Look, user_l
             ("look", "pencil" | "engraving") if !user("look") => {
                 look.paper = paper::Paper::parse(v).unwrap();
                 look.model = phosphor::Model::Mame;
+                if !user("font-strokes") {
+                    look.strokes = None;
+                }
                 true
             }
             ("look", "phosphor" | "classic") if !user("look") => {

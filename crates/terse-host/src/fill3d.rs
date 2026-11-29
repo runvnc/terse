@@ -573,7 +573,7 @@ pub fn emit_filled_faces(list: &[u8], eye: Eye, view: &Transform, out: &mut Vec<
             // as an engraver shades it: the side away from the light
             // darker, in the hue of its edges, fainter with distance.
             let lit = if opts.shade { (k / if solid_only { 1.2 } else { 0.75 }).clamp(0.0, 1.0) } else { 0.6 };
-            let dark = (0.08 + 0.72 * (1.0 - lit)) * depth_cue(fp.centroid[2]);
+            let dark = (0.05 + 0.55 * (1.0 - lit)) * depth_cue(fp.centroid[2]);
             let mx = base[0].max(base[1]).max(base[2]).max(1) as f64;
             let hue = |v: u8| ((v as f64 / mx * 255.0 * dark).round().clamp(0.0, 255.0)) as u8;
             rgba = [hue(base[0]), hue(base[1]), hue(base[2]), base[3]];

@@ -392,6 +392,9 @@ impl Look {
                 Some(p) => {
                     self.paper = p;
                     self.model = Model::Mame;
+                    // On paper the terminal's text is type: its glyphs,
+                    // crisp (a later --font-strokes still draws it by beam).
+                    self.strokes = None;
                 }
                 None => {
                     self.model = Model::parse(v).ok_or(format!("bad --look {v} (mame, classic, pencil or engraving)"))?;

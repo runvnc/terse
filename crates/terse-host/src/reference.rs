@@ -698,7 +698,9 @@ fn damaged_equals_whole(name: &str, bytes: &[u8], blobs: &[Vec<u8>], events: &st
         before = a;
         phosphor |= Display::shell_phosphor(&damaged);
     }
-    assert!(changed > 15, "{name}: only {changed} frames changed: the walk or the typing did not happen");
+    // On paper nothing lingers: fewer frames change (no fading light).
+    let least = if look.paper.on() { 8 } else { 15 };
+    assert!(changed > least, "{name}: only {changed} frames changed: the walk or the typing did not happen");
     assert!(phosphor, "{name}: the phosphor style was never shown");
     eprintln!("{name}: {changed} frames changed, {} of them only the text's rows (phosphor)", damaged.text_only_frames());
     assert!(damaged.text_only_frames() > 0, "{name}: the text was never drawn alone");

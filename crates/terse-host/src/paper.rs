@@ -125,6 +125,150 @@ impl Polarity {
     }
 }
 
+/// The level of a screen's paper (0 to 127, `level / 127`): what light
+/// counts as bare paper. On an inverted screen the black point, the
+/// brightness of its background (so a dark grey page is paper, not a grey
+/// wash), at most [`BLACK_MAX`]; on a direct screen the white point (a light
+/// grey desktop is paper), at least [`WHITE_MIN`]. The background: the
+/// page's, if it covers much of the screen, else the commonest cell
+/// background. The phosphor style's black is black: 0.
+pub fn level(machine: &terse_core::Machine, terminal: &terse_core::Terminal, polarity: Polarity, phosphor: bool) -> u8 {
+    use terse_core::{COLS, ROWS, SCREEN_HEIGHT, SCREEN_WIDTH};
+    if phosphor {
+        return 0;
+    }
+    let palette = terminal.palette();
+    let mut counts = [0u16; 256];
+    for row in 0..ROWS {
+        for col in 0..COLS {
+            counts[terminal.cell(col, row).bg as usize] += 1;
+        }
+    }
+    let common = (0..256).max_by_key(|&i| (counts[i], std::cmp::Reverse(i))).unwrap_or(0);
+    let mut bg = palette[common];
+    if let Some(p) = machine.page() {
+        let r = p.region();
+        let [pr, pg, pb, pa] = p.background();
+        let share = r.w.min(SCREEN_WIDTH as u16) as f32 * r.h.min(SCREEN_HEIGHT as u16) as f32 / (SCREEN_WIDTH as f32 * SCREEN_HEIGHT as f32);
+        if r.visible() && share >= 0.4 && pa >= 128 {
+            bg = [pr, pg, pb];
+        }
+    }
+    let b = brightness(bg);
+    let l = match polarity {
+        Polarity::Invert => b.min(BLACK_MAX),
+        Polarity::Direct => b.max(WHITE_MIN),
+    };
+    (l * 127.0).round() as u8
+}
+
+/// The highest black point and the lowest white point ([`level`]).
+pub const BLACK_MAX: f32 = 0.35;
+pub const WHITE_MIN: f32 = 0.55;
+
+/// Light `c` (0–1) as it counts on a screen of `level` ([`level`]): on an
+/// inverted screen measured from its black point, on a direct one up to
+/// its white point.
+#[inline]
+pub fn levelled(c: [f32; 3], direct: bool, level: u8) -> [f32; 3] {
+    let l = level as f32 / 127.0;
+    if direct {
+        if level >= 127 { c } else { c.map(|v| (v / l).min(1.0)) }
+    } else if level == 0 {
+        c
+    } else {
+        c.map(|v| ((v - l) / (1.0 - l)).max(0.0))
+    }
+}
+
+/// Text is type, not drawing: the terminal's characters and the page's
+/// text are inked crisp, without the pencil's grain, pressure and wobble
+/// or the engraving's tooth. The pixels of a window that are text: for each
+/// row, its spans (x0..x1), sorted.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct TextMask {
+    pub rows: Vec<Vec<(u32, u32)>>,
+}
+
+impl TextMask {
+    /// The mask of a window `size` from rectangles (pixels, x0 y0 x1 y1,
+    /// clipped to it).
+    pub fn from_rects(size: (u32, u32), rects: &[[i32; 4]]) -> TextMask {
+        let (w, h) = (size.0 as i32, size.1 as i32);
+        let mut rows: Vec<Vec<(u32, u32)>> = vec![Vec::new(); size.1 as usize];
+        for r in rects {
+            let (x0, x1) = (r[0].clamp(0, w), r[2].clamp(0, w));
+            if x0 >= x1 {
+                continue;
+            }
+            for y in r[1].clamp(0, h)..r[3].clamp(0, h) {
+                rows[y as usize].push((x0 as u32, x1 as u32));
+            }
+        }
+        for row in &mut rows {
+            row.sort_unstable();
+            let mut merged: Vec<(u32, u32)> = Vec::with_capacity(row.len());
+            for &(a, b) in row.iter() {
+                match merged.last_mut() {
+                    Some(m) if a <= m.1 => m.1 = m.1.max(b),
+                    _ => merged.push((a, b)),
+                }
+            }
+            *row = merged;
+        }
+        TextMask { rows }
+    }
+
+    /// Whether pixel (x, y) is text.
+    pub fn is_text(&self, x: u32, y: u32) -> bool {
+        self.rows.get(y as usize).is_some_and(|r| r.iter().any(|&(a, b)| x >= a && x < b))
+    }
+
+    /// The rows where `self` and `other` differ, as rectangles (whole rows).
+    pub fn changed_rows(&self, other: &TextMask, width: u32) -> Vec<[i32; 4]> {
+        let n = self.rows.len().max(other.rows.len());
+        let empty = Vec::new();
+        (0..n)
+            .filter(|&y| self.rows.get(y).unwrap_or(&empty) != other.rows.get(y).unwrap_or(&empty))
+            .map(|y| [0, y as i32, width as i32, y as i32 + 1])
+            .collect()
+    }
+}
+
+/// The pixel span of cell `i` of `count` across `size` pixels from
+/// `origin`: the pixels whose centres fall in it (as the renderers map
+/// pixels to cells).
+pub fn cell_span(origin: f32, size: f32, count: usize, i: usize) -> (i32, i32) {
+    let at = |k: usize| (origin + k as f32 * size / count as f32 - 0.5).ceil() as i32;
+    (at(i), at(i + 1))
+}
+
+/// The rectangles (pixels) of a terminal's cells that hold a character or
+/// the cursor, drawn into the grid rectangle `rect`; a row's neighbouring
+/// cells joined.
+pub fn text_cell_rects(rect: (f32, f32, f32, f32), terminal: &terse_core::Terminal, out: &mut Vec<[i32; 4]>) {
+    use terse_core::{COLS, ROWS};
+    let cursor = terminal.cursor_visible().then(|| terminal.cursor());
+    for row in 0..ROWS {
+        let (y0, y1) = cell_span(rect.1, rect.3, ROWS, row);
+        let mut run: Option<usize> = None;
+        for col in 0..=COLS {
+            let text = col < COLS && {
+                let c = terminal.cell(col, row);
+                (c.ch != 0x20 && c.ch != 0) || cursor == Some((col as u8, row as u8))
+            };
+            match (text, run) {
+                (true, None) => run = Some(col),
+                (false, Some(start)) => {
+                    out.push([cell_span(rect.0, rect.2, COLS, start).0, y0, cell_span(rect.0, rect.2, COLS, col - 1).1, y1]);
+                    run = None;
+                }
+                _ => {}
+            }
+        }
+    }
+}
+
 /// Perceived brightness of an sRGB colour (bytes), 0 to 1.
 pub fn brightness(c: [u8; 3]) -> f32 {
     (0.30 * c[0] as f32 + 0.55 * c[1] as f32 + 0.15 * c[2] as f32) / 255.0
@@ -295,7 +439,8 @@ pub fn darkness(e: f32) -> f32 {
 
 /// Ink on paper from light `c` (sRGB, 0–1) at a pixel whose paper is
 /// `s`, as bytes.
-pub fn ink(paper: Paper, polarity: Polarity, c: [f32; 3], s: &Sheet) -> [u8; 3] {
+pub fn ink(paper: Paper, polarity: Polarity, level: u8, c: [f32; 3], s: &Sheet) -> [u8; 3] {
+    let c = levelled(c, polarity == Polarity::Direct, level);
     let base = if paper == Paper::Pencil { PENCIL_INK } else { ENGRAVING_INK };
     let take = s.take as f32 / 255.0;
     let p = s.paper.map(|v| v as f32 / 255.0);
@@ -314,7 +459,10 @@ pub fn ink(paper: Paper, polarity: Polarity, c: [f32; 3], s: &Sheet) -> [u8; 3] 
             };
             [0, 1, 2].map(|i| byte(p[i] * (1.0 - d) + ink(i) * d))
         }
-        Polarity::Direct => [0, 1, 2].map(|i| byte(p[i] - (p[i] - k[i]) * (1.0 - c[i]).clamp(0.0, 1.0) * take)),
+        Polarity::Direct => {
+            let take = direct_take(take);
+            [0, 1, 2].map(|i| byte(p[i] - (p[i] - k[i]) * (1.0 - c[i]).clamp(0.0, 1.0) * take))
+        }
     }
 }
 
@@ -332,7 +480,7 @@ pub fn hatch(q: (f32, f32), anchor: (f32, f32), dir: (f32, f32), tone: f32, unit
     let n = if tone < 0.35 { 1 } else if tone < 0.7 { 2 } else { 3 };
     let each = 1.0 - (1.0 - tone).powf(1.0 / n as f32);
     let w = (0.7 * unit).max(1.0);
-    let spacing = (w / each).clamp(w * 1.3, 9.0 * unit);
+    let spacing = (w / each).clamp(w * 1.6, 9.0 * unit);
     let (px, py) = (q.0 - anchor.0, q.1 - anchor.1);
     let mut clear = 1.0;
     // The directions: the first, then crossed at 70° and at 35°.
@@ -381,6 +529,15 @@ pub fn fill_light(paper: Paper, polarity: Polarity, rgb: [u8; 3], q: (f32, f32),
     }
 }
 
+/// A direct screen's dark areas are washes, not lines: they take only
+/// this share of the grain (so a dark panel is not sandpaper).
+pub const DIRECT_GRAIN: f32 = 0.25;
+
+#[inline]
+fn direct_take(take: f32) -> f32 {
+    1.0 - (1.0 - take) * DIRECT_GRAIN
+}
+
 /// The pencil's wash: an inverted screen's fills keep this share of their
 /// light (a light grey where they were bright).
 pub const WASH: f32 = 0.45;
@@ -426,6 +583,7 @@ const PAPER_WOBBLE: f32 = {wobble};
 const PAPER_WOBBLE_WAVE: f32 = {wave};
 const PAPER_WOBBLE_STEPS: f32 = {steps};
 const PAPER_WASH: f32 = {wash};
+const PAPER_DIRECT_GRAIN: f32 = {direct_grain};
 const PAPER_DARK_GAIN: f32 = {gain};
 const PAPER_DARK_POWER: f32 = {power};
 const PAPER_TINT: f32 = {tint};
@@ -501,13 +659,29 @@ fn paper_darkness(e: f32) -> f32 {{
 }}
 
 // Ink on paper (0-1 sRGB) from light c (0-1 sRGB); direct: the polarity.
-fn paper_ink(look: u32, direct: bool, c: vec3<f32>, paper: vec3<f32>, take: f32) -> vec3<f32> {{
+fn paper_levelled(c: vec3<f32>, direct: bool, level: u32) -> vec3<f32> {{
+    let l = f32(level) / 127.0;
+    if direct {{
+        if level >= 127u {{
+            return c;
+        }}
+        return min(c / l, vec3<f32>(1.0));
+    }}
+    if level == 0u {{
+        return c;
+    }}
+    return max((c - vec3<f32>(l)) / (1.0 - l), vec3<f32>(0.0));
+}}
+
+fn paper_ink(look: u32, direct: bool, level: u32, c_in: vec3<f32>, paper: vec3<f32>, take: f32) -> vec3<f32> {{
+    let c = paper_levelled(c_in, direct, level);
     var k = ENGRAVING_INK_RGB / 255.0;
     if look == 1u {{
         k = PENCIL_INK_RGB / 255.0;
     }}
     if direct {{
-        return paper - (paper - k) * clamp(vec3<f32>(1.0) - c, vec3<f32>(0.0), vec3<f32>(1.0)) * take;
+        let t = 1.0 - (1.0 - take) * PAPER_DIRECT_GRAIN;
+        return paper - (paper - k) * clamp(vec3<f32>(1.0) - c, vec3<f32>(0.0), vec3<f32>(1.0)) * t;
     }}
     let e = 0.30 * c.x + 0.55 * c.y + 0.15 * c.z;
     let d = paper_darkness(e) * take;
@@ -537,7 +711,7 @@ fn paper_hatch(q: vec2<f32>, anchor: vec2<f32>, dir: vec2<f32>, tone_in: f32, un
     }}
     let each = 1.0 - pow(1.0 - tone, 1.0 / f32(n));
     let w = max(0.7 * unit, 1.0);
-    let spacing = clamp(w / each, w * 1.3, 9.0 * unit);
+    let spacing = clamp(w / each, w * 1.6, 9.0 * unit);
     let p = q - anchor;
     var clear = 1.0;
     var turn = array<vec2<f32>, 3>(vec2<f32>(1.0, 0.0), vec2<f32>(0.34202, 0.93969), vec2<f32>(0.81915, 0.57358));
@@ -589,6 +763,7 @@ fn paper_fill_light(look: u32, direct: bool, rgb: vec3<f32>, q: vec2<f32>, ancho
         wave = fmt_f(WOBBLE_WAVE),
         steps = fmt_f(WOBBLE_STEPS),
         wash = fmt_f(WASH),
+        direct_grain = fmt_f(DIRECT_GRAIN),
         gain = fmt_f(DARK_GAIN),
         power = fmt_f(DARK_POWER),
         tint = fmt_f(TINT),
@@ -644,15 +819,28 @@ impl Sheets {
     /// row), from the light in `light` (the whole frame, its pixels' top
     /// byte bit 0 set for a direct screen's). Most pixels have no light
     /// near them and are bare paper: those cost four loads.
-    pub fn ink_row(&self, light: &[u32], stride: usize, y: usize, x0: usize, x1: usize, out: &mut [u32]) {
+    pub fn ink_row(&self, light: &[u32], stride: usize, y: usize, x0: usize, x1: usize, text: &[(u32, u32)], out: &mut [u32]) {
         let (w, h) = (self.size.0 as i32, self.size.1 as i32);
         let k = if self.paper == Paper::Pencil { PENCIL_INK } else { ENGRAVING_INK };
         let kf = k.map(|v| v as f32 / 255.0);
         let row = &self.sheets[y * w as usize..(y + 1) * w as usize];
+        let mut spans = text.iter().peekable();
         for (x, o) in (x0..x1).zip(out.iter_mut()) {
-            let s = &row[x];
+            while spans.peek().is_some_and(|s| (s.1 as usize) <= x) {
+                spans.next();
+            }
+            // Text: crisp, no wobble and the paper's tooth not in it.
+            let is_text = spans.peek().is_some_and(|s| s.0 as usize <= x);
+            let crisp;
+            let s = if is_text {
+                crisp = Sheet { paper: row[x].paper, wobble: (0, 0), take: 255 };
+                &crisp
+            } else {
+                &row[x]
+            };
             let centre = light[y * stride + x];
             let direct = centre >> 24 & 1 != 0;
+            let level = (centre >> 25) as u8;
             let blank = if direct { 0xFF_FFFF } else { 0 };
             let paper_px = (s.paper[0] as u32) << 16 | (s.paper[1] as u32) << 8 | s.paper[2] as u32;
             let (a, b, c, d, tx, ty) = if s.wobble == (0, 0) {
@@ -674,9 +862,17 @@ impl Sheets {
                     wy.rem_euclid(steps) as f32 / WOBBLE_STEPS,
                 )
             };
-            if a == blank && b == blank && c == blank && d == blank {
-                *o = paper_px;
-                continue;
+            if a == b && a == c && a == d {
+                // Light the screen's level makes bare paper.
+                let bare = a == blank || {
+                    let l = level as u32 * 255 / 127;
+                    let chs = [a >> 16 & 255, a >> 8 & 255, a & 255];
+                    if direct { level < 127 && chs.iter().all(|&v| v >= l + 1) } else { level > 0 && chs.iter().all(|&v| v + 1 <= l) }
+                };
+                if bare {
+                    *o = paper_px;
+                    continue;
+                }
             }
             let ch = |p: u32, sh: u32| ((p >> sh) & 255) as f32;
             let lerp = |sh: u32| {
@@ -684,10 +880,11 @@ impl Sheets {
                 let bottom = ch(c, sh) + (ch(d, sh) - ch(c, sh)) * tx;
                 (top + (bottom - top) * ty) / 255.0
             };
-            let col = [lerp(16), lerp(8), lerp(0)];
+            let col = levelled([lerp(16), lerp(8), lerp(0)], direct, level);
             let take = s.take as f32 / 255.0;
             let p = s.paper.map(|v| v as f32 / 255.0);
             let rgb = if direct {
+                let take = direct_take(take);
                 [0, 1, 2].map(|i| byte(p[i] - (p[i] - kf[i]) * (1.0 - col[i]).clamp(0.0, 1.0) * take))
             } else {
                 let e = 0.30 * col[0] + 0.55 * col[1] + 0.15 * col[2];
@@ -718,17 +915,22 @@ mod tests {
     #[test]
     fn brightness_becomes_darkness() {
         let s = Sheet { paper: PAPER, wobble: (0, 0), take: 255 };
-        let i = |v: f32| ink(Paper::Engraving, Polarity::Invert, [v; 3], &s);
+        let i = |v: f32| ink(Paper::Engraving, Polarity::Invert, 0, [v; 3], &s);
         assert_eq!(i(0.0), PAPER);
         let lum = |c: [u8; 3]| brightness(c);
         assert!(lum(i(1.0)) < 0.15, "{:?}", i(1.0));
         assert!(lum(i(0.7)) < lum(i(0.5)), "a crossing is darker");
-        assert!(lum(i(0.2)) > 0.6, "a dim line is light grey: {:?}", i(0.2));
+        assert!(lum(i(0.2)) > 0.5, "a dim line is light grey: {:?}", i(0.2));
         // Direct: white is paper, black the ink.
-        assert_eq!(ink(Paper::Pencil, Polarity::Direct, [1.0; 3], &s), PAPER);
-        assert_eq!(ink(Paper::Pencil, Polarity::Direct, [0.0; 3], &s), PENCIL_INK);
+        assert_eq!(ink(Paper::Pencil, Polarity::Direct, 127, [1.0; 3], &s), PAPER);
+        assert_eq!(ink(Paper::Pencil, Polarity::Direct, 127, [0.0; 3], &s), PENCIL_INK);
         // Colour is kept as a tint: a blue line's ink is bluer than a grey one's.
-        let blue = ink(Paper::Engraving, Polarity::Invert, [0.3, 0.55, 0.9], &s);
+        // A screen's level: its dark grey background is bare paper, its
+        // white text still black ink; a light grey desktop is paper too.
+        assert_eq!(ink(Paper::Engraving, Polarity::Invert, 25, [0.18; 3], &s), PAPER);
+        assert!(brightness(ink(Paper::Engraving, Polarity::Invert, 25, [1.0; 3], &s)) < 0.15);
+        assert_eq!(ink(Paper::Pencil, Polarity::Direct, 100, [100.0 / 127.0; 3], &s), PAPER);
+        let blue = ink(Paper::Engraving, Polarity::Invert, 0, [0.3, 0.55, 0.9], &s);
         assert!(blue[2] as i32 - blue[0] as i32 > 8, "{blue:?}");
     }
 

@@ -249,6 +249,10 @@ pub struct SoftScreen {
     light_rows: [bool; ROWS],
     /// How the paper looks turn this screen's light into ink (`paper.rs`).
     pub polarity: crate::paper::Polarity,
+    /// Its paper's level (`paper::level`).
+    pub paper_level: u8,
+    /// Its terminal's cells that hold text (pixels; `paper::TextMask`).
+    pub text_rects: Vec<[i32; 4]>,
 }
 
 impl SoftScreen {
@@ -299,6 +303,8 @@ impl SoftScreen {
             light_cells: vec![CellDraw::default(); COLS * ROWS],
             light_rows: [false; ROWS],
             polarity: crate::paper::Polarity::Invert,
+            paper_level: 0,
+            text_rects: Vec::new(),
         }
     }
 
@@ -318,6 +324,21 @@ impl SoftScreen {
     }
 
     /// How the phosphor style is drawn: the tube's preset and its glass.
+    /// Its text for the paper looks: its cells' and its page's glyphs
+    /// (pixels), into `out`.
+    pub fn paper_text(&self, out: &mut Vec<[i32; 4]>) {
+        out.extend_from_slice(&self.text_rects);
+        let s = self.page.quads.scissor;
+        for q in &self.page.quads.quads {
+            if matches!(q.paint, super::page::Paint::Mask(..) | super::page::Paint::Colour(..)) {
+                let r = q.r.intersect(&s);
+                if !r.is_empty() {
+                    out.push([r.x0, r.y0, r.x1, r.y1]);
+                }
+            }
+        }
+    }
+
     pub fn set_look(&mut self, look: Look) {
         if look != self.look {
             if look.model != self.look.model {
