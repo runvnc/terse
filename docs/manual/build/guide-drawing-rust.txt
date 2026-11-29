@@ -64,6 +64,6 @@ line 5120 6400 4800 1280 w 16 c ffffffff
 
 ## What you have now
 
-A Rust program that draws and reacts to keys. It is `examples/program/rust/line.rs` in the Tersenet sources. Next, a small game: [Make a small game](terse:80f802c2592e602dbbb3edb119bdfaa53b8470752a94bf0399f77873b2e24685), in C, then in Rust.
+A Rust program that draws and reacts to keys. It is `examples/program/rust/line.rs` in the Tersenet sources. Next, a small game: [Make a small game](terse:670dfc7dae72a2275fcda44fc24e0219d379a0c2ae39c5245475066b3932962a), in C, then in Rust.
 
-`VecList` and the other drawing calls of the runtime are in [Rust programs](terse:9925ff2f20e4df8c8e6f79150b04cc20f45da126bf61e7a1f660ec2b5679f410); every command of the display in [The 2D vector display](terse:9470c8fbd83886eef24421ecebddb9ef6d383ca39e4b0dd418fdd5a1919e39ae).
+`VecList` and the other drawing calls of the runtime are in [Rust programs](terse:643de017975d1351682d0fce24d8510c29dc157be1ac68d4f7cad3503cf19662); every command of the display in [The 2D vector display](terse:704e89885beddc739913245ab28673b6af6ff7ce2c8eb36357ba9f990e950647).

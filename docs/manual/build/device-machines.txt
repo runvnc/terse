@@ -23,7 +23,7 @@ The shell starts machines under handles 1 to 8. Each is a complete, separate mac
 
 Each handle also has a run flag, a rectangle (x, y, width, height in the shell's screen units) and possibly an identity. The focus is a handle, or 0 for the shell. The system also has a view of the shell's 3D scene, set by `face` (see Screens and the view, below).
 
-A program's identity is (publisher's feed key, name), as in a program entry of a feed. Built-in programs have 32 zero bytes and their image title. A machine started with `start_program` keeps that identity for life; one started with `start` has none; a restored one has its snapshot's. Identity decides whose named records a machine reads ([named records](terse:acef90e2edc6e8f042c783b77a2d77062436d19648cbeac572b0bd48378d6f4e)).
+A program's identity is (publisher's feed key, name), as in a program entry of a feed. Built-in programs have 32 zero bytes and their image title. A machine started with `start_program` keeps that identity for life; one started with `start` has none; a restored one has its snapshot's. Identity decides whose named records a machine reads ([named records](terse:17ef0cde4df79b0102831e466325ece82035b15dbec4316b3e3d0681b3dd5910)).
 
 ## Calls
 
@@ -47,14 +47,16 @@ A program's identity is (publisher's feed key, name), as in a program entry of a
 | `80Fh` | `face` | `a0` handle, `a1` frames, `a2`-`a5` x y w h | 1, 0 refused |
 | `810h` | `unface` | `a0` frames | 1, 0 refused |
 | `811h` | `experimental` | `a0` handle, `a1` index, `a2` buffer (32, written) | 2, 1, 0 none |
+| `812h` | `stack` | `a0` handle or 0, `a1`-`a4` x y w h | 1, 0 not in use |
 
 A read buffer must lie wholly in ROM or wholly in RAM, a written one wholly in RAM, else the call returns `FFFF_FFFEh` and does nothing else. The reference host checks the buffer before the handle or slot.
 
 - `start`: if every handle is in use, returns 0. Otherwise the lowest free handle becomes loading, with run flag set, rectangle (0, 0, 0, 0) and that image ID. The host looks for the blob in its store, then fetches it as a content get does, and checks it as an image; at the start of a later frame the handle becomes running (paused if the run flag is clear) or failed. Loading may take any number of frames.
 - `start_program`: the record is the feed key (32; all zero for a built-in), the name's length n (1) and the name (n bytes, 1 to 48, a valid display name). A bad record or name returns `FFFF_FFFEh`. Then as `start`, with image ID zero and that identity; the host takes the current version it holds of that program (for the zero key, the first built-in whose image title is the name). Failure is reason 1 if it holds no such program or cannot get the image.
 - `identity`: writes the feed key (32), the name length (1) and the name padded with `00h` to 48 bytes. 0, nothing written, for a handle not in use or without identity.
-- `stop`: the machine ceases to exist; the handle's record becomes zero; a focus on it becomes 0. Its pending content requests never complete; its consent prompts are withdrawn.
+- `stop`: the machine ceases to exist; the handle's record (its rectangle and frame too) becomes zero, its place in the stacking order stays; a focus on it becomes 0. Its pending content requests never complete; its consent prompts are withdrawn.
 - `place`: sets the rectangle, clamped as the page's `region` is: x at most 640, y at most 480, width at most 640 - x, height at most 480 - y.
+- `stack`: for a handle in use: it goes to the top of the stacking order (flat pictures are drawn in that order, handle order until a shell stacks), and its frame becomes the rectangle `a1`-`a4`, clamped as `place` clamps (0 wide or high: none). Within a frame the shell's screen covers the pictures below the machine, and the pointer there goes to the shell (unless over a picture above): a window manager gives each window's whole rectangle, title bar and borders, so they stay over the windows below. With `a0` = 0 it sets the shell's own frame, where the shell's screen shows over every picture (its menus and dialogs); the order does not change.
 - `run`: for loading, running or paused handles and `a1` 0 or 1. Sets or clears the run flag; running and paused switch at once; loading stays loading.
 - `focus`: 0, or a loading, running or paused handle. The machine with the focus also reads the controllers (the shell when it is 0); from the next frame, like the keyboard.
 - Calls with a buffer check it first: `info` of handle 9 into a bad buffer gives `FFFF_FFFEh`, not 0.
@@ -118,11 +120,11 @@ The `snapshot_info` record (122 bytes, `mach_snapshot_record`):
 | `0Fh` | Open requested | handle | 0 |
 | `10h` | Snapshot done | slot | 1 stored, 3 failed |
 
-`c` is 0. Machine changed is sent for each change the shell did not make by a call: loading to running, paused or failed; running to exited or faulted. If the focused machine exits, faults or fails, the focus becomes 0 (no home event). Open requested comes once per request. Snapshot done comes once per accepted `snapshot`, in call order; failed means the machine was stopped in the same frame or the host could not store it. See [events](terse:827f6ff5dd4763ee4950db8bf62d74175f75781b8027bcbbf48bc8a60af5fe05).
+`c` is 0. Machine changed is sent for each change the shell did not make by a call: loading to running, paused or failed; running to exited or faulted. If the focused machine exits, faults or fails, the focus becomes 0 (no home event). Open requested comes once per request. Snapshot done comes once per accepted `snapshot`, in call order; failed means the machine was stopped in the same frame or the host could not store it. See [events](terse:34db407b7cf827ce0fa41da61d30ebc89c429c0c39462448a57de7325c23c221).
 
 ## Screens and input
 
-A machine's picture is its screen scaled into its rectangle. In the shell's 3D list a Screen shows a machine as a panel in space instead, and `face` flies a panel flat onto the glass. How pictures, panels and the view are drawn, how input is routed to them and the home key are in [screens, panels and input](terse:68c1299225aaf5afe41bf17b45666fb20e9f82f4d5ad6efd210d95e85cffbf09).
+A machine's picture is its screen scaled into its rectangle. In the shell's 3D list a Screen shows a machine as a panel in space instead, and `face` flies a panel flat onto the glass. How pictures, panels and the view are drawn, how input is routed to them and the home key are in [screens, panels and input](terse:c185e80545ac84fe0fddf3c361434c65438429d7c38b2679e81e8feed9f43c4a).
 
 ## The system frame, snapshots and state
 

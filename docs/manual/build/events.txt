@@ -215,7 +215,8 @@ frame it is routed before the shell runs:
 | Input | Goes to |
 |---|---|
 | Key down, key up, text, wheel | the machine with the focus if it is running; the shell if the focus is 0; otherwise nobody |
-| Pointer over a machine's picture | that machine (the highest handle where pictures overlap), mapped into its screen units, if it is running; otherwise nobody |
+| Pointer over a machine's picture | that machine (the highest in the stacking order where pictures overlap), mapped into its screen units, if it is running; otherwise nobody |
+| Pointer over a frame (`stack`), no picture above it | the shell, unchanged |
 | Pointer over no picture | the shell, unchanged |
 | Controllers | the machine with the focus (the shell if it is 0); every other machine reads all four as not connected |
 | Content done, feeds updated, page events | each machine its own |
