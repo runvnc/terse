@@ -69,6 +69,7 @@
 #define MAX_PROGS 20
 #define MAX_FEED_PROGS 12
 #define MAX_NAMES 16
+#define MAX_ITEMS 24 /* in a menu or drawer */
 
 /* Geometry, in screen units. */
 #define PANEL_Y 410      /* the front panel: from here to the bottom */
@@ -685,6 +686,7 @@ static int32_t ic_k;       /* a step on the glass, 256ths of a sixteenth */
 static int16_t ic_z;       /* the depth of the next shape */
 static int16_t ic_floor;   /* the depth of what the picture lies on */
 static uint8_t ic_small;   /* in a drawer: no shadow, fewer accents */
+static uint8_t ic_local;   /* made for the cache: the grid's top left at 0, 0 */
 static uint16_t ic_w;          /* the line width in effect */
 static const uint8_t *ic_c;   /* the colour in effect (0: another) */
 
@@ -712,8 +714,10 @@ static void ic_at(int16_t o[3], int32_t x, int32_t y, int16_t z)
 static void ic_setup(int32_t x, int32_t y, int32_t k, int16_t floor)
 {
     int32_t s = 960 * 16 + floor;
-    ic_x = 320 * 16 + (x - 320 * 16) * s / (960 * 16);
-    ic_y = 240 * 16 + (y - 240 * 16) * s / (960 * 16);
+    /* Made for a cache: relative to the point a copy is moved to. */
+    int32_t c = ic_local ? 0 : 320 * 16, d = ic_local ? 0 : 240 * 16;
+    ic_x = c + (x - c) * s / (960 * 16);
+    ic_y = d + (y - d) * s / (960 * 16);
     ic_k = k * 32 * s / (960 * 16);
     ic_floor = floor;
     ic_w = 0xFFFF;
@@ -1057,6 +1061,100 @@ static void icon(uint8_t ic, int16_t x, int16_t y, uint8_t size, int16_t z)
     }
 }
 
+/* The drawers' pictures are made in idle frames and kept, and copied
+ * into the list with a translation to their place (a copy of a whole
+ * drawer's costs a few percent of a frame, making them half a frame):
+ * each picture alone (a drawer whose items changed since), and each
+ * drawer's pictures together, in their places relative to its top left,
+ * one more item an idle frame. Both are kept in words, so that copies
+ * copy words. */
+#define POPUP_Z (-300) /* menus, drawers and dialogs (level_z) */
+#define DRAWER_ICON_Z (POPUP_Z - 32)
+#define ICACHE 4096
+static uint32_t icache[ICACHE / 4];
+static uint16_t icache_used, icache_off[IC_NONE], icache_len[IC_NONE];
+static v3n icache_n[IC_NONE];
+static uint8_t icache_next; /* the next picture to make */
+
+typedef struct {
+    uint16_t base, cap, len;
+    uint8_t n, built, bad; /* items, items made, no room */
+    uint16_t sig; /* items_sig of the items made */
+    v3n cnt;
+} dblock;
+static uint32_t dblk_buf[6656 / 4];
+static dblock dblk[DRAWERS] = { { 0, 768 }, { 768, 5120 }, { 5888, 768 } };
+static uint8_t dblk_d, dblk_wait;
+
+/* Makes picture `ic` (on the grid at x, y units from the point a copy is
+ * moved to, at the drawers' depth) at the end of buf (`len` of `cap`
+ * bytes used); its faces and segments added to *n. Returns the new
+ * length, or 0 if there was no room. */
+static uint16_t icon_make(uint8_t *buf, uint16_t len, uint16_t cap, uint8_t ic, int16_t x, int16_t y, v3n *n)
+{
+    uint8_t *ptr = v3_ptr, *lim = v3_limit, ov = v3_overflow;
+    v3n keep = nk;
+    v3_begin(buf + len, cap - len);
+    nk = *n;
+    ic_local = 1;
+    icon(ic, x, y, 14, DRAWER_ICON_Z);
+    ic_local = 0;
+    uint16_t end = v3_overflow ? 0 : (uint16_t)(v3_ptr - buf);
+    if (end)
+        *n = nk;
+    v3_ptr = ptr;
+    v3_limit = lim;
+    v3_overflow = ov;
+    nk = keep;
+    return end;
+}
+
+static void icache_make(uint8_t ic)
+{
+    v3n n = { 0, 0 };
+    uint16_t end = icon_make((uint8_t *)icache, icache_used, ICACHE, ic, 0, 0, &n);
+    if (!end)
+        return;
+    icache_off[ic] = icache_used;
+    icache_len[ic] = end - icache_used;
+    icache_n[ic] = n;
+    icache_used = (end + 3) & ~3u;
+}
+
+/* Copies `len` bytes of list (word-aligned) moved by (x, y) sixteenths on
+ * the glass, if there is room: Pushes first, so that the copy's bytes
+ * land on the same alignment as their source. */
+static void v3_copy(const uint32_t *src, uint16_t len, int16_t x, int16_t y, v3n n)
+{
+    uint8_t pad = (uint8_t)(-(uint32_t)(v3_ptr + 8) & 3);
+    if ((uint32_t)(v3_limit - v3_ptr) < len + 16u)
+        return;
+    for (uint8_t i = 0; i <= pad; i++)
+        v3_push();
+    v3_translate(x, y, 0);
+    memcpy(v3_ptr, src, len);
+    v3_ptr += len;
+    for (uint8_t i = 0; i <= pad; i++)
+        v3_pop();
+    nk.f += n.f;
+    nk.s += n.s;
+}
+
+/* A drawer's picture at (x, y) units, at the drawers' depth. */
+static void icon_small(uint8_t ic, int16_t x, int16_t y)
+{
+    if (ic >= IC_NONE)
+        return;
+    if (!icache_len[ic])
+        icache_make(ic);
+    int16_t o[3];
+    p3s(o, x * 16, y * 16, DRAWER_ICON_Z);
+    if (icache_len[ic])
+        v3_copy(icache + icache_off[ic] / 4, icache_len[ic], o[0], o[1], icache_n[ic]);
+    else
+        icon(ic, x, y, 14, DRAWER_ICON_Z);
+}
+
 /* The picture of a program, by its image's title. */
 static uint8_t icon_of_title(const uint8_t *t)
 {
@@ -1239,7 +1337,6 @@ static rect tb_button(uint8_t h, uint8_t b)
  * that its faces hide the lower one's; shallow, so that drop shadows
  * stay short. Menus and dialogs above every window. */
 static int16_t level_z(uint8_t level) { return -(int16_t)(96 + LEVEL * level); }
-#define POPUP_Z (-300)
 
 static void draw_window(uint8_t h, uint8_t level)
 {
@@ -1415,7 +1512,6 @@ enum {
     A_NONE, A_RESTORE, A_MINIMISE, A_MAXIMISE, A_LOWER, A_WS0, A_WS1, A_WS2, A_WS3, A_CLOSE, A_RESTORE_AUTO,
     A_MANUAL, A_PROG, A_FEED, A_AUTO, A_SAVE, A_SESSION, A_DISCARD, A_STYLE, A_PALETTE, A_BACKDROP, A_YES, A_NO, A_LATER,
 };
-#define MAX_ITEMS 24
 static uint8_t pop, pop_n, pop_sel, pop_for, pop_keyboard;
 static uint8_t item_act[MAX_ITEMS], item_arg[MAX_ITEMS];
 static const uint8_t *item_text[MAX_ITEMS];
@@ -1514,6 +1610,16 @@ static void close_popup(void)
         mach_focus(focus);
 }
 
+/* The first n items' actions and arguments, folded: their pictures
+ * follow from them (a program's title is known once it is an action). */
+static uint16_t items_sig(uint8_t n)
+{
+    uint16_t h = 0;
+    for (uint8_t i = 0; i < n; i++)
+        h = (uint16_t)(h * 31 + item_act[i] * 64 + item_arg[i]);
+    return h;
+}
+
 /* The picture beside a drawer's item. */
 static uint8_t item_icon(uint8_t i)
 {
@@ -1556,10 +1662,20 @@ static void draw_popup(void)
     /* The items' pictures, last in the list: while the list's caps
      * leave room for one (many windows open take most of it). */
     if (pop == POP_DRAWER) {
-        for (uint8_t i = 0; i < pop_n; i++) {
-            if (nk.f + 3 > 250 || (uint32_t)(nk.f + 3) * (nk.s + 9) > 120000 || v3_limit - v3_ptr < 400)
-                break;
-            icon(item_icon(i), popup_r.x + 10, pop_row_of(i) * 16 + 1, 14, zb - 32);
+        dblock *b = &dblk[pop_for];
+        uint8_t same = b->n == pop_n && b->built == pop_n && !b->bad && b->sig == items_sig(pop_n);
+        if (same && nk.f + b->cnt.f <= 250 && (uint32_t)(nk.f + b->cnt.f) * (nk.s + b->cnt.s) <= 120000) {
+            int16_t o[3];
+            p3s(o, popup_r.x * 16, pop_row0 * 256, DRAWER_ICON_Z);
+            v3_copy(dblk_buf + b->base / 4, b->len, o[0], o[1], b->cnt);
+        } else {
+            if (!same)
+                b->n = 0xFF; /* made again in idle frames */
+            for (uint8_t i = 0; i < pop_n; i++) {
+                if (nk.f + 3 > 250 || (uint32_t)(nk.f + 3) * (nk.s + 9) > 120000 || v3_limit - v3_ptr < 400)
+                    break;
+                icon_small(item_icon(i), popup_r.x + 10, pop_row_of(i) * 16 + 1);
+            }
         }
     }
     if (pop == POP_STYLE) {
@@ -2420,9 +2536,9 @@ static void window_menu(uint8_t h, uint8_t keyboard)
             pop_sel++;
 }
 
-static void drawer(uint8_t d)
+/* A drawer's items (pop_n, item_*), the popup not opened. */
+static void drawer_items(uint8_t d)
 {
-    close_popup();
     pop_n = 0;
     pop_title = 0;
     pop_for = d;
@@ -2455,9 +2571,71 @@ static void drawer(uint8_t d)
         item_s(sess_n ? A_SESSION : A_NONE, 0, "Restore session");
         item_s(sess_n ? A_DISCARD : A_NONE, 0, "Discard session");
     }
+}
+
+static void drawer(uint8_t d)
+{
+    close_popup();
+    drawer_items(d);
     rect t = tab_rect(d);
     layout_popup(t.x - 16, 25, 0, 24);
     open_popup(POP_DRAWER);
+}
+
+/* In a frame with nothing to draw and no popup open: one more of the
+ * drawers' pictures made, alone or in its drawer's block; with all made,
+ * every 32 such frames a drawer's items are looked at again. */
+static void idle_icons(void)
+{
+    if (icache_next < IC_NONE) {
+        if (!icache_len[icache_next])
+            icache_make(icache_next);
+        icache_next++;
+        return;
+    }
+    if (dblk_wait) {
+        dblk_wait--;
+        return;
+    }
+    uint8_t d = dblk_d;
+    dblock *b = &dblk[d];
+    drawer_items(d);
+    if (b->n != pop_n || b->sig != items_sig(b->built)) {
+        b->n = pop_n;
+        b->built = b->bad = 0;
+        b->len = 0;
+        b->sig = 0;
+        b->cnt = (v3n){ 0, 0 };
+    }
+    if (b->built < b->n && !b->bad) {
+        /* The item's picture copied from the pictures made alone, moved
+         * to its place in the drawer. */
+        uint8_t i = b->built, ic = item_icon(i);
+        if (ic < IC_NONE && icache_len[ic]) {
+            uint8_t *ptr = v3_ptr, *lim = v3_limit, ov = v3_overflow;
+            v3n keep = nk;
+            int32_t sc = 960 * 16 + DRAWER_ICON_Z;
+            v3_begin((uint8_t *)dblk_buf + b->base + b->len, b->cap - b->len);
+            nk = b->cnt;
+            v3_copy(icache + icache_off[ic] / 4, icache_len[ic], 160 * sc / (960 * 16), (i * 16 + 1) * 16 * sc / (960 * 16), icache_n[ic]);
+            if (v3_overflow || v3_ptr == (uint8_t *)dblk_buf + b->base + b->len)
+                b->bad = 1;
+            b->len = v3_ptr - ((uint8_t *)dblk_buf + b->base);
+            b->cnt = nk;
+            v3_ptr = ptr;
+            v3_limit = lim;
+            v3_overflow = ov;
+            nk = keep;
+        } else if (ic < IC_NONE) {
+            b->bad = 1;
+        }
+        b->built++;
+        b->sig = items_sig(b->built);
+        return;
+    }
+    dblk_d = (d + 1) % DRAWERS;
+    if (!dblk_d)
+        dblk_wait = 32;
 }
 
 static void root_menu(int16_t x, int16_t y)
@@ -3192,6 +3370,8 @@ int main(void)
             draw_backdrop();
         if (draw_dirty)
             draw_all();
+        else if (!pop)
+            idle_icons();
         terse_wait_frame();
     }
 }

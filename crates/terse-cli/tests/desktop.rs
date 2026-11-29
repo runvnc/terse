@@ -94,7 +94,7 @@ fn three() -> String {
 
 #[test]
 fn desktop_image_is_up_to_date() {
-    common::check_up_to_date(DESKTOP, &["desktop/desktop.c"], true, "desktop", 8, &[(2, 0), (3, 0), (4, 0), (8, 0), (9, 0), (10, 0x80)]);
+    common::check_up_to_date(DESKTOP, &["desktop/desktop.c"], true, "desktop", 10, &[(2, 0), (3, 0), (4, 0), (8, 0), (9, 0), (10, 0x80)]);
 }
 
 #[test]
