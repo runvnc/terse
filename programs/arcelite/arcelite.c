@@ -170,9 +170,9 @@ static void apply_display_style(void)
 {
     if (phosphor_mode) {
         vec_style(VEC_STYLE_PHOSPHOR);
-        vec_persistence(110);
+        vec_persistence(74);
         v3_style(VEC_STYLE_PHOSPHOR);
-        v3_persistence(120);
+        v3_persistence(80);
     } else {
         vec_style(VEC_STYLE_CLEAN);
         vec_persistence(0);
