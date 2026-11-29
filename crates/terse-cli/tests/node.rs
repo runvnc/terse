@@ -565,7 +565,7 @@ fn every_message_and_both_pushes() {
     let socket = tmp.path().join("run/node.sock");
     let node = spawn_terse_node(tmp.path(), &socket, &["--relay", &relay]).wait_ready();
     let (mut c, flags) = Client::hello(&socket);
-    assert_eq!(flags, 1, "the reference node answers Find and Lookup");
+    assert_eq!(flags, 3, "the reference node answers Find and Lookup, and Replies");
     let mut req = 1;
     let mut next = || {
         req += 1;
@@ -759,7 +759,7 @@ fn every_message_and_both_pushes() {
     let (st, rest) = v.ask(&msg(0x20, 1, &[&[1], &short(b"")]));
     assert_eq!((st, rest.len()), (3, 1 + rest[0] as usize));
     let (st, rest) = v.ask(&msg(0x20, 2, &[&[0], &short(b"")]));
-    assert_eq!((st, rest), (1, vec![0, 1]));
+    assert_eq!((st, rest), (1, vec![0, 3]));
     assert_eq!(subscriptions(&mut v, 3).len(), 1);
     drop(node);
 }

@@ -339,13 +339,25 @@ pub fn parse_article(text: &str) -> Result<ArticleText, String> {
 }
 
 /// Finds the article an [`ArticleText`] names. By its blob, the entry is
-/// the one of a subscribed feed that `node` holds, if any. By its entry,
+/// the one of a subscribed feed that `node` holds, else of any feed it
+/// stores, if any. By its entry,
 /// the entry is read from the store, else fetched: `node` follows that
 /// feed alone on its relays (and the address's hints) until caught up
 /// (at most 30 s), so give it a node of its own.
 pub fn resolve_article(node: &mut Node, text: &str, say: &mut dyn FnMut(Said)) -> Result<ArticleRef, String> {
     match parse_article(text)? {
-        ArticleText::Blob(blob) => Ok(ArticleRef { blob, entry: node.article_of_blob(&blob).map(|(e, _)| e) }),
+        ArticleText::Blob(blob) => {
+            // A subscribed feed's entry, else any article entry stored here
+            // (the user's own feed, which they need not follow).
+            let entry = node.article_of_blob(&blob).map(|(e, _)| e).or_else(|| {
+                let feeds = node.feed_store().feeds().unwrap_or_default();
+                feeds.iter().find_map(|f| {
+                    let held = node.feed_store().entries(f).unwrap_or_default();
+                    held.into_iter().map(|s| s.entry).find(|e| e.kind == crate::entry::KIND_ARTICLE && e.blob == blob)
+                })
+            });
+            Ok(ArticleRef { blob, entry })
+        }
         ArticleText::Entry { key, hints, seq } => {
             let held = |node: &Node| {
                 let bytes = node.feed_store().get(&key, seq).ok().flatten()?;

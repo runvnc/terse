@@ -5691,8 +5691,7 @@ static void replies_section(void)
     if (!rp_n && rp_st != RP_DONE) {
         doc_paragraph(DOC_START, 0, 6, 0);
         doc_s(rp_st == RP_ASKING  ? "Asking your relays\xE2\x80\xA6"
-              : rp_st == RP_REFUSED ? "Your relays refused to say, or this host does not ask them."
-                                    : "No relay answered.");
+                                    : "No relay answered (or this host does not ask them).");
     } else {
         if (!mine) {
             doc_paragraph(DOC_START, 0, 6, 0);
@@ -5858,7 +5857,7 @@ static void write_done(uint8_t status)
         tb_s("The Publish page is open (F10): choose your reply's file there");
         say(C_OK);
     } else {
-        tb_s("No Publish page on this host: use terse feed publish --reply-to with this article");
+        tb_s("No Publish page here: use terse feed publish --reply-to");
         say(C_INFO);
     }
 }

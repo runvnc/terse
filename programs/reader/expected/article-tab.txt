@@ -28,7 +28,7 @@
 
 
  Link 1: terse:2c3d70…77a524  (an article)   Enter: open
--- page: height 336, scroll 0 (stored 0), region 64 0 512 464 --
+-- page: height 454, scroll 0 (stored 0), region 64 0 512 464 --
    14  33     0   sans26b |Links
    53  15     0   sans12 |Alice (66be7e…0c473a)  ·  #13  ·  2026-11-17 20:10 UTC  ·  504 bytes
    78   8     0  -- rule --
@@ -42,3 +42,7 @@
   279  19     0   sans15 |240 and
   298  19     0   sans15 |xterse:2c3d7071c5ceb3c3826793ebf5a68e97e4aa99a5b08d11e20c3ba7805d77a
   317  19     0   sans15 |524
+  360   8     0  -- rule --
+  378  22     0   sans17b |Replies
+  406  17     0   sans13 |No relay answered (or this host does not ask them).
+  437  17     0   sans13 |R: write a reply, on the host's Publish page

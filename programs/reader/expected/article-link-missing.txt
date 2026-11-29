@@ -27,7 +27,7 @@
 
 
 
-                         Tab link  Enter follow  ↑↓ PgUp PgDn  Esc/← back
+                R reply  Tab link  Enter follow  ↑↓ PgUp PgDn  Esc/← back
 -- page: height 144, scroll 0 (stored 0), region 64 0 512 464 --
    14  33     0   sans26b |a5a09d…1b035c
    53  15     0   sans12 |terse:a5a09d…1b035c  ·  not in your timeline

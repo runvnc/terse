@@ -27,8 +27,8 @@
 
 
 
- 82%                     Tab link  Enter follow  ↑↓ PgUp PgDn  Esc/← back
--- page: height 4129, scroll 3022 (stored 3022), region 64 0 512 464 --
+ 79%            R reply  Tab link  Enter follow  ↑↓ PgUp PgDn  Esc/← back
+-- page: height 4247, scroll 3022 (stored 3022), region 64 0 512 464 --
  3004  19     0   sans15 |two bread winter they their what your out just people be where the
  3023  19     0   sans15 |do for winter was been she. Its about kitchen she in two the an has
  3042  19     0   sans15 |be just machine

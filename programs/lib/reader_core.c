@@ -379,6 +379,37 @@ uint8_t rc_poll(rc_store *s)
             chg |= RC_CHG_ARTICLE;
         }
     }
+    if (s->pend_rp && s->req_rp.status != STATUS_PENDING) {
+        s->pend_rp = 0;
+        /* For an article no longer shown: the one shown is asked for next. */
+        if (memcmp(s->req_rp.id, s->cur_art.blob, 32)) {
+            s->rp_want = 1;
+        } else if (s->req_rp.status == STATUS_DONE) {
+            uint32_t at = s->rp_used, end = s->rp_used + s->req_rp.length;
+            while (at < end && s->rp_n < RC_RP_MAX) {
+                s->rp_at[s->rp_n++] = (uint16_t)at;
+                at += 1u + s->rp_buf[at];
+            }
+            s->rp_used = (uint16_t)at;
+            s->rp_more = content_replies_has_more(&s->req_rp) && s->rp_n < RC_RP_MAX && RC_RP_CAP - s->rp_used >= 232;
+            s->rp_state = 2;
+        } else if (s->rp_page) {
+            s->rp_more = 0;
+            s->rp_state = 2;
+        } else {
+            s->rp_state = s->req_rp.status == STATUS_REFUSED ? 4 : 3;
+        }
+        chg |= RC_CHG_ARTICLE;
+    }
+    if (s->pend_ir && s->req_ir.status != STATUS_PENDING) {
+        s->pend_ir = 0;
+        if (memcmp(s->req_ir.id, s->cur_art.reply_to, 32))
+            s->ir_want = s->cur_art.is_reply;
+        else
+            s->ir_found = s->req_ir.status == STATUS_DONE && s->req_ir.length > RC_R_TITLE;
+        chg |= RC_CHG_ARTICLE;
+    }
+    rc_replies_issue(s);
     if (s->pend_sf && s->req_sf.status != STATUS_PENDING) {
         s->pend_sf = 0;
         s->sf_loading = 0;
@@ -407,7 +438,9 @@ uint8_t rc_poll(rc_store *s)
                 s->mut_kind = 6;
                 const char *t = s->pub_title_len ? s->pub_title : "Soft Reader Article";
                 uint8_t tl = s->pub_title_len ? s->pub_title_len : 19;
-                if (content_publish(&s->req_mut, s->pub_blob, t, tl))
+                /* A reply: its reply-to follows the title (SPEC §content.feeds). */
+                if (s->pub_is_reply ? content_publish_reply(&s->req_mut, s->pub_blob, s->pub_title, s->pub_title_len)
+                                    : content_publish(&s->req_mut, s->pub_blob, t, tl))
                     s->pend_mut = 1;
                 return chg;
             }
@@ -416,7 +449,7 @@ uint8_t rc_poll(rc_store *s)
             else if (s->mut_kind == 2) ok_msg = "Unsubscribed from feed";
             else if (s->mut_kind == 3) ok_msg = "Nickname updated";
             else if (s->mut_kind == 4) ok_msg = "Public profile published";
-            else if (s->mut_kind == 6) ok_msg = "Article published";
+            else if (s->mut_kind == 6) ok_msg = s->pub_is_reply ? "Reply published" : "Article published";
             set_status(s, 0, ok_msg);
             rc_refresh_all(s);
         } else if (st == STATUS_REFUSED) {
@@ -437,7 +470,7 @@ const uint8_t *rc_feed_name(const rc_store *s, const uint8_t *key, uint8_t *len,
     for (uint16_t i = 0; i < s->nm_n; i++) {
         const uint8_t *r = s->nm_buf + s->nm_at[i];
         if (memcmp(r + 2, key, 32) == 0) {
-            *len = (uint8_t)(r[0] - 34);
+            *len = (uint8_t)(r[0] - 33);
             if (is_nick) *is_nick = r[1] & NAME_NICKNAME;
             return r + 34;
         }
@@ -477,6 +510,71 @@ uint8_t rc_is_subscribed(const rc_store *s, const uint8_t *key)
 
 /* --- Article loading & back stack --- */
 
+void rc_ref_from_record(rc_article_ref *ref, const uint8_t *r)
+{
+    memset(ref, 0, sizeof(*ref));
+    memcpy(ref->blob, rc_rec_blob(r), 32);
+    memcpy(ref->feed, rc_rec_feed(r), 32);
+    ref->seq = rc_rec_seq(r);
+    ref->time = rc_rec_time(r);
+    ref->size = rc_rec_size(r);
+    ref->has_meta = 1;
+    memcpy(ref->reply_to, r + RC_R_REPLY, 32);
+    for (uint8_t k = 0; k < 32; k++)
+        ref->is_reply |= ref->reply_to[k];
+    ref->is_reply = ref->is_reply != 0 && r[RC_R_KIND] == ENTRY_ARTICLE;
+    uint8_t tlen;
+    const uint8_t *tp = rc_rec_title(r, &tlen);
+    rc_sb sb;
+    rc_sb_init(&sb, ref->title, sizeof(ref->title));
+    rc_sb_clean_line(&sb, tp, tlen);
+}
+
+/* --- Replies (NETWORK 4.10) --- */
+
+uint8_t rc_followed(const rc_store *s, const uint8_t *key)
+{
+    return rc_is_subscribed(s, key) || (s->has_id && memcmp(s->own_key, key, 32) == 0);
+}
+
+void rc_replies_issue(rc_store *s)
+{
+    if (s->rp_want && !s->pend_rp) {
+        uint8_t h;
+        if (s->rp_page) {
+            uint32_t room = RC_RP_CAP - s->rp_used;
+            s->req_rp.addr = (uint32_t)(s->rp_buf + s->rp_used);
+            s->req_rp.length = room < 4096u ? room : 4096u;
+            h = (uint8_t)content_submit(&s->req_rp);
+        } else {
+            h = (uint8_t)content_replies(&s->req_rp, s->cur_art.blob, s->rp_buf, 4096u);
+        }
+        if (h) {
+            s->pend_rp = 1;
+            s->rp_want = 0;
+        }
+    }
+    if (s->ir_want && !s->pend_ir && content_article(&s->req_ir, s->cur_art.reply_to, s->ir_buf, sizeof(s->ir_buf))) {
+        s->pend_ir = 1;
+        s->ir_want = 0;
+    }
+}
+
+void rc_replies_more(rc_store *s)
+{
+    if (s->rp_more && !s->pend_rp && !s->rp_want) {
+        s->rp_page = 1;
+        s->rp_want = 1;
+        s->rp_state = 1;
+        rc_replies_issue(s);
+    }
+}
+
+void rc_replies_toggle_others(rc_store *s)
+{
+    s->rp_others = !s->rp_others;
+}
+
 void rc_open_article(rc_store *s, const rc_article_ref *ref, uint8_t push_back, int32_t prev_scroll)
 {
     if (push_back && s->art_state != 0) {
@@ -494,6 +592,15 @@ void rc_open_article(rc_store *s, const rc_article_ref *ref, uint8_t push_back, 
     s->art_total_size = ref->size;
     s->link_n = 0;
     s->art_state = 1;
+    /* Its replies, and the article it replies to (asked once the
+     * requests in hand, if any, are in). */
+    s->rp_state = 1;
+    s->rp_want = 1;
+    s->rp_n = s->rp_more = s->rp_others = s->rp_page = 0;
+    s->rp_used = 0;
+    s->ir_found = 0;
+    s->ir_want = ref->is_reply;
+    rc_replies_issue(s);
     if (content_get(&s->req_art, s->cur_art.blob, 0, 16384u, s->art_buf))
         s->pend_art = 1;
     else {
@@ -514,16 +621,7 @@ void rc_open_blob_id(rc_store *s, const uint8_t blob[32], const char *fallback_t
     for (uint16_t i = 0; i < s->tl_n; i++) {
         const uint8_t *r = s->tl_buf + s->tl_at[i];
         if (memcmp(rc_rec_blob(r), blob, 32) == 0) {
-            memcpy(ref.feed, rc_rec_feed(r), 32);
-            ref.seq = rc_rec_seq(r);
-            ref.time = rc_rec_time(r);
-            ref.size = rc_rec_size(r);
-            ref.has_meta = 1;
-            uint8_t tlen;
-            const uint8_t *tp = rc_rec_title(r, &tlen);
-            rc_sb sb;
-            rc_sb_init(&sb, ref.title, sizeof(ref.title));
-            rc_sb_clean_line(&sb, tp, tlen);
+            rc_ref_from_record(&ref, r);
             rc_open_article(s, &ref, push_back, prev_scroll);
             return;
         }
@@ -688,6 +786,7 @@ void rc_publish_article(rc_store *s, const char *title, uint8_t title_len,
     memcpy(s->pub_title, title, title_len);
     s->pub_title[title_len] = 0;
     s->pub_title_len = title_len;
+    s->pub_is_reply = 0;
 
     static char md[2048];
     uint32_t n = 0;
@@ -704,6 +803,16 @@ void rc_publish_article(rc_store *s, const char *title, uint8_t title_len,
         s->pend_mut = 1;
     else
         set_status(s, 1, "Could not store article");
+}
+
+void rc_publish_reply(rc_store *s, const char *title, uint8_t title_len,
+                      const char *body, uint32_t body_len, const uint8_t reply_to[32])
+{
+    rc_publish_article(s, title, title_len, body, body_len);
+    if (s->mut_kind == 5 && s->pend_mut) {
+        memcpy(s->pub_title + s->pub_title_len, reply_to, 32);
+        s->pub_is_reply = 1;
+    }
 }
 
 /* --- Themeable ARTICLE.md -> Device 7 Page Compiler --- */
@@ -869,6 +978,117 @@ static void emit_inline(rc_store *s, const uint8_t *p, uint32_t n, const rc_arti
         doc_text(p + run, i - run);
 }
 
+/* A link the core adds (kind, extra[0]) around `text`. */
+static void core_link(rc_store *s, uint8_t kind, uint8_t index, const char *text, uint32_t n,
+                      const rc_article_theme *th, uint16_t active_link, const uint8_t *after)
+{
+    uint16_t aid = 0;
+    if (s->link_n < RC_MAX_LINKS) {
+        memset(&s->links[s->link_n], 0, sizeof(rc_link));
+        s->links[s->link_n].kind = kind;
+        s->links[s->link_n].extra[0] = index;
+        aid = ++s->link_n;
+    }
+    if (aid) doc_anchor(aid);
+    doc_rgb(aid && aid == active_link ? th->link_active : th->link);
+    doc_text(text, n);
+    if (aid) doc_anchor(0);
+    doc_rgb(after);
+}
+
+/* The replies of followed feeds (mine) or the others': each its title, a
+ * link, then its feed and date. */
+static void replies_list(rc_store *s, uint8_t mine, const rc_article_theme *th, uint16_t active_link)
+{
+    for (uint8_t i = 0; i < s->rp_n && !doc_overflow; i++) {
+        const uint8_t *r = s->rp_buf + s->rp_at[i];
+        if (rc_followed(s, rc_rec_feed(r)) != mine)
+            continue;
+        char line[200];
+        rc_sb sb;
+        uint8_t tlen;
+        const uint8_t *tp = rc_rec_title(r, &tlen);
+        rc_sb_init(&sb, line, sizeof(line));
+        rc_sb_clean_line(&sb, tp, tlen);
+        if (!sb.len) rc_sb_s(&sb, "Untitled");
+        doc_paragraph(DOC_START, 10, 8, 0);
+        doc_font(DOC_SANS, 0);
+        doc_size(14);
+        core_link(s, RC_LINK_REPLY, i, line, sb.len, th, active_link, th->meta);
+        rc_sb_init(&sb, line, sizeof(line));
+        rc_sb_s(&sb, "\n");
+        rc_sb_feed(&sb, s, rc_rec_feed(r));
+        rc_sb_s(&sb, "  \xC2\xB7  ");
+        rc_sb_date(&sb, rc_rec_time(r));
+        doc_size(12);
+        doc_text(line, sb.len);
+    }
+}
+
+/* Under the article: "Replies (n)", those of followed feeds, "From others
+ * (m)" (shown on request: anyone can reply to anything), "More replies". */
+static void replies_section(rc_store *s, const rc_article_theme *th, uint16_t active_link)
+{
+    uint8_t mine = 0;
+    char line[64];
+    rc_sb sb;
+    for (uint8_t i = 0; i < s->rp_n; i++)
+        mine += rc_followed(s, rc_rec_feed(s->rp_buf + s->rp_at[i]));
+    doc_paragraph(DOC_START, 0, 18, 0);
+    doc_rgb(th->rule);
+    doc_rule();
+    doc_paragraph(DOC_START, 0, 8, 0);
+    doc_font(DOC_SANS, DOC_BOLD);
+    doc_size(16);
+    doc_rgb(th->heading);
+    rc_sb_init(&sb, line, sizeof(line));
+    rc_sb_s(&sb, "Replies");
+    if (s->rp_n || s->rp_state == 2) {
+        rc_sb_s(&sb, " (");
+        rc_sb_u32(&sb, s->rp_n);
+        rc_sb_s(&sb, s->rp_more ? "+)" : ")");
+    }
+    doc_text(line, sb.len);
+    doc_font(DOC_SANS, 0);
+    doc_size(12);
+    doc_rgb(th->meta);
+    if (!s->rp_n && s->rp_state != 2) {
+        doc_paragraph(DOC_START, 0, 6, 0);
+        doc_str(s->rp_state == 1   ? "Asking your relays\xE2\x80\xA6"
+                                   : "No relay answered (or this host does not ask them).");
+    } else {
+        if (!mine) {
+            doc_paragraph(DOC_START, 0, 6, 0);
+            doc_str(s->rp_n ? "None from the feeds you follow." : "None yet.");
+        }
+        replies_list(s, 1, th, active_link);
+        if (s->rp_n > mine) {
+            doc_paragraph(DOC_START, 0, 12, 0);
+            doc_size(14);
+            rc_sb_init(&sb, line, sizeof(line));
+            rc_sb_s(&sb, "From others (");
+            rc_sb_u32(&sb, s->rp_n - mine);
+            rc_sb_s(&sb, ")");
+            core_link(s, RC_LINK_OTHERS, 0, line, sb.len, th, active_link, th->meta);
+            doc_size(12);
+            doc_str(s->rp_others ? "  \xC2\xB7  O hides them" : "  \xC2\xB7  feeds you do not follow: O shows them");
+            if (s->rp_others)
+                replies_list(s, 0, th, active_link);
+        }
+        if (s->rp_state == 1 || s->rp_more) {
+            doc_paragraph(DOC_START, 0, 10, 0);
+            doc_size(12);
+            if (s->rp_state == 1)
+                doc_str("Asking your relays for more\xE2\x80\xA6");
+            else
+                core_link(s, RC_LINK_MORE, 0, "More replies", 12, th, active_link, th->meta);
+        }
+    }
+    doc_paragraph(DOC_START, 0, 12, 0);
+    doc_size(12);
+    doc_str("R: write a reply");
+}
+
 uint32_t rc_compile_article(rc_store *s, uint8_t *doc_buf, uint32_t doc_cap,
                             const rc_article_theme *th, uint16_t active_link)
 {
@@ -897,6 +1117,40 @@ uint32_t rc_compile_article(rc_store *s, uint8_t *doc_buf, uint32_t doc_cap,
         doc_size(12);
         doc_rgb(th->meta);
         doc_text(meta, sb.len);
+    }
+
+    /* NETWORK 4.10: what it replies to, a link to it. */
+    if (s->cur_art.is_reply) {
+        char line[200];
+        rc_sb sb;
+        rc_sb_init(&sb, line, sizeof(line));
+        if (s->ir_found && memcmp(s->ir_buf + RC_R_BLOB, s->cur_art.reply_to, 32) == 0) {
+            uint8_t tlen;
+            const uint8_t *tp = rc_rec_title(s->ir_buf, &tlen);
+            rc_sb_s(&sb, "\xE2\x80\x9C");
+            rc_sb_clean_line(&sb, tp, tlen);
+            rc_sb_s(&sb, "\xE2\x80\x9D by ");
+            rc_sb_feed(&sb, s, rc_rec_feed(s->ir_buf));
+        } else {
+            rc_sb_s(&sb, "terse:");
+            rc_sb_short_key(&sb, s->cur_art.reply_to);
+        }
+        doc_paragraph(DOC_START, 0, 4, 0);
+        doc_font(DOC_SANS, 0);
+        doc_size(12);
+        doc_rgb(th->meta);
+        doc_str("In reply to ");
+        uint16_t aid = 0;
+        if (s->link_n < RC_MAX_LINKS) {
+            memset(&s->links[s->link_n], 0, sizeof(rc_link));
+            s->links[s->link_n].kind = RC_LINK_BLOB;
+            memcpy(s->links[s->link_n].id, s->cur_art.reply_to, 32);
+            aid = ++s->link_n;
+        }
+        if (aid) doc_anchor(aid);
+        doc_rgb(aid && aid == active_link ? th->link_active : th->link);
+        doc_text(line, sb.len);
+        if (aid) doc_anchor(0);
     }
 
     doc_rgb(th->rule);
@@ -1023,6 +1277,7 @@ uint32_t rc_compile_article(rc_store *s, uint8_t *doc_buf, uint32_t doc_cap,
         prev_item = 0;
     }
 
+    replies_section(s, th, active_link);
     doc_end();
     return doc_length(doc_buf);
 }

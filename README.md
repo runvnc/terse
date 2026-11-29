@@ -1625,13 +1625,16 @@ line with the feed's name, short key and date, or "None from the feeds you follo
 then the link **From others (m)**: the replies of feeds you do not follow are kept
 folded, and O (or Enter or a click on the link) shows them, O again hides them, since
 anyone can reply to anything; **More replies** when the relays have more (the block
-submitted again for the next page); and **Write a reply (R)**: R, or Enter on it,
+submitted again for the next page); and a note that **R** writes a reply: R
 opens the host's F10 Publish page with "In reply to" filled in with this article's
 link (op 15h), where you choose the text file of your reply, preview it and publish
 it. The reader itself cannot write text; publishing goes through the host's screen
 and your confirmation. On a host without those screens (headless `terse run`, a
 reader-only host) the status row says to use `terse feed publish --reply-to
-terse:<id>` instead. The article view's key hints include "R reply".
+terse:<id>` instead. The article view's key hints include "R reply". The soft-reader (`programs/soft-reader`) shows the same
+replies section (from `programs/lib/reader_core`, with O and the links alike); its R
+opens its own Compose modal as a reply ("Re: " and the title to start with), which it
+publishes with the content device's publish in reply, after the host asks you.
 
 The document is built over several frames (at most about 80,000 units of work a
 frame) and submitted after the first frame's share, then whole when it is complete,

@@ -7,11 +7,11 @@ A reply is an ordinary article in your own feed that says which article it answe
 Open an article in the reader. Under its text the reader lists the replies your relays hold, asked for as the article opens:
 
 ```text
-Replies (3)
-Same here, from the choir
-Ana (73670a…a9ee5f)  ·  2026-11-23 09:12
-From others (2)
-Write a reply (R)
+Replies (2)
+Re: Welcome
+0b513a…e39f2d  ·  2026-11-17 18:20
+From others (1)  ·  feeds you do not follow: O shows them
+R: write a reply, on the host's Publish page
 ```
 
 First come the replies from the feeds you follow, and your own, each with its title and a line with the feed's name, short key and date. Tab reaches each title; Enter or a click opens it, and Esc comes back. When none of those has replied, the line says "None from the feeds you follow."
@@ -23,7 +23,7 @@ An article that is itself a reply starts with a line saying what it answers, suc
 ## Write one from the reader
 
 - Write your reply as a text file, as for any article, and save it in your documents folder.
-- In the article you answer, press R (or Enter on "Write a reply"). The window's own Publish page opens (F10), with "In reply to" already filled in with that article's link.
+- In the article you answer, press R. The window's own Publish page opens (F10), with "In reply to" already filled in with that article's link.
 - "Choose a file…", Enter on your file. The preview starts with "In reply to" and the article's title and feed.
 - P, then Y: the window asks "Publish the reply …?", and it is published, signed with your key.
 

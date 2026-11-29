@@ -501,7 +501,16 @@ fn reader_shows(text: &[u8]) -> Vec<String> {
         let n: u16 = s.trim_start().strip_prefix("Link ").and_then(|x| x.split(':').next()).and_then(|x| x.parse().ok()).unwrap_or(0);
         links.insert(n, status_target(&s));
     }
-    let ps = r.paragraphs();
+    let mut ps = r.paragraphs();
+    // The replies section under the article (NETWORK 4.10), after its own
+    // rule, is not the article.
+    let text = |p: &Paragraph| p.runs.iter().map(|r| r.text.as_str()).collect::<String>();
+    if let Some(at) = ps.iter().rposition(|p| text(p) == "Replies" || text(p).starts_with("Replies (")) {
+        ps.truncate(at);
+        while ps.last().is_some_and(|p| p.rule.is_some() || (p.runs.is_empty() && p.table.is_none() && p.figure.is_none())) {
+            ps.pop();
+        }
+    }
     let fg = [218, 218, 218];
     reader_view(&ps, fg, &links)
 }
@@ -549,7 +558,8 @@ fn relay_session_matches_the_relay() {
     let relay = std::sync::Arc::new(terse_relay::Relay::new(BlobStore::open(store.path(), None).unwrap(), terse_relay::DEFAULT_FEED_CAP));
     let listener = TcpListener::bind("127.0.0.1:0").unwrap();
     let addr = listener.local_addr().unwrap();
-    std::thread::spawn(move || terse_relay::serve(listener, relay));
+    let served = relay.clone();
+    std::thread::spawn(move || terse_relay::serve(listener, served));
     let connect = || {
         let stream = TcpStream::connect(addr).unwrap();
         stream.set_read_timeout(Some(Duration::from_secs(5))).unwrap();
@@ -568,6 +578,9 @@ fn relay_session_matches_the_relay() {
         let bytes: Vec<u8> = (0..hex.len()).step_by(2).map(|i| u8::from_str_radix(&hex[i..i + 2], 16).unwrap()).collect();
         match dir {
             "c>" => {
+                // A second between requests: the session's finds, lookups and
+                // replies stay within the relay's allowance (4 a second).
+                relay.advance_clock(Duration::from_secs(1));
                 ws.send(tungstenite::Message::binary(bytes)).unwrap();
                 sent += 1;
             }

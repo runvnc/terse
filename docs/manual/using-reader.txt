@@ -77,7 +77,7 @@ Under the article, "Replies (n)": the replies your relays hold, asked for when t
 - the replies from the feeds you follow and your own, each a title (a link: Enter or a click opens it, Esc comes back) and a line with the feed's name, short key and date; with none, "None from the feeds you follow.";
 - "From others (m)", a link: the replies from feeds you do not follow, folded. O, or Enter or a click on it, shows them in the same form; O again hides them. Anyone can reply to anything, so these are not shown unasked;
 - "More replies", a link, when the relays have more: Enter adds the next page;
-- "Write a reply (R)", a link: R, or Enter on it, opens the window's own Publish page (F10) with "In reply to" filled in with this article's link. Choose the text file of your reply there, preview it and publish it. The reader cannot write text itself; publishing always goes through the window's screen and your Y.
+- "R: write a reply", a note: R opens the window's own Publish page (F10) with "In reply to" filled in with this article's link. Choose the text file of your reply there, preview it and publish it. The reader cannot write text itself; publishing always goes through the window's screen and your Y.
 
 On a host without those screens (headless `terse run`, or a host that only reads) R does not open anything, and the status row says to use `terse feed publish <file> --title <t> --reply-to terse:<id>` instead.
 

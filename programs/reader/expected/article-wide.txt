@@ -27,10 +27,14 @@
 
 
 
-                         Tab link  Enter follow  ↑↓ PgUp PgDn  Esc/← back
--- page: height 275, scroll 0 (stored 0), region 64 0 512 464 --
+                R reply  Tab link  Enter follow  ↑↓ PgUp PgDn  Esc/← back
+-- page: height 393, scroll 0 (stored 0), region 64 0 512 464 --
    14  33     0   sans26b |A wide figure
    53  15     0   sans12 |66be7e…0c473a  ·  #1  ·  2026-11-17 18:10 UTC  ·  95 bytes
    78   8     0  -- rule --
    96  19     0   sans15 |Wide:
   125 150     0  -- figure 512x150 --
+  299   8     0  -- rule --
+  317  22     0   sans17b |Replies
+  345  17     0   sans13 |No relay answered (or this host does not ask them).
+  376  17     0   sans13 |R: write a reply, on the host's Publish page

@@ -27,8 +27,8 @@
 
 
 
-                         Tab link  Enter follow  ↑↓ PgUp PgDn  Esc/← back
--- page: height 316, scroll 0 (stored 0), region 64 0 512 464 --
+                R reply  Tab link  Enter follow  ↑↓ PgUp PgDn  Esc/← back
+-- page: height 434, scroll 0 (stored 0), region 64 0 512 464 --
    14  33     0   sans26b |Tersenet
    53  15     0   sans12 |terse:63f3eb…54b5af  ·  not in your timeline  ·  694 bytes
    78   8     0  -- rule --
@@ -42,3 +42,7 @@
   239  19     0   sans15 |[Install and try Tersenet]{1}
   268  19     0   sans15 |[Write your own Tersenet reader]{2}
   297  19     0   sans15 |[Contents]{3}
+  340   8     0  -- rule --
+  358  22     0   sans17b |Replies
+  386  17     0   sans13 |No relay answered (or this host does not ask them).
+  417  17     0   sans13 |R: write a reply, on the host's Publish page

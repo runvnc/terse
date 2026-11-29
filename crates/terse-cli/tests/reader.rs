@@ -972,7 +972,7 @@ fn publish_a_test_article() {
     assert!(text.contains("This is a test article, published from the Tersenet reader"), "{text}");
     assert!(text.contains("[the manual]{1}"), "{text}");
     assert!(text.contains("Some shape\n") && text.contains("• and a figure:\n"), "{text}");
-    assert!(text.replace('\n', " ").trim_end().ends_with("which opens when pressed."), "not cut: {text}");
+    assert!(body_text(&text).replace('\n', " ").trim_end().ends_with("which opens when pressed."), "not cut: {text}");
     let figs = figures(&run);
     assert_eq!(figs.len(), 1, "{}", run.view());
     assert_eq!((figs[0].width, figs[0].height), (120, 32));
@@ -1083,8 +1083,8 @@ fn mixed_languages() {
     assert!(run.page_text().starts_with("Tea in three languages"));
     assert!(view.contains("日本では、緑茶は毎日の生活に欠かせない飲み物です。"));
     assert!(view.contains("الشاي جزء أساسي"));
-    assert!(run.layout().height <= RECT.3 as u32);
-    assert_eq!(run.pct(), None, "it fits: no position: {}", run.status());
+    // The article fits; its replies section (NETWORK 4.10) follows it.
+    assert!(run.page_text().contains("Replies\nNo relay answered"), "{}", run.page_text());
 }
 
 #[test]
@@ -1751,7 +1751,7 @@ fn figure_frames() {
     let figs = figures(&run);
     assert_eq!(figs.len(), 1);
     all_drawn(&figs[0]);
-    assert!(run.page_text().ends_with("After the chart.\n"), "{}", run.page_text());
+    assert!(body_text(&run.page_text()).ends_with("After the chart.\n"), "{}", run.page_text());
     let (worst, waited) = run.busiest();
     assert!(waited);
     let article: Vec<u32> = run.submits.iter().copied().filter(|&f| f > 12).collect();
@@ -2062,7 +2062,7 @@ fn replies_followed_and_others() {
     // R: no Publish page on a headless host.
     run.press("r");
     run.frames(2);
-    assert_eq!(run.status(), " No Publish page on this host: use terse feed publish --reply-to with this article");
+    assert_eq!(run.status(), " No Publish page here: use terse feed publish --reply-to");
 
     // Tab to bob's reply, Enter: it opens, in reply to "Welcome".
     run.press("tab");
@@ -2103,7 +2103,17 @@ fn reply_to_an_article_not_held() {
     let text = run.page_text();
     let id = to_hex(&blob_id(b"elsewhere"));
     assert!(text.contains(&format!("In reply to [terse:{}…{}]{{1}}\n", &id[..6], &id[58..])), "{text}");
-    assert!(text.contains("Replies\nNo relay answered.\n"), "no relay here: {text}");
+    assert!(text.contains("Replies\nNo relay answered (or this host does not ask them).\n"), "no relay here: {text}");
+}
+
+/// An article's text without the replies section under it (NETWORK 4.10).
+fn body_text(text: &str) -> String {
+    let cut = ["\nReplies\n", "\nReplies ("].iter().filter_map(|m| text.find(m)).min();
+    match cut {
+        // The lines before the section's rule.
+        Some(at) => format!("{}\n", text[..at].trim_end_matches('\n')),
+        None => text.to_string(),
+    }
 }
 
 /// A relay serving a copy of the fixture's store, on an ephemeral port.
@@ -3058,7 +3068,11 @@ fn tables_and_code_spans() {
     golden("article-tables", &run.view());
     let doc = run.machine.page().unwrap().document().unwrap();
     let ps = parse(doc);
-    let text: Vec<_> = ps.iter().filter(|p| p.has_text()).map(|p| runs(&p.runs)).collect();
+    let mut text: Vec<_> = ps.iter().filter(|p| p.has_text()).map(|p| runs(&p.runs)).collect();
+    // The replies section under the article (NETWORK 4.10) is not its text.
+    if let Some(at) = text.iter().position(|p| p.first().is_some_and(|r| r.0 == "Replies" || r.0.starts_with("Replies ("))) {
+        text.truncate(at);
+    }
     // The title is the entry's; then the details line, then the paragraph.
     let para = &text[2];
     let mono: Vec<&str> = para.iter().filter(|r| r.1 == 2).map(|r| r.0.as_str()).collect();
