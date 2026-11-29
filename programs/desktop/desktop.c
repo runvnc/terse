@@ -62,7 +62,7 @@
 #include "manual_id.h"
 
 #define BUDGET 125000u
-#define MAX_PROGS 16
+#define MAX_PROGS 20
 #define MAX_FEED_PROGS 12
 #define MAX_NAMES 16
 

@@ -105,7 +105,8 @@ PROGRAMS
 [soft-reader]{109}
 [stillwind]{110}
 [arcelite]{111}
-[crash]{112}
+[lowbell]{112}
+[crash]{113}
 MACHINES
 [1  hello]{1}[  exited 0]{1}
 [2  crash]{2}[  faulted]{2}
