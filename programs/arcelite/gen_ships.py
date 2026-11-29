@@ -54,6 +54,7 @@ def vidc_rgb(c):
 
 all_verts = []
 all_tris = []
+all_emasks = []
 models = []
 
 def outward_normal(p0, p1, p2):
@@ -130,12 +131,38 @@ for idx, name in enumerate(names):
                     lifted_verts.add(vi)
         new_fcs.append((a, b, c, col))
 
+    # Compute 3-bit wireframe edge visibility mask per triangle: hide internal
+    # triangulation diagonals shared by two coplanar same-colour triangles so
+    # quads/polygons draw cleanly in phosphor hidden-line vector mode.
+    edge_owners = {}
+    for fi, (a, b, c, col) in enumerate(new_fcs):
+        n = tri_normals[fi]
+        for ek, (u, v) in enumerate(((a, b), (b, c), (c, a))):
+            key = (u, v) if u < v else (v, u)
+            edge_owners.setdefault(key, []).append((fi, n, col))
+
     v_off = len(all_verts)
     for p in pts:
         all_verts.append((p[0], p[1], p[2]))
     t_off = len(all_tris)
-    for tri in new_fcs:
+    for fi, tri in enumerate(new_fcs):
+        a, b, c, col = tri
+        n = tri_normals[fi]
+        mask = 0
+        for ek, (u, v) in enumerate(((a, b), (b, c), (c, a))):
+            key = (u, v) if u < v else (v, u)
+            owners = edge_owners[key]
+            # Hide internal diagonal if shared with a coplanar same-colour triangle.
+            is_diag = False
+            if n is not None and len(owners) >= 2:
+                for (ofi, on, ocol) in owners:
+                    if ofi != fi and on is not None and ocol == col and (n[0]*on[0] + n[1]*on[1] + n[2]*on[2]) > 0.985:
+                        is_diag = True
+                        break
+            if not is_diag:
+                mask |= (1 << ek)
         all_tris.append(tri)
+        all_emasks.append(mask)
     models.append((name, v_off, len(pts), t_off, len(new_fcs), rad))
 
 with open(OUT, "w") as out:
@@ -170,6 +197,13 @@ with open(OUT, "w") as out:
     for i, (a, b, c, col) in enumerate(all_tris):
         out.write(f"    {{{a},{b},{c},{col}}},")
         if (i & 7) == 7:
+            out.write("\n")
+    out.write("\n};\n\n")
+
+    out.write(f"static const uint8_t arc_emasks[{len(all_emasks)}] = {{\n")
+    for i, em in enumerate(all_emasks):
+        out.write(f"{em},")
+        if (i & 31) == 31:
             out.write("\n")
     out.write("\n};\n\n")
 

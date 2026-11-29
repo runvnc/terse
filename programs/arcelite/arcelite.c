@@ -28,6 +28,7 @@
 #define KEY_U     0x18
 #define KEY_V     0x19
 #define KEY_W     0x1A
+#define KEY_P     0x13
 #define KEY_X     0x1B
 #define KEY_Z     0x1D
 #define KEY_1     0x1E
@@ -163,6 +164,22 @@ static int32_t sun_pos[3];
 static uint8_t  screen = SCR_TITLE;
 static uint8_t  docked = 1;
 static uint8_t  wireframe_mode = 0; /* W key toggles wireframe edges */
+static uint8_t  phosphor_mode  = 0; /* P key toggles glowing hidden-line vector phosphor mode */
+
+static void apply_display_style(void)
+{
+    if (phosphor_mode) {
+        vec_style(VEC_STYLE_PHOSPHOR);
+        vec_persistence(145);
+        v3_style(VEC_STYLE_PHOSPHOR);
+        v3_persistence(165);
+    } else {
+        vec_style(VEC_STYLE_CLEAN);
+        vec_persistence(0);
+        v3_style(VEC_STYLE_CLEAN);
+        v3_persistence(0);
+    }
+}
 static uint8_t  dock_auto = 0;      /* C key activates docking computer */
 static uint8_t  ecm_timer = 0;
 static uint8_t  laser_flash = 0;
@@ -888,18 +905,28 @@ static void emit_model_3d(uint8_t mdl_idx, const int32_t mat[9], const int32_t p
         if (nx * ex + ny * ey + nz * ez <= 0) continue;
 
         if (col != last_col) {
-            v3_colour(vidc_rgb[col][0], vidc_rgb[col][1], vidc_rgb[col][2], 255);
+            uint8_t cr = vidc_rgb[col][0], cg = vidc_rgb[col][1], cb = vidc_rgb[col][2];
+            if (phosphor_mode) {
+                /* Boost dark hull tones so every ship glows vividly on the CRT tube */
+                if (cr < 85 && cg < 85 && cb < 85) { cr += 85; cg += 95; cb += 110; }
+                else {
+                    cr = (uint8_t)(cr > 195 ? 255 : cr + 60);
+                    cg = (uint8_t)(cg > 195 ? 255 : cg + 60);
+                    cb = (uint8_t)(cb > 195 ? 255 : cb + 60);
+                }
+            }
+            v3_colour(cr, cg, cb, 255);
             last_col = col;
         }
         v3_face3(tv[a], tv[b], tv[c]);
         (*faces_left)--;
 
-        if (wireframe_mode) {
-            v3_width(14);
-            v3_move(tv[a][0], tv[a][1], tv[a][2]);
-            v3_line(tv[b][0], tv[b][1], tv[b][2]);
-            v3_line(tv[c][0], tv[c][1], tv[c][2]);
-            v3_line(tv[a][0], tv[a][1], tv[a][2]);
+        if (wireframe_mode || phosphor_mode) {
+            uint8_t em = arc_emasks[m->t_off + i];
+            v3_width(phosphor_mode ? 15 : 14);
+            if (em & 1) { v3_move(tv[a][0], tv[a][1], tv[a][2]); v3_line(tv[b][0], tv[b][1], tv[b][2]); }
+            if (em & 2) { v3_move(tv[b][0], tv[b][1], tv[b][2]); v3_line(tv[c][0], tv[c][1], tv[c][2]); }
+            if (em & 4) { v3_move(tv[c][0], tv[c][1], tv[c][2]); v3_line(tv[a][0], tv[a][1], tv[a][2]); }
         }
     }
 }
@@ -1078,8 +1105,10 @@ static void render_space_frame(void)
     }
 
     /* --- Cockpit Console Panel (y = 320..480) --- */
-    vec_colour(18, 22, 34, 255);
-    vec_move(0, 320 * U); vec_rect(640 * U, 480 * U);
+    if (!phosphor_mode) {
+        vec_colour(18, 22, 34, 255);
+        vec_move(0, 320 * U); vec_rect(640 * U, 480 * U);
+    }
     vec_colour(96, 128, 176, 255);
     vec_width(24);
     vec_move(0, 320 * U); vec_line(640 * U, 320 * U);
@@ -1117,8 +1146,10 @@ static void render_space_frame(void)
     }
 
     /* --- Center 3D Radar Scanner (cx = 320, cy = 408, rx = 112, ry = 46) --- */
-    vec_colour(10, 26, 20, 255);
-    vec_move(208 * U, 360 * U); vec_rect(432 * U, 456 * U);
+    if (!phosphor_mode) {
+        vec_colour(10, 26, 20, 255);
+        vec_move(208 * U, 360 * U); vec_rect(432 * U, 456 * U);
+    }
     vec_colour(50, 155, 95, 255);
     vec_width(18);
     /* Scanner ellipse outline (16-seg) + crosshairs */
@@ -1180,7 +1211,7 @@ static void render_space_frame(void)
     int crl = 0; while (cr[crl]) crl++;
     cr[crl++] = ' '; cr[crl++] = 'C'; cr[crl++] = 'R'; cr[crl] = 0;
     vec_text(216, 8, 3, 18, 95, 235, 130, cr);
-    vec_text(352, 9, 2, 16, 145, 162, 186, "1-8:VIEWS  C:DOCK  H:JUMP  W:WIRE");
+    vec_text(334, 9, 2, 16, 145, 162, 186, "1-8:VIEWS  C:DOCK  H:JUMP  P:GLOW  W:WIRE");
 
     if (toast_timer > 0) {
         toast_timer--;
@@ -1276,9 +1307,10 @@ static void render_title(void)
 
     vec_text_center(48, 6, 26, 255, 224, 96, "ARCHIMEDES ELITE");
     vec_text_center(86, 3, 18, 100, 232, 245, "TERSE32 RV32IMC PORT - 80 SOLID 3D MODELS");
-    vec_text_center(366, 3, 18,  95, 235, 130, "SPACE / ENTER : LAUNCH FROM LAVE");
-    vec_text_center(394, 3, 18, 225, 235, 245, "8 : SHIP ENCYCLOPEDIA (ALL 80 MODELS)");
-    vec_text_center(418, 3, 18, 145, 162, 186, "L : LOAD SAVED COMMANDER JAMESON");
+    vec_text_center(360, 3, 18,  95, 235, 130, "SPACE / ENTER : LAUNCH FROM LAVE");
+    vec_text_center(386, 3, 18, 225, 235, 245, "8 : SHIP ENCYCLOPEDIA (ALL 80 MODELS)");
+    vec_text_center(410, 3, 18, 100, 232, 245, "P : TOGGLE PHOSPHOR VECTOR / SOLID 3D");
+    vec_text_center(434, 2, 16, 145, 162, 186, "L : LOAD SAVED COMMANDER JAMESON");
     vec_end();
     vec_submit_list(v2_buf);
 
@@ -1314,7 +1346,7 @@ static void render_encyclopedia(void)
     fmt_u32(buf, m->v_cnt); vec_text(412, 392, 3, 18, 95, 235, 130, buf);
     vec_text(480, 392, 3, 18, 150, 165, 188, "TRIS:");
     fmt_u32(buf, m->t_cnt); vec_text(542, 392, 3, 18, 95, 235, 130, buf);
-    vec_text_center(448, 2, 16, 145, 162, 186, "LEFT/RIGHT: BROWSE 80 MODELS   W: WIREFRAME   1: LAUNCH   ESC: BACK");
+    vec_text_center(448, 2, 16, 145, 162, 186, "LEFT/RIGHT: BROWSE 80   P: PHOSPHOR   W: WIRE   1: LAUNCH   ESC: BACK");
     vec_end();
     vec_submit_list(v2_buf);
 
@@ -1683,6 +1715,12 @@ static void handle_key(uint16_t key, uint8_t down)
     if (!down) return;
 
     if (key == KEY_W) { wireframe_mode ^= 1; set_toast(wireframe_mode ? "WIREFRAME ON" : "SOLID FILL"); return; }
+    if (key == KEY_P) {
+        phosphor_mode ^= 1;
+        apply_display_style();
+        set_toast(phosphor_mode ? "PHOSPHOR VECTOR MODE" : "SOLID 3D MODE");
+        return;
+    }
 
     /* Title screen */
     if (screen == SCR_TITLE) {
