@@ -1425,6 +1425,10 @@ Environment. `--shell tiles` runs `programs/shell`, the earlier tiling shell, be
   to Four; drawers (the tabs above Reader, Programs and the Style Manager) pop up
   lists: the readers and the manual; every built-in program, the programs of the
   feeds you follow and the states Tersenet saved; the Style Manager and the session.
+  The launchers lie flat on the panel as CDE's do, with coloured pictures in the
+  spirit of CDE's icons (books and a question mark, a newspaper, an open book, a
+  spreadsheet, a bell, a tower on a hill, a folder with tabs, a palette); a drawer's
+  items have small ones, as long as the 3D list's caps leave room for them.
   Menus, drawers and dialogs are drawn in the shell's own frame (`stack` of handle
   0), over every picture.
 - **Keys.** The window keys (`terse-host` keeps them for the shell, SPEC
