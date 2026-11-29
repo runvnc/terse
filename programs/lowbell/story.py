@@ -2022,10 +2022,9 @@ def emit(out_path, check_only=False, stats=False):
         pics.append(res[0])
         room_ink['picture ' + name] = res[1]
     # Worst ink per room: its art, the figures that start there, the beam.
-    # The beam: its spot as four rings and its cone as nine rays (lowbell.c
+    # The beam: its spot and the two edges of its cone (lowbell.c
     # beam_draw), at the longest.
-    beam_ink = sum(shape_ink([(math.cos(a / 12 * math.pi * 2) * ST.beam * f + 320, math.sin(a / 12 * math.pi * 2) * ST.beam * f + 128) for a in range(13)])
-                   for f in (1, 0.75, 0.5, 0.1875)) + 9 * shape_ink([(320, 254), (0, 0)])
+    beam_ink = shape_ink([(math.cos(a / 12 * math.pi * 2) * ST.beam + 320, math.sin(a / 12 * math.pi * 2) * ST.beam + 128) for a in range(13)]) * 2 + 2 * shape_ink([(320, 254), (0, 0)])
     frame_ink = shape_ink([(0, 0), (640, 0), (640, 256), (0, 256), (0, 0)])
     worst_room, worst = None, 0
     for r in ST.room_order:

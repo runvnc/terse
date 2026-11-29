@@ -1601,41 +1601,24 @@ static void draw_art(uint32_t off, int32_t ox, int32_t oy, uint8_t mode, uint8_t
     }
 }
 
-/* The lantern's beam as a cone of light: a fan of rays from the lantern
- * to the spot, bright near the lantern and fading with distance, and the
- * spot as rings, brightest at the middle. */
+/* The lantern's beam: its spot, and the edges of its cone from the
+ * lantern. (Kept to these few lines: the host redraws them every frame
+ * the beam is on, and a fuller cone of rays and rings, tried, made the
+ * window test at 1900 x 1000 fall behind, PERFORMANCE.md R15.) */
 static void beam_draw(void)
 {
     int32_t bx = shown_bx, by = shown_by, r = BEAM_R * 2, lx = 640, ly = 508;
-    static const uint8_t ring_rgb[4][3] = {{90, 75, 40}, {120, 98, 50}, {160, 128, 62}, {220, 180, 90}};
-    static const uint8_t ring_f[4] = {16, 12, 8, 3};   /* sixteenths of r */
+    vec_rgb(90, 75, 40);
     pen_x = -32000;
-    for (int k = 0; k < 4; k++) {
-        vec_rgb(ring_rgb[k][0], ring_rgb[k][1], ring_rgb[k][2]);
-        vec_move(bx * 8, by * 8);
-        vec_circle((uint16_t)(r * ring_f[k] / 16 * 8));
-    }
+    vec_move(bx * 8, by * 8);
+    vec_circle(r * 8);
     int32_t ddx = bx - lx, ddy = by - ly;
     uint32_t len = isqrt32((uint32_t)(ddx * ddx + ddy * ddy));
-    if (len <= (uint32_t)r)
-        return;
-    int32_t px = -ddy * r / (int32_t)len, py = ddx * r / (int32_t)len;
-    /* Three bands along the cone, near to far, each fainter. */
-    static const uint8_t band_rgb[3][3] = {{110, 90, 44}, {70, 58, 28}, {42, 35, 17}};
-    for (int band = 0; band < 3; band++) {
-        vec_rgb(band_rgb[band][0], band_rgb[band][1], band_rgb[band][2]);
-        for (int i = -4; i <= 4; i++) {
-            if (band == 0 && (i & 1))
-                continue;
-            int32_t ex = bx + px * i / 4, ey = by + py * i / 4;
-            int32_t ax = lx + (ex - lx) * band / 3, ay = ly + (ey - ly) * band / 3;
-            int32_t cx = lx + (ex - lx) * (band + 1) / 3, cy = ly + (ey - ly) * (band + 1) / 3;
-            if (i == -4 || i == 4)
-                vec_rgb(band_rgb[0][0], band_rgb[0][1], band_rgb[0][2]);
-            seg(ax * 8, ay * 8, cx * 8, cy * 8);
-            if (i == -4 || i == 4)
-                vec_rgb(band_rgb[band][0], band_rgb[band][1], band_rgb[band][2]);
-        }
+    if (len > (uint32_t)r) {
+        int32_t px = -ddy * r / (int32_t)len, py = ddx * r / (int32_t)len;
+        vec_rgb(45, 38, 20);
+        seg(lx * 8, ly * 8, (bx + px) * 8, (by + py) * 8);
+        seg(lx * 8, ly * 8, (bx - px) * 8, (by - py) * 8);
     }
     pen_x = -32000;
 }

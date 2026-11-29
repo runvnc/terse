@@ -21,7 +21,7 @@ import math
 import random
 
 W, H = 640, 256
-SIMPLIFY = 0.22      # units: a polyline's points closer than this to a straight run are dropped
+SIMPLIFY = 0.7      # units: a polyline's points closer than this to a straight run are dropped
 
 
 def r2(v):

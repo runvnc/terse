@@ -76,6 +76,22 @@ def functional(head):
     return bool(re.search(r'\s(if|hidden|reveal)\s', head + ' '))
 
 
+def merge(pic):
+    """Layers drawn alike (the same colour, weight and animation) made one,
+    where the first of them stands: every change of colour or width is a
+    command in the list, and a host draws a picture in fewer, longer runs
+    the fewer changes it has."""
+    out, seen = [], {}
+    for L in pic.layers:
+        key = (L.colour, L.extra)
+        if key in seen:
+            seen[key].shapes += L.shapes
+        else:
+            seen[key] = L
+            out.append(L)
+    pic.layers = out
+
+
 def tile(pic, tw=200, th=128):
     """A dark place's layers split by where their shapes lie, into tiles
     of tw x th units: the engine skips a layer whose box the beam misses,
@@ -124,6 +140,7 @@ def main(argv):
     for kind, name in modules(only):
         mod = importlib.import_module(f'art.{kind}_{name}')
         pic = mod.draw()
+        merge(pic)
         if getattr(mod, 'TILE', False):
             tile(pic)
         for f in files:

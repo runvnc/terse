@@ -66,7 +66,7 @@ def bell(P):
     b.line(arc(BX, 131.4, 48, 5.2, 180, 360, n=22))                        # the lip, its near edge
     bm = P.L('bell_bands', BRONZE)
     bm.line(arc(BX, 131.4, 47, 4.6, 0, 180, n=16))                         # and the far side of the mouth
-    for y in (64.5, 68.5, 118.5, 122):
+    for y in (66.5, 120):
         r = r_at(y)
         bm.line(arc(BX, y, r, r * 0.11, 180, 360, n=12))
     # The canons on the crown, and the headstock it hangs from.
@@ -111,9 +111,9 @@ def rope(P):
     r.line([(182, 52), (182, 150)])
     r.lines([[(182, 184), (182, 246)], [(186, 184), (186, 246)]])
     tw = P.L('rope_twist', OAK, 'fine')
-    for y in range(56, 148, 7):
+    for y in range(58, 148, 14):
         tw.line([(182, y), (186, y - 2.5)])
-    for y in range(190, 244, 7):
+    for y in range(192, 244, 14):
         tw.line([(182, y), (186, y - 2.5)])
     # The sally: the striped woollen grip.
     s = P.L('sally', (210, 200, 180))
@@ -163,7 +163,7 @@ def view(P, cond='', lamp='if', cairn_light=False, ferry=None, teeth=False, smal
     shore = [(262, 136), (300, 130), (340, 134), (380, 124), (410, 126), (430, 121), (450, 121), (480, 126), (530, 118),
              (580, 124), (618, 122)]
     g = P.L('ridge', FAR)
-    g.line(spline(ridge, step=6))
+    g.line(ridge)
     # The cairn on the crest, tiny at this distance.
     g.line([(437, 91), (437.6, 87.6), (440, 86), (442.4, 87.6), (443, 91)])
     # The slide: the scar of the spring's fall, south of the Lamp.
@@ -174,7 +174,7 @@ def view(P, cond='', lamp='if', cairn_light=False, ferry=None, teeth=False, smal
     g2 = P.L('slide', DIM, 'fine')
     g2.lines([[(474, 101), (479, 108), (481, 116)], [(482, 101), (489, 110), (492, 118)], [(489, 101), (497, 109), (502, 117)]])
     sh = P.L('far_shore', SHORE)
-    sh.line(spline(shore, step=6))
+    sh.line(shore)
     sh.line([(435.5, 121), (435.5, 118), (440, 116.6), (444.5, 118), (444.5, 121)])   # the hut and its lantern house
     # Water: rows by the far shore, by the point and under the sill; the middle left dark.
     wf = P.L('lake_far', LAKE_FAR, 'fine')
@@ -266,11 +266,23 @@ def ferry_far(P, rng, kind):
         rd.lines(road(rng, x - 6 * s - heel * 18, y + 4, y + 30, 2, 8, 6))
 
 
-def draw_chamber(P, **view_args):
+# What the opening picture leaves out: the room where the game starts, and
+# where the player types the most, is redrawn every frame by the host
+# (the phosphor's glow); the host's own budget there (the window test,
+# PERFORMANCE.md R15) holds it to about 250 lines. The endings keep them.
+LEAN = ('hills_far', 'slide', 'stonework', 'rope_twist', 'stars_dim', 'bell_light', 'joinery', 'lake', 'bell_shade')
+
+
+def draw_chamber(P, lean=False, **view_args):
     bell(P)
     window(P)
     view(P, **view_args)
     rope(P)
     frame(P)
     floor(P)
+    if lean:
+        P.layers = [L for L in P.layers if L.name not in LEAN]
+        # One line of shade on the bell's dark side, all the same.
+        sh = P.L('bell_shade', BRONZE_D, 'fine')
+        sh.line([(BX + r_at(y) * 0.8, y) for y in range(64, 124, 6)])
     return P

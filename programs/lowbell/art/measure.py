@@ -34,10 +34,9 @@ BEAM_R = 44
 
 def beam_items():
     out = []
-    for f in (1, 0.75, 0.5, 0.1875):
-        out.append(([(320 + BEAM_R * f * math.cos(a / 12 * 2 * math.pi), 128 + BEAM_R * f * math.sin(a / 12 * 2 * math.pi)) for a in range(13)], (220, 180, 90), 16, 'beam'))
-    for i in range(9):
-        out.append(([(320, 254), (0 + i, 0)], (110, 90, 44), 16, 'beam'))
+    out.append(([(320 + BEAM_R * math.cos(a / 12 * 2 * math.pi), 128 + BEAM_R * math.sin(a / 12 * 2 * math.pi)) for a in range(13)], (90, 75, 40), 16, 'beam'))
+    for i in range(2):
+        out.append(([(320, 254), (0 + i, 0)], (45, 38, 20), 16, 'beam'))
     return out
 
 
@@ -75,7 +74,8 @@ def art_items(art, ox, oy, flags):
     out = []
     rom = 1
     for L in art.layers:
-        rom += 32 + sum(1 + 3 * len(p) for p, w in L.shapes)
+        # Listed layers: a 5-byte command a point; hidden: 3 bytes a point.
+        rom += 32 + sum(3 * len(p) + 1 if L.hidden else 5 * max(2, len(p)) for p, w in L.shapes)
         if L.cond and flags is not None and not S.cond_eval_static(L.cond[0], flags):
             continue
         col = tuple(c // 3 for c in L.colour) if L.faint else L.colour
