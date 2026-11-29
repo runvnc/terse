@@ -3064,12 +3064,14 @@ name = "terse-web"
 version = "0.9.0"
 dependencies = [
  "blake3",
+ "ed25519-dalek",
  "miniz_oxide 0.8.9",
  "sha2",
  "tempfile",
  "terse-core",
  "terse-host",
  "terse-testkit",
+ "tersenet",
 ]
 
 [[package]]

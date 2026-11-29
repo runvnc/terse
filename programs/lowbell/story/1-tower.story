@@ -17,45 +17,115 @@ room bell_chamber "The Bell Chamber"
   spot 250 238
   spot 520 238
   art
-    layer frame colour plank
-      line 16 22 214 22
-      line 28 22 28 250
-      line 200 22 200 250
-      line 28 64 70 22
-      line 200 64 158 22
-      line 60 44 168 44
-    layer bell colour bronze
-      line 66 132 74 120 80 86 92 64 136 64 148 86 154 120 162 132 66 132
-      line 76 124 152 124
-      line 104 64 104 52 124 52 124 64
-      line 114 44 114 52
-    layer clapper colour bronze
-      line 114 120 114 138
-      dots 114 140
-    layer rope colour plank
-      line 184 44 184 250
-      line 176 250 192 250
-    layer window colour stone
-      line 250 214 250 62 290 36 590 36 630 62 630 214
-      line 232 214 640 214
-      line 232 226 640 226
-    layer notch colour stone
-      line 434 214 440 206 446 214
-    layer sky colour white
-      dots 300 60 342 48 390 66 452 52 510 70 560 50 604 74 270 92 480 90
+    # Far to near: the stars, the far ridge with the cairn on it, the far
+    # shore with the hut and the Lamp, the lake, the point; then the
+    # window's stone, the wall, the frame, the bell, the rope.
+    layer stars colour white
+      dots 330 60 452 54 560 58 300 90
+    layer stars_dim colour star
+      dots 344 76 392 64 420 84 500 68 604 76 282 70 476 92 540 50
+    layer ridge colour far
+      line 262 112 300 104 340 108 380 98 410 102 428 96 436 92 444 92 452 96 480 100 520 92 560 100 600 96 618 100
+      line 437 92 438 87.5 440 86 442 87.5 443 92
+      line 470 100 480 116
+      line 478 99 492 118
     layer far_shore colour dim
-      line 250 140 290 130 330 134 370 122 410 128 446 118 480 126 530 116 580 124 630 120
-    layer lake colour lake
-      line 270 158 320 158
-      line 352 170 420 170
-      line 448 152 508 152
-      line 540 176 604 176
-      line 290 190 350 190
-      line 470 196 540 196
+      line 262 136 300 130 340 134 380 124 410 126 430 120 446 120 480 126 530 118 580 124 618 122
+      line 435.5 120.5 435.5 118 440 116.5 444.5 118 444.5 120.5
     layer the_lamp colour flame flicker if far_lamp_shows
       dots 440 116
+    layer lamp_glow colour glow if far_lamp_shows
+      line 431 116 424 116
+      line 449 116 456 116
+      line 434 111 429 107
+      line 446 111 451 107
+      line 440 128 440 132
+      line 440 142 440 148
+      line 440 160 440 168
+      line 440 182 440 194
+    layer lake_far colour lake_far
+      line 290 142 318 142
+      line 360 140 392 140
+      line 488 136 514 136
+      line 556 138 590 138
+    layer lake colour lake
+      line 280 158 324 158
+      line 372 164 426 164
+      line 470 154 530 154
+      line 560 168 606 168
+      line 300 186 368 186
+      line 452 200 500 200
+      line 280 204 330 204
+    layer point colour dim
+      line 618 184 596 186 566 191 540 197 522 202 534 205 574 203 618 200
+    layer window colour stone
+      line 250 214 250 62 290 36 590 36 630 62 630 214
+      line 262 214 262 68 298 46 582 46 618 68 618 214
+      line 250 62 262 68
+      line 290 36 298 46
+      line 590 36 582 46
+      line 630 62 618 68
+      line 232 214 640 214
+      line 232 226 640 226
+    layer stonework colour far
+      line 250 112 262 112
+      line 250 164 262 164
+      line 618 112 630 112
+      line 618 164 630 164
+      line 296 214 296 226
+      line 392 214 392 226
+      line 504 214 504 226
+      line 592 214 592 226
+      line 208 56 250 56
+      line 208 96 250 96
+      line 208 136 250 136
+      line 226 56 226 96
+      line 238 96 238 136
+    layer notch colour stone
+      line 434 214 440 206 446 214
+    layer frame colour plank
+      rect 12 16 210 9
+      line 24 25 24 250
+      line 33 25 33 250
+      line 195 25 195 250
+      line 204 25 204 250
+      line 33 62 70 25
+      line 33 74 82 25
+      line 195 62 158 25
+      line 195 74 146 25
+      line 14 242 214 242
+    layer joinery colour oak
+      dots 28.5 20 199.5 20 28.5 66 28.5 76 199.5 66 199.5 76 28.5 236 199.5 236
+      line 28.5 96 28.5 150
+      line 199.5 100 199.5 140
+      rect 62 38 104 8
+    layer straps colour stone
+      line 80 25 80 38
+      line 148 25 148 38
+    layer bell colour bronze
+      line 66 132 70 127 78 121 85 110 88 92 90 76 94 66 100 59 114 56 128 59 134 66 138 76 140 92 143 110 150 121 158 127 162 132
+      arc 114 132 48 4 from 180 to 360
+      line 91 71 137 71
+      line 90 78 138 78
+      line 79 119 149 119
+      rect 106 46 16 10
+    layer clapper colour bronze
+      line 114 122 114 138
+      dots 114 141
+    layer rope colour plank
+      line 166 42 184 46
+      line 182 46 182 150
+      line 186 46 186 150
+      rect 179 150 10 34
+      line 179 158 189 154
+      line 179 166 189 162
+      line 179 174 189 170
+      line 179 182 189 178
+      line 182 184 182 246
+      line 186 184 186 246
     layer boards colour dim
       line 0 250 640 250
+      line 176 250.5 192 250.5
     layer tally colour chalk reveal tally_seen "Scratches come up out of the sill: tally marks in fives, hundreds of them, and a line cut from the notch to the far shore. Sight along both and they find the Lamp." at 440 220
       line 330 218 330 224 336 224 336 218 342 218 342 224 348 224 348 218
       line 326 224 352 218
@@ -268,44 +338,88 @@ room clock_room "The Clock Room"
   spot 300 238
   spot 420 238
   art
+    # The room as a box seen from its doorway: the back wall boarded, the
+    # side walls running out to the corners, the train in its oak frame.
     layer walls colour plank
       line 0 30 640 30
       line 0 246 640 246
       line 40 30 40 246
       line 600 30 600 246
+    layer boarding colour oak
+      line 0 6 40 30
+      line 640 6 600 30
+      line 70 30 70 246
+      line 104 30 104 92
+      line 104 168 104 246
+      line 420 30 420 106
+      line 420 150 420 246
+      line 570 30 570 246
+      line 120 246 108 256
+      line 230 246 228 256
+      line 360 246 364 256
+      line 480 246 490 256
+    layer trainframe colour oak
+      line 148 52 296 52
+      line 148 52 148 214
+      line 148 214 296 214
+      line 296 52 296 100
+      line 296 148 296 214
+      line 207 30 207 62
+      line 213 30 213 62
     layer wheel colour bronze
-      circle 220 130 64
-      circle 220 130 10
-      dots 220 62 268 82 288 130 268 178 220 198 172 178 152 130 172 82
-      line 220 130 260 98
-      line 220 130 180 162
+      line 281 130 286.5 138.5 279 146 282 155.5 273 160.5 273 171 263 173 261 183 250.5 183 245.5 192 236 189 228.5 196.5 220 191 211.5 196.5 204 189 194.5 192 189.5 183 179 183 177 173 167 171 167 160.5 158 155.5 161 146 153.5 138.5 159 130 153.5 121.5 161 114 158 104.5 167 99.5 167 89 177 87 179 77 189.5 77 194.5 68 204 71 211.5 63.5 220 69 228.5 63.5 236 71 245.5 68 250.5 77 261 77 263 87 273 89 273 99.5 282 104.5 279 114 286.5 121.5 281 130
+      poly 230 130 225 138.5 215 138.5 210 130 215 121.5 225 121.5
+      line 229.5 133 268 145
+      line 222 140 231 179
+      line 212.5 137 183.5 164
+      line 210.5 127 172 115
+      line 218 120 209 81
+      line 227.5 123 256.5 96
+    layer pins colour stone
+      dots 254.5 153.5 227.5 171.5 196.5 164.5 178.5 137.5 185.5 106.5 212.5 88.5 243.5 95.5 261.5 122.5 220 130
     layer barrel colour plank
       rect 300 104 70 40
-      line 300 124 370 124
+      line 300 98 300 150
+      line 370 98 370 150
+      line 310 104 318 144
+      line 324 104 332 144
+      line 338 104 346 144
+      line 352 104 360 144
     layer crank colour stone
       line 370 124 392 124 392 150
-      circle 392 154 4
+      rect 389 150 6 8
     layer chain colour stone if not wound
-      line 336 144 336 196
+      line 336 144 333 148 339 152 333 156 339 160 333 164 339 168 333 172 339 176 333 180 339 184 333 188 336 192 336 196
     layer weight colour stone if not wound
       rect 320 196 32 44
+      line 320 204 352 204
+      line 320 232 352 232
     layer chain_up colour stone if wound
-      line 336 144 336 152
+      line 336 144 333 147 336 152
     layer weight_high colour stone if wound
       rect 320 152 32 44
+      line 320 160 352 160
+      line 320 188 352 188
     layer lever colour stone
       line 210 66 300 52 310 54
       circle 210 66 3
+      line 232 62.5 234 72
     layer case colour stone
       rect 290 76 34 20
+      line 290 80 324 80
+      line 294 96 294 100 320 100 320 96
+      dots 298 88 306 88 314 88
     layer old_cord colour dim if not cord_tied
       line 304 54 300 70 310 90 304 110
     layer new_cord colour plank if cord_tied
       line 306 54 306 96
     layer candle colour white if candle_set
       rect 298 64 6 14
+      line 298 68 304 68
+      line 298 72 304 72
     layer candle2 colour white if candle2_set
       rect 312 70 6 10
+      line 312 74 318 74
     layer flame colour flame flicker if candles_lit
       line 301 64 299 60 301 56 303 60 301 64
     layer flame2 colour flame flicker if candle2_lit
@@ -318,8 +432,11 @@ room clock_room "The Clock Room"
       line 500 140 540 140
       line 500 180 540 180
       line 500 220 540 220
+      line 490 30 496 20 544 20 550 30
     layer rope colour plank
       line 460 30 460 246
+      line 453 32 467 32
+      line 453 244 467 244
 
 object train "striking train"
   nouns train clock wheel wheels barrel mechanism teeth
@@ -492,18 +609,78 @@ room tower_foot "The Tower Foot"
   spot 260 236
   spot 360 240
   art
+    # The lane seen through the door first (far), then the room's stone.
+    layer lane colour far
+      line 380 152 398 144 418 148 436 138 460 142
+      line 458 150 446 150 446 156
+      rect 404 172 12 14
+      line 386 214 454 214
+      line 390 230 452 230
+      line 404 214 400 230
+      line 428 214 430 230
+    layer lane_light colour glow
+      dots 446 159
+      line 406 179 414 179
+      line 410 175 410 183
     layer walls colour stone
+      line 60 20 580 20
       line 60 20 60 246
       line 580 20 580 246
+      line 60 20 34 0
+      line 580 20 606 0
       line 0 246 640 246
+    layer courses colour far
+      line 190 60 289 60
+      line 311 60 580 60
+      line 60 60 150 60
+      line 60 100 150 100
+      line 190 100 372 100
+      line 500 100 580 100
+      line 60 140 150 140
+      line 190 140 372 140
+      line 500 140 580 140
+      line 60 180 150 180
+      line 190 180 372 180
+      line 500 180 580 180
+      line 60 220 150 220
+      line 190 220 372 220
+      line 500 220 580 220
+      line 100 20 100 60
+      line 250 20 250 60
+      line 520 20 520 60
+      line 120 60 120 100
+      line 230 100 230 140
+      line 340 100 340 140
+      line 90 140 90 180
+      line 270 140 270 180
+      line 540 140 540 180
+      line 110 180 110 220
+      line 320 180 320 220
+      line 230 220 230 246
+    layer slit colour stone
+      rect 297 56 6 38
+      rect 289 50 22 50
+      line 289 50 297 56
+      line 311 50 303 56
+      line 289 100 297 94
+      line 311 100 303 94
     layer door colour stone
       line 380 246 380 100 420 80 460 100 460 246
+      line 372 246 372 96 420 70 468 96 468 246
+      line 386 92 380 86
+      line 408 82 406 74
+      line 432 82 434 74
+      line 454 92 460 86
+    layer leaf colour oak
+      line 468 104 500 98 500 252 468 246
+      line 479 102 479 248
+      line 490 100 490 250
+    layer straps colour stone
+      line 468 132 500 128
+      line 468 220 500 222
     layer doorlight colour amber faint
-      line 380 246 300 256
-      line 460 246 520 256
-    layer lane colour dim
-      line 400 160 440 160
-      line 392 190 448 190
+      line 380 246 296 256
+      line 460 246 540 256
     layer ladder colour plank
       line 150 20 150 246
       line 190 20 190 246
@@ -512,13 +689,16 @@ room tower_foot "The Tower Foot"
       line 150 130 190 130
       line 150 170 190 170
       line 150 210 190 210
+      line 140 20 146 12 194 12 200 20
     layer coil colour plank
       ellipse 270 236 30 8
-      ellipse 270 230 24 6
+      ellipse 270 229 20 5
+      line 300 237 334 244
     layer flags colour dim
       line 60 246 0 256
       line 200 246 180 256
-      line 320 246 330 256
+      line 330 246 336 256
+      line 580 246 640 256
 
 on examine frame if frame_seen
   say: Oak beams pegged together with oak, black with age. Low on one post is the scratched drawing of a wheel, a weight and a candle, with eleven strokes beside it.

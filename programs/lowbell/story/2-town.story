@@ -17,39 +17,55 @@ room church_lane "Church Lane"
   spot 300 240
   spot 360 236
   art
-    layer houses_w colour stone
-      line 0 60 60 40 120 60 120 200
-      line 120 200 0 256
-      line 120 90 180 80 210 100 210 180
-      line 210 180 120 200
-    layer houses_e colour stone
-      line 640 50 570 36 500 56 500 200
-      line 500 200 640 256
-      line 500 96 440 84 410 104 410 176
-      line 410 176 500 200
-    layer shutters colour dim
-      rect 30 90 20 30
-      rect 140 110 16 24
-      rect 590 80 20 30
-    layer chandlery_window colour amber flicker
-      rect 436 120 26 30
-    layer board colour plank
-      rect 424 100 50 12
-    layer lamps colour flame flicker
-      dots 120 70 500 66
-    layer lamp_brackets colour stone
-      line 120 74 132 74
-      line 500 70 488 70
-    layer cobbles colour dim
-      line 210 180 230 140 250 110 270 100
-      line 410 176 390 140 370 110 350 100
-      line 250 220 390 220
-      line 270 196 370 196
+    layer far colour far
+      line 206 101 262 109.5 262 143
+      line 414 103.5 372 110 372 140.5
     layer tower colour stone
-      line 280 100 280 30 310 10 340 30 340 100
+      line 296 142 296 40 344 40 344 141
+      line 290 40 320 10 350 40 290 40
+      line 314 72 314 58 320 52 326 58 326 72
+      line 312 142 312 124 320 116 328 124 328 142
+    layer houses_w colour stone
+      line 0 34 118 65 118 205
+      line 118 85 206 99.5 206 167
+      line 0 256 262 143
+    layer houses_e colour stone
+      line 640 28 522 61 522 205
+      line 522 82.5 414 101.5 414 158.5
+      line 640 256 372 140.5
+    layer roofs colour far
+      line 0 8 118 48.5 118 65
+      line 118 72.5 206 92.5 206 99.5
+      line 640 0 522 43.5 522 61
+      line 522 70 414 95.5 414 101.5
+    layer shutters colour dim
+      line 26 83 54 86.5 54 126.5 26 127 26 83
+      line 140 110 160 111 160 129 140 130.5 140 110
+      line 580 79 610 74.5 610 120 580 119.5 580 79
+    layer chandlery_window colour amber flicker
+      line 436 113 470 111.5 470 133 436 129.5 436 113
+    layer window_bars colour oak
+      line 453 112 453 131
+      line 436 121 470 122
+    layer window_glow colour glow
+      line 436 192 384 210 432 226 470 197
+    layer board colour plank
+      line 430 107 480 102 480 108 430 111 430 107
+    layer lamps colour flame flicker
+      dots 166 101 484 97
+    layer lamp_brackets colour stone
+      line 148 92 166 92 166 96
+      line 162 96 160 106 172 106 170 96 162 96
+      line 502 88 484 88 484 92
+      line 480 92 478 102 490 102 488 92 480 92
+    layer lamp_glow colour glow
+      line 150 212 182 216 222 212
+    layer cobbles colour dim
+      line 60 235.5 580 235.5
+      line 160 191 480 191
+      line 320 256 320 160
     layer quay_glow colour lake faint
       line 230 252 410 252
-
 room chandlery "Marl's Chandlery"
   description:
     A narrow shop that smells of tar and paraffin wax. Coils of cord hang
@@ -64,29 +80,56 @@ room chandlery "Marl's Chandlery"
   spot 400 240
   art
     layer walls colour plank
-      line 0 40 640 40
-      line 0 246 640 246
+      line 0 0 108 40.5 532 40.5 640 0
+      line 0 256 108 210 116 210
+      line 544 210 532 210 640 256
+      line 108 40.5 108 210
+      line 532 40.5 532 210
+    layer beams colour oak
+      line 32 12 608 12
+      line 69 26 571 26
+      line 30 243 30 65.5 80 75 80 222
+      line 40 85 70 89 70 128 40 129 40 85
+      line 55 87 55 128.5
+    layer floor colour oak
+      line 40 256 120 217
+      line 160 256 179 240
+      line 280 256 285 240
+      line 400 256 391 240
+      line 500 256 482 240
+      line 620 256 540 219
     layer shelves colour plank
-      line 60 80 300 80
-      line 60 130 300 130
-      line 380 80 600 80
-      line 380 130 600 130
+      line 120 80 300 80
+      line 120 130 300 130
+      line 360 80 520 80
+      line 360 130 520 130
+      line 126 80 132 88 140 80
+      line 280 80 286 88 294 80
+      line 366 130 372 138 380 130
+      line 500 130 506 138 514 130
     layer glasses colour sail
-      ellipse 90 70 8 10
-      ellipse 120 70 8 10
-      ellipse 150 70 8 10
-      ellipse 180 70 8 10
-      rect 420 112 14 18
-      rect 450 112 14 18
-      rect 480 112 14 18
+      line 147 56 147 62 143 70 146 80 154 80 157 70 153 62 153 56
+      line 177 56 177 62 173 70 176 80 184 80 187 70 183 62 183 56
+      line 207 56 207 62 203 70 206 80 214 80 217 70 213 62 213 56
+      rect 376 112 14 18
+      rect 400 112 14 18
+      rect 424 112 14 18
+      line 446 60 446 80 462 80 462 60
+      line 476 64 476 80 490 80 490 64
     layer cords colour reed
-      circle 230 106 14
-      circle 262 106 14
-      circle 540 60 14
+      circle 230 106 12
+      circle 262 106 12
+      circle 556 70 12
+      line 230 94 230 88
+      line 262 94 262 88
+      line 556 58 556 50
     layer counter colour plank
-      rect 120 170 420 20
-      line 140 190 140 246
-      line 520 190 520 246
+      line 116 166 126 158 534 158 544 166 116 166 116 240 544 240 544 166
+    layer counter_planks colour oak
+      line 200 166 200 240
+      line 290 166 290 240
+      line 380 166 380 240
+      line 470 166 470 240
     layer board colour plank
       rect 230 50 180 22
     layer board_words colour dim
@@ -96,13 +139,21 @@ room chandlery "Marl's Chandlery"
       line 244 66 270 66
       line 280 66 400 66
     layer candles colour white
-      rect 420 156 40 14
-      line 428 156 428 148
-      line 440 156 440 148
-      line 452 156 452 148
+      rect 420 148 40 14
+      line 428 148 428 140
+      line 440 148 440 140
+      line 452 148 452 140
+    layer lamp_glass colour sail
+      line 176 148 177 138 183 138 184 148
+      line 170 162 172 156 188 156 190 162
     layer counter_lamp colour flame flicker
-      dots 180 160
-
+      dots 180 150
+    layer lamp_glow colour glow
+      line 168 140 160 132
+      line 192 140 200 132
+      line 180 132 180 124
+      line 150 162 140 162
+      line 210 162 220 162
 object shop_board "board"
   nouns board sign letters paint
   adjectives painted
@@ -199,7 +250,8 @@ npc ines "Ines Marl"
   figure
     layer ines colour white
       circle 0 -50 6
-      line 0 -44 0 -4
+      line -8 -4 -5 -38 5 -38 8 -4
+      dots 5 -56
       line -14 -22 0 -34 14 -22
 
 event ines_gone when launched
@@ -285,47 +337,78 @@ room quay "The Quay"
   spot 250 240
   spot 330 244
   art
+    layer stars colour star
+      dots 300 70 420 76 520 30 600 52
+    layer lake_far colour lake_far
+      line 180 126 300 124
+    layer point colour far
+      line 300 124 360 112 430 104 500 110 560 116 640 114
     layer quay colour stone
       line 0 190 640 190
+      line 0 212 640 212
       line 0 202 640 202
-      line 60 190 60 202
-      line 180 190 180 202
-      line 300 190 300 202
-      line 420 190 420 202
+    layer quay_courses colour far
+      line 120 190 120 202
+      line 280 190 280 202
+      line 480 190 480 202
+      line 200 202 200 212
+      line 400 202 400 212
+      line 560 202 560 212
     layer water colour lake drift 6 0 300
-      line 20 222 80 222
-      line 140 234 200 234
-      line 260 216 330 216
-      line 380 240 450 240
-    layer point colour dim
-      line 300 120 360 110 430 104 500 112 560 120 640 118
+      line 20 228 80 228
+      line 140 240 200 240
+      line 400 234 470 234
+      line 520 248 590 248
+    layer reflections colour glow
+      line 85 220 85 228
+      line 630 222 630 230
     layer office colour stone
-      line 20 190 20 80 100 50 180 80 180 190
+      line 20 190 20 90 180 90 180 190
+      line 10 92 32 54 168 54 190 92 10 92
+      rect 34 150 24 40
+      line 140 54 140 40 152 40 152 54
+    layer slates colour far
+      line 21 72 179 72
+      line 16 82 184 82
     layer office_window colour amber flicker
       rect 70 100 30 26
+    layer office_bars colour oak
+      line 85 100 85 126
+      line 70 113 100 113
     layer ferry colour plank
       line 372 146 640 146
       line 372 146 390 186 640 186
       line 380 166 640 166
+    layer hull_planks colour oak
+      line 376 156 640 156
+    layer rigging colour oak
+      line 470 146 470 40 380 146
+      line 470 40 556 106
+    layer cargo colour sail
+      line 400 146 406 132 444 128 456 146
+      rect 486 128 54 18
     layer wheelhouse colour plank
       rect 560 106 56 40
       line 556 106 588 94 620 106
     layer ferry_lights colour flame flicker
       dots 380 140 630 96
     layer casks colour plank
-      circle 262 178 12
-      circle 288 178 12
-      circle 275 156 12
+      circle 262 179 11
+      circle 286 179 11
+      circle 274 159 11
+    layer bollard colour stone
+      rect 344 180 10 10
+      line 352 182 364 176 376 162
     layer skiffs colour dim
       line 100 186 130 176 170 176 176 186
       line 140 186 170 178 200 178 206 186
+      line 150 183 202 182
     layer chain colour stone
       line 110 184 220 186
     layer water_marks colour chalk reveal marks_seen "Held low, the beam picks out the old water marks scratched into it, years of them, each with a date. Tonight's water is far below the lowest." at 330 196
       line 310 192 350 192
       line 316 196 344 196
       line 320 200 340 200
-
 object quay_wall "quay wall"
   nouns wall marks quay stones stone
   adjectives quay water
@@ -403,38 +486,53 @@ room ferry "The Ferry"
   spot 240 236
   spot 300 240
   art
-    layer deck colour plank
-      line 0 200 640 200
-      line 0 140 0 200
-      line 0 140 520 140
+    layer stars colour star
+      dots 140 40 300 50 440 70
+    layer far_shore colour far
+      line 0 96 130 94 210 88 300 92 470 94
+    layer water colour lake drift 6 0 300
+      line 20 104 90 104
+      line 170 110 250 110
+      line 320 102 400 102
     layer rail colour plank
-      line 0 120 520 120
-      line 40 120 40 140
+      line 0 120 470 120
+      line 0 140 470 140
       line 140 120 140 140
       line 240 120 240 140
-      line 340 120 340 140
       line 440 120 440 140
+    layer rigging colour oak
+      line 360 140 360 10
+      line 290 120 360 10 430 120
+    layer deck colour oak
+      line 330 158 470 158
+      line 318 182 470 182
+      line 0 214 640 214
+      line 0 248 640 248
     layer cargo colour sail
-      line 40 196 60 160 160 156 190 196
-      line 200 196 210 166 300 164 312 196
-      line 60 160 120 150 160 156
+      line 30 200 50 160 100 150 150 156 180 200
+      line 190 200 200 168 300 164 316 200
+    layer lashings colour oak
+      line 100 200 100 150
+      line 250 200 250 166
     layer wheelhouse colour plank
       rect 470 60 150 140
-      line 470 60 545 40 620 60
-      rect 500 90 40 30
+      line 462 60 545 38 628 60
+      rect 490 80 40 30
+      line 496 200 496 172 554 172 554 200
     layer wheel colour bronze
-      circle 590 130 16
-      line 574 130 606 130
-      line 590 114 590 146
+      circle 590 130 14
+      line 576 130 604 130
+      line 590 116 590 144
     layer chart colour sail
       rect 490 150 60 20
+    layer lamp_hanger colour stone
+      line 520 60 520 70
+      line 516 70 518 82 522 82 524 70
     layer lamp colour flame flicker
       dots 520 76
-    layer water colour lake drift 6 0 300
-      line 60 230 120 230
-      line 200 244 280 244
-      line 380 228 450 228
-
+    layer lamp_glow colour glow
+      line 510 84 502 92
+      line 530 84 538 92
 object chart "chart"
   nouns chart map table soundings figures
   adjectives harbour
@@ -546,17 +644,34 @@ room under_window "Under the Office Window"
   exit south reed_bank
   spot 380 240
   art
+    layer far colour lake_far
+      line 384 150 640 150
     layer wall colour stone
-      line 0 30 380 30
+      line 0 30 384 30
       line 380 30 380 220
       line 0 220 380 220
+      line 0 18 384 18
+    layer slates colour far
+      line 0 8 384 8
+      line 0 150 380 150
+      line 0 190 280 190
+      line 120 150 120 190
+      line 230 150 230 190
+      line 70 190 70 220
     layer window colour amber flicker
       rect 160 70 80 60
+    layer sash colour oak
+      line 200 70 200 130
+      line 160 100 240 100
+      line 154 134 246 134
+    layer window_glow colour glow
+      line 160 138 150 150
+      line 240 138 250 150
     layer shadow colour dim drift 40 0 360
       circle 190 92 10
       line 190 102 190 130
     layer pipe colour stone
-      line 340 30 340 220
+      line 330 18 340 24 340 220
     layer butt colour plank
       rect 280 170 40 50
     layer mud colour dim
@@ -567,7 +682,8 @@ room under_window "Under the Office Window"
       line 540 236 546 196
       line 580 236 574 186
       line 610 236 618 200
-
+    layer reed_heads colour reed_far
+      line 640 236 636 196
 object office_window "office window"
   nouns window blind shadow office light
   adjectives lit office harbour
@@ -607,26 +723,52 @@ room net_sheds "The Net Sheds"
   exit down reed_bank
   spot 300 240
   art
+    layer stars colour star
+      dots 180 30 380 20 600 40
+    layer lake_far colour lake_far
+      line 162 160 198 160
+      line 362 170 398 170
     layer sheds colour tar
       line 20 220 20 90 90 60 160 90 160 220
       line 200 220 200 80 280 50 360 80 360 220
       line 400 220 400 90 470 60 540 90 540 220
+    layer eaves colour tar
+      line 12 94 90 56 168 94
+      line 192 84 280 46 368 84
+      line 392 94 470 56 548 94
+    layer boards colour far
+      line 40 220 40 82
+      line 140 220 140 82
+      line 222 220 222 71
+      line 338 220 338 71
+      line 420 220 420 82
+      line 520 220 520 82
     layer doors colour dim
       rect 60 130 50 90
       rect 250 120 60 100
       rect 440 130 60 90
+      line 110 130 128 138 128 224 110 220
+      line 310 120 332 129 332 224 310 220
+      line 500 130 518 138 518 224 500 220
     layer nets colour stone
+      line 62 134 82 142 108 134
       line 64 134 100 214
       line 104 134 70 214
+      line 252 124 280 134 308 124
       line 254 124 300 214
       line 304 124 260 214
+      line 442 134 470 142 498 134
       line 444 134 490 214
+    layer floats colour sail
+      dots 72 138 94 138 266 129 294 129 456 138 484 138
     layer fleece colour sail
-      ellipse 580 210 30 12
-      ellipse 590 188 26 10
+      rect 552 200 64 20
+      rect 560 180 48 20
+      line 584 180 584 220
     layer ground colour dim
       line 0 222 640 222
-
+      line 280 256 300 222
+      line 340 256 330 222
 object fleece "fleece"
   nouns fleece wool bales bale
   adjectives oily
@@ -675,12 +817,44 @@ room reed_bank "The Reed Bank"
   exit west "The reeds go on, and the mud gets deeper."
   spot 300 238
   art
+    layer stars colour star
+      dots 170 40 260 20 350 56 420 30
+    layer far colour far
+      line 130 140 210 134 300 138 380 130 460 136
+    layer lake_far colour lake_far
+      line 130 146 460 146
+    layer back_reeds colour reed_far
+      line 140 168 138 150
+      line 150 168 153 146
+      line 164 170 160 152
+      line 420 166 418 148
+      line 432 166 436 144
+      line 446 168 442 150
+      line 456 168 458 152
+    layer water colour lake drift 5 0 300
+      line 150 180 230 180
+      line 260 196 360 196
+      line 380 176 440 176
+      line 180 216 300 216
+    layer stem_rings colour lake_far
+      line 128 236 144 236
+      line 438 230 456 230
+      line 120 186 136 188
+      line 456 190 474 188
+    layer glint colour glow
+      line 240 204 252 204
+      line 236 222 256 222
+      line 244 240 252 240
+    layer office_light colour amber faint
+      line 200 252 160 230
+      line 300 252 330 230
     layer reeds colour reed
       line 20 250 26 120
       line 40 250 36 110
       line 60 250 70 130
       line 90 250 84 116
       line 110 250 118 126
+      line 130 250 136 160
       line 470 250 464 120
       line 490 250 498 112
       line 520 250 512 130
@@ -688,29 +862,32 @@ room reed_bank "The Reed Bank"
       line 580 250 574 124
       line 610 250 618 110
       line 630 250 626 130
+      line 450 250 444 168
+    layer blades colour reed
+      line 30 200 6 150
+      line 64 190 92 150
+      line 112 200 140 170
+      line 494 200 470 160
+      line 552 190 584 150
+      line 616 210 640 170
     layer heads colour tar
-      ellipse 26 116 3 8
-      ellipse 84 112 3 8
-      ellipse 498 108 3 8
-      ellipse 556 112 3 8
-      ellipse 618 106 3 8
-    layer water colour lake drift 5 0 300
-      line 150 180 230 180
-      line 260 196 360 196
-      line 380 176 440 176
-      line 180 216 300 216
-    layer far colour dim
-      line 130 140 210 134 300 138 380 130 460 136
-    layer office_light colour amber faint
-      line 200 252 160 230
-      line 300 252 330 230
+      line 24 124 24 110 28 108 28 122
+      line 82 120 82 106 86 104 86 118
+      line 496 116 496 102 500 100 500 114
+      line 554 120 554 106 558 104 558 118
+      line 616 114 616 100 620 98 620 112
+      line 116 130 116 116 120 114 120 128
+      line 572 128 572 114 576 112 576 126
+    layer mud colour dim
+      line 0 252 640 252
+      line 150 238 190 236
+      line 400 240 440 242
     layer drag colour chalk reveal skiff_found "The beam lies low across the mud and finds a groove, fresh and wet, where a boat was dragged into the reeds, and beside it the prints of somebody's boots, small and deep. At the end of the groove, pushed in among the stems, a skiff." at 300 232
       line 240 250 262 236 292 228 340 222 380 216
       line 250 244 256 240
       line 270 238 276 234
       line 300 232 306 228
       line 330 226 336 222
-
 object reeds "reeds"
   nouns reeds reed stems mud
   in reed_bank

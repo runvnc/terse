@@ -27,6 +27,85 @@
   }
   function free([p, n]) { wasm.tw_free(p, n); }
 
+  const DEFAULT_RELAY = "wss://relay.tersenet.org";
+
+  // ---- IndexedDB Persistence (tersenet-v1) -------------------------------
+  const IDB_STORES = ["records", "blobs", "meta", "subs", "entries", "nicks"];
+  function openDB() {
+    return new Promise((resolve) => {
+      if (!window.indexedDB) { resolve(null); return; }
+      const req = indexedDB.open("tersenet-v1", 1);
+      req.onupgradeneeded = () => {
+        const db = req.result;
+        for (const s of IDB_STORES) if (!db.objectStoreNames.contains(s)) db.createObjectStore(s);
+      };
+      req.onsuccess = () => resolve(req.result);
+      req.onerror = () => resolve(null);
+    });
+  }
+  function idbGetAll(db, store) {
+    return new Promise((resolve) => {
+      if (!db) { resolve([]); return; }
+      const out = [];
+      const req = db.transaction(store, "readonly").objectStore(store).openCursor();
+      req.onsuccess = () => {
+        const c = req.result;
+        if (c) { out.push([c.key, c.value]); c.continue(); } else resolve(out);
+      };
+      req.onerror = () => resolve(out);
+    });
+  }
+  function toHex(u8) {
+    let s = "";
+    for (let i = 0; i < u8.length; i++) s += u8[i].toString(16).padStart(2, "0");
+    return s;
+  }
+  function fromHex(s) {
+    const u8 = new Uint8Array(s.length >> 1);
+    for (let i = 0; i < u8.length; i++) u8[i] = parseInt(s.slice(i * 2, i * 2 + 2), 16);
+    return u8;
+  }
+  function applyPersistOps(db, buf) {
+    if (!db || !buf.length) return;
+    const tx = db.transaction(IDB_STORES, "readwrite");
+    const dv = new DataView(buf.buffer, buf.byteOffset, buf.byteLength);
+    let at = 0;
+    const rdBytes = () => { const n = dv.getUint32(at, true); at += 4; const s = buf.slice(at, at + n); at += n; return s; };
+    while (at < buf.length) {
+      const op = buf[at++];
+      if (op === 1) { // PUT_RECORD
+        const o = rdBytes(), n = rdBytes(), d = rdBytes();
+        tx.objectStore("records").put(d, toHex(o) + ":" + toHex(n));
+      } else if (op === 2) { // DEL_RECORD
+        const o = rdBytes(), n = rdBytes();
+        tx.objectStore("records").delete(toHex(o) + ":" + toHex(n));
+      } else if (op === 3) { // PUT_BLOB
+        const d = rdBytes();
+        tx.objectStore("blobs").put(d, toHex(d.slice(0, 16)) + ":" + d.length + ":" + Date.now());
+      } else if (op === 4) { // PUT_IDENTITY
+        const seed = buf.slice(at, at + 32); at += 32;
+        tx.objectStore("meta").put(seed, "feed_key");
+      } else if (op === 5) { // PUT_SUB
+        const feed = buf.slice(at, at + 32); at += 32;
+        tx.objectStore("subs").put(feed, toHex(feed));
+      } else if (op === 6) { // DEL_SUB
+        const feed = buf.slice(at, at + 32); at += 32;
+        tx.objectStore("subs").delete(toHex(feed));
+      } else if (op === 7) { // PUT_ENTRY
+        const entry = rdBytes();
+        if (entry.length >= 36) {
+          const k = toHex(entry.slice(0, 32)) + ":" + new DataView(entry.buffer, entry.byteOffset, entry.byteLength).getUint32(32, true);
+          tx.objectStore("entries").put(entry, k);
+        }
+      } else if (op === 8) { // PUT_NICK
+        const feed = buf.slice(at, at + 32); at += 32;
+        const name = rdBytes();
+        if (name.length) tx.objectStore("nicks").put(name, toHex(feed));
+        else tx.objectStore("nicks").delete(toHex(feed));
+      } else break;
+    }
+  }
+
   async function load(status) {
     status("Loading the machine…");
     const env = {
@@ -36,9 +115,10 @@
         }
       },
     };
+    const V = "?v=20261128o";
     const [inst, bundle] = await Promise.all([
       (async () => {
-        const r = await fetch("terse-web.wasm");
+        const r = await fetch("terse-web.wasm" + V, { cache: "no-cache" });
         if (!r.ok) throw new Error("terse-web.wasm: " + r.status);
         if (WebAssembly.instantiateStreaming && (r.headers.get("content-type") || "").includes("wasm")) {
           return (await WebAssembly.instantiateStreaming(r, { env })).instance;
@@ -46,7 +126,7 @@
         return (await WebAssembly.instantiate(await r.arrayBuffer(), { env })).instance;
       })(),
       (async () => {
-        const r = await fetch("try-content.bin");
+        const r = await fetch("try-content.bin" + V, { cache: "no-cache" });
         if (!r.ok) throw new Error("try-content.bin: " + r.status);
         // zlib-compressed by `terse manual site`.
         const s = r.body.pipeThrough(new DecompressionStream("deflate"));
@@ -170,6 +250,79 @@
     return at;
   }
 
+  // The surfaces block (after `19`) at ops[at..]: its sources, where each
+  // surface starts, where its lines start, and the index after it.
+  function surfacesAt(ops, at) {
+    const dv = new DataView(ops.buffer, ops.byteOffset, ops.byteLength);
+    const f = (i) => dv.getFloat32(i, true);
+    const rects = [], surfaces = [];
+    const n = ops[at++];
+    for (let i = 0; i < n; i++, at += 16) rects.push([f(at), f(at + 4), f(at + 8), f(at + 12)]);
+    const m = ops[at++];
+    for (let i = 0; i < m; i++) {
+      surfaces.push(at);
+      at += 19 + 8 * (ops[at + 17] + 1) * (ops[at + 18] + 1);
+    }
+    return { rects, surfaces, lines: at, end: skip(ops, at) };
+  }
+
+  // A surface (ops[at..]) drawn on ctx (whose transform maps screen units,
+  // `ppu` pixels a unit) from `img`, a machine's 2D layers: each cell an
+  // affine image of its part of the source, a little larger than the cell
+  // so that no seam shows between them; seen from behind, a dark plate.
+  function surface(ctx, img, ops, at, ppu) {
+    const dv = new DataView(ops.buffer, ops.byteOffset, ops.byteLength);
+    const f = (i) => dv.getFloat32(i, true);
+    const front = ops[at], sx = f(at + 1), sy = f(at + 5), sw = f(at + 9), sh = f(at + 13), m = ops[at + 17], n = ops[at + 18];
+    const base = at + 19, row = m + 1;
+    const X = (i, j) => f(base + 8 * (j * row + i)), Y = (i, j) => f(base + 8 * (j * row + i) + 4);
+    if (!front) {
+      ctx.beginPath();
+      for (let i = 0; i <= m; i++) ctx.lineTo(X(i, 0), Y(i, 0));
+      for (let j = 0; j <= n; j++) ctx.lineTo(X(m, j), Y(m, j));
+      for (let i = m; i >= 0; i--) ctx.lineTo(X(i, n), Y(i, n));
+      for (let j = n; j >= 0; j--) ctx.lineTo(X(0, j), Y(0, j));
+      ctx.closePath();
+      ctx.fillStyle = "#141418"; ctx.fill();
+      return;
+    }
+    // Each cell is the source's part drawn through the affine map that fits
+    // its four corners best (a parallelogram, as near the cell as the
+    // cells are small), a texel larger on each inner side so that the
+    // cells overlap and no seam shows; no clipping.
+    const kx = img.width / 640, ky = img.height / 480;
+    const S = ctx.getTransform();
+    const L = sx * kx, T = sy * ky, R = (sx + sw) * kx, B = (sy + sh) * ky;
+    for (let j = 0; j < n; j++) {
+      const v0 = (sy + sh * j / n) * ky, v1 = (sy + sh * (j + 1) / n) * ky;
+      const t0 = Math.max(T, v0 - 1), t1 = Math.min(B, v1 + 1);
+      for (let i = 0; i < m; i++) {
+        const x0 = X(i, j), y0 = Y(i, j), x1 = X(i + 1, j), y1 = Y(i + 1, j);
+        const x2 = X(i + 1, j + 1), y2 = Y(i + 1, j + 1), x3 = X(i, j + 1), y3 = Y(i, j + 1);
+        if (Number.isNaN(x0 + x1 + x2 + x3)) continue;
+        const u0 = (sx + sw * i / m) * kx, u1 = (sx + sw * (i + 1) / m) * kx;
+        const du = 2 * (u1 - u0), dv = 2 * (v1 - v0);
+        const a = (x1 - x0 + x2 - x3) / du, b = (y1 - y0 + y2 - y3) / du;
+        const c = (x3 - x0 + x2 - x1) / dv, d = (y3 - y0 + y2 - y1) / dv;
+        const um = (u0 + u1) / 2, vm = (v0 + v1) / 2;
+        const e = (x0 + x1 + x2 + x3) / 4 - a * um - c * vm, g = (y0 + y1 + y2 + y3) / 4 - b * um - d * vm;
+        ctx.setTransform(
+          S.a * a + S.c * b, S.b * a + S.d * b, S.a * c + S.c * d, S.b * c + S.d * d,
+          S.a * e + S.c * g + S.e, S.b * e + S.d * g + S.f);
+        const l = Math.max(L, u0 - 1), r = Math.min(R, u1 + 1);
+        ctx.drawImage(img, l, t0, r - l, t1 - t0, l, t0, r - l, t1 - t0);
+      }
+    }
+    ctx.setTransform(S);
+  }
+
+  // Whether two byte arrays are the same.
+  function same(a, b) {
+    if (a.length !== b.length) return false;
+    for (let i = 0; i < a.length; i++) if (a[i] !== b[i]) return false;
+    return true;
+  }
+
   // ---- The page's machine ------------------------------------------------
 
   async function run(root, title) {
@@ -183,6 +336,141 @@
       free(b); free(t);
       if (!ok) throw new Error(dec.decode(bytes().slice(wasm.tw_error(), wasm.tw_error() + wasm.tw_error_len())));
     }
+
+    // ---- Hydrate IndexedDB (records, blobs, identity, subs, entries, nicks) -
+    const db = await openDB();
+    let savedRelay = DEFAULT_RELAY;
+    if (db && wasm.tw_hydrate_record) {
+      const meta = new Map(await idbGetAll(db, "meta"));
+      if (typeof meta.get("relay_url") === "string") savedRelay = meta.get("relay_url");
+      const seed = meta.get("feed_key");
+      if (seed instanceof Uint8Array && seed.length === 32) {
+        const p = put(seed); wasm.tw_hydrate_identity(p[0], p[1]); free(p);
+      }
+      for (const [k, val] of await idbGetAll(db, "records")) {
+        const sep = String(k).indexOf(":");
+        if (sep > 0 && val instanceof Uint8Array) {
+          const po = put(fromHex(k.slice(0, sep))), pn = put(fromHex(k.slice(sep + 1))), pd = put(val);
+          wasm.tw_hydrate_record(po[0], po[1], pn[0], pn[1], pd[0], pd[1]);
+          free(po); free(pn); free(pd);
+        }
+      }
+      for (const [, val] of await idbGetAll(db, "blobs")) {
+        if (val instanceof Uint8Array) { const p = put(val); wasm.tw_hydrate_blob(p[0], p[1]); free(p); }
+      }
+      for (const [, val] of await idbGetAll(db, "subs")) {
+        if (val instanceof Uint8Array && val.length === 32) { const p = put(val); wasm.tw_hydrate_sub(p[0], p[1]); free(p); }
+      }
+      for (const [, val] of await idbGetAll(db, "entries")) {
+        if (val instanceof Uint8Array) { const p = put(val); wasm.tw_hydrate_entry(p[0], p[1]); free(p); }
+      }
+      for (const [k, val] of await idbGetAll(db, "nicks")) {
+        if (val instanceof Uint8Array) {
+          const pf = put(fromHex(String(k))), pn = put(val);
+          wasm.tw_hydrate_nick(pf[0], pf[1], pn[0], pn[1]);
+          free(pf); free(pn);
+        }
+      }
+    }
+    if (wasm.tw_set_consent_interactive) wasm.tw_set_consent_interactive(1);
+    let feedKeyHex = "";
+    if (wasm.tw_ensure_identity) {
+      const pkPtr = wasm.tw_ensure_identity();
+      feedKeyHex = toHex(bytes().slice(pkPtr, pkPtr + 32));
+    }
+
+    // ---- WebSocket Relay Connection ----------------------------------------
+    let ws = null, wsUrl = savedRelay, wsRetryMs = 2000, wsTimer = null;
+    const netDot = root.querySelector(".net-dot");
+    const netStateEl = root.querySelector(".net-state");
+    const relayInput = root.querySelector(".relay-url");
+    const feedIdEl = root.querySelector(".feed-id");
+    if (relayInput) relayInput.value = wsUrl;
+    if (feedIdEl && feedKeyHex) feedIdEl.textContent = "Key: " + feedKeyHex.slice(0, 12) + "…";
+    function setNetUI(state, label) {
+      if (netDot) { netDot.classList.toggle("on", state === "on"); netDot.classList.toggle("wait", state === "wait"); }
+      if (netStateEl) netStateEl.textContent = label;
+    }
+    function normalizeRelay(raw) {
+      const s = (raw || "").trim();
+      if (!s) return "";
+      if (/^wss?:\/\//i.test(s)) return s;
+      if (/^(localhost|127\.0\.0\.1)(:|\/|$)/i.test(s)) return "ws://" + s;
+      return "wss://" + s;
+    }
+    function connectRelay(url) {
+      if (wsTimer) { clearTimeout(wsTimer); wsTimer = null; }
+      if (ws) { try { ws.onclose = null; ws.close(); } catch (_) {} ws = null; }
+      wsUrl = normalizeRelay(url);
+      if (wasm.tw_ws_state) wasm.tw_ws_state(0);
+      if (!wsUrl) { setNetUI("off", "Offline"); return; }
+      if (location.protocol === "https:" && wsUrl.startsWith("ws://") && !/^ws:\/\/(localhost|127\.0\.0\.1)/.test(wsUrl)) {
+        setNetUI("off", "Blocked (use wss:// on HTTPS)");
+        return;
+      }
+      setNetUI("wait", "Connecting…");
+      try {
+        const sock = new WebSocket(wsUrl);
+        sock.binaryType = "arraybuffer";
+        ws = sock;
+        sock.onopen = () => {
+          if (ws !== sock) return;
+          wsRetryMs = 2000;
+          setNetUI("on", "Connected");
+          if (wasm.tw_ws_state) wasm.tw_ws_state(1);
+        };
+        sock.onmessage = (ev) => {
+          if (ws !== sock || !(ev.data instanceof ArrayBuffer) || !wasm.tw_ws_recv) return;
+          const p = put(new Uint8Array(ev.data));
+          wasm.tw_ws_recv(p[0], p[1]);
+          free(p);
+        };
+        sock.onerror = () => {};
+        sock.onclose = () => {
+          if (ws !== sock) return;
+          ws = null;
+          if (wasm.tw_ws_state) wasm.tw_ws_state(0);
+          setNetUI("off", "Offline (retrying…)");
+          wsTimer = setTimeout(() => connectRelay(wsUrl), wsRetryMs);
+          wsRetryMs = Math.min(30000, wsRetryMs * 2);
+        };
+      } catch (_) {
+        setNetUI("off", "Offline");
+      }
+    }
+    connectRelay(wsUrl);
+
+    const netToggle = root.querySelector(".net-toggle");
+    const netPanel = root.querySelector(".net-panel");
+    if (netToggle && netPanel) netToggle.addEventListener("click", () => { netPanel.classList.toggle("show"); });
+    const relayApply = root.querySelector(".relay-apply");
+    if (relayApply && relayInput) {
+      relayApply.addEventListener("click", () => {
+        const u = normalizeRelay(relayInput.value);
+        relayInput.value = u;
+        if (db) db.transaction("meta", "readwrite").objectStore("meta").put(u, "relay_url");
+        wsRetryMs = 2000;
+        connectRelay(u);
+        canvas.focus();
+      });
+    }
+    const clearBtn = root.querySelector(".clear-idb");
+    if (clearBtn) {
+      clearBtn.addEventListener("click", () => {
+        if (db) db.close();
+        if (window.indexedDB) indexedDB.deleteDatabase("tersenet-v1");
+        location.reload();
+      });
+    }
+
+    // ---- Consent Bar -------------------------------------------------------
+    const consentEl = root.querySelector(".consent");
+    const consentMsg = consentEl && consentEl.querySelector(".msg");
+    const allowBtn = consentEl && consentEl.querySelector(".allow");
+    const refuseBtn = consentEl && consentEl.querySelector(".refuse");
+    let lastConsent = "";
+    if (allowBtn) allowBtn.addEventListener("click", () => { wasm.tw_consent_reply(1); lastConsent = ""; consentEl.classList.remove("show"); canvas.focus(); });
+    if (refuseBtn) refuseBtn.addEventListener("click", () => { wasm.tw_consent_reply(0); lastConsent = ""; consentEl.classList.remove("show"); canvas.focus(); });
     root.classList.add("running");
     canvas.focus();
 
@@ -201,31 +489,87 @@
       view = { x: Math.floor((W - w) / 2), y: Math.floor((H - h) / 2), w, h, s: w / 640, dpr };
     }
 
-    // The canvas of a screen at w x h pixels, drawn again if needed.
+    // The canvas of a screen's 2D layers at w x h pixels, drawn again if
+    // needed (the afterglow fades it); whether it was.
+    function layersImage(sc, w, h) {
+      if (!sc.lc) { sc.lc = document.createElement("canvas"); sc.lctx = sc.lc.getContext("2d"); }
+      if (sc.lc.width !== w || sc.lc.height !== h) { sc.lc.width = w; sc.lc.height = h; sc.dirty = true; sc.fresh = true; }
+      const fade = sc.phosphor && trails && sc.persistence > 0 && !sc.fresh;
+      if (!(sc.dirty || fade)) return false;
+      const c = sc.lctx;
+      c.setTransform(1, 0, 0, 1, 0, 0);
+      if (fade) {
+        // The afterglow: what was drawn fades (to 2% in persistence/9 frames).
+        const k = Math.pow(0.02, 1 / Math.max(1, sc.persistence / 9));
+        c.fillStyle = `rgba(0,0,0,${(1 - k).toFixed(3)})`;
+      } else c.fillStyle = "#000";
+      c.fillRect(0, 0, w, h);
+      c.setTransform(w / 640, 0, 0, h / 480, 0, 0);
+      c.save();
+      c.beginPath(); c.rect(0, 0, 640, 480); c.clip();
+      play(c, sc.ops, 0, sc.phosphor);
+      c.restore();
+      sc.dirty = false; sc.fresh = false;
+      return true;
+    }
+
+    // The canvas of a screen at w x h pixels: its 2D layers, or with
+    // Surfaces (SPEC §vector3d.presentation) the glass (the layers, the
+    // sources black) and the surfaces from the layers, kept while neither
+    // changes, with its 3D lines over them.
     function screenImage(key, w, h) {
       const sc = screens.get(key);
       if (!sc) return null;
       w = Math.max(1, Math.round(w)); h = Math.max(1, Math.round(h));
-      if (!sc.canvas) { sc.canvas = document.createElement("canvas"); sc.ctx = sc.canvas.getContext("2d"); }
-      if (sc.canvas.width !== w || sc.canvas.height !== h) { sc.canvas.width = w; sc.canvas.height = h; sc.dirty = true; sc.fresh = true; }
-      const fade = sc.phosphor && trails && sc.persistence > 0 && !sc.fresh;
-      if (sc.dirty || fade) {
-        const c = sc.ctx;
+      let redrawn = layersImage(sc, w, h);
+      if (!sc.block) return sc.lc;
+      const b = sc.block, s = w / 640;
+      if (!sc.cc) { sc.cc = document.createElement("canvas"); sc.cctx = sc.cc.getContext("2d"); }
+      if (sc.cc.width !== w || sc.cc.height !== h) { sc.cc.width = w; sc.cc.height = h; redrawn = true; sc.gc = null; }
+      // The glass and the surfaces on `c`.
+      const glass = (c) => {
         c.setTransform(1, 0, 0, 1, 0, 0);
-        if (fade) {
-          // The afterglow: what was drawn fades (to 2% in persistence/9 frames).
-          const k = Math.pow(0.02, 1 / Math.max(1, sc.persistence / 9));
-          c.fillStyle = `rgba(0,0,0,${(1 - k).toFixed(3)})`;
-        } else c.fillStyle = "#000";
-        c.fillRect(0, 0, w, h);
-        c.setTransform(w / 640, 0, 0, h / 480, 0, 0);
+        c.drawImage(sc.lc, 0, 0);
+        c.fillStyle = "#000";
+        for (const [x, y, rw, rh] of b.rects) {
+          // On whole pixels, rounded as the rectangles of the layers are.
+          const x0 = Math.round(x * s), y0 = Math.round(y * h / 480);
+          c.fillRect(x0, y0, Math.round((x + rw) * s) - x0, Math.round((y + rh) * h / 480) - y0);
+        }
+        c.setTransform(s, 0, 0, h / 480, 0, 0);
         c.save();
         c.beginPath(); c.rect(0, 0, 640, 480); c.clip();
-        play(c, sc.ops, 0, sc.phosphor);
+        // Bilinear: a quarter of the cost of "high" here, and a Surface
+        // rarely shows its source at less than half its size.
+        c.imageSmoothingQuality = "low";
+        for (const at of b.surfaces) surface(c, sc.lc, b.ops, at, s);
         c.restore();
-        sc.dirty = false; sc.fresh = false;
+      };
+      const changed = redrawn || sc.glassDirty;
+      if (!(changed || sc.blockDirty)) return sc.cc;
+      const c = sc.cctx;
+      if (changed && sc.glassChanged) {
+        // Changing every frame: drawn straight under the lines, not kept.
+        glass(c);
+        sc.gc = null;
+      } else {
+        // Kept, for the frames in which only the lines move.
+        if (changed || !sc.gc) {
+          if (!sc.gc) { sc.gc = document.createElement("canvas"); sc.gc.width = w; sc.gc.height = h; }
+          glass(sc.gc.getContext("2d"));
+        }
+        c.setTransform(1, 0, 0, 1, 0, 0);
+        c.drawImage(sc.gc, 0, 0);
       }
-      return sc.canvas;
+      sc.glassChanged = changed;
+      sc.glassDirty = false;
+      c.setTransform(s, 0, 0, h / 480, 0, 0);
+      c.save();
+      c.beginPath(); c.rect(0, 0, 640, 480); c.clip();
+      play(c, b.ops, b.lines, sc.phosphor);
+      c.restore();
+      sc.blockDirty = false;
+      return sc.cc;
     }
 
     // An image drawn into the triangle (p0, p1, p2) of the main canvas,
@@ -269,10 +613,21 @@
           if (!sc) { sc = { ops: new Uint8Array(0) }; screens.set(key, sc); }
           sc.phosphor = !!(flags & 2); sc.persistence = persistence;
           if (flags & 1) {
+            // The 2D layers and the surfaces are drawn again only if they changed.
             const end = skip(ops, at);
-            sc.ops = ops.slice(at, end);
-            sc.dirty = true;
+            const layers = ops.subarray(at, end);
+            if (!same(layers, sc.ops)) { sc.ops = layers.slice(); sc.dirty = true; }
             at = end;
+            const was = sc.block;
+            sc.block = null;
+            if (ops[at] === 0x19) {
+              const b = surfacesAt(ops, at + 1);
+              const blockOps = ops.slice(at + 1, b.end), off = at + 1;
+              sc.block = { ops: blockOps, rects: b.rects, surfaces: b.surfaces.map((x) => x - off), lines: b.lines - off };
+              sc.blockDirty = true;
+              sc.glassDirty = !was || !same(blockOps.subarray(0, sc.block.lines), was.ops.subarray(0, was.lines));
+              at = b.end;
+            }
           }
         } else if (op === 0x14) {
           const img = screenImage(u32(at), V.w, V.h);
@@ -301,6 +656,18 @@
           const q = [[src[0] * k, src[1] * k], [(src[0] + src[2]) * k, src[1] * k], [(src[0] + src[2]) * k, (src[1] + src[3]) * k], [src[0] * k, (src[1] + src[3]) * k]];
           triangle(img, 0, 0, [q[0], q[1], q[3]], [c[0], c[1], c[3]]);
           triangle(img, 0, 0, [q[1], q[2], q[3]], [c[1], c[2], c[3]]);
+        } else if (op === 0x18) {
+          // One of the shell's own Surfaces among the panels, from its 2D layers.
+          const sc = screens.get(u32(at));
+          const len = 4 + 19 + 8 * (ops[at + 21] + 1) * (ops[at + 22] + 1);
+          if (sc && sc.lc) {
+            ctx.save();
+            ctx.beginPath(); ctx.rect(V.x, V.y, V.w, V.h); ctx.clip();
+            ctx.setTransform(V.s, 0, 0, V.s, V.x, V.y);
+            surface(ctx, sc.lc, ops, at + 4, V.s);
+            ctx.restore();
+          }
+          at += len;
         } else if (op === 0x17) {
           ctx.save();
           ctx.beginPath(); ctx.rect(V.x, V.y, V.w, V.h); ctx.clip();
@@ -312,12 +679,48 @@
       for (const k of [...screens.keys()]) if (!seen.has(k)) screens.delete(k);
     }
 
+    // ---- Web Audio (48 kHz stereo PCM from terse-core device 6) ----------
+    let audioCtx = null, nextAudio = 0, soundOn = true;
+    function unlockAudio() {
+      if (!soundOn) return;
+      const AC = window.AudioContext || window.webkitAudioContext;
+      if (!AC) return;
+      if (!audioCtx) {
+        try { audioCtx = new AC({ sampleRate: 48000 }); } catch (_) { audioCtx = new AC(); }
+      }
+      if (audioCtx.state === "suspended") audioCtx.resume().catch(() => {});
+    }
+    function playAudio() {
+      if (!soundOn || !audioCtx || audioCtx.state !== "running" || !wasm.tw_audio_len) return;
+      const n = wasm.tw_audio_len();
+      if (!n) return;
+      const pcm = new Int16Array(wasm.memory.buffer, wasm.tw_audio(), n);
+      let loud = false;
+      for (let i = 0; i < n; i++) if (pcm[i] !== 0) { loud = true; break; }
+      if (!loud) return;
+      const frames = n >> 1;
+      const buf = audioCtx.createBuffer(2, frames, 48000);
+      const l = buf.getChannelData(0), r = buf.getChannelData(1);
+      for (let i = 0; i < frames; i++) {
+        l[i] = pcm[i * 2] / 32768;
+        r[i] = pcm[i * 2 + 1] / 32768;
+      }
+      const now = audioCtx.currentTime;
+      if (nextAudio < now || nextAudio > now + 0.14) nextAudio = now + 0.025;
+      const src = audioCtx.createBufferSource();
+      src.buffer = buf;
+      src.connect(audioCtx.destination);
+      src.start(nextAudio);
+      nextAudio += frames / 48000;
+    }
+
     // ---- Input -----------------------------------------------------------
 
     const mods = (e) => (e.shiftKey ? 1 : 0) | (e.ctrlKey ? 2 : 0) | (e.altKey ? 4 : 0) | (e.metaKey ? 8 : 0);
     const withStr = (s, fn) => { const b = put(enc.encode(s)); try { return fn(b[0], b[1]); } finally { free(b); } };
     let pasteKey = null;
     canvas.addEventListener("keydown", (e) => {
+      unlockAudio();
       const m = mods(e);
       // Ctrl+V and Shift+Insert paste (SPEC §events): the browser's paste event brings the text.
       const isPaste = (e.code === "KeyV" && e.ctrlKey && !e.altKey && !e.metaKey) || (e.code === "Insert" && e.shiftKey);
@@ -356,6 +759,7 @@
     const buttons = (b) => (b & 1) | (b & 2) | ((b & 4) ? 4 : 0); // DOM: 1 primary, 2 secondary, 4 middle
     canvas.addEventListener("pointermove", (e) => { const [x, y] = unitPos(e); wasm.tw_pointer(x, y); });
     canvas.addEventListener("pointerdown", (e) => {
+      unlockAudio();
       canvas.focus();
       canvas.setPointerCapture(e.pointerId);
       const [x, y] = unitPos(e); wasm.tw_pointer(x, y); wasm.tw_buttons(buttons(e.buttons));
@@ -374,6 +778,27 @@
     if (home) home.addEventListener("click", () => { wasm.tw_home(); canvas.focus(); });
     const trailBox = root.querySelector(".trails");
     if (trailBox) trailBox.addEventListener("change", () => { trails = trailBox.checked; canvas.focus(); });
+    const fill3dBox = root.querySelector(".fill3d");
+    if (fill3dBox && wasm.tw_set_fill3d) {
+      wasm.tw_set_fill3d(fill3dBox.checked ? 1 : 0);
+      fill3dBox.addEventListener("change", () => { wasm.tw_set_fill3d(fill3dBox.checked ? 1 : 0); canvas.focus(); });
+    }
+    const parallaxBox = root.querySelector(".parallax");
+    if (parallaxBox && wasm.tw_set_parallax) {
+      wasm.tw_set_parallax(parallaxBox.checked ? 1 : 0);
+      parallaxBox.addEventListener("change", () => { wasm.tw_set_parallax(parallaxBox.checked ? 1 : 0); canvas.focus(); });
+    }
+    const soundBox = root.querySelector(".sound");
+    if (soundBox) {
+      soundOn = soundBox.checked;
+      unlockAudio();
+      soundBox.addEventListener("change", () => {
+        soundOn = soundBox.checked;
+        if (soundOn) unlockAudio();
+        else if (audioCtx && audioCtx.state === "running") audioCtx.suspend().catch(() => {});
+        canvas.focus();
+      });
+    }
 
     // ---- The frame loop: one machine frame per 1/60 s, never catching up
     // (SPEC §frames: a host that falls behind lets virtual time lag).
@@ -384,6 +809,26 @@
         next = Math.max(next + FRAME_MS, now - FRAME_MS);
         const t0 = performance.now();
         const running = wasm.tw_frame(Date.now() / 1000);
+        playAudio();
+        if (wasm.tw_persist_take) {
+          const pn = wasm.tw_persist_take();
+          if (pn > 0) applyPersistOps(db, bytes().slice(wasm.tw_persist_ptr(), wasm.tw_persist_ptr() + pn));
+        }
+        if (ws && ws.readyState === 1 && wasm.tw_ws_poll) {
+          let wn;
+          while ((wn = wasm.tw_ws_poll()) > 0) {
+            ws.send(bytes().slice(wasm.tw_ws_out_ptr(), wasm.tw_ws_out_ptr() + wn));
+          }
+        }
+        if (consentEl && wasm.tw_consent_prompt) {
+          const cn = wasm.tw_consent_prompt();
+          if (cn > 0) {
+            const txt = dec.decode(bytes().slice(wasm.tw_consent_ptr(), wasm.tw_consent_ptr() + cn));
+            if (txt !== lastConsent) { lastConsent = txt; consentMsg.textContent = txt; consentEl.classList.add("show"); }
+          } else if (lastConsent) {
+            lastConsent = ""; consentEl.classList.remove("show");
+          }
+        }
         const t1 = performance.now();
         draw();
         const t2 = performance.now();

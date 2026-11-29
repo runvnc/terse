@@ -8,7 +8,7 @@ use terse_web::bundle::{self, BLOB, MANUAL_INDEX, PROGRAM, SHELL};
 use terse_web::draw::{self, Ops};
 use terse_web::{Host, Start};
 
-const PROGRAMS: [&str; 9] = ["reader", "sparks", "fetch", "hello", "sketch", "holo", "reports", "reef", "sheet"];
+const PROGRAMS: [&str; 12] = ["reader", "sparks", "fetch", "hello", "sketch", "holo", "reports", "reef", "sheet", "soft-reader", "stillwind", "arcelite"];
 
 /// The bundle `terse manual site` writes, from the repository's files.
 fn bundle() -> Vec<u8> {
@@ -19,6 +19,9 @@ fn bundle() -> Vec<u8> {
         entries.push((PROGRAM, read(&format!("programs/{p}/{p}.terse"))));
     }
     entries.push((BLOB, read("programs/fetch/message.txt")));
+    entries.push((BLOB, read("programs/stillwind/blobs/foot-4cf47c0a8b546aa2.scene")));
+    entries.push((BLOB, read("programs/stillwind/blobs/hall-5b010eae2ef866df.scene")));
+    entries.push((BLOB, read("programs/stillwind/blobs/meadow-2d1630d561ebda01.scene")));
     let manifest = String::from_utf8(read("docs/manual/build/manifest")).unwrap();
     for line in manifest.lines().filter(|l| !l.is_empty()) {
         let name = line.split(' ').nth(1).unwrap();
@@ -85,7 +88,7 @@ fn shell_opens_the_manual() {
 
 #[test]
 fn programs_run_alone() {
-    for title in ["sparks", "sheet", "sketch", "lowbell", "reader"] {
+    for title in ["sparks", "sheet", "sketch", "lowbell", "stillwind", "soft-reader", "arcelite", "reader"] {
         let mut r = Run::new(Start::Alone(title));
         r.frames(120);
         assert!(r.host.system.stopped().is_none(), "{title} runs");
@@ -176,4 +179,43 @@ fn holo_draws_its_surfaces() {
     // The consoles' text is in the 2D layers the Surfaces show.
     let text = draw::texts(&r.ops.buf).join("\n");
     assert!(text.contains("INSTRUMENTS") && text.contains("TARGETS"), "{text}");
+}
+
+#[test]
+fn persistence_and_relay_protocol() {
+    use terse_web::content::Content;
+    use terse_web::net;
+
+    // 1. Entry signing & strict Ed25519 verification (+ tamper rejection).
+    let seed = [0x42u8; 32];
+    let pk = net::public_key(&seed);
+    let body = b"hello tersenet from browser";
+    let blob_id = *blake3::hash(body).as_bytes();
+    let signed = net::sign_entry(&seed, 1, 1_700_000_000, 1, body.len() as u32, &blob_id, &[0; 32], b"Browser Post")
+        .expect("signed entry must verify");
+    let mut tampered = signed.clone();
+    tampered[0] ^= 1;
+    assert!(tersenet::verify_entry(&tampered).is_err());
+
+    // 2. Relay ENTRY push + persistence op emission + hydration round-trip.
+    let mut c = Content::default();
+    c.hydrate_identity(seed);
+    c.hydrate_sub(pk);
+    let mut frame = vec![net::ENTRY];
+    frame.extend_from_slice(&signed);
+    c.ws_recv(&frame);
+    let ops = c.take_persist();
+    assert!(!ops.is_empty() && ops[0] == net::OP_PUT_ENTRY, "pushed entry emits OP_PUT_ENTRY");
+
+    // 3. Reconnect re-subscribes followed feeds.
+    c.ws_set_connected(true);
+    let sub_msg = c.poll_ws_out().expect("reconnect emits SUBSCRIBE");
+    assert_eq!(sub_msg[0], net::SUBSCRIBE);
+    assert_eq!(&sub_msg[5..37], &pk);
+
+    // 4. Record hydration round-trip.
+    let mut c2 = Content::default();
+    c2.hydrate_record(b"owner".to_vec(), b"cmdr".to_vec(), b"JAMESON".to_vec());
+    c2.hydrate_blob(body.to_vec());
+    assert_eq!(c2.get(&blob_id), Some(&body[..]));
 }

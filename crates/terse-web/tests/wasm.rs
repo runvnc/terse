@@ -116,14 +116,14 @@ fn site_has_the_try_page() {
     assert!(!page.contains("terse-web.wasm") && !page.contains("try-content.bin"), "nothing heavy before Start");
     let js = String::from_utf8(read("try.js")).unwrap();
     assert!(js.contains("\"terse-web.wasm\"") && js.contains("\"try-content.bin\""));
-    assert!(page.len() + js.len() < 40_000, "the page is small");
+    assert!(page.len() + js.len() < 50_000, "the page is small");
     let wasm = read("terse-web.wasm");
     assert!(wasm.starts_with(b"\0asm"));
     let content = read("try-content.bin");
     let bundle = miniz_oxide::inflate::decompress_to_vec_zlib(&content).unwrap();
     let entries = terse_web::bundle::decode(&bundle).unwrap();
     assert_eq!(entries.iter().filter(|e| e.0 == terse_web::bundle::SHELL).count(), 1);
-    assert_eq!(entries.iter().filter(|e| e.0 == terse_web::bundle::PROGRAM).count(), 10);
+    assert_eq!(entries.iter().filter(|e| e.0 == terse_web::bundle::PROGRAM).count(), 13);
     assert_eq!(entries.iter().filter(|e| e.0 == terse_web::bundle::MANUAL_INDEX).count(), 1);
     let wasm_gz = miniz_oxide::deflate::compress_to_vec(&wasm, 9).len();
     eprintln!("try page: terse-web.wasm {} bytes ({wasm_gz} compressed), try-content.bin {} bytes ({} uncompressed)", wasm.len(), content.len(), bundle.len());
