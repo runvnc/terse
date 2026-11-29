@@ -141,6 +141,7 @@ enum { T_AT = 1, T_EVERY, T_WHEN, T_WHENEVER, T_TIMER, T_NOISE, T_ENTER, T_ATTIM
 #define LT_BOLD 8     /* drawn 1.5 units wide (width 24) */
 #define LT_FINE 16    /* drawn 0.625 units wide (width 10) */
 #define LT_LIST 32    /* its shapes are stored as list commands (Move, Line) */
+#define LT_ON 64      /* a detail's layer drawn where an object is (h[9] the object) */
 enum { AN_NONE, AN_FLICKER, AN_DRIFT, AN_BLINK };
 /* A layer's head: its kind, colour, animation, reveal, anchor, condition,
  * shape count, first hidden line, the length of its shapes in bytes (so
@@ -223,7 +224,7 @@ static uint8_t to_buf, sbuf[160], sbuf_len;
 enum { Q_NONE, Q_WHICH, Q_WHAT, Q_RESTART, Q_QUIT };
 static uint8_t question;
 /* The scene. */
-static uint8_t vlist[12288];
+static uint8_t vlist[16384] __attribute__((aligned(4)));
 static uint32_t anim_key, room_anim;
 static int16_t shown_bx, shown_by;   /* the beam as drawn (it glides to G.beam_x, y) */
 static uint8_t keys_held;            /* 1 left, 2 right, 4 up, 8 down */
@@ -1623,6 +1624,266 @@ static void beam_draw(void)
     pen_x = -32000;
 }
 
+/* --- Details ---------------------------------------------------------------
+ *
+ * A picture's detail (story.py `detail`: what was traced from a redrawing
+ * of it) is a blob of its own, listed in the image (SPEC §image.blobs) and
+ * fetched through the content device into a slot in RAM: the current
+ * place's first, then those its exits lead to, so that walking on finds
+ * the next one there. Without the content device, or until a detail has
+ * come, the place is drawn from its art alone.
+ *
+ * In the list the detail comes first, before the frame, the beam, the
+ * figures and the art: it is copied there over as many frames as it takes
+ * (DETAIL_QUOTA bytes a frame, a word at a time) while the device keeps
+ * showing the last list, and stays there while only the rest changes (the
+ * beam moving, a lamp flickering): those rebuild the list after it, as
+ * they always did. A new place is first shown as it was before details
+ * (its picture the frame after its text), and its detail added when it
+ * has been copied in, a frame or two later; a frame never both makes the
+ * place's list and copies a detail. story.py checks that a place's art and figures fit
+ * beside its detail in the list and the ink cap; should they not (the
+ * player has dropped a pile of things here), the list is made without the
+ * detail. */
+
+#define DETAIL_SLOTS 4
+#define DETAIL_QUOTA 16384           /* bytes of detail copied in one frame (all of one: about 9% of a frame) */
+#define DETAIL_SIZE ((DETAIL_MAX + 3) & ~3)
+enum { DS_EMPTY, DS_LOADING, DS_READY, DS_FAILED };
+static uint32_t detail_mem[DETAIL_SLOTS][DETAIL_SIZE / 4];
+static struct {
+    uint8_t which, state;
+    uint32_t used;
+    content_req req;
+} dslot[DETAIL_SLOTS];
+static uint32_t prefix_len;          /* the detail's bytes at the start of vlist */
+static uint32_t prefix_key;          /* what they were made for (0: none) */
+static uint8_t prefix_building;      /* 1 while the detail is being copied */
+static const uint8_t *pb_det;        /* the detail being copied: its block, */
+static uint8_t pb_layer, pb_layers;  /* the layer it is at, of how many, */
+static const uint8_t *pb_src;        /* that layer's next command, and its end */
+static const uint8_t *pb_end;
+static const uint8_t *pb_next;       /* the next layer's head */
+static uint8_t pb_on;                /* the layer is drawn on an object (an origin to put back) */
+static uint8_t *pb_dst;
+static uint16_t shown_scene = 0xFFFF; /* the place (or 0x100 + the ending) the device's list shows */
+
+static uint8_t detail_slot(uint8_t d)
+{
+    for (uint8_t i = 0; i < DETAIL_SLOTS; i++)
+        if (dslot[i].state != DS_EMPTY && dslot[i].which == d)
+            return i;
+    return 0xFF;
+}
+
+/* The detail the scene shows now (0xFF: none). A dark place has none: it is
+ * seen only in the beam. */
+static uint8_t detail_now(void)
+{
+    if (G.ended)
+        return G.picture != 0xFF ? picture_detail[G.picture] : 0xFF;
+    return lit_by(0) ? room_detail[G.room] : 0xFF;
+}
+
+/* The details wanted: the scene's, then those of the places its exits lead to. */
+static uint8_t details_wanted(uint8_t *w)
+{
+    uint8_t n = 0, d = detail_now();
+    if (d != 0xFF)
+        w[n++] = d;
+    if (G.ended)
+        return n;
+    if (d == 0xFF && room_detail[G.room] != 0xFF)
+        w[n++] = room_detail[G.room];
+    for (const uint8_t *e = exits_data + rooms[G.room].exits; *e != 0xFF && n < DETAIL_SLOTS; e += 8) {
+        uint8_t r = e[1], dup = 0;
+        if (r >= N_ROOMS || room_detail[r] == 0xFF)
+            continue;
+        for (uint8_t i = 0; i < n; i++)
+            dup |= w[i] == room_detail[r];
+        if (!dup)
+            w[n++] = room_detail[r];
+    }
+    return n;
+}
+
+/* One fetch at a time (the device's other requests are the saved games'). */
+static void detail_fetch(void)
+{
+    if (!has_content || !N_DETAILS)
+        return;
+    for (uint8_t s = 0; s < DETAIL_SLOTS; s++) {
+        if (dslot[s].state != DS_LOADING)
+            continue;
+        uint8_t st = dslot[s].req.status;
+        if (st == STATUS_PENDING)
+            return;
+        if (st == STATUS_DONE && dslot[s].req.length == detail_len[dslot[s].which]) {
+            dslot[s].state = DS_READY;
+            if (dslot[s].which == detail_now())
+                dirty_scene = 1;
+        } else {
+            dslot[s].state = DS_FAILED;
+        }
+    }
+    uint8_t w[DETAIL_SLOTS], n = details_wanted(w);
+    for (uint8_t i = 0; i < n; i++) {
+        uint8_t s = detail_slot(w[i]);
+        if (s != 0xFF) {
+            dslot[s].used = tick;
+            continue;
+        }
+        /* A slot: an empty one, else the one wanted longest ago (never one wanted now). */
+        uint8_t pick = 0xFF;
+        for (uint8_t k = 0; k < DETAIL_SLOTS; k++) {
+            uint8_t now = 0;
+            for (uint8_t j = 0; j < n; j++)
+                now |= dslot[k].state != DS_EMPTY && dslot[k].which == w[j];
+            if (now)
+                continue;
+            if (pick == 0xFF || dslot[k].state == DS_EMPTY || (dslot[pick].state != DS_EMPTY && dslot[k].used < dslot[pick].used))
+                pick = k;
+        }
+        if (pick == 0xFF)
+            return;
+        if (prefix_building && pb_det == (const uint8_t *)detail_mem[pick])
+            prefix_key = 0, prefix_len = 0, prefix_building = 0, dirty_scene = 1;   /* not overwritten under the copy */
+        dslot[pick].which = w[i];
+        dslot[pick].used = tick;
+        if (!content_get(&dslot[pick].req, detail_ids[w[i]], 0, detail_len[w[i]], detail_mem[pick])) {
+            dslot[pick].state = DS_EMPTY;   /* the device is full: next frame */
+            return;
+        }
+        dslot[pick].state = DS_LOADING;
+        return;
+    }
+}
+
+/* The detail block to draw now, and its key: which detail, and for each of
+ * its layers whether it shows and where its object is (0: none). */
+static const uint8_t *detail_block(uint32_t *key)
+{
+    *key = 0;
+    uint8_t d = detail_now();
+    if (d == 0xFF)
+        return 0;
+    uint8_t s = detail_slot(d);
+    if (s == 0xFF || dslot[s].state != DS_READY)
+        return 0;
+    const uint8_t *b = (const uint8_t *)detail_mem[s], *p = b + 4;
+    uint32_t k = 0x9E3779B9u ^ (d + 1);
+    for (uint8_t i = 0; i < b[0]; i++) {
+        const uint8_t *h = p;
+        uint8_t show = cond(rd16(h + 16));
+        int16_t x = 0, y = 0;
+        if (show && (h[0] & LT_ON))
+            show = obj_pos(h[9], &x, &y);
+        k = (k ^ (show | (uint32_t)(uint16_t)x << 1 | (uint32_t)(uint16_t)y << 17)) * 0x01000193u;
+        p += LAYER_HEAD + ((rd16(h + 22) + 3) & ~3u);
+    }
+    *key = k | 1;
+    return b;
+}
+
+/* No-op commands that bring the list's end to a multiple of 4 bytes: a
+ * Width of 1 unit (2 bytes) and a Colour of black (5); the commands that
+ * follow set both. */
+static uint8_t *align4(uint8_t *d)
+{
+    uint32_t k = (uint32_t)(uintptr_t)d & 3;
+    if (k == 3 || k == 1) {        /* 5 bytes: to 0 from 3, to 2 from 1 */
+        d[0] = VEC_OP_COLOUR, d[1] = d[2] = d[3] = 0, d[4] = 255;
+        d += 5;
+    }
+    if (((uint32_t)(uintptr_t)d & 3) == 2) {
+        d[0] = VEC_OP_WIDTH, d[1] = 16;
+        d += 2;
+    }
+    return d;
+}
+
+/* Copies up to DETAIL_QUOTA bytes of the detail into the list; 1 when done. */
+static uint8_t prefix_step(void)
+{
+    uint8_t *d = pb_dst;
+    uint32_t budget = DETAIL_QUOTA;
+    for (;;) {
+        if (pb_src == pb_end) {
+            if (pb_on) {
+                d[0] = VEC_OP_ORIGIN, d[1] = d[2] = d[3] = d[4] = 0;
+                d += 5;
+                pb_on = 0;
+            }
+            /* The next layer that shows: its colour, width and origin. */
+            const uint8_t *p = pb_next;
+            uint8_t found = 0;
+            while (pb_layer < pb_layers) {
+                const uint8_t *h = p;
+                uint32_t len = rd16(h + 22);
+                p += LAYER_HEAD;
+                pb_layer++;
+                int16_t x = 0, y = 0;
+                uint8_t show = len && cond(rd16(h + 16));
+                if (show && (h[0] & LT_ON))
+                    show = obj_pos(h[9], &x, &y);
+                if (!show) {
+                    p += (len + 3) & ~3u;
+                    continue;
+                }
+                uint8_t r = h[1], g = h[2], b = h[3];
+                if (h[0] & LT_FAINT)
+                    r /= 3, g /= 3, b /= 3;
+                d[0] = VEC_OP_COLOUR, d[1] = r, d[2] = g, d[3] = b, d[4] = 255;
+                d[5] = VEC_OP_WIDTH, d[6] = (h[0] & LT_BOLD) ? 24 : (h[0] & LT_FINE) ? 10 : 16;
+                d += 7;
+                if (h[0] & LT_ON) {
+                    int16_t gx = x * 8, gy = y * 8;
+                    d[0] = VEC_OP_ORIGIN, d[1] = (uint8_t)gx, d[2] = (uint8_t)((uint16_t)gx >> 8), d[3] = (uint8_t)gy, d[4] = (uint8_t)((uint16_t)gy >> 8);
+                    d += 5;
+                    pb_on = 1;
+                }
+                d = align4(d);
+                pb_src = p;
+                pb_end = p + len;
+                pb_next = p + ((len + 3) & ~3u);
+                found = 1;
+                break;
+            }
+            if (!found) {
+                d[0] = VEC_OP_WIDTH, d[1] = 16;
+                d += 2;
+                pb_dst = d;
+                return 1;
+            }
+        }
+        /* The layer's commands, a word at a time (both ends are multiples of 4). */
+        uint32_t n = (uint32_t)(pb_end - pb_src);
+        if (n > budget)
+            n = budget & ~3u;
+        const uint32_t *s32 = (const uint32_t *)pb_src;
+        uint32_t *d32 = (uint32_t *)d, words = n >> 2;
+        while (words >= 4) {
+            uint32_t a = s32[0], b = s32[1], c = s32[2], e = s32[3];
+            d32[0] = a, d32[1] = b, d32[2] = c, d32[3] = e;
+            s32 += 4, d32 += 4, words -= 4;
+        }
+        while (words--)
+            *d32++ = *s32++;
+        d = (uint8_t *)d32;
+        pb_src = (const uint8_t *)s32;
+        uint32_t tail = (uint32_t)(pb_end - pb_src);
+        if (tail < 4) {          /* the layer's last bytes */
+            while (pb_src < pb_end)
+                *d++ = *pb_src++;
+        }
+        budget -= n;
+        if (budget < 64) {
+            pb_dst = d;
+            return 0;
+        }
+    }
+}
+
 static void scene_build(uint8_t draw)
 {
     uint8_t beam = beam_obj() != 0xFF && !G.ended;
@@ -1630,7 +1891,7 @@ static void scene_build(uint8_t draw)
     anim_key = 0;
     room_anim = 0;
     if (draw) {
-        vec_begin(vlist, sizeof vlist - 1);
+        vec_begin(vlist + prefix_len, sizeof vlist - 1 - prefix_len);
         vcol[0] = vcol[1] = vcol[2] = 1;
         pen_x = -32000;
         /* The frame round the scene. */
@@ -1667,6 +1928,13 @@ static void scene_build(uint8_t draw)
         draw_art(rooms[G.room].art, 0, 0, mode, beam, draw, 1);
     }
     if (draw) {
+        if (vec_overflow && prefix_len) {
+            /* The place's own drawing does not fit beside its detail: the
+             * list without it (made again on the next change). */
+            prefix_len = 0;      /* (prefix_key kept: not copied again for this key) */
+            scene_build(1);
+            return;
+        }
         vec_end();
         vec_submit_list(vlist);
     }
@@ -1692,16 +1960,53 @@ static void scene_frame(void)
         shown_bx = G.beam_x, shown_by = G.beam_y;
         dirty_scene = 1;
     }
+    if (prefix_building) {
+        /* The detail is being copied in: the device shows the last list
+         * until it is whole and the rest is made after it. */
+        if (prefix_step()) {
+            prefix_building = 0;
+            prefix_len = (uint32_t)(pb_dst - vlist);
+            dirty_scene = 1;
+        }
+        return;
+    }
     if (!dirty_scene && !room_anim)
         return;
+    uint16_t scene = G.ended ? 0x100 | G.picture : G.room;
+    uint8_t again = 0;
+    if (dirty_scene) {
+        uint32_t key;
+        const uint8_t *b = detail_block(&key);
+        if (key != prefix_key) {
+            prefix_len = 0;
+            prefix_key = key;
+            if (b && scene != shown_scene) {
+                /* A new place: its picture at once, as without a detail,
+                 * and the detail copied in after it. */
+                prefix_key = 0;
+                again = 1;
+            } else if (b) {
+                pb_det = b, pb_layer = 0, pb_layers = b[0], pb_on = 0;
+                pb_src = pb_end = pb_next = b + 4;
+                pb_dst = vlist;
+                prefix_building = 1;
+                if (prefix_step()) {
+                    prefix_building = 0;
+                    prefix_len = (uint32_t)(pb_dst - vlist);
+                }
+                return;
+            }
+        }
+    }
     if (!dirty_scene) {
         scene_build(0);
         if (anim_key == last_key)
             return;
     }
     scene_build(1);
+    shown_scene = scene;
     last_key = anim_key;
-    dirty_scene = 0;
+    dirty_scene = again;
 }
 
 /* Hidden layers the beam now falls on, newly seen: their flags are set and
@@ -3390,6 +3695,7 @@ int main(void)
         }
         events_frame();
         save_poll();
+        detail_fetch();
         /* The picture of a new place follows its text by a frame, so that no
          * frame carries both. */
         if (!text_busy)

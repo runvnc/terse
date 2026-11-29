@@ -1,0 +1,98 @@
+{
+ "_common": [
+  "--minlen",
+  "4",
+  "--drop-objects",
+  "--lo",
+  "80",
+  "--hi",
+  "93",
+  "--near",
+  "1.2"
+ ],
+ "quay": [
+  "--exclude",
+  "420,80,470,150",
+  "--exclude",
+  "66,97,104,130",
+  "--exclude",
+  "560,60,640,140"
+ ],
+ "chandlery": [
+  "--exclude",
+  "228,48,412,74"
+ ],
+ "bell_chamber": [
+  "--exclude",
+  "262,44,618,213"
+ ],
+ "two_lights": [
+  "--exclude",
+  "262,44,618,213"
+ ],
+ "grounded": [
+  "--exclude",
+  "262,44,618,213"
+ ],
+ "dark_shore": [
+  "--exclude",
+  "262,44,618,213"
+ ],
+ "one_small_light": [
+  "--exclude",
+  "262,44,618,213"
+ ],
+ "tower_foot": [
+  "--minlen",
+  "6",
+  "--contrast",
+  "22"
+ ],
+ "church_lane": [
+  "--weight",
+  "0,0,640,40,0.3"
+ ],
+ "ferry": [
+  "--weight",
+  "0,0,640,90,0.25"
+ ],
+ "under_window": [
+  "--exclude",
+  "95,40,200,110",
+  "--exclude",
+  "290,0,640,118"
+ ],
+ "net_sheds": [
+  "--weight",
+  "0,0,640,62,0.15"
+ ],
+ "west_water": [
+  "--exclude",
+  "0,0,640,58",
+  "--weight",
+  "0,58,640,92,0.4"
+ ],
+ "the_teeth": [
+  "--exclude",
+  "0,0,640,80",
+  "--exclude",
+  "262,132,358,182",
+  "--exclude",
+  "612,110,640,256"
+ ],
+ "east_water": [
+  "--exclude",
+  "0,0,640,84"
+ ],
+ "cairn": [
+  "--exclude",
+  "555,0,595,120",
+  "--exclude",
+  "0,0,640,92"
+ ],
+ "missed_ten": [],
+ "caught": [
+  "--exclude",
+  "0,0,300,150"
+ ]
+}

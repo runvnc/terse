@@ -339,6 +339,31 @@ layer:
 
     python3 story.py --import-svg sketch.svg --layer roofs --colour grey
 
+**Detail.** A place (not a dark one) or an ending's picture may also have
+a `detail`, a block of its own at the top level, of layers like the art's:
+
+    detail jetty
+      layer d1 colour 5a5a64 fine
+        line 12 200 40 201 66 199
+      layer d2 colour 8a6a40 on boatman             # drawn where he is
+        line -4 -20 3 -18
+      layer d3 colour 806020 if open boathouse_door
+        line 540 160 546 158
+
+Its layers are plain, `if`, `faint`, `bold` or `fine`; never hidden,
+revealed, anchored or animated. `on <object>` draws a layer where the
+object is drawn (its points relative to the object's position), and not
+at all while it is elsewhere. The detail is not in the image: story.py
+writes each to a blob of its own (`blobs/detail-<name>-<hash>.bin`),
+which the image lists (SPEC §image.blobs) and the engine fetches through
+the content device, the current place's first and then those its exits
+lead to. The engine draws it over the picture once it has come; without
+the content device, or until it comes, the picture is its art alone. So
+the ROM does not limit a detail, only the display does: story.py checks
+that each place's art, with the figures that start there, and its detail
+fit together in one list (16,384 bytes) and under the ink cap less 5%.
+`--draw` draws the detail unless `--no-detail` is given.
+
 ## Low Bell's pictures: art/
 
 Low Bell's own pictures are drawn by Python modules in `art/`, not by
@@ -359,6 +384,18 @@ previews that, a line's brightness becoming the darkness of its ink.
 Each picture lists its layers most important first (the engine draws the
 beam and the things' figures before the place's art, so a picture past
 the display's limits loses its finest detail, never the beam).
+
+The details (`story/9-detail.story`) are written by `art/detail.py` from
+`art/traced/<name>.json`, which `art/ai/trace.py` makes from a redrawing
+of the picture by an image model (`art/ai/redraw.py`, on fal.ai; neither
+the redrawings nor the traced files are kept in the repository, only the
+story they make; `art/ai/settings.json` holds each picture's tracing
+settings, so `art/ai/trace.py --all` and `art/detail.py` make it again
+from the redrawings): the ink of the redrawing
+is followed into strokes, those close to the picture's own lines dropped,
+the rest given the colour of the nearest thing in the picture and the
+condition of its layer, and kept, most telling first and spread over the
+picture, until the list is full (the scripts' headers give the steps).
 
 ## Other declarations
 

@@ -1,10 +1,11 @@
 #!/usr/bin/env python3
 """What each picture asks of the vector display, walked in the engine's
-order (lowbell.c scene_build: the frame and the status rule, the beam,
-the figures of the things in the place, the place's layers), with the
-engine's and the device's limits applied:
+order (lowbell.c scene_build: the picture's detail if it has one, the
+frame and the status rule, the beam, the figures of the things in the
+place, the place's layers), with the engine's and the device's limits
+applied:
 
-  - the list: vlist in lowbell.c, 12,287 bytes and an End; a command that
+  - the list: vlist in lowbell.c, 16,383 bytes and an End; a command that
     does not fit is not written, nor anything after it;
   - the ink cap: 230,400 square units (SPEC §vector.ink-cap).
 
@@ -27,7 +28,7 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, os.path.dirname(HERE))
 import story as S  # noqa: E402
 
-LIST_MAX = 12287
+LIST_MAX = 16383
 INK_CAP = 230400
 BEAM_R = 44
 
@@ -88,6 +89,7 @@ def main():
     ap = argparse.ArgumentParser()
     ap.add_argument('names', nargs='*')
     ap.add_argument('--flag', action='append')
+    ap.add_argument('--no-detail', action='store_true', help='leave out the details (as without their blobs)')
     a = ap.parse_args()
     S.load([os.path.join(os.path.dirname(HERE), 'story')])
     flags = set(a.flag) if a.flag else None
@@ -96,6 +98,9 @@ def main():
     tot_rom = 0
     for n in names:
         items = []
+        det = S.ST.details.get(n)
+        if det and not a.no_detail and not (n in S.ST.rooms and S.ST.rooms[n].dark):
+            items += art_items(det[0], 0, 0, flags)[0]
         if n in S.ST.rooms:
             r = S.ST.rooms[n]
             items += beam_items()
