@@ -37,7 +37,7 @@ pub use machine::{
 };
 pub use page::{Layout, Layouter, Page, PageInput, PageWatch, Region};
 pub use script::Script;
-pub use shell::{Child, Driver, System, SystemFrame, Who};
+pub use shell::{Child, Driver, Stacked, System, SystemFrame, Who};
 pub use snapshot::{RestoreError, Snapshot, SnapshotInfo};
 pub use sound::Sound;
 pub use system::{CONTROLLERS, Controller, Event, SCREEN_HEIGHT, SCREEN_WIDTH, buttons, modifiers, pad};

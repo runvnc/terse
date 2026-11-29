@@ -130,6 +130,12 @@ impl Event {
         Event { kind: Self::HOME, a: 0, b: 0, c: 0 }
     }
 
+    /// A window key the host keeps for the shell (SPEC §machines.input): the
+    /// home key's event with the key's usage and modifiers.
+    pub fn home_key(usage: u8, modifiers: u8) -> Self {
+        Event { kind: Self::HOME, a: usage, b: modifiers, c: 0 }
+    }
+
     /// A pointer button was pressed over machine `handle`'s picture (SPEC §machines.input).
     pub fn machine_pressed(handle: u8, buttons: u8) -> Self {
         Event { kind: Self::MACHINE_PRESSED, a: handle, b: buttons & 0x07, c: 0 }
