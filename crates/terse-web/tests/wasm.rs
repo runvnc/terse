@@ -235,7 +235,20 @@ fn runs_in_a_headless_browser() {
     let text = String::from_utf8_lossy(&out.stdout);
     eprintln!("{text}{}", String::from_utf8_lossy(&out.stderr));
     assert!(out.status.success(), "sparks alone failed:\n{text}");
-    for s in ["1-shell.png", "2-manual.png", "4-launcher.png", "5-two-machines.png", "7-sparks-playing.png"] {
+    // Holo's cockpit: its consoles are Surfaces, drawn in perspective below
+    // the heads-up line (SPEC §vector3d.presentation; compare with terse-host's shot).
+    let out = Command::new("node")
+        .arg(root().join("scripts/try-browser.mjs"))
+        .arg(&chrome)
+        .arg(format!("http://127.0.0.1:{port}/try.html#holo"))
+        .arg(&shots)
+        .args("wait 30 press Digit6 wait 120 shot 11-holo-cockpit.png wait 120".split(' '))
+        .output()
+        .unwrap();
+    let text = String::from_utf8_lossy(&out.stdout);
+    eprintln!("{text}{}", String::from_utf8_lossy(&out.stderr));
+    assert!(out.status.success(), "holo alone failed:\n{text}");
+    for s in ["1-shell.png", "2-manual.png", "4-launcher.png", "5-two-machines.png", "7-sparks-playing.png", "11-holo-cockpit.png"] {
         assert!(shots.join(s).metadata().is_ok_and(|m| m.len() > 1000), "{s}");
     }
 }

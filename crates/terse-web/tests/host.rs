@@ -117,3 +117,63 @@ fn deterministic() {
     };
     assert_eq!(hashes(), hashes());
 }
+
+/// Holo's cockpit (scene 6) has three Surfaces (SPEC §vector3d.presentation): the draw
+/// list leaves their sources black and draws them where terse-host's
+/// projection of the same frame puts them, in cells small enough that each,
+/// drawn as an affine image, is within a fraction of a unit of the
+/// perspective.
+#[test]
+fn holo_draws_its_surfaces() {
+    use terse_core::vector3;
+    use terse_host::display;
+    let mut r = Run::new(Start::Alone("holo"));
+    r.frames(30);
+    r.press(0x23); // 6: the cockpit
+    r.frames(60);
+    r.last.clear();
+    draw::frame(&r.host, &mut r.last, &mut r.ops);
+    let (sources, drawn) = draw::surfaces(&r.ops.buf);
+    let list = r.host.system.shell().list3();
+    let layers = display::surface_layers_of(&list, (0.0, 0.0), vector3::INK_CAP).expect("the cockpit has Surfaces in effect");
+    assert_eq!(layers.panels.len(), 3, "three consoles");
+    assert_eq!(sources, vec![(0, layers.rects.iter().map(|r| r.map(|v| v as f32)).collect::<Vec<_>>())]);
+    assert_eq!(drawn.len(), layers.panels.len());
+    let eye = display::eye_point((0.0, 0.0));
+    let glass = |q: [f64; 3]| {
+        let (x, y, _) = display::to_pixels(q, eye, (0.0, 0.0, 640.0, 480.0));
+        (x, y)
+    };
+    let lerp = |a: [f64; 3], b: [f64; 3], t: f64| [0, 1, 2].map(|i| a[i] + (b[i] - a[i]) * t);
+    for (d, p) in drawn.iter().zip(&layers.panels) {
+        assert_eq!((d.key, d.front, d.source), (0, p.front, p.source.map(|v| v as f32)));
+        for (c, q) in d.corners().iter().zip(p.corners) {
+            let (x, y) = glass(q);
+            assert!((c.0 as f64 - x).abs() < 0.01 && (c.1 as f64 - y).abs() < 0.01, "corner {c:?} against terse-host's ({x}, {y})");
+        }
+        // Each cell drawn as the affine image that fits its corners best
+        // puts its centre and its corners near where the perspective does.
+        let (m, n) = (d.cols, d.rows);
+        let c = p.corners;
+        let at = |i: usize, j: usize| {
+            let q = d.points[j * (m + 1) + i];
+            (q.0 as f64, q.1 as f64)
+        };
+        let mut worst = 0.0f64;
+        for j in 0..n {
+            for i in 0..m {
+                let (a, b, e, f) = (at(i, j), at(i + 1, j), at(i + 1, j + 1), at(i, j + 1));
+                let mean = ((a.0 + b.0 + e.0 + f.0) / 4.0, (a.1 + b.1 + e.1 + f.1) / 4.0);
+                let (u, v) = ((i as f64 + 0.5) / m as f64, (j as f64 + 0.5) / n as f64);
+                let (x, y) = glass(lerp(lerp(c[0], c[3], v), lerp(c[1], c[2], v), u));
+                let twist = (a.0 - b.0 + e.0 - f.0).hypot(a.1 - b.1 + e.1 - f.1) / 4.0;
+                worst = worst.max((mean.0 - x).hypot(mean.1 - y)).max(twist);
+            }
+        }
+        eprintln!("surface {:?}: {m} × {n} cells, a cell at most {worst:.3} units off", d.source);
+        assert!(worst < 0.3, "a cell is {worst} units off");
+    }
+    // The consoles' text is in the 2D layers the Surfaces show.
+    let text = draw::texts(&r.ops.buf).join("\n");
+    assert!(text.contains("INSTRUMENTS") && text.contains("TARGETS"), "{text}");
+}
