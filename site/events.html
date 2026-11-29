@@ -125,7 +125,8 @@
 <thead><tr><th>Input</th><th>Goes to</th></tr></thead>
 <tbody>
 <tr><td>Key down, key up, text, wheel</td><td>the machine with the focus if it is running; the shell if the focus is 0; otherwise nobody</td></tr>
-<tr><td>Pointer over a machine&#39;s picture</td><td>that machine (the highest handle where pictures overlap), mapped into its screen units, if it is running; otherwise nobody</td></tr>
+<tr><td>Pointer over a machine&#39;s picture</td><td>that machine (the highest in the stacking order where pictures overlap), mapped into its screen units, if it is running; otherwise nobody</td></tr>
+<tr><td>Pointer over a frame (<code>stack</code>), no picture above it</td><td>the shell, unchanged</td></tr>
 <tr><td>Pointer over no picture</td><td>the shell, unchanged</td></tr>
 <tr><td>Controllers</td><td>the machine with the focus (the shell if it is 0); every other machine reads all four as not connected</td></tr>
 <tr><td>Content done, feeds updated, page events</td><td>each machine its own</td></tr>

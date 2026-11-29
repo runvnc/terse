@@ -69,7 +69,7 @@
 </tbody></table></div>
 <p>Fields an op does not read at submit are zero.</p>
 <p>Page (device 7), 1 or 21 + d bytes: present, the rectangle x, y, width, height (u16 each, as clamped), the scroll value (u32, as stored), the background (u32, <code>FF00_0000h</code> at reset), d (u32: document length 1-65,536, or 0 for none) and the document.</p>
-<p>Machines (device 8): absent (0 bytes) if the image does not list device 8. Otherwise a present flag, 1 only for the shell of a system; if it is 0 the section ends. Then focus (1), 8 handle records of 138 bytes, b (1) and b built-in image IDs (32 each), r (1) and r unread open requests (each the handle, then the 82 bytes <code>request</code> writes), in handle order, then the view (18 bytes, all zero for none: handle, direction, the rectangle as four u16, start progress u16, start frame u32, duration u16). Total 1,126 + 32b + 83r.</p>
+<p>Machines (device 8): absent (0 bytes) if the image does not list device 8. Otherwise a present flag, 1 only for the shell of a system; if it is 0 the section ends. Then focus (1), 8 handle records of 138 bytes, b (1) and b built-in image IDs (32 each), r (1) and r unread open requests (each the handle, then the 82 bytes <code>request</code> writes), in handle order, then the view (18 bytes, all zero for none: handle, direction, the rectangle as four u16, start progress u16, start frame u32, duration u16), then the stacking order (8 handles, from the bottom) and the frames, the shell&#39;s own then the 8 handles&#39; (four u16 each). Total 1,206 + 32b + 83r.</p>
 <div class="table"><table>
 <thead><tr><th>Offset</th><th>Size</th><th>Handle record</th></tr></thead>
 <tbody>

@@ -174,11 +174,11 @@ It prints the list again, an empty line, and the article as step 1 shows it.
 
 ## What it leaves out
 
-A complete reader keeps its subscriptions and every entry it receives, lists the newest first, follows several feeds on several relays and stays connected for new entries, downloads small articles before you open them, and shows each feed's name with its key. It also notes when a blob's length is not the size its entry gives. tersereader, written from the specification alone, checks entries without the SDK, in `internal/terse/entry.go` and `internal/terse/key.go`, and does the rest in `internal/client/client.go`; a test checks that it and the SDK agree on thousands of altered entries. [Writing a reader without the machine](terse:8b43268ee539ca75cb759d31af6ddaaaf76ecb570c81f70d593a87bc1ccb4961) lists all a complete reader must do.
+A complete reader keeps its subscriptions and every entry it receives, lists the newest first, follows several feeds on several relays and stays connected for new entries, downloads small articles before you open them, and shows each feed's name with its key. It also notes when a blob's length is not the size its entry gives. tersereader, written from the specification alone, checks entries without the SDK, in `internal/terse/entry.go` and `internal/terse/key.go`, and does the rest in `internal/client/client.go`; a test checks that it and the SDK agree on thousands of altered entries. [Writing a reader without the machine](terse:3d56a1f7d09b10abd120fb7c310cfe89b7e24a069099fc2f44c78bf08599c1f1) lists all a complete reader must do.
 
 ## What you have now
 
 A Tersenet reader in Go: it follows a feed, checks everything it receives against its signature and hash, and shows the articles.
 
-- The same step in Rust: [Make a reader in Rust, step 3: follow a feed](terse:1e0dd815b0114ddc420dce62601a699ca2eb88b54568915d90e081995e0c9f99).
-- Next, if you want to go further: Tersenet can also carry small programs, run by the Terse32 virtual machine. Nothing so far needs it. [Write a program](terse:c9675ef61eeae6aa0206d0cccab16271c1edd3317cf11c450a8e07d022d27d6a).
+- The same step in Rust: [Make a reader in Rust, step 3: follow a feed](terse:13c82227fd4057745e13ade865d99c71b6efdc99f51962ce523917fb8cff4204).
+- Next, if you want to go further: Tersenet can also carry small programs, run by the Terse32 virtual machine. Nothing so far needs it. [Write a program](terse:59d70f8005b5f9f5a5da390e4437d18c868b7c2f359e4caebeea19192244e750).

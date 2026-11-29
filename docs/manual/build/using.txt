@@ -1,6 +1,6 @@
 # Using the shell
 
-`terse-host` opens a window and runs a system of machines. The first of them is the shell, a Terse32 program like any other, which starts the others and shows them as tiles; one of the programs it offers is the reader, where you follow feeds and read articles such as this one. This article describes the shell from the user's side: the keys, the screens, and the prompts the host shows; [Using the reader](terse:8dcf7b828ff9a94a7c3440ec9d607fb3173a1d736b16fb6c69ec9bf090ba4ff3) does the same for the reader.
+`terse-host` opens a window and runs a system of machines. The first of them is the shell, a Terse32 program like any other, which starts the others and shows each in a window on a desktop (or, with `--shell tiles`, as tiles); one of the programs it offers is the reader, where you follow feeds and read articles such as this one. This article describes the shell from the user's side: the keys, the screens, and the prompts the host shows; [Using the reader](terse:1a7b329a6126b9cbd82a0e0630dc72096ffee7d06660c78c8c1bc58cbac774c2) does the same for the reader.
 
 ## Starting
 
@@ -10,59 +10,60 @@ cargo run --release -p terse-host -- --demo
 
 builds everything, sets up four sample articles and opens the shell. The first time, it creates your feed key (`~/.config/terse/identity.key`), subscribes you to your own feed and publishes the samples to it; run again, it publishes nothing new. After that, `cargo run --release -p terse-host` with no image named opens the shell.
 
-Without `--relay` the host uses the relays listed in `relays` in the config directory (`terse relay add <url>` writes it), else a relay already listening on `ws://127.0.0.1:7878`, else one it starts itself on that port. `--relay` may be given several times; `--relay none` runs without a network. To share with someone, one of you runs a relay the other can reach, the other adds it with `terse relay add ws://their-host:7878`, and you exchange feed addresses (the key, `@` and a relay others can reach: the reader's help page and `terse feed address` show yours). How relays work is in [The network](terse:78a35c74d87f1e876007752e10b0147af0ba61806f2342b065566b5c4a421077).
+Without `--relay` the host uses the relays listed in `relays` in the config directory (`terse relay add <url>` writes it), else a relay already listening on `ws://127.0.0.1:7878`, else one it starts itself on that port. `--relay` may be given several times; `--relay none` runs without a network. To share with someone, one of you runs a relay the other can reach, the other adds it with `terse relay add ws://their-host:7878`, and you exchange feed addresses (the key, `@` and a relay others can reach: the reader's help page and `terse feed address` show yours). How relays work is in [The network](terse:628d1ac0a0972aefee39025e7ce72b4a57c7a4c41db1682ad8d084d9113c83a6).
 
 The 3D drawings, the gallery's included, are seen from an eye that follows the pointer, except while the pointer is over a program that draws in 3D itself: there the eye stays still, so that what you point at stays where the program drew it. `--parallax off` keeps the eye still everywhere. `--renderer software` draws with the CPU instead of the GPU, and with it `--panels flat` draws the gallery's panels upright instead of in perspective (`perspective` or `auto`, the default; the GPU always draws them in perspective). Programs in the phosphor style (every program, with `--force-phosphor`) are drawn on a colour vector monitor; `--tube p31`, `amber` or `vectrex` gives a green, amber or white tube instead (`xy` is the default), `--vignette` darkens its corners and `--no-trails` turns the afterglow off.
 
 The screen fills the window at 4:3 whatever the window's size, with a dark band only on the other axis. Alt+minus and Alt+equals zoom it out and in, Alt+0 fills the window again, and F11 turns full screen on and off. No program receives these keys.
 
-## The shell
+## The desktop
 
-The screen has a bar on row 0 and the machines' tiles below it.
+The shell `terse-host` runs unless told otherwise is the desktop, in the style of the 1990s Common Desktop Environment: each program in a window with a bevelled frame and a title bar, four workspaces, and the front panel along the bottom.
 
-- The bar starts with the home segment `⌂`, then one segment per machine: its handle, a mark (`…` loading, `‖` paused, `■` exited, `!` faulted, `✗` failed, `⊘` halted), `⚗` if the program uses an experimental device (faint if it only could: below), its title and its share of the frame budget in its last frame (for a halted machine, the word `halted` instead). The machine with the keyboard is blue, the one selected in the launcher amber; the clock (UTC) is at the right. A click on a segment gives that machine the keyboard (in the gallery it turns the ring to it instead); a click on `⌂` opens the launcher.
-- Each tile shows a machine's whole screen, scaled, with a blue frame round the one with the keyboard. Layouts: master and stack (the first machine on the left half, the others stacked on the right; the default), grid, the gallery (below), and zoom (one machine over the whole area, the others hidden but still running).
-- The gallery: every machine's screen is a panel standing on a ring in 3D, in a wireframe monitor case on a stand over a faint ground grid. The selected machine is at the front, on the glass; the others are turned half way towards you. Selecting a machine in the launcher (Left, Right, Tab, Shift+Tab, 1 to 8) turns the ring over 20 frames to bring it to the front; in the gallery a click on a machine's bar segment turns the ring to it (back in the launcher if a machine had the keyboard). Giving a machine the keyboard (Enter, Esc, a click on its panel, starting a program, which joins the ring) flies the whole scene over 20 frames until its panel lies flat over the area below the bar, then shows it there as in zoom; F12 flies it back to the ring. With the launcher open the ring stands to its right. The panels move with the eye (parallax) like any 3D drawing; while the scene flies, clicks reach no machine.
-- A click on a machine's picture or panel gives it the keyboard; the click also reaches the machine. A machine that exits or faults keeps its tile and last picture (a fault is shown on its bottom row) until you stop it; the keyboard then goes back to the shell.
+- **The front panel**, from the left: a clock and the date; launchers for Manual, Reader, Soft reader, then the four workspace buttons (One, Two, Three, Four; the current one pressed in), then Sheet, Low Bell, Stillwind, Programs and the Style Manager. A click on a launcher starts its program in a new window, which gets the keyboard; Manual opens the reader on this manual. The small tabs with an arrow above Reader, Programs and the Style Manager are drawers: a click pops up a list. Reader's has the manual and both readers; Programs' has every built-in program, the programs of the feeds you follow, and the states Tersenet saved of slow programs ("Saved: ..."); the Style Manager's has the Style Manager and the session (save, restore, discard).
+- **Windows.** A window's title bar shows the program's title (with `(paused)`, `(exited)` or `(faulted)` when it no longer runs, and `⚗` if it uses an experimental device); the window with the keyboard has the palette's active colour. The buttons: the window menu at the left, then minimise, maximise and close at the right. A program's screen is 4:3, so a window is too, and resizing keeps it so. Title text sits on a row of the screen's text grid, so windows move up and down a row at a time.
+- **Icons.** A minimised window becomes an icon on the desktop with its title and the program's picture, small and still running.
+- **Workspaces.** Each window belongs to one of four workspaces; the panel's buttons switch between them, and the window menu sends a window to another.
 
-F12 is the home key: wherever the keyboard is, it brings you back to the launcher, and no program ever sees it. The launcher is shown while the shell has the keyboard (at start, and after F12), with the tiles moved to its right. It lists "Manual" (Enter opens the reader on this manual's index; the cursor starts there), the built-in programs by title (reader, sparks, fetch, hello, sketch, holo, reports, reef, sheet), then "From your feeds": the current version of each program of the feeds you follow, with its publisher's name and short key, marked `↓` while its image is not yet downloaded. Then come the machines with their state (a faulted one with the fault kind and `pc`, a failed one with the reason: not found, not a valid image, needs a device this host does not have, no room; a halted one, below; one that uses an experimental device, below), and, under the heading SAVED BY TERSENET, the states Tersenet saved of slow machines.
-
-| Key | In the launcher |
+| Mouse | |
 |---|---|
-| Up, Down | move the cursor |
-| Enter | start the program under the cursor (the new machine gets the keyboard), or give the keyboard to the machine under it |
-| Esc | give the keyboard back to the selected machine |
-| Tab or Right, Shift+Tab or Left | select the next or previous machine |
-| 1 to 8 | select the machine with that handle |
-| X | stop the selected machine |
-| P | pause or resume it |
-| Z | zoom it; Z again goes back |
-| L | the next layout: master and stack, grid, gallery, zoom |
-| S | save the session |
-| D | on the restore entry: discard the saved session; on a state saved by Tersenet: delete it |
+| Click in a window | raise it and give it the keyboard (the click also reaches the program) |
+| Drag the title bar | move the window |
+| Drag a border or a corner | resize it, keeping 4:3 |
+| Double-click the title bar | maximise it (the largest 4:3 window above the panel, left of the icons), or back |
+| The left title button | the window menu: Restore, Minimise, Maximise, Lower, To workspace One to Four, Close (and Restore saved state for a halted program) |
+| Click an icon, drag an icon | restore the window, move the icon |
+| Second button on the backdrop | the workspace menu: Manual, Style Manager, Save session, Restore session |
+| Click the backdrop | the keyboard to the desktop |
 
-**Experimental devices.** A program may use an experimental device: one tried out before it is part of Tersenet's standard, which only `terse-bus` with that device's driver gives (the reference has [Experimental devices](terse:15dd998494b2c29d724dddbfb17c9141a13ec530783a0503eae41da31deb1ee7)). Such a program may behave differently on another computer. Where it has the device, its bar segment shows `⚗` and its launcher line says, for example, "Uses an experimental device (example.dice): not part of Tersenet's standard."; where it does not, it runs as standard, the `⚗` is faint and the line says "Can use an experimental device (example.dice); here it runs without it." When a program opened from a link asks to start such a program, the question has that line in a second row. Without full text the mark is `¤`.
+F12 is the home key: it gives the keyboard to the desktop (no window is active), and no program ever sees it. The window keys work wherever the keyboard is: the window takes them for the desktop, so programs do not get them.
 
-A click on a program starts it; a click on a machine selects it and gives it the keyboard. Programs are started by their identity, built-ins too, so their named records follow them from version to version. The layout chosen with L and Z is kept for the next run.
-
-sheet is a small spreadsheet ("Find and play a game" in the user guide); a sheet document opened from the reader (`◆`) starts it on that document. reef is Lumen Reef, a game on the 3D vector display: the user guide's page "Find and play a game" gives its keys. holo shows the 3D vector display: 1 to 6 (or Space) choose a scene, the arrows turn the model, P switches to the phosphor style, H makes the wireframes solid. Scene 6, the cockpit, looks out of a small craft through its canopy; its three consoles show parts of holo's own terminal (instruments, a log, a list of targets) on [Surfaces](terse:42f21be5a540a42b6a141df135b203896c16b6b7a753b935e23f506f5840df2a), and a click on a row of the list on its tilted console selects it. The arrows bank and pitch the craft; the status line stays on the glass.
-
-F10 opens the window's own screens, and F10, Esc or F12 closes them ("Your feed without the command line" in the user guide). They are the host's, not a program's: drawn over everything under the bar, and while they are open no program gets a key, a character or the pointer. Five pages: Signature (make your key, or take a key file you have; where it is kept; your feed address, which Copy puts on the clipboard), Profile (name, description, whether search finds you), Publish (choose a text file, preview it, publish it), Follow (follow by address or by a name found by search; stop following), Relays (the relays in use; add to and take from your relay list, with options).
-
-| Key | In the window's own screens |
+| Key | On the desktop |
 |---|---|
-| Left, Right | on the top row: the previous or next page |
-| 1 to 5 | (outside a text field) that page |
-| Up, Down, Tab, Shift+Tab | the previous or next field, button or line |
-| Enter, Space | do what is chosen (Space types a space in a field) |
-| Delete | on a feed you follow or a relay of your list: take it out, after asking |
-| Ctrl+V | paste into the field |
-| Y, N or Esc | answer a question: go ahead, or do nothing |
-| Esc, F10, F12 | close the screens (Esc first leaves a list of files or a preview) |
+| Alt+Tab, Alt+Shift+Tab | the next or previous window of this workspace (icons too) |
+| Alt+F4 | close the top window |
+| Alt+Space | its window menu |
+| Ctrl+Alt+Left, Ctrl+Alt+Right | the previous or next workspace |
+| Tab, Space, Left, Right, 1 to 4 | after F12: as the window keys above, and the workspace with that number |
+| S | after F12: save the session |
+| Esc | give the keyboard back to the top window; in a menu, close it |
+| Up, Down, Enter | in a menu or drawer: choose |
+
+**The Style Manager** sets the colours, from the classic palettes (Default, Alpine, Broica, Crimson, Charcoal, Desert, Lilac, Olive), and the backdrop's pattern (Solid, Dots, Diagonal, Grid, Bricks). A click applies one at once; Esc closes it. The choice is kept for the next run.
+
+**Sessions.** "Save session" (or S after F12) keeps every running program exactly where it is, as snapshots, with its window, workspace, size and whether it is minimised or maximised. The next time the desktop starts it asks whether to restore the session, discard it, or not now (the session drawer offers it again).
+
+**The look.** The frames, the panel, its buttons and the menus are 3D faces, and `terse-host` fills, lights and shadows them for the desktop. `--no-3d-fill` and `--no-3d-shadows` turn that off: the desktop is then line art, and still works the same.
+
+A machine that asks to start another program (a link in an article, a document of a published format) gets a dialog, "<title> asks to start <name> by <publisher> ...", with Yes and No (Y, N, Esc), as below for the tiling shell. A program that exits or faults keeps its window and last picture until you close it.
+
+## The tiling shell
+
+`terse-host --shell tiles` runs the earlier shell, which tiles the machines under a bar, with a launcher: its bar, tiles, layouts, gallery and keys are in [The tiling shell](terse:1f0cdac6aed150358edd2918521cb6cbea69be22d206228df7e9ba68c265f05d). The sections below hold for both shells.
 
 ## Sessions
 
-S saves the session: every running or paused machine as a snapshot of its whole state, and the layout, the selected machine and how many there are. The bar says "Session saved" or "Could not save the session". When the shell starts and a session was saved, the launcher's first entry is "Restore last session (N programs)": Enter restores the machines in their order, where they were (a game mid-play, the reader on its article at the same place), with the layout and the keyboard on the machine that was selected. D, with the cursor on that entry, discards the session. A machine that cannot be restored (its image is gone from the store and no relay has it, or the snapshot is unreadable) shows why, as a failed start does. A snapshot holds one exact version of a program; named records are not in it. Nothing is saved without S. The snapshot format is in [The state hash](terse:133222613ab4ebbd80e6ee0623315d168adeae5d9bc25fb1deaa53beb3202158).
+S saves the session: every running or paused machine as a snapshot of its whole state, and the layout, the selected machine and how many there are. The bar says "Session saved" or "Could not save the session". When the shell starts and a session was saved, the launcher's first entry is "Restore last session (N programs)": Enter restores the machines in their order, where they were (a game mid-play, the reader on its article at the same place), with the layout and the keyboard on the machine that was selected. D, with the cursor on that entry, discards the session. A machine that cannot be restored (its image is gone from the store and no relay has it, or the snapshot is unreadable) shows why, as a failed start does. A snapshot holds one exact version of a program; named records are not in it. Nothing is saved without S. The snapshot format is in [The state hash](terse:0b7b809abadeaf7db4fde23fea2333db9ff920cc381d98110e9de078ead92f42).
 
 ## Halted machines
 
@@ -101,4 +102,4 @@ Every prompt names the title of the program that asks. Y allows; N or Esc refuse
 
 ## Where to go next
 
-How articles are written: [Writing an article](terse:87bd751d6273567612397413ee860c8ce618e7b6e4b3d8d75973761d0eddfacc). How the shell's devices work: [The machines device](terse:bb312826b324769cb9e2c195ef8772a372630dcd223cc52d227de2e8ab56f76d). Feeds and consent from a program's side: [Feeds](terse:98066cf72ea1aa69c70b802f12a9f8440326f768b201fbee23f3ce545baecb37).
+How articles are written: [Writing an article](terse:87bd751d6273567612397413ee860c8ce618e7b6e4b3d8d75973761d0eddfacc). How the shell's devices work: [The machines device](terse:3848f2fac9ab1d49e33626c0d02013838516e02bcd650017c1062f87e7dd4f25). Feeds and consent from a program's side: [Feeds](terse:66b259c83023e0d371a87896a41eed7619b24afe997703d738f6158bce5d7a0d).

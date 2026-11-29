@@ -192,12 +192,12 @@ exit status 1
 
 ## What it leaves out
 
-The program asks one relay and keeps nothing. A complete reader keeps every blob it fetched, so that an article opens at once the next time with no network at all, asks several relays, and matches replies to requests by their numbers. In tersereader that is `internal/client/client.go`, with the store in `internal/store/store.go`. A reader may also leave all of the network to a node, a separate program it asks over a local socket; [Writing a reader without the machine](terse:8b43268ee539ca75cb759d31af6ddaaaf76ecb570c81f70d593a87bc1ccb4961) says how.
+The program asks one relay and keeps nothing. A complete reader keeps every blob it fetched, so that an article opens at once the next time with no network at all, asks several relays, and matches replies to requests by their numbers. In tersereader that is `internal/client/client.go`, with the store in `internal/store/store.go`. A reader may also leave all of the network to a node, a separate program it asks over a local socket; [Writing a reader without the machine](terse:3d56a1f7d09b10abd120fb7c310cfe89b7e24a069099fc2f44c78bf08599c1f1) says how.
 
 ## What you have now
 
 A reader that fetches an article by its ID and knows it is genuine.
 
-- Next: [Make a reader in Go, step 3: follow a feed](terse:451805dc64f0233eca28856b67a6d8e689f782759e26aa3e1a79e0120d2e0af7).
-- The same step in Rust: [Make a reader in Rust, step 2: fetch an article](terse:2edd0fbd169a13361eb97818d894834514c08a5ed8ab172d2fe1b14195985028).
-- Every relay message, and why a relay refuses: [The network](terse:78a35c74d87f1e876007752e10b0147af0ba61806f2342b065566b5c4a421077).
+- Next: [Make a reader in Go, step 3: follow a feed](terse:99ff70ba5b7e9fd2aef4465926ea2be5e12a8e6d92104f207cc3b18e1d532631).
+- The same step in Rust: [Make a reader in Rust, step 2: fetch an article](terse:819ffc034c5dbb26869d93dfa3e6f44519e6576d4bb9e8a35a1e4d2e80bd3181).
+- Every relay message, and why a relay refuses: [The network](terse:628d1ac0a0972aefee39025e7ce72b4a57c7a4c41db1682ad8d084d9113c83a6).

@@ -391,6 +391,6 @@ All of that is in `native/driver-example/terminal.c`, 583 lines of C. The refere
 
 ## What you have now
 
-A device of your own, running under the reference core with the reference's hashes. Next, the same driver in Rust: [Make a device in Rust](terse:345b68e1167ebed0ab1e48265fc37457c6a518763142ad59af8a3f1133643b5a). Or mix your parts with the reference's: [Swap in your own part](terse:d1fb9eb8a9240eaf8e5d047e94826746ccfbf8386da4942e42d6876b0d71de9b).
+A device of your own, running under the reference core with the reference's hashes. Next, the same driver in Rust: [Make a device in Rust](terse:ac459d351bf684b684e9383e7af489adf320439d502857032adc6817be9c9486). Or mix your parts with the reference's: [Swap in your own part](terse:a53d979c565dbac6ee0ce4f82f74b18b70acb79afaa4ae3573460d1b4917ab7e).
 
-The rules: [The terminal (device 2)](terse:deb5873dac2c42c046f26ea54e8fba9d7ce48c132672c71b5ef2b5864289324a); DEVICES.md sections 1, 5, 6 (batching) and 13 (a minimal driver).
+The rules: [The terminal (device 2)](terse:ab6ae503691b2eb1003ec6e5195a097d956788653952c726ed98181ce708979a); DEVICES.md sections 1, 5, 6 (batching) and 13 (a minimal driver).

@@ -4,7 +4,7 @@ Everything you do with your own side of Tersenet, the window does on screens of 
 
 ## Open your screens
 
-With the window open on the launcher, press F10. The window draws its own screens over everything under the bar at the top:
+With the window open on the desktop (or the launcher), press F10. The window draws its own screens over everything under the bar at the top:
 
 ```text
  You ·  Signature   Profile   Publish   Follow   Relays
@@ -144,6 +144,6 @@ Enter or Delete on a relay of the list takes it out, after asking. The list is u
 
 ## What you have now
 
-Your key, your name, an article in your feed and someone to follow, without a terminal. Next, the same steps as commands, and more about keys, names and addresses: [Create your profile](terse:093db6fc2f30b06b77879b6055eaab35a9a97a477c6313b60214072825c653ca).
+Your key, your name, an article in your feed and someone to follow, without a terminal. Next, the same steps as commands, and more about keys, names and addresses: [Create your profile](terse:b5e60528e2a524b1dae43ceb544313d3c5245e66d54a25d56b26e4f37bacb779).
 
-Every key of these screens and of the shell is in [Using the shell](terse:2fd57b3a694d61f87d63c068a62944d4e4f0e3be2129b635062247e54f8b439e).
+Every key of these screens and of the shell is in [Using the shell](terse:49a0c67c3caf0e4f7f9ab9d5b510b73bc7759be1c9e17ede3e7cf34e0bccff77).

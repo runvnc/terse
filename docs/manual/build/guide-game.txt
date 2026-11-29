@@ -1,6 +1,6 @@
 # Make a small game
 
-A dot you steer with the arrow keys, a ring to reach, and a score: the line program of the last pages grown into a game loop. In C here, and in Rust on [the next page](terse:f54fb29d2ebbb4b15f63c98dce46c745fd53aaa4c623ee422e13950b82c27804).
+A dot you steer with the arrow keys, a ring to reach, and a score: the line program of the last pages grown into a game loop. In C here, and in Rust on [the next page](terse:018b4e091df7068ab54ff9268a405c28530ec9b5de0e168663caa4db824dae22).
 
 ## The program
 
@@ -112,6 +112,6 @@ Two games come with Tersenet, both in C, and both are this loop grown up. `progr
 
 ## What you have now
 
-A game: input, movement, a goal and a score, tested without a window. It is `examples/program/c/chase.c` in the Tersenet sources. Next, [the same in Rust](terse:f54fb29d2ebbb4b15f63c98dce46c745fd53aaa4c623ee422e13950b82c27804), or test a program in its real window: [Test your program in its window](terse:59907908529f29e3914b8313bac7b7746ba37dae5b7e1854f1ecae3f19715b51).
+A game: input, movement, a goal and a score, tested without a window. It is `examples/program/c/chase.c` in the Tersenet sources. Next, [the same in Rust](terse:018b4e091df7068ab54ff9268a405c28530ec9b5de0e168663caa4db824dae22), or test a program in its real window: [Test your program in its window](terse:3bd264a640a4ecd62b269af2097ce2228b6c2b16e2abc0903828ae3508ff4b42).
 
-Random bytes, controllers and the clock are in [The system device](terse:f60568451107d57a41bf27efe7744f68f812b76788849ae11fb1e7d526a74d32).
+Random bytes, controllers and the clock are in [The system device](terse:d82fda279d5dea1e077e192dfe84c922dcdfa3b8f38710ec16965a0aa6e7be0e).
