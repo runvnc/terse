@@ -5,6 +5,8 @@ log on the shelf by the stair. The cover over the lens, its knot, the
 flame and the beam when lit, and the rings worn in the boards the beam
 finds, are the story's layers, kept."""
 
+TILE = True  # dark: drawn only in the beam, so split by place (make.py)
+
 import math
 import random
 

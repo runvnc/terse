@@ -8,4 +8,4 @@ DROP = ('the_lamp', 'lamp_glow')
 
 
 def draw():
-    return draw_chamber(Pic(), cond='far_lamp_shows', lamp='if')
+    return draw_chamber(Pic(), cond='far_lamp_shows', lamp='if', drift=False)

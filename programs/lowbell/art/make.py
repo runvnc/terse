@@ -76,6 +76,36 @@ def functional(head):
     return bool(re.search(r'\s(if|hidden|reveal)\s', head + ' '))
 
 
+def tile(pic, tw=200, th=128):
+    """A dark place's layers split by where their shapes lie, into tiles
+    of tw x th units: the engine skips a layer whose box the beam misses,
+    so a beam sweeping a dark place clips only the shapes near it. A
+    module asks for it with TILE = True."""
+    from art.lib import Layer
+    out = []
+    for L in pic.layers:
+        if 'drift' in L.extra:
+            out.append(L)
+            continue
+        groups = {}
+        pieces = []
+        for kind, pts in L.shapes:
+            if kind == 'line' and len(pts) > 6:
+                pieces += [(kind, pts[k:k + 6]) for k in range(0, len(pts) - 1, 5)]
+            else:
+                pieces.append((kind, pts))
+        for kind, pts in pieces:
+            xs = [p[0] for p in pts]
+            ys = [p[1] for p in pts]
+            key = (int((min(xs) + max(xs)) / 2 // tw), int((min(ys) + max(ys)) / 2 // th))
+            groups.setdefault(key, []).append((kind, pts))
+        for i, key in enumerate(sorted(groups)):
+            n = Layer(L.name if i == 0 else f'{L.name}_{i}', L.colour, L.extra, L.relative)
+            n.shapes = groups[key]
+            out.append(n)
+    pic.layers = out
+
+
 def modules(only):
     out = []
     for f in sorted(os.listdir(HERE)):
@@ -94,6 +124,8 @@ def main(argv):
     for kind, name in modules(only):
         mod = importlib.import_module(f'art.{kind}_{name}')
         pic = mod.draw()
+        if getattr(mod, 'TILE', False):
+            tile(pic)
         for f in files:
             lines = texts[f]
             b = find_block(lines, kind, name)

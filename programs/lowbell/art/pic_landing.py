@@ -3,6 +3,8 @@ black bank, Ines's skiff drawn up on it, a path climbing to the squat
 lamp hut on the slope above, the lake lapping at the foot. Detail is
 spread where the beam goes: the skiff, the path, the hut, the shingle."""
 
+TILE = True  # dark: drawn only in the beam, so split by place (make.py)
+
 import random
 
 from art.lib import Pic, spline, arc, strokes, water_rows, stone_blob

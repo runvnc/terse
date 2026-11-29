@@ -1436,11 +1436,43 @@ static void copy_list(const uint8_t *s, uint32_t n)
 static void draw_list_clipped(const uint8_t *p, uint16_t len, int32_t ox, int32_t oy, int32_t dx, int32_t dy)
 {
     const uint8_t *e = p + len;
-    int32_t x0 = 0, y0 = 0, c[4];
+    int32_t x0 = 0, y0 = 0, c[4], r = clip_r, cx = clip_x, cy = clip_y, r2 = r * r;
     for (; p < e; p += 5) {
         int32_t x = ((int16_t)(p[1] | p[2] << 8) >> 3) + ox, y = ((int16_t)(p[3] | p[4] << 8) >> 3) + oy;
-        if (p[0] == VEC_OP_LINE && clip_seg(x0, y0, x, y, c))
-            seg(c[0] * 8 + dx, c[1] * 8 + dy, c[2] * 8 + dx, c[3] * 8 + dy);
+        if (p[0] == VEC_OP_LINE && !((x0 < cx - r && x < cx - r) || (x0 > cx + r && x > cx + r) || (y0 < cy - r && y < cy - r) || (y0 > cy + r && y > cy + r))) {
+            int32_t ax = x0 - cx, ay = y0 - cy, bx = x - cx, by = y - cy;
+            uint8_t in0 = ax * ax + ay * ay <= r2, in1 = bx * bx + by * by <= r2;
+            int32_t sx = x - x0, sy = y - y0;
+            if (in0 && in1) {
+                seg(x0 * 8 + dx, y0 * 8 + dy, x * 8 + dx, y * 8 + dy);
+            } else if (in0 != in1 && sx < 48 && sx > -48 && sy < 48 && sy > -48) {
+                /* A short line across the beam's edge (most of a picture's):
+                 * its crossing found by halving, in sixteenths, without the
+                 * square roots of the exact clip. */
+                int32_t ix = x0 * 8, iy = y0 * 8, ox8 = x * 8, oy8 = y * 8, cx8 = cx * 8, cy8 = cy * 8, rr = r * 8;
+                if (!in0)
+                    ix = x * 8, iy = y * 8, ox8 = x0 * 8, oy8 = y0 * 8;
+                for (int k = 0; k < 6; k++) {
+                    int32_t mx = (ix + ox8) >> 1, my = (iy + oy8) >> 1, qx = mx - cx8, qy = my - cy8;
+                    if (qx * qx + qy * qy <= rr * rr)
+                        ix = mx, iy = my;
+                    else
+                        ox8 = mx, oy8 = my;
+                }
+                if (in0)
+                    seg(x0 * 8 + dx, y0 * 8 + dy, ix + dx, iy + dy);
+                else
+                    seg(ix + dx, iy + dy, x * 8 + dx, y * 8 + dy);
+            } else if (!in0 && !in1 && sx < 24 && sx > -24 && sy < 24 && sy > -24) {
+                /* A short line with both ends outside: it can only graze
+                 * the beam, and only if its middle is in. */
+                int32_t mx = (ax + bx) / 2, my = (ay + by) / 2;
+                if (mx * mx + my * my <= r2 && clip_seg(x0, y0, x, y, c))
+                    seg(c[0] * 8 + dx, c[1] * 8 + dy, c[2] * 8 + dx, c[3] * 8 + dy);
+            } else if (clip_seg(x0, y0, x, y, c)) {
+                seg(c[0] * 8 + dx, c[1] * 8 + dy, c[2] * 8 + dx, c[3] * 8 + dy);
+            }
+        }
         x0 = x, y0 = y;
     }
 }

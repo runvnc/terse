@@ -4,6 +4,8 @@ house below at the left. The boulders are stones with lit tops and a
 facet or two; the chalk arrows the beam finds on them are the story's
 `reveal` layer, kept."""
 
+TILE = True  # dark: drawn only in the beam, so split by place (make.py)
+
 import random
 
 from art.lib import Pic, spline, arc, strokes

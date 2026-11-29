@@ -6,6 +6,8 @@ The detail is in the mechanism, where the beam goes; the walls are a few
 boards. The layers that change (the chain and weight, the cords, the
 candles and flames) are the story's, kept."""
 
+TILE = True  # dark: drawn only in the beam, so split by place (make.py)
+
 import math
 
 from art.lib import Pic, spline, arc, strokes
@@ -35,10 +37,14 @@ def draw():
     P = Pic()
     # The wheel: teeth, rim, spokes, hub; the lifting pins on its face.
     w = P.L('wheel', BRONZE, 'bold')
-    w.line(gear(WC[0], WC[1], 66, 40, 4))
+    # The rim and its teeth, one stroke a tooth (cheaper to clip in the
+    # beam than a toothed outline).
+    w.line(arc(WC[0], WC[1], 62, n=28))
+    for k in range(30):
+        a = 2 * math.pi * k / 30
+        w.line([(WC[0] + 62 * math.cos(a), WC[1] + 62 * math.sin(a)), (WC[0] + 67 * math.cos(a), WC[1] + 67 * math.sin(a))])
     wd = P.L('wheel_detail', BRONZE)
-    wd.line(arc(WC[0], WC[1], 56, n=36))
-    wd.line(arc(WC[0], WC[1], 50, n=32))
+    wd.line(arc(WC[0], WC[1], 52, n=24))
     wd.line(arc(WC[0], WC[1], 9, n=12))
     wd.line(arc(WC[0], WC[1], 4, n=8))
     for k in range(6):
@@ -49,9 +55,7 @@ def draw():
     pins = P.L('pins', STONE)
     for k in range(10):
         a = math.radians(k * 36)
-        pins.line(arc(WC[0] + 44 * math.cos(a), WC[1] + 44 * math.sin(a), 1.8, n=6))
-    sh = P.L('wheel_shade', BRONZE_D, 'fine')
-    sh.lines([arc(WC[0], WC[1], 61, n=24, a0=200, a1=330)])
+        pins.dots([(WC[0] + 44 * math.cos(a), WC[1] + 44 * math.sin(a))])
     # The frame the train stands in.
     f = P.L('trainframe', OAK)
     f.lines([[(144, 52), (300, 52)], [(144, 58), (300, 58)], [(148, 52), (148, 214)], [(154, 58), (154, 214)],
@@ -88,9 +92,6 @@ def draw():
     l.line([(490, 30), (496, 20), (544, 20), (550, 30)])
     r = P.L('rope', PLANK)
     r.lines([[(458, 30), (458, 246)], [(462, 30), (462, 246)], [(453, 32), (467, 32)], [(453, 244), (467, 244)]])
-    rt = P.L('rope_twist', OAK, 'fine')
-    for y in range(40, 240, 9):
-        rt.line([(458, y), (462, y - 3)])
     # The room: a box of boards seen from the hatch.
     wl = P.L('walls', OAK)
     wl.lines([[(0, 30), (640, 30)], [(0, 246), (640, 246)], [(40, 30), (40, 246)], [(600, 30), (600, 246)],

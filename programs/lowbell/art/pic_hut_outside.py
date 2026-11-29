@@ -4,6 +4,8 @@ round glass lantern house with its lattice of glazing bars, the lens dim
 inside (lit, the story's layers show it burning). The oil stains and
 the hatch's lip the beam finds are the story's `reveal` layer, kept."""
 
+TILE = True  # dark: drawn only in the beam, so split by place (make.py)
+
 import math
 import random
 
