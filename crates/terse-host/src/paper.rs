@@ -473,30 +473,89 @@ pub fn ink(paper: Paper, polarity: Polarity, level: u8, c: [f32; 3], s: &Sheet) 
 /// darker tones and a third in the darkest, each line swelling and
 /// thinning a little along its length. `unit` as [`unit`].
 pub fn hatch(q: (f32, f32), anchor: (f32, f32), dir: (f32, f32), tone: f32, unit: f32) -> f32 {
-    if tone < 0.04 {
-        return 0.0;
+    Hatch::new(anchor, dir, tone, unit).at(q)
+}
+
+/// [`hatch`] for one shape, its constants worked out once.
+#[derive(Clone, Copy, Debug)]
+pub struct Hatch {
+    n: usize,
+    w: f32,
+    spacing: f32,
+    anchor: (f32, f32),
+    dirs: [(f32, f32); 3],
+    inv: f32,
+}
+
+impl Hatch {
+    pub fn new(anchor: (f32, f32), dir: (f32, f32), tone: f32, unit: f32) -> Hatch {
+        let tone = tone.min(1.0);
+        let n = if tone < 0.04 { 0 } else if tone < 0.35 { 1 } else if tone < 0.7 { 2 } else { 3 };
+        let each = 1.0 - (1.0 - tone).powf(1.0 / n.max(1) as f32);
+        let w = (0.7 * unit).max(1.0);
+        let spacing = (w / each).clamp(w * 1.6, 9.0 * unit);
+        // The directions: the first, then crossed at 70° and at 35°.
+        const TURN: [(f32, f32); 3] = [(1.0, 0.0), (0.342_02, 0.939_69), (0.819_15, 0.573_58)];
+        let dirs = TURN.map(|(c, s)| (dir.0 * c - dir.1 * s, dir.0 * s + dir.1 * c));
+        Hatch { n, w, spacing, anchor, dirs, inv: 1.0 / (9.0 * unit) }
     }
-    let tone = tone.min(1.0);
-    let n = if tone < 0.35 { 1 } else if tone < 0.7 { 2 } else { 3 };
-    let each = 1.0 - (1.0 - tone).powf(1.0 / n as f32);
-    let w = (0.7 * unit).max(1.0);
-    let spacing = (w / each).clamp(w * 1.6, 9.0 * unit);
-    let (px, py) = (q.0 - anchor.0, q.1 - anchor.1);
-    let mut clear = 1.0;
-    // The directions: the first, then crossed at 70° and at 35°.
-    const TURN: [(f32, f32); 3] = [(1.0, 0.0), (0.342_02, 0.939_69), (0.819_15, 0.573_58)];
-    for (i, &(c, s)) in TURN.iter().enumerate().take(n) {
-        let d = (dir.0 * c - dir.1 * s, dir.0 * s + dir.1 * c);
-        // Across the lines (the normal) and along them.
-        let across = (px * -d.1 + py * d.0) / spacing;
-        let along = px * d.0 + py * d.1;
-        let line = (across + 0.5).floor();
-        let dist = (across - line).abs() * spacing;
-        let swell = 0.75 + 0.5 * vnoise(along, line, 1.0 / (9.0 * unit), 11 + i as u32);
-        let cov = (w * swell * 0.5 + 0.5 - dist).clamp(0.0, 1.0);
-        clear *= 1.0 - cov;
+
+    /// The coverage at pixel centre `q`.
+    pub fn at(&self, q: (f32, f32)) -> f32 {
+        let (px, py) = (q.0 - self.anchor.0, q.1 - self.anchor.1);
+        let mut clear = 1.0;
+        // A pixel farther than the widest a line swells to is bare.
+        let reach = self.w * 1.25 * 0.5 + 0.5;
+        for (i, d) in self.dirs.iter().enumerate().take(self.n) {
+            // Across the lines (the normal) and along them.
+            let across = (px * -d.1 + py * d.0) / self.spacing;
+            let line = (across + 0.5).floor();
+            let dist = (across - line).abs() * self.spacing;
+            if dist >= reach {
+                continue;
+            }
+            let along = px * d.0 + py * d.1;
+            let swell = 0.75 + 0.5 * vnoise(along, line, self.inv, 11 + i as u32);
+            let cov = (self.w * swell * 0.5 + 0.5 - dist).clamp(0.0, 1.0);
+            clear *= 1.0 - cov;
+        }
+        1.0 - clear
     }
-    1.0 - clear
+}
+
+/// [`fill_light`] for one shape, its hatching worked out once.
+pub struct FillPlan {
+    paper: Paper,
+    polarity: Polarity,
+    rgb: [u8; 3],
+    hatch: Hatch,
+}
+
+impl FillPlan {
+    pub fn new(paper: Paper, polarity: Polarity, rgb: [u8; 3], anchor: (f32, f32), dir: (f32, f32), unit: f32) -> FillPlan {
+        let tone = match polarity {
+            Polarity::Invert => darkness(brightness(rgb)),
+            Polarity::Direct => 1.0 - brightness(rgb),
+        };
+        FillPlan { paper, polarity, rgb, hatch: Hatch::new(anchor, dir, tone, unit) }
+    }
+
+    pub fn light(&self, q: (f32, f32)) -> [u8; 3] {
+        let rgb = self.rgb;
+        match (self.paper, self.polarity) {
+            (Paper::Off, _) | (Paper::Pencil, Polarity::Direct) => rgb,
+            (Paper::Pencil, Polarity::Invert) => rgb.map(|v| (v as f32 * WASH + 0.5) as u8),
+            (Paper::Engraving, Polarity::Invert) => {
+                let cov = self.hatch.at(q);
+                let mx = rgb[0].max(rgb[1]).max(rgb[2]).max(1) as f32;
+                rgb.map(|v| (v as f32 / mx * 255.0 * cov + 0.5) as u8)
+            }
+            (Paper::Engraving, Polarity::Direct) => {
+                let cov = self.hatch.at(q);
+                rgb.map(|v| (255.0 - (255.0 - v as f32 * 0.4) * cov + 0.5) as u8)
+            }
+        }
+    }
 }
 
 /// A hatch direction from an angle index seed: one of eight angles
@@ -512,21 +571,7 @@ pub fn seeded_dir(seed: u32) -> (f32, f32) {
 /// a light wash (inverted) or as it is (direct); engraving: lines of full
 /// ink in its hue where [`hatch`] covers, paper between.
 pub fn fill_light(paper: Paper, polarity: Polarity, rgb: [u8; 3], q: (f32, f32), anchor: (f32, f32), dir: (f32, f32), unit: f32) -> [u8; 3] {
-    match (paper, polarity) {
-        (Paper::Off, _) | (Paper::Pencil, Polarity::Direct) => rgb,
-        (Paper::Pencil, Polarity::Invert) => rgb.map(|v| (v as f32 * WASH + 0.5) as u8),
-        (Paper::Engraving, Polarity::Invert) => {
-            let tone = darkness(brightness(rgb));
-            let cov = hatch(q, anchor, dir, tone, unit);
-            let mx = rgb[0].max(rgb[1]).max(rgb[2]).max(1) as f32;
-            rgb.map(|v| (v as f32 / mx * 255.0 * cov + 0.5) as u8)
-        }
-        (Paper::Engraving, Polarity::Direct) => {
-            let tone = 1.0 - brightness(rgb);
-            let cov = hatch(q, anchor, dir, tone, unit);
-            rgb.map(|v| (255.0 - (255.0 - v as f32 * 0.4) * cov + 0.5) as u8)
-        }
-    }
+    FillPlan::new(paper, polarity, rgb, anchor, dir, unit).light(q)
 }
 
 /// A direct screen's dark areas are washes, not lines: they take only

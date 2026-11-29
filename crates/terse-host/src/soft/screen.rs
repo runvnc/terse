@@ -1233,8 +1233,9 @@ impl Clean<'_> {
                     let unit = (g.scale.0 * 16.0).max(1.0);
                     let anchor = (g.origin.0 + anchor.0 * g.scale.0, g.origin.1 + anchor.1 * g.scale.1);
                     let (paper, polarity) = (self.paper, self.polarity);
+                    let plan = crate::paper::FillPlan::new(paper, polarity, [r, gg, b], anchor, dir, unit);
                     visit(s, g, Mode::Cover, clip, |x, y, v| {
-                        let l = crate::paper::fill_light(paper, polarity, [r, gg, b], (x as f32 + 0.5, y as f32 + 0.5), anchor, dir, unit);
+                        let l = plan.light((x as f32 + 0.5, y as f32 + 0.5));
                         let p = &mut band[(y - y0) as usize * stride + (x - ax) as usize];
                         *p = over(*p, l.map(|v| v as f32), alpha * v);
                     });
