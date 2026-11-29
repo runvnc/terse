@@ -14,9 +14,19 @@ terse-host: relay ws://127.0.0.1:7878 (started here, store …)
 
 A relay is where articles are kept and passed on; this one keeps them in the folder `relay` in `~/.local/share/terse` (on macOS `~/Library/Application Support/terse/data`, on Windows `%LOCALAPPDATA%\terse`). Leave the window open while you follow the next pages: the `terse` commands in them publish through this relay.
 
+## The desktop
+
+The window opens on the desktop: a blue-grey backdrop and, along the bottom, the front panel, in the style of a 1990s Unix workstation. From the left: a clock and the date, then buttons that start programs (Manual, Reader, Soft reader), the workspace buttons One to Four, more programs (Sheet, Low Bell, Stillwind), Programs, which lists them all, and the Style Manager. Click Reader: the reader opens in a window and gets the keyboard. Drag a window by its title bar, resize it from a corner, and use the buttons at the ends of the title bar to minimise, maximise or close it.
+
+F12 is the home key: it takes the keyboard from the window you are using and gives it to the desktop; no program ever sees it. Alt+Tab goes to the next window and Alt+F4 closes one.
+
+F10 opens the window's own screens, where you make your key, publish and follow feeds; the next page is about them.
+
+The rest of this page uses the earlier shell, which `terse-host --shell tiles` runs; the desktop's Reader launcher and its Manual launcher do the same as the launcher's lines below.
+
 ## The launcher
 
-The window opens on the launcher, a list of programs:
+`terse-host --shell tiles` opens on the launcher, a list of programs:
 
 ```text
 PROGRAMS
@@ -36,8 +46,6 @@ Up, Down choose · Enter start · the home key comes back here
 Up and Down move the cursor, which starts on "Manual": Enter there opens this manual in the reader. On a program, Enter starts it in a tile of its own, and that program gets the keyboard.
 
 F12 is the home key. Wherever you are, F12 brings you back to the launcher; no program ever sees it. From there, Enter on another program starts it beside the first, and Esc goes back to the one you were using.
-
-F10 opens the window's own screens, where you make your key, publish and follow feeds; the next page is about them.
 
 ## The reader and this manual
 
@@ -67,4 +75,4 @@ Close the window. Nothing needs saving: what you publish and follow is kept as y
 
 Tersenet running, the launcher, and the reader with this manual in it. Next, make the key that is your identity, with F10 in this window: [Your feed without the command line](terse:{guide-you}).
 
-Every key of the launcher, the layouts and the tiles is in [Using the shell](terse:{using}).
+Every key of the desktop, the launcher, the layouts and the tiles is in [Using the shell](terse:{using}).

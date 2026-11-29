@@ -87,6 +87,7 @@ The content device, slot 4 (see [blobs](terse:{content-blobs}), [feeds](terse:{c
 | `80Fh` | `face` | `a0` = handle, `a1` = frames, `a2` = x, `a3` = y, `a4` = width, `a5` = height | 1, or 0 if refused |
 | `810h` | `unface` | `a0` = frames | 1, or 0 if refused |
 | `811h` | `experimental` | `a0` = handle, `a1` = index, `a2` = buffer (32, written) | 2 granted, 1 not, 0 none |
+| `812h` | `stack` | `a0` = handle or 0, `a1` = x, `a2` = y, `a3` = width, `a4` = height | 1, or 0 if not in use |
 
 [The 3D vector display](terse:{device-vector3}), slot 9:
 

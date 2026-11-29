@@ -69,6 +69,7 @@
 #define CALL_MACH_FACE 0x80F
 #define CALL_MACH_UNFACE 0x810
 #define CALL_MACH_EXPERIMENTAL 0x811
+#define CALL_MACH_STACK 0x812
 #define CALL_V3_SUBMIT 0x900
 #define CALL_V3_CLEAR 0x901
 #define CALL_V3_STYLE 0x902
@@ -1019,6 +1020,19 @@ static inline uint32_t mach_face(uint32_t h, uint32_t frames, uint32_t x, uint32
     return terse_call6(CALL_MACH_FACE, h, frames, x, y, w, ht);
 }
 static inline uint32_t mach_unface(uint32_t frames) { return terse_call(CALL_MACH_UNFACE, frames, 0, 0); }
+
+/* Stacking (SPEC §machines.calls `stack`): machine h's flat picture goes over
+ * every other (the top of the stacking order; handle order until a shell
+ * stacks), and its frame becomes the rectangle (clamped as by mach_place;
+ * 0 x 0: none): there the shell's screen covers the pictures below h, and
+ * the pointer goes to the shell, so a window manager's title bars and
+ * borders stay over the windows below. 1, or 0 for a handle not in use.
+ * h = 0 sets the shell's own frame: its screen shows there over every
+ * picture (a menu, a dialog); the order does not change. */
+static inline uint32_t mach_stack(uint32_t h, uint32_t x, uint32_t y, uint32_t w, uint32_t ht)
+{
+    return terse_call5(CALL_MACH_STACK, h, x, y, w, ht);
+}
 
 /* Machine h's experimental device number n (0, 1, ... in header order;
  * spec/experimental.md) into 32 bytes at `out`, as its image's table has it:

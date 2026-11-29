@@ -3,7 +3,8 @@
 //! as terse-host's software renderer puts its screens together: each
 //! machine's layers composed into its screen's image at the size it is
 //! shown at (the drivers draw each machine at that size), the shell's
-//! image at the bottom, the children's pictures over it in handle order, a
+//! image at the bottom, the children's frames and pictures over it in the
+//! stacking order (SPEC §machines.calls `stack`), a
 //! scene's panels (Screens of other machines, a machine's own Surfaces)
 //! and its 3D layer over them, and the host's consent prompt over
 //! everything. The scene, the panels and their pyramids are terse-host's
@@ -675,6 +676,9 @@ pub struct Compositor {
     eye: Eye,
     last_damage: Vec<IRect>,
     composed: (Vec<IRect>, IRect),
+    /// The handles in use in the stacking order, each with its frame in
+    /// pixels (empty: none), from the last update.
+    stack: Vec<(u8, IRect)>,
     overlay: Option<Overlay>,
     /// The overlay's rectangle now (empty: no prompt).
     overlay_rect: IRect,
@@ -771,6 +775,7 @@ impl Compositor {
             eye: (0.0, 0.0),
             last_damage: Vec::new(),
             composed: (Vec::new(), IRect::EMPTY),
+            stack: Vec::new(),
             overlay: None,
             overlay_rect: IRect::EMPTY,
             glyphs: Some(terse_host::glyphs::TermGlyphs::builtin(terse_host::FONT_PX)),
@@ -912,6 +917,12 @@ impl Compositor {
         d.set_property(property::VIEW, &view)?;
         self.shell.show = self.show(0, d, st, lines, None, excluded)?;
         self.shell.scene = layers.is_some();
+        // SPEC §machines.screens: frames and pictures in the stacking order.
+        self.stack = system
+            .stacked()
+            .iter()
+            .map(|l| (l.handle, l.frame.map_or(IRect::EMPTY, |f| IRect::covering(picture_rect(shell_rect, f)).intersect(&IRect::of_size(viewport)))))
+            .collect();
         // The pictures shown flat and the panels, with the machines'.
         let pictures = system.pictures();
         let panels: Vec<terse_core::vector3::Panel> = layers.as_ref().map_or_else(Vec::new, |l| l.panels.iter().filter(|p| !p.is_surface()).copied().collect());
@@ -1080,8 +1091,10 @@ impl Compositor {
                 }
             }
         }
+        let stack = &self.stack;
+        let position = |h: u8| stack.iter().position(|s| s.0 == h).unwrap_or(usize::MAX);
         let mut order: Vec<&mut Child> = self.children.values_mut().filter(|c| c.panel.is_none()).collect();
-        order.sort_by_key(|c| c.handle);
+        order.sort_by_key(|c| position(c.handle));
         for c in order.iter_mut() {
             let Some(m) = by_serial.get_mut(&c.serial) else { continue };
             let s = &mut c.screen;
@@ -1106,8 +1119,15 @@ impl Compositor {
         self.profile.present_ns = spent.0;
         self.profile.layers_ns = spent.1;
         let framed = std::time::Instant::now();
-        // Pictures that came, went or moved, and the overlay.
-        let areas: Vec<IRect> = order.iter().map(|c| c.screen.area()).collect();
+        // Pictures and frames that came, went, moved or changed order, and
+        // the overlay.
+        let mut areas: Vec<IRect> = Vec::new();
+        for &(h, frame) in stack {
+            areas.push(frame);
+            if let Some(c) = order.iter().find(|c| c.handle == h) {
+                areas.push(c.screen.area());
+            }
+        }
         let overlay = self.overlay_rect;
         if (&areas, overlay) != (&self.composed.0, self.composed.1) {
             for r in areas.iter().chain(&self.composed.0) {
@@ -1127,7 +1147,17 @@ impl Compositor {
         }
         // Put the frame together, a tile row per thread.
         let bottom = self.shell_scene.as_ref().map_or(self.shell.image(), |s| &s.image);
-        let screens: Vec<&Pixels> = std::iter::once(bottom).chain(order.iter().map(|c| c.image())).collect();
+        let shell = self.shell.image();
+        // From the bottom: an image, or the shell's image within a frame.
+        let mut screens: Vec<(&Pixels, Option<IRect>)> = vec![(bottom, None)];
+        for &(h, frame) in stack {
+            if !frame.is_empty() {
+                screens.push((shell, Some(frame)));
+            }
+            if let Some(c) = order.iter().find(|c| c.handle == h) {
+                screens.push((c.image(), None));
+            }
+        }
         let top = self.overlay.as_ref().map(|o| &o.screen.image);
         let rows = self.damage.rows();
         let stride = self.frame.stride();
@@ -1145,8 +1175,9 @@ impl Compositor {
                 for y in run.y0..run.y1 {
                     let line = &mut band[(y - y0) as usize * stride..][..stride];
                     line[run.x0 as usize..run.x1 as usize].fill(0);
-                    for img in &screens {
+                    for &(img, within) in &screens {
                         let a = img.area.intersect(&run);
+                        let a = within.map_or(a, |w| a.intersect(&w));
                         if a.is_empty() || y < a.y0 || y >= a.y1 {
                             continue;
                         }

@@ -100,7 +100,7 @@
 #include "manual_id.h"
 
 #define BUDGET 125000u
-#define MAX_PROGS 16
+#define MAX_PROGS 20
 #define MAX_FEED_PROGS 16 /* programs of the followed feeds shown */
 #define MAX_NAMES 16
 #define AREA_Y 20 /* the tiles' area: below the bar and a gap */

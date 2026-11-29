@@ -92,7 +92,7 @@ mod tests {
             node.set_records(Records::in_data_dir(data.path()));
             node.set_snapshots(Snapshots::in_data_dir(data.path()));
             let ids = builtin::install(node.store(), &[]).unwrap();
-            let shell = Image::parse(builtin::SHELL).unwrap();
+            let shell = Image::parse(builtin::TILES).unwrap();
             let mut system = System::new(&shell, true, ids);
             system.set_shell_identity(Some(terse_core::ProgramId { publisher: [0; 32], name: shell.title.clone() }));
             terse_net::snapshots::load_table(&mut system, data.path());

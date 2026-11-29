@@ -111,6 +111,19 @@ pub const MAX_PASTE: usize = 1 << 20;
 /// The host's home key (SPEC §machines.input) when it runs a shell.
 pub const HOME_KEY: KeyCode = KeyCode::F12;
 
+/// The window keys the host keeps for the shell in a system (SPEC
+/// §machines.input): Alt+Tab (and with Shift),
+/// Alt+F4, Alt+Space, Ctrl+Alt+Left and Right. Each acts as the home key,
+/// and its home event carries the key.
+pub fn shell_window_key(code: KeyCode, mods: ModifiersState) -> bool {
+    let (alt, ctrl) = (mods.alt_key(), mods.control_key());
+    match code {
+        KeyCode::Tab | KeyCode::F4 | KeyCode::Space => alt && !ctrl && !mods.super_key(),
+        KeyCode::ArrowLeft | KeyCode::ArrowRight => alt && ctrl && !mods.super_key(),
+        _ => false,
+    }
+}
+
 /// The key that opens and closes the host's own screens (`you`: your
 /// signature, profile, publishing, follows and relays), with a shell.
 pub const YOU_KEY: KeyCode = KeyCode::F10;

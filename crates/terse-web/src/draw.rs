@@ -79,6 +79,9 @@ const PANEL: u8 = 0x16;
 const DIRECT: u8 = 0x17;
 const SHELL_SURFACE: u8 = 0x18;
 const SURFACES: u8 = 0x19;
+/// A frame (SPEC §machines.calls `stack`): the shell's screen again within the
+/// rectangle (x, y, w, h in the shell's units), over what is below.
+const COVER: u8 = 0x1A;
 
 /// The fonts of [`TEXT`].
 const FONT_TERMINAL: u8 = 0;
@@ -223,8 +226,13 @@ pub fn frame_with_eye(host: &Host, eye: (f32, f32), last: &mut HashMap<u32, Vec<
         }
         out.op(END);
     }
-    for (h, r) in pictures {
-        let Some(key) = serial_of(h) else { continue };
+    // In the stacking order: each frame, then its picture (SPEC §machines.screens).
+    for l in system.stacked() {
+        if let Some(r) = l.frame {
+            out.op(COVER);
+            out.fs(&[r.x as f32, r.y as f32, r.w as f32, r.h as f32]);
+        }
+        let (Some(r), Some(key)) = (l.picture, serial_of(l.handle)) else { continue };
         out.op(FLAT);
         out.u32(key);
         out.fs(&[r.x as f32, r.y as f32, r.w as f32, r.h as f32]);
@@ -753,6 +761,7 @@ fn walk(ops: &[u8], mut text: impl FnMut(&str), mut found: impl FnMut(Found)) {
             }
             SHOW => 4,
             FLAT => 20,
+            COVER => 16,
             PANEL => 4 + 16 + 32,
             DIRECT => 0,
             SHELL_SURFACE => {

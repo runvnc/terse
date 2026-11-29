@@ -784,7 +784,9 @@ full is dropped.
   volume keys: README "Sound"; for its window, Alt with minus, equals or
   0 (zoom) and F11 (full screen): README "Build, run, test"; in a system,
   F10 for its own screens, and every key while they are shown: README
-  "Getting started".)
+  "Getting started"; and in a system the window keys of §machines.input
+  for the shell: Alt+Tab, Alt+Shift+Tab, Alt+F4, Alt+Space, Ctrl+Alt+Left
+  and Ctrl+Alt+Right.)
 - **Pointer** positions are in screen units (§screen): x is 0–639 and y
   is 0–479. It is sent when the position or a button changes, at most once
   per frame for movement; a button change is sent at once, with the current
@@ -1563,6 +1565,7 @@ the same.
 | `80Fh` | `face` | `a0` = handle, `a1` = frames, `a2` = x, `a3` = y, `a4` = width, `a5` = height | 1, or 0 if refused | core |
 | `810h` | `unface` | `a0` = frames | 1, or 0 if refused | core |
 | `811h` | `experimental` | `a0` = handle, `a1` = index, `a2` = buffer (32 bytes, written) | 2 granted, 1 not granted, or 0 if there is no such entry | core |
+| `812h` | `stack` | `a0` = handle or 0, `a1` = x, `a2` = y, `a3` = width, `a4` = height | 1, or 0 if the handle is not in use | core |
 | `900h` | `submit` | `a0` = list address, `a1` = length | 0 done, 1 rejected | deferred |
 | `901h` | `clear` | — | 0 | deferred |
 | `902h` | `style` | `a0` = style | 0 done, 1 rejected | deferred |

@@ -74,7 +74,7 @@ fn render(image: Option<&[u8]>, events: &str, frames: u64, consent: Consent) -> 
     node.set_identity_path(dir.path().join("identity.key")).unwrap();
     let (bytes, shell) = match image {
         Some(b) => (b.to_vec(), false),
-        None => (builtin::SHELL.to_vec(), true),
+        None => (builtin::TILES.to_vec(), true),
     };
     let image = Image::parse(&bytes).unwrap();
     let content = (image.lists(4) || shell).then(|| ContentService::start_with_consent(node, consent));
@@ -191,9 +191,9 @@ fn holo_cockpit() {
 /// scaled into its picture with glyphs for its size.
 #[test]
 fn shell_four_machines() {
-    let events = "5 press down\n5 press enter\n30 press down\n32 press down\n34 press down\n36 press enter\n45 home\n46 press up\n46 press up\n46 press up\n46 press up\n46 press up\n46 press up\n46 press up\n46 press up\n47 press up\n\
-                  48 press up\n49 press up\n50 press enter\n75 press p\n77 press enter\n85 home\n86 press up\n86 press up\n86 press up\n86 press up\n86 press up\n86 press up\n86 press up\n86 press up\n87 press up\n88 press up\n89 press enter\n\
-                  110 home\n111 press up\n111 press up\n111 press up\n111 press up\n111 press up\n111 press up\n111 press up\n111 press up\n112 press up\n113 press up\n114 press up\n115 press up\n116 press up\n117 press enter\n\
+    let events = "5 press down\n5 press enter\n30 press down\n32 press down\n34 press down\n36 press enter\n45 home\n46 press up\n46 press up\n46 press up\n46 press up\n46 press up\n46 press up\n46 press up\n46 press up\n46 press up\n47 press up\n\
+                  48 press up\n49 press up\n50 press enter\n75 press p\n77 press enter\n85 home\n86 press up\n86 press up\n86 press up\n86 press up\n86 press up\n86 press up\n86 press up\n86 press up\n86 press up\n87 press up\n88 press up\n89 press enter\n\
+                  110 home\n111 press up\n111 press up\n111 press up\n111 press up\n111 press up\n111 press up\n111 press up\n111 press up\n111 press up\n112 press up\n113 press up\n114 press up\n115 press up\n116 press up\n117 press enter\n\
                   140 press enter\n150 home\n151 press 1\n152 press esc\n160 press pagedown\n";
     check("shell-four", None, events, 200, Consent::Deny);
 }
@@ -207,11 +207,11 @@ fn consent_prompt() {
 /// The gallery's script: the shell in its gallery layout (L twice), the
 /// reader on an article, sparks in the phosphor style, sketch with a
 /// drawing, holo; then the ring turned back to the reader.
-const GALLERY: &str = "2 press l\n3 press l\n5 press down\n5 press enter\n40 press enter\n60 home\n61 press up\n61 press up\n61 press up\n61 press up\n61 press up\n61 press up\n61 press up\n62 press up\n63 press up\n64 press up\n\
-                       65 press up\n66 press enter\n80 press p\n90 home\n91 press up\n91 press up\n91 press up\n91 press up\n91 press up\n91 press up\n91 press up\n92 press up\n93 press up\n94 press enter\n\
+const GALLERY: &str = "2 press l\n3 press l\n5 press down\n5 press enter\n40 press enter\n60 home\n61 press up\n61 press up\n61 press up\n61 press up\n61 press up\n61 press up\n61 press up\n61 press up\n62 press up\n63 press up\n64 press up\n\
+                       65 press up\n66 press enter\n80 press p\n90 home\n91 press up\n91 press up\n91 press up\n91 press up\n91 press up\n91 press up\n91 press up\n91 press up\n92 press up\n93 press up\n94 press enter\n\
                        120 pointer 200 150 1\n121 pointer 260 120 1\n122 pointer 320 150 1\n123 pointer 380 120 1\n124 pointer 440 150 1\n\
                        125 pointer 440 260 1\n126 pointer 320 360 1\n127 pointer 200 260 1\n128 pointer 200 150 1\n129 pointer 200 150 0\n\
-                       140 home\n141 press up\n141 press up\n141 press up\n141 press up\n141 press up\n141 press up\n141 press up\n142 press up\n143 press up\n144 press enter\n175 home\n176 press 1\n";
+                       140 home\n141 press up\n141 press up\n141 press up\n141 press up\n141 press up\n141 press up\n141 press up\n141 press up\n142 press up\n143 press up\n144 press enter\n175 home\n176 press 1\n";
 
 /// The shell's gallery (SPEC §machines.screens): four machines' screens as panels on a
 /// ring, in perspective, the front one on the glass; the ring's lines and
@@ -231,13 +231,18 @@ fn shell_gallery_flying() {
 /// A system run headless with the built-in shell and `events`, for tests
 /// that look at the system as well as the picture.
 fn system_after(events: &str, frames: u32) -> terse_core::System {
+    system_with(builtin::TILES, events, frames)
+}
+
+/// A system run headless with the shell `shell` and `events`.
+fn system_with(shell: &[u8], events: &str, frames: u32) -> terse_core::System {
     let dir = tempfile::tempdir().unwrap();
     let node = Node::new(BlobStore::open(dir.path().join("store"), None).unwrap(), None);
     let builtins = builtin::install(node.store(), &[]).unwrap();
     let mut node = node;
     node.set_records(terse_net::Records::in_data_dir(dir.path()));
     let content = ContentService::start_with_consent(node, Consent::Deny);
-    let shell = Image::parse(builtin::SHELL).unwrap();
+    let shell = Image::parse(shell).unwrap();
     let mut system = terse_core::System::new(&shell, true, builtins);
     let mut headless = terse_net::HeadlessSystem::new(Some(content), Script::parse(events).unwrap());
     for _ in 0..frames {
@@ -296,6 +301,62 @@ fn panels_and_flat_pictures_checks() {
     surfaces_of_a_machine(&mut displays);
     surfaces_in_a_tile(&mut displays);
     cockpit_gpu_against_software(&mut displays);
+    frames_cover_the_pictures_below(&mut displays);
+}
+
+/// SPEC §machines.screens with `stack`, by both renderers: pictures in the
+/// stacking order, and a frame showing the shell's screen over the
+/// pictures below it; without `stack`, handle order. The tile shell (which
+/// never stacks) with two machines, their rectangles set by hand to
+/// overlap.
+fn frames_cover_the_pictures_below(displays: &mut [Box<dyn crate::display::Display>]) {
+    use terse_core::Region;
+    use terse_core::machines::{CallContext, call};
+    let mut system = system_with(
+        builtin::TILES,
+        "2 press down\n2 press enter\n30 home\n31 press up\n31 press up\n31 press up\n31 press up\n31 press up\n31 press up\n31 press up\n31 press up\n32 press enter\n60 press 6\n",
+        90,
+    );
+    let r = |x, y, w, h| Region { x, y, w, h };
+    let (one, two) = (r(0, 40, 320, 240), r(100, 120, 320, 240));
+    let place = |s: &mut terse_core::System, a: Region, b: Region| {
+        let dev = s.shell_mut().machines_mut().unwrap();
+        dev.slot_mut(1).rect = a;
+        dev.slot_mut(2).rect = b;
+    };
+    let stack = |s: &mut terse_core::System, h: u32, f: Region| {
+        let dev = s.shell_mut().machines_mut().unwrap();
+        let a = [h, f.x as u32, f.y as u32, f.w as u32, f.h as u32, 0];
+        assert_eq!(dev.call(call::STACK, a, &[], &mut [0u8; 4], CallContext::default()).0, 1);
+    };
+    // Overlap of the two pictures; a strip of 1's frame (below its picture)
+    // over 2's picture.
+    let (overlap, strip) = (r(100, 120, 220, 160), r(100, 290, 220, 40));
+    place(&mut system, one, two);
+    assert_eq!(system.pictures().iter().map(|p| p.0).collect::<Vec<_>>(), [1, 2], "handle order");
+    for d in displays.iter_mut() {
+        let name = d.name();
+        place(&mut system, one, two);
+        let plain = shown(d.as_mut(), &system);
+        // 2 alone: what 2's picture shows where they overlap.
+        place(&mut system, Region::default(), two);
+        let two_alone = shown(d.as_mut(), &system);
+        assert!(region(&plain, overlap) == region(&two_alone, overlap), "{name}: 2 over 1 in handle order");
+        // 1 alone, framed, and no 2: the shell's screen in the strip.
+        stack(&mut system, 1, r(0, 20, 330, 330));
+        place(&mut system, one, Region::default());
+        let one_alone = shown(d.as_mut(), &system);
+        // 1 stacked over 2 with its frame.
+        place(&mut system, one, two);
+        assert_eq!(system.pictures().iter().map(|p| p.0).collect::<Vec<_>>(), [2, 1], "stacking order");
+        let stacked = shown(d.as_mut(), &system);
+        assert!(region(&stacked, overlap) == region(&one_alone, overlap), "{name}: 1 over 2 once stacked");
+        assert!(region(&stacked, strip) == region(&one_alone, strip), "{name}: 1's frame shows the shell's screen over 2");
+        assert!(region(&stacked, strip) != region(&plain, strip), "{name}: 2's picture was there before");
+        // Back to no frame for the next display: 2 on top, no frames.
+        stack(&mut system, 1, Region::default());
+        stack(&mut system, 2, Region::default());
+    }
 }
 
 /// holo's cockpit as the GPU and the software renderer draw it, clean and
@@ -428,7 +489,7 @@ fn surfaces_of_a_machine(displays: &mut [Box<dyn crate::display::Display>]) {
 /// Surfaces included; a Surface showing its whole screen on its glass is
 /// the tile without it, and its sources are off its glass.
 fn surfaces_in_a_tile(displays: &mut [Box<dyn crate::display::Display>]) {
-    let mut system = system_after("2 press down\n2 press enter\n30 home\n31 press up\n31 press up\n31 press up\n31 press up\n31 press up\n31 press up\n31 press up\n32 press enter\n60 press 6\n", 90);
+    let mut system = system_after("2 press down\n2 press enter\n30 home\n31 press up\n31 press up\n31 press up\n31 press up\n31 press up\n31 press up\n31 press up\n31 press up\n32 press enter\n60 press 6\n", 90);
     let (h, holo) = system.children().find(|(_, c)| c.title == "holo").map(|(h, c)| (h, c.serial)).expect("holo started");
     let picture = system.pictures().into_iter().find(|p| p.0 == h).expect("holo in a tile").1;
     let list = |s: &terse_core::System| s.machine_by_serial(holo).unwrap().1.vector3().unwrap().list().to_vec();

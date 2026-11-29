@@ -5,11 +5,26 @@
 use crate::store::BlobStore;
 use crate::BlobId;
 
-/// The shell (programs/shell), run when no image is named.
-pub const SHELL: &[u8] = include_bytes!("../../../programs/shell/shell.terse");
+/// The desktop (programs/desktop): the shell a host runs when no image is
+/// named.
+pub const DESKTOP: &[u8] = include_bytes!("../../../programs/desktop/desktop.terse");
+
+/// The tiling shell (programs/shell): `--shell tiles`.
+pub const TILES: &[u8] = include_bytes!("../../../programs/shell/shell.terse");
+
+/// The shell run when no image is named: the desktop.
+pub const SHELL: &[u8] = DESKTOP;
+
+/// The built-in shells by the names `--shell` takes, the default first.
+pub const SHELLS: [(&str, &[u8]); 2] = [("desktop", DESKTOP), ("tiles", TILES)];
+
+/// The built-in shell named `name` (`desktop`, `tiles`).
+pub fn shell_named(name: &str) -> Option<&'static [u8]> {
+    SHELLS.iter().find(|s| s.0 == name).map(|s| s.1)
+}
 
 /// The built-in programs, in the order `builtin` lists them.
-pub const PROGRAMS: [&[u8]; 12] = [
+pub const PROGRAMS: [&[u8]; 13] = [
     include_bytes!("../../../programs/reader/reader.terse"),
     include_bytes!("../../../programs/sparks/sparks.terse"),
     include_bytes!("../../../programs/fetch/fetch.terse"),
@@ -22,6 +37,7 @@ pub const PROGRAMS: [&[u8]; 12] = [
     include_bytes!("../../../programs/soft-reader/soft-reader.terse"),
     include_bytes!("../../../programs/stillwind/stillwind.terse"),
     include_bytes!("../../../programs/arcelite/arcelite.terse"),
+    include_bytes!("../../../programs/lowbell/lowbell.terse"),
 ];
 
 /// Other blobs a built-in program needs: the message `fetch` shows and
