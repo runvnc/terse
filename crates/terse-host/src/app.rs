@@ -587,13 +587,16 @@ impl Gfx {
                         })
                     })
                     .collect();
+                // `--drive` shots: the buffer as the compositor gets it.
+                let shown = (capture && buffer.len() == frame.data.len()).then(|| buffer.to_vec());
                 self.window.pre_present_notify();
                 let presented = if damage.is_empty() { buffer.present() } else { buffer.present_with_damage(&damage) };
                 if let Err(e) = presented {
                     eprintln!("terse-host: softbuffer: {e}");
                 }
                 let took = (drawn - start) + acquired.elapsed();
-                Some((acquired - drawn, took, capture.then(|| crate::drive::Raw::Packed(display.frame().data.clone()))))
+                let picture = shown.unwrap_or_else(|| display.frame().data.clone());
+                Some((acquired - drawn, took, capture.then(|| crate::drive::Raw::Packed(picture))))
             }
         }
     }

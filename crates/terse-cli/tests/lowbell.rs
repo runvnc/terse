@@ -488,7 +488,12 @@ fn image_is_up_to_date() {
     let listed: Vec<([u8; 32], u32)> = img.blob_list().iter().map(|b| (b.id, b.size)).collect();
     let want: Vec<([u8; 32], u32)> = blobs().iter().map(|(_, b)| (terse_net::blob_id(b), b.len() as u32)).collect();
     assert_eq!(listed, want, "the image's blob list is not the details': run programs/lowbell/build.sh");
-    let code = if listed.is_empty() { &img.rom[..] } else { &img.rom[..img.rom.len() - 4 - 36 * listed.len()] };
+    // Low Bell asks to be drawn in pencil (SPEC §image.hints): the hints
+    // table sits before the blob list.
+    let hints = img.look_hints();
+    assert_eq!(hints, [("look".to_string(), "pencil".to_string())], "the image's look hints: run programs/lowbell/build.sh");
+    let table = terse_core::image::look_hints_table(&hints).len();
+    let code = &img.rom[..img.rom.len() - if listed.is_empty() { 0 } else { 4 + 36 * listed.len() } - table];
     let without = Image::build(NAME, img.ram_pages, &img.devices.clone(), code);
     common::check_up_to_date(&without, &[&format!("{NAME}/{NAME}.c")], true, NAME, RAM_PAGES, &[(2, 0), (3, 0), (4, 0x80), (6, 0x80)]);
 }

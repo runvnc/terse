@@ -55,8 +55,12 @@ fn drive(dir: &Path, script: &str, renderer: &str, size: &str) -> Output {
         // program draws: the look is kept whole, so that `expect idle`
         // sees only the program's picture.
         .arg("--no-shed")
-        // gpu runs on llvmpipe here: the host's slow-frame rule is about the host, the program's cost is still checked by expect budget.
-        .args(if renderer == "gpu" { &["--perf-rule", "off"][..] } else { &[] })
+        // The host's slow-frame rule is about the host (gpu runs on
+        // llvmpipe here; Low Bell's pencil look, its look hint, costs a
+        // debug build's software renderer more than a frame at 1900 x
+        // 1000), and its notice would change the pictures `expect idle`
+        // watches; the program's cost is still checked by expect budget.
+        .args(["--perf-rule", "off"])
         .env("XDG_CACHE_HOME", dir.join("cache"))
         .env("XDG_CONFIG_HOME", dir.join("xdg-config"))
         .env("XDG_DATA_HOME", dir.join("xdg-data"))
