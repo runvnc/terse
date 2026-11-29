@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """Converts Archimedes Elite B5052480.C ship models into compact C tables (ships_data.h)."""
-import re, sys, os
+import re, sys, os, math
 
 SRC = sys.argv[1]
 OUT = sys.argv[2]
@@ -56,27 +56,91 @@ all_verts = []
 all_tris = []
 models = []
 
+def outward_normal(p0, p1, p2):
+    e1 = (p1[0] - p0[0], p1[1] - p0[1], p1[2] - p0[2])
+    e2 = (p2[0] - p0[0], p2[1] - p0[1], p2[2] - p0[2])
+    # Raw B5052480.C (p1-p0)x(p2-p0) points inward; negate for outward normal.
+    nx = -(e1[1] * e2[2] - e1[2] * e2[1])
+    ny = -(e1[2] * e2[0] - e1[0] * e2[2])
+    nz = -(e1[0] * e2[1] - e1[1] * e2[0])
+    l = math.sqrt(nx * nx + ny * ny + nz * nz)
+    return (nx / l, ny / l, nz / l) if l > 1e-6 else None
+
+decal_tris_fixed = 0
 for idx, name in enumerate(names):
-    pts = points_map[name]
-    fcs = facets_map[name]
+    pts = [list(p[:3]) for p in points_map[name]]
+    fcs = [f for f in facets_map[name] if len(f) >= 4 and f[0] < len(pts) and f[1] < len(pts) and f[2] < len(pts)]
     if len(pts) > 255:
         pts = pts[:255]
-    v_off = len(all_verts)
-    for p in pts:
-        all_verts.append((p[0], p[1], p[2]))
-    t_off = len(all_tris)
-    t_cnt = 0
-    for f in fcs:
-        if len(f) >= 4 and f[0] < len(pts) and f[1] < len(pts) and f[2] < len(pts):
-            all_tris.append((f[0], f[1], f[2], f[3] & 0xFF))
-            t_cnt += 1
+        fcs = [f for f in fcs if f[0] < 255 and f[1] < 255 and f[2] < 255]
+
     # Bounding radius (max |coord|)
     rad = 1
     for p in pts:
         m = max(abs(p[0]), abs(p[1]), abs(p[2]))
         if m > rad:
             rad = m
-    models.append((name, v_off, len(pts), t_off, t_cnt, rad))
+
+    # Detect coplanar decal facets (exhausts, cockpit windows, stripes, laser mounts)
+    # that sit on an earlier hull facet's plane and lift them slightly outward along
+    # their outward normal so they never z-fight at any rotation angle.
+    base_verts = set()
+    planes = []
+    decal_offset = max(3.0, rad * 0.028)
+    new_fcs = []
+    lifted_map = {}  # (orig_vidx, nx_q, ny_q, nz_q) -> new_vidx
+
+    for f in fcs:
+        a, b, c, col = f[0], f[1], f[2], f[3] & 0xFF
+        n = outward_normal(pts[a], pts[b], pts[c])
+        is_decal = False
+        if n is not None:
+            d = n[0] * pts[a][0] + n[1] * pts[a][1] + n[2] * pts[a][2]
+            for (pn, pd, pcol) in planes:
+                if pcol != col and (n[0] * pn[0] + n[1] * pn[1] + n[2] * pn[2]) > 0.98 and abs(d - pd) < 3.5:
+                    is_decal = True
+                    break
+            planes.append((n, d, col))
+
+        if is_decal and n is not None:
+            decal_tris_fixed += 1
+            nq = (round(n[0] * 16), round(n[1] * 16), round(n[2] * 16))
+            tri_v = []
+            for vi in (a, b, c):
+                key = (vi, nq)
+                if key in lifted_map:
+                    tri_v.append(lifted_map[key])
+                else:
+                    nx_p = [
+                        int(round(pts[vi][0] + n[0] * decal_offset)),
+                        int(round(pts[vi][1] + n[1] * decal_offset)),
+                        int(round(pts[vi][2] + n[2] * decal_offset)),
+                    ]
+                    if vi not in base_verts:
+                        pts[vi] = nx_p
+                        lifted_map[key] = vi
+                        tri_v.append(vi)
+                    elif len(pts) < 255:
+                        nvi = len(pts)
+                        pts.append(nx_p)
+                        lifted_map[key] = nvi
+                        tri_v.append(nvi)
+                    else:
+                        tri_v.append(vi)
+            new_fcs.append((tri_v[0], tri_v[1], tri_v[2], col))
+        else:
+            base_verts.add(a)
+            base_verts.add(b)
+            base_verts.add(c)
+            new_fcs.append((a, b, c, col))
+
+    v_off = len(all_verts)
+    for p in pts:
+        all_verts.append((p[0], p[1], p[2]))
+    t_off = len(all_tris)
+    for tri in new_fcs:
+        all_tris.append(tri)
+    models.append((name, v_off, len(pts), t_off, len(new_fcs), rad))
 
 with open(OUT, "w") as out:
     out.write("/* Auto-generated from Acorn Archimedes Elite B5052480.C ship sources. */\n")

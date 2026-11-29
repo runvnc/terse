@@ -197,7 +197,7 @@ static uint16_t toast_timer = 0;
 static uint8_t k_pitch_up, k_pitch_dn, k_roll_l, k_roll_r, k_spd_up, k_spd_dn, k_fire;
 
 /* Display & sound lists */
-static uint8_t v2_buf[14336];
+static uint8_t v2_buf[32768];
 static uint8_t v3_buf[16384];
 static uint8_t snd_buf[512];
 static uint8_t has_sound = 0;
@@ -951,6 +951,10 @@ static const char *arc_glyph_strokes(char ch)
     case '+': return "21250343";
     case '(': return "301212141436";
     case ')': return "103232343416";
+    case '[': return "301010161636";
+    case ']': return "103030363616";
+    case '>': return "11333315";
+    case '<': return "31131335";
     case '!': return "20242626";
     case '_': return "0646";
     default:  return 0;
@@ -968,13 +972,15 @@ static void vec_text(int16_t x, int16_t y, int16_t sc, uint16_t w,
     while (*s) {
         const char *gl = arc_glyph_strokes(*s);
         if (gl) {
+            int16_t px = -32768, py = -32768;
             while (gl[0] && gl[1] && gl[2] && gl[3]) {
                 int16_t x0 = (int16_t)(cx + (gl[0] - '0') * sc * U / 2);
                 int16_t y0 = (int16_t)(cy + (gl[1] - '0') * sc * U / 2);
                 int16_t x1 = (int16_t)(cx + (gl[2] - '0') * sc * U / 2);
                 int16_t y1 = (int16_t)(cy + (gl[3] - '0') * sc * U / 2);
-                vec_move(x0, y0);
+                if (x0 != px || y0 != py) vec_move(x0, y0);
                 vec_line(x1, y1);
+                px = x1; py = y1;
                 gl += 4;
             }
         }
@@ -1323,82 +1329,118 @@ static void render_encyclopedia(void)
     term_cmd(TERM_CLEAR);
 }
 
+static void draw_nav_footer(void)
+{
+    vec_colour(54, 96, 152, 255);
+    vec_width(18);
+    vec_move(20 * U, 440 * U); vec_line(620 * U, 440 * U);
+    vec_text_center(452, 2, 16, 100, 232, 245,
+        "1:LAUNCH  2:MARKET  3:EQUIP  4:LOCAL  5:GALAXY  6:DATA  7:STATUS  8:SHIPS");
+}
+
 static void render_market(void)
 {
-    vec_clear();
     v3_clear();
     term_color(PAL_WHITE, PAL_BLACK);
     term_cmd(TERM_CLEAR);
 
-    put_at(2, 1, PAL_YELLOW, PAL_BLACK, "MARKET PRICES - ");
-    put_at(18, 1, PAL_CYAN, PAL_BLACK, galaxy[cmdr.planet_idx].name);
-    put_at(34, 1, docked ? PAL_GREEN : PAL_RED, PAL_BLACK, docked ? "[DOCKED]" : "[IN SPACE]");
+    vec_begin(v2_buf, sizeof(v2_buf));
+    vec_colour(54, 96, 152, 255);
+    vec_width(18);
+    vec_move(20 * U, 40 * U); vec_line(620 * U, 40 * U);
+
+    vec_text(20, 14, 3, 18, 255, 224, 96, "MARKET -");
+    vec_text(104, 14, 3, 18, 100, 232, 245, galaxy[cmdr.planet_idx].name);
+    if (docked) vec_text(216, 14, 2, 16, 95, 235, 130, "[DOCKED]");
+    else        vec_text(216, 14, 2, 16, 255, 85, 75, "[IN SPACE]");
 
     char buf[24];
-    put_at(50, 1, PAL_GREY, PAL_BLACK, "CASH:");
-    fmt_tenths(buf, cmdr.credits); put_at(56, 1, PAL_GREEN, PAL_BLACK, buf);
-    put_at(67, 1, PAL_GREY, PAL_BLACK, "HOLD:");
-    fmt_u32(buf, cmdr_cargo_used(&cmdr)); put_at(73, 1, PAL_WHITE, PAL_BLACK, buf);
-    put_at(75, 1, PAL_GREY, PAL_BLACK, "/");
-    fmt_u32(buf, cmdr.cargo_cap); put_at(76, 1, PAL_GREY, PAL_BLACK, buf);
+    vec_text(348, 14, 2, 16, 150, 165, 188, "CASH:");
+    fmt_tenths(buf, cmdr.credits); vec_text(384, 14, 2, 16, 95, 235, 130, buf);
+    vec_text(476, 14, 2, 16, 150, 165, 188, "HOLD:");
+    fmt_u32(buf, cmdr_cargo_used(&cmdr)); vec_text(512, 14, 2, 16, 240, 245, 255, buf);
+    vec_text(534, 14, 2, 16, 150, 165, 188, "/");
+    fmt_u32(buf, cmdr.cargo_cap); vec_text(544, 14, 2, 16, 150, 165, 188, buf);
 
-    put_at(4, 3, PAL_CYAN, PAL_BLACK, "PRODUCT          UNIT    PRICE     FOR SALE    IN HOLD");
+    vec_text(32, 50, 2, 16, 100, 232, 245, "PRODUCT            UNIT     PRICE      STOCK     HOLD");
     for (int i = 0; i < NUM_COMMODITIES; i++) {
-        uint8_t row = (uint8_t)(5 + i);
-        uint8_t fg = (i == sel_idx) ? PAL_YELLOW : PAL_WHITE;
-        if (i == sel_idx) put_at(2, row, PAL_YELLOW, PAL_BLACK, ">");
-        put_at(4, row, fg, PAL_BLACK, COMMODITIES[i].name);
-        put_at(21, row, PAL_GREY, PAL_BLACK, COMMODITIES[i].unit == 0 ? "t" : COMMODITIES[i].unit == 1 ? "kg" : "g");
-        fmt_tenths(buf, mkt_price[i]); put_at(29, row, fg, PAL_BLACK, buf);
-        fmt_u32(buf, mkt_qty[i]);      put_at(41, row, PAL_GREEN, PAL_BLACK, buf);
-        fmt_u32(buf, cmdr.cargo[i]);   put_at(53, row, cmdr.cargo[i] ? PAL_CYAN : PAL_GREY, PAL_BLACK, buf);
+        int16_t y = (int16_t)(72 + i * 19);
+        uint8_t sel = (i == sel_idx);
+        uint8_t r = sel ? 255 : 220, g = sel ? 224 : 230, b = sel ? 96 : 242;
+        if (sel) vec_text(16, y, 2, 18, 255, 224, 96, ">");
+        vec_text(32, y, 2, 16, r, g, b, COMMODITIES[i].name);
+        vec_text(152, y, 2, 16, 145, 162, 186, COMMODITIES[i].unit == 0 ? "T" : COMMODITIES[i].unit == 1 ? "KG" : "G");
+        fmt_tenths(buf, mkt_price[i]); vec_text(212, y, 2, 16, r, g, b, buf);
+        fmt_u32(buf, mkt_qty[i]);      vec_text(296, y, 2, 16, 95, 235, 130, buf);
+        fmt_u32(buf, cmdr.cargo[i]);   vec_text(364, y, 2, 16, cmdr.cargo[i] ? 100 : 120, cmdr.cargo[i] ? 232 : 132, cmdr.cargo[i] ? 245 : 150, buf);
     }
 
-    if (toast_timer > 0) { toast_timer--; put_at(4, 24, PAL_YELLOW, PAL_BLACK, toast); }
-    put_at(4, 26, PAL_GREY, PAL_BLACK, "Up/Down: Select   Right/B: Buy 1   Left/S: Sell 1");
-    put_at(4, 28, PAL_CYAN, PAL_BLACK, "1:Launch  2:Market  3:Equip  4:Local  5:Galaxy  6:Data  7:Status  8:Ships");
+    if (toast_timer > 0) { toast_timer--; vec_text_center(404, 2, 18, 255, 224, 96, toast); }
+    vec_text_center(422, 2, 16, 145, 162, 186, "UP/DOWN: SELECT   RIGHT/B: BUY 1   LEFT/S: SELL 1");
+    draw_nav_footer();
+    vec_end();
+    vec_submit_list(v2_buf);
 }
 
 static void render_equip(void)
 {
-    vec_clear();
     v3_clear();
     term_color(PAL_WHITE, PAL_BLACK);
     term_cmd(TERM_CLEAR);
 
     const planet_info *p = &galaxy[cmdr.planet_idx];
-    put_at(2, 1, PAL_YELLOW, PAL_BLACK, "EQUIP SHIP - ");
-    put_at(15, 1, PAL_CYAN, PAL_BLACK, p->name);
     char buf[24];
-    put_at(32, 1, PAL_GREY, PAL_BLACK, "TECH:");
-    fmt_u32(buf, p->techlev + 1); put_at(38, 1, PAL_WHITE, PAL_BLACK, buf);
-    put_at(50, 1, PAL_GREY, PAL_BLACK, "CASH:");
-    fmt_tenths(buf, cmdr.credits); put_at(56, 1, PAL_GREEN, PAL_BLACK, buf);
+
+    vec_begin(v2_buf, sizeof(v2_buf));
+    vec_colour(54, 96, 152, 255);
+    vec_width(18);
+    vec_move(20 * U, 40 * U); vec_line(620 * U, 40 * U);
+
+    vec_text(20, 14, 3, 18, 255, 224, 96, "EQUIP SHIP -");
+    vec_text(142, 14, 3, 18, 100, 232, 245, p->name);
+    vec_text(280, 14, 2, 16, 150, 165, 188, "TECH:");
+    fmt_u32(buf, p->techlev + 1); vec_text(318, 14, 2, 16, 240, 245, 255, buf);
+    vec_text(404, 14, 2, 16, 150, 165, 188, "CASH:");
+    fmt_tenths(buf, cmdr.credits); vec_text(442, 14, 2, 16, 95, 235, 130, buf);
 
     for (int i = 0; i < NUM_EQUIP; i++) {
-        uint8_t row = (uint8_t)(4 + i);
+        int16_t y = (int16_t)(60 + i * 24);
         uint8_t avail = (p->techlev >= EQUIPMENT[i].min_tech);
-        uint8_t fg = (i == sel_idx) ? PAL_YELLOW : (avail ? PAL_WHITE : PAL_GREY);
-        if (i == sel_idx) put_at(2, row, PAL_YELLOW, PAL_BLACK, ">");
-        put_at(4, row, fg, PAL_BLACK, EQUIPMENT[i].name);
+        uint8_t sel = (i == sel_idx);
+        uint8_t r = sel ? 255 : (avail ? 225 : 115);
+        uint8_t g = sel ? 224 : (avail ? 235 : 125);
+        uint8_t b = sel ?  96 : (avail ? 245 : 145);
+        if (sel) vec_text(16, y, 3, 18, 255, 224, 96, ">");
+        vec_text(36, y, 2, 16, r, g, b, EQUIPMENT[i].name);
         fmt_tenths(buf, EQUIPMENT[i].price);
-        put_at(28, row, fg, PAL_BLACK, buf);
-        put_at(38, row, PAL_GREY, PAL_BLACK, "Cr");
-        if (!avail) put_at(46, row, PAL_RED, PAL_BLACK, "(Higher tech needed)");
+        vec_text(260, y, 2, 16, r, g, b, buf);
+        vec_text(334, y, 2, 16, 145, 162, 186, "CR");
+        if (!avail) vec_text(376, y, 2, 16, 240, 85, 75, "TECH+");
     }
 
-    if (toast_timer > 0) { toast_timer--; put_at(4, 22, PAL_YELLOW, PAL_BLACK, toast); }
-    put_at(4, 26, PAL_GREY, PAL_BLACK, "Up/Down: Select   Enter/B: Purchase (must be docked)");
-    put_at(4, 28, PAL_CYAN, PAL_BLACK, "1:Launch  2:Market  3:Equip  4:Local  5:Galaxy  6:Data  7:Status  8:Ships");
+    if (toast_timer > 0) { toast_timer--; vec_text_center(404, 2, 18, 255, 224, 96, toast); }
+    vec_text_center(422, 2, 16, 145, 162, 186, "UP/DOWN: SELECT   ENTER/B: PURCHASE (MUST BE DOCKED)");
+    draw_nav_footer();
+    vec_end();
+    vec_submit_list(v2_buf);
 }
 
 static void render_local_chart(void)
 {
     v3_clear();
+    term_color(PAL_WHITE, PAL_BLACK);
+    term_cmd(TERM_CLEAR);
+
     const planet_info *cur = &galaxy[cmdr.planet_idx];
     const planet_info *tgt = &galaxy[cmdr.target_idx];
 
     vec_begin(v2_buf, sizeof(v2_buf));
+    vec_colour(54, 96, 152, 255);
+    vec_width(18);
+    vec_move(20 * U, 40 * U); vec_line(620 * U, 40 * U);
+    vec_text(20, 14, 3, 18, 255, 224, 96, "SHORT RANGE CHART -");
+    vec_text(206, 14, 3, 18, 100, 232, 245, cur->name);
+
     /* Fuel range circle (7.0 LY = 70 tenths -> radius ~140px) */
     vec_colour(60, 160, 95, 255);
     vec_width(18);
@@ -1410,53 +1452,50 @@ static void render_local_chart(void)
     vec_move(312 * U, 220 * U); vec_line(328 * U, 220 * U);
     vec_move(320 * U, 212 * U); vec_line(320 * U, 228 * U);
 
-    /* Plot nearby stars */
+    /* Plot nearby stars + vector labels */
     for (int i = 0; i < 256; i++) {
         int32_t dx = ((int32_t)galaxy[i].x - (int32_t)cur->x) * 8;
         int32_t dy = ((int32_t)galaxy[i].y - (int32_t)cur->y) * 4;
         int32_t sx = 320 + dx, sy = 220 + dy;
-        if (sx < 30 || sx > 610 || sy < 50 || sy > 390) continue;
+        if (sx < 30 || sx > 600 || sy < 52 || sy > 376) continue;
         if (i == cmdr.target_idx) vec_colour(255, 230, 60, 255);
         else if (uni_distance(cur, &galaxy[i]) <= cmdr.fuel) vec_colour(100, 210, 255, 255);
         else vec_colour(110, 120, 140, 255);
         vec_move((int16_t)(sx * U), (int16_t)(sy * U));
         vec_disc((i == cmdr.target_idx ? 5 : 3) * U);
-    }
-    vec_end();
-    vec_submit_list(v2_buf);
-
-    term_color(PAL_WHITE, PAL_BLACK);
-    term_cmd(TERM_CLEAR);
-    put_at(2, 1, PAL_YELLOW, PAL_BLACK, "SHORT RANGE CHART - ");
-    put_at(22, 1, PAL_CYAN, PAL_BLACK, cur->name);
-
-    /* Labels for nearby stars */
-    for (int i = 0; i < 256; i++) {
-        int32_t dx = ((int32_t)galaxy[i].x - (int32_t)cur->x) * 8;
-        int32_t dy = ((int32_t)galaxy[i].y - (int32_t)cur->y) * 4;
-        int32_t sx = 320 + dx, sy = 220 + dy;
-        if (sx < 36 || sx > 560 || sy < 52 || sy > 380) continue;
-        uint8_t col = (uint8_t)((sx + 6) / 8);
-        uint8_t row = (uint8_t)(sy / 16);
-        put_at(col, row, i == cmdr.target_idx ? PAL_YELLOW : PAL_WHITE, PAL_BLACK, galaxy[i].name);
+        if (sx < 548) {
+            if (i == cmdr.target_idx)
+                vec_text((int16_t)(sx + 7), (int16_t)(sy - 4), 2, 16, 255, 230, 80, galaxy[i].name);
+            else
+                vec_text((int16_t)(sx + 6), (int16_t)(sy - 4), 2, 14, 195, 210, 230, galaxy[i].name);
+        }
     }
 
     char buf[24];
-    put_at(4, 25, PAL_CYAN, PAL_BLACK, "TARGET:");
-    put_at(12, 25, PAL_YELLOW, PAL_BLACK, tgt->name);
-    put_at(26, 25, PAL_GREY, PAL_BLACK, "DIST:");
-    fmt_tenths(buf, uni_distance(cur, tgt)); put_at(32, 25, PAL_WHITE, PAL_BLACK, buf);
-    put_at(38, 25, PAL_GREY, PAL_BLACK, "LY   FUEL:");
-    fmt_tenths(buf, cmdr.fuel); put_at(49, 25, PAL_GREEN, PAL_BLACK, buf);
-    put_at(55, 25, PAL_GREY, PAL_BLACK, "LY");
-    put_at(4, 27, PAL_GREY, PAL_BLACK, "Left/Right: Cycle Target   H: Hyperspace (when in space)");
-    put_at(4, 28, PAL_CYAN, PAL_BLACK, "1:Launch  2:Market  3:Equip  4:Local  5:Galaxy  6:Data  7:Status  8:Ships");
+    vec_text(32, 396, 3, 18, 100, 232, 245, "TARGET:");
+    vec_text(106, 396, 3, 18, 255, 230, 80, tgt->name);
+    vec_text(224, 396, 3, 18, 150, 165, 188, "DIST:");
+    fmt_tenths(buf, uni_distance(cur, tgt)); vec_text(280, 396, 3, 18, 240, 245, 255, buf);
+    vec_text(334, 396, 3, 18, 150, 165, 188, "LY   FUEL:");
+    fmt_tenths(buf, cmdr.fuel); vec_text(440, 396, 3, 18, 95, 235, 130, buf);
+    vec_text(494, 396, 3, 18, 150, 165, 188, "LY");
+    vec_text_center(422, 2, 16, 145, 162, 186, "LEFT/RIGHT: CYCLE TARGET   H: HYPERSPACE (WHEN IN SPACE)");
+    draw_nav_footer();
+    vec_end();
+    vec_submit_list(v2_buf);
 }
 
 static void render_gal_chart(void)
 {
     v3_clear();
+    term_color(PAL_WHITE, PAL_BLACK);
+    term_cmd(TERM_CLEAR);
+
+    char buf[16];
     vec_begin(v2_buf, sizeof(v2_buf));
+    vec_text(20, 14, 3, 18, 255, 224, 96, "GALACTIC CHART - GALAXY");
+    fmt_u32(buf, cmdr.galaxy + 1); vec_text(244, 14, 3, 18, 100, 232, 245, buf);
+
     vec_colour(54, 96, 152, 255);
     vec_width(18);
     vec_move(64 * U, 64 * U); vec_line(576 * U, 64 * U);
@@ -1471,24 +1510,18 @@ static void render_gal_chart(void)
         vec_move(sx * U, sy * U);
         vec_disc((i == cmdr.planet_idx || i == cmdr.target_idx ? 4 : 2) * U);
     }
+
+    vec_text(40, 396, 3, 18, 95, 235, 130, "CURRENT:");
+    vec_text(124, 396, 3, 18, 240, 245, 255, galaxy[cmdr.planet_idx].name);
+    vec_text(280, 396, 3, 18, 255, 230, 80, "SELECTED:");
+    vec_text(374, 396, 3, 18, 240, 245, 255, galaxy[cmdr.target_idx].name);
+    draw_nav_footer();
     vec_end();
     vec_submit_list(v2_buf);
-
-    term_color(PAL_WHITE, PAL_BLACK);
-    term_cmd(TERM_CLEAR);
-    char buf[16];
-    put_at(2, 1, PAL_YELLOW, PAL_BLACK, "GALACTIC CHART - GALAXY ");
-    fmt_u32(buf, cmdr.galaxy + 1); put_at(26, 1, PAL_CYAN, PAL_BLACK, buf);
-    put_at(4, 25, PAL_GREEN, PAL_BLACK, "CURRENT:");
-    put_at(13, 25, PAL_WHITE, PAL_BLACK, galaxy[cmdr.planet_idx].name);
-    put_at(28, 25, PAL_YELLOW, PAL_BLACK, "SELECTED:");
-    put_at(38, 25, PAL_WHITE, PAL_BLACK, galaxy[cmdr.target_idx].name);
-    put_at(4, 28, PAL_CYAN, PAL_BLACK, "1:Launch  2:Market  3:Equip  4:Local  5:Galaxy  6:Data  7:Status  8:Ships");
 }
 
 static void render_system_data(void)
 {
-    vec_clear();
     v3_clear();
     term_color(PAL_WHITE, PAL_BLACK);
     term_cmd(TERM_CLEAR);
@@ -1496,81 +1529,96 @@ static void render_system_data(void)
     const planet_info *p = &galaxy[cmdr.target_idx];
     const planet_info *cur = &galaxy[cmdr.planet_idx];
     char buf[24];
-    put_at(2, 1, PAL_YELLOW, PAL_BLACK, "DATA ON ");
-    put_at(10, 1, PAL_CYAN, PAL_BLACK, p->name);
 
-    put_at(6, 5,  PAL_GREY, PAL_BLACK, "Distance:");
-    fmt_tenths(buf, uni_distance(cur, p)); put_at(24, 5, PAL_WHITE, PAL_BLACK, buf);
-    put_at(31, 5, PAL_GREY, PAL_BLACK, "Light Years");
+    vec_begin(v2_buf, sizeof(v2_buf));
+    vec_colour(54, 96, 152, 255);
+    vec_width(18);
+    vec_move(20 * U, 44 * U); vec_line(620 * U, 44 * U);
 
-    put_at(6, 7,  PAL_GREY, PAL_BLACK, "Economy:");
-    put_at(24, 7, PAL_WHITE, PAL_BLACK, ECON_NAMES[p->economy & 7]);
+    vec_text(20, 14, 4, 20, 255, 224, 96, "DATA ON");
+    vec_text(118, 14, 4, 20, 100, 232, 245, p->name);
 
-    put_at(6, 9,  PAL_GREY, PAL_BLACK, "Government:");
-    put_at(24, 9, PAL_WHITE, PAL_BLACK, GOV_NAMES[p->govtype & 7]);
+    vec_text(48, 84,  3, 18, 150, 165, 188, "DISTANCE:");
+    fmt_tenths(buf, uni_distance(cur, p)); vec_text(230, 84, 3, 18, 240, 245, 255, buf);
+    vec_text(294, 84, 3, 18, 150, 165, 188, "LIGHT YEARS");
 
-    put_at(6, 11, PAL_GREY, PAL_BLACK, "Tech Level:");
-    fmt_u32(buf, p->techlev + 1); put_at(24, 11, PAL_WHITE, PAL_BLACK, buf);
+    vec_text(48, 122, 3, 18, 150, 165, 188, "ECONOMY:");
+    vec_text(230, 122, 3, 18, 240, 245, 255, ECON_NAMES[p->economy & 7]);
 
-    put_at(6, 13, PAL_GREY, PAL_BLACK, "Population:");
-    fmt_tenths(buf, p->population); put_at(24, 13, PAL_WHITE, PAL_BLACK, buf);
-    put_at(31, 13, PAL_GREY, PAL_BLACK, "Billion");
+    vec_text(48, 160, 3, 18, 150, 165, 188, "GOVERNMENT:");
+    vec_text(230, 160, 3, 18, 240, 245, 255, GOV_NAMES[p->govtype & 7]);
 
-    put_at(6, 15, PAL_GREY, PAL_BLACK, "Gross Productivity:");
-    fmt_u32(buf, p->productivity); put_at(26, 15, PAL_WHITE, PAL_BLACK, buf);
-    put_at(34, 15, PAL_GREY, PAL_BLACK, "M Cr");
+    vec_text(48, 198, 3, 18, 150, 165, 188, "TECH LEVEL:");
+    fmt_u32(buf, p->techlev + 1); vec_text(230, 198, 3, 18, 240, 245, 255, buf);
 
-    put_at(6, 17, PAL_GREY, PAL_BLACK, "Average Radius:");
-    fmt_u32(buf, p->radius); put_at(24, 17, PAL_WHITE, PAL_BLACK, buf);
-    put_at(31, 17, PAL_GREY, PAL_BLACK, "km");
+    vec_text(48, 236, 3, 18, 150, 165, 188, "POPULATION:");
+    fmt_tenths(buf, p->population); vec_text(230, 236, 3, 18, 240, 245, 255, buf);
+    vec_text(294, 236, 3, 18, 150, 165, 188, "BILLION");
 
-    put_at(4, 28, PAL_CYAN, PAL_BLACK, "1:Launch  2:Market  3:Equip  4:Local  5:Galaxy  6:Data  7:Status  8:Ships");
+    vec_text(48, 274, 3, 18, 150, 165, 188, "PRODUCTIVITY:");
+    fmt_u32(buf, p->productivity); vec_text(230, 274, 3, 18, 240, 245, 255, buf);
+    vec_text(310, 274, 3, 18, 150, 165, 188, "M CR");
+
+    vec_text(48, 312, 3, 18, 150, 165, 188, "AVERAGE RADIUS:");
+    fmt_u32(buf, p->radius); vec_text(230, 312, 3, 18, 240, 245, 255, buf);
+    vec_text(310, 312, 3, 18, 150, 165, 188, "KM");
+
+    draw_nav_footer();
+    vec_end();
+    vec_submit_list(v2_buf);
 }
 
 static void render_status(void)
 {
-    vec_clear();
     v3_clear();
     term_color(PAL_WHITE, PAL_BLACK);
     term_cmd(TERM_CLEAR);
 
     char buf[24];
-    put_at(2, 1, PAL_YELLOW, PAL_BLACK, "COMMANDER ");
-    put_at(12, 1, PAL_CYAN, PAL_BLACK, cmdr.name);
+    vec_begin(v2_buf, sizeof(v2_buf));
+    vec_colour(54, 96, 152, 255);
+    vec_width(18);
+    vec_move(20 * U, 44 * U); vec_line(620 * U, 44 * U);
 
-    put_at(4, 4,  PAL_GREY, PAL_BLACK, "Present System:");
-    put_at(22, 4, PAL_WHITE, PAL_BLACK, galaxy[cmdr.planet_idx].name);
-    put_at(4, 5,  PAL_GREY, PAL_BLACK, "Hyperspace System:");
-    put_at(22, 5, PAL_YELLOW, PAL_BLACK, galaxy[cmdr.target_idx].name);
-    put_at(4, 6,  PAL_GREY, PAL_BLACK, "Condition:");
-    put_at(22, 6, docked ? PAL_GREEN : PAL_CYAN, PAL_BLACK, docked ? "Docked" : "In Space");
-    put_at(4, 7,  PAL_GREY, PAL_BLACK, "Fuel:");
-    fmt_tenths(buf, cmdr.fuel); put_at(22, 7, PAL_GREEN, PAL_BLACK, buf);
-    put_at(28, 7, PAL_GREY, PAL_BLACK, "Light Years");
-    put_at(4, 8,  PAL_GREY, PAL_BLACK, "Cash:");
-    fmt_tenths(buf, cmdr.credits); put_at(22, 8, PAL_GREEN, PAL_BLACK, buf);
-    put_at(31, 8, PAL_GREY, PAL_BLACK, "Cr");
-    put_at(4, 9,  PAL_GREY, PAL_BLACK, "Legal Status:");
-    put_at(22, 9, cmdr.legal == 0 ? PAL_GREEN : PAL_RED, PAL_BLACK,
-           cmdr.legal == 0 ? "Clean" : cmdr.legal < 50 ? "Offender" : "Fugitive");
-    put_at(4, 10, PAL_GREY, PAL_BLACK, "Rating:");
-    put_at(22, 10, PAL_YELLOW, PAL_BLACK, cmdr_rating(cmdr.kills));
+    vec_text(20, 14, 4, 20, 255, 224, 96, "COMMANDER");
+    vec_text(146, 14, 4, 20, 100, 232, 245, cmdr.name);
 
-    put_at(4, 13, PAL_CYAN, PAL_BLACK, "EQUIPMENT:");
-    put_at(6, 14, PAL_WHITE, PAL_BLACK,
-           cmdr.laser_type == 3 ? "Military Laser" : cmdr.laser_type == 1 ? "Beam Laser" : "Pulse Laser");
-    uint8_t r = 15;
-    if (cmdr.ecm)          put_at(6, r++, PAL_WHITE, PAL_BLACK, "E.C.M. System");
-    if (cmdr.scoops)       put_at(6, r++, PAL_WHITE, PAL_BLACK, "Fuel Scoops");
-    if (cmdr.escape_pod)   put_at(6, r++, PAL_WHITE, PAL_BLACK, "Escape Pod");
-    if (cmdr.energy_bomb)  put_at(6, r++, PAL_WHITE, PAL_BLACK, "Energy Bomb");
-    if (cmdr.energy_unit)  put_at(6, r++, PAL_WHITE, PAL_BLACK, "Extra Energy Unit");
-    if (cmdr.docking_comp) put_at(6, r++, PAL_WHITE, PAL_BLACK, "Docking Computers");
-    if (cmdr.gal_hyper)    put_at(6, r++, PAL_WHITE, PAL_BLACK, "Galactic Hyperdrive");
+    vec_text(36, 68,  3, 18, 150, 165, 188, "PRESENT SYSTEM:");
+    vec_text(218, 68, 3, 18, 240, 245, 255, galaxy[cmdr.planet_idx].name);
+    vec_text(36, 92,  3, 18, 150, 165, 188, "HYPERSPACE SYSTEM:");
+    vec_text(218, 92, 3, 18, 255, 230, 80, galaxy[cmdr.target_idx].name);
+    vec_text(36, 116, 3, 18, 150, 165, 188, "CONDITION:");
+    vec_text(218, 116, 3, 18, docked ? 95 : 100, docked ? 235 : 232, docked ? 130 : 245, docked ? "DOCKED" : "IN SPACE");
+    vec_text(36, 140, 3, 18, 150, 165, 188, "FUEL:");
+    fmt_tenths(buf, cmdr.fuel); vec_text(218, 140, 3, 18, 95, 235, 130, buf);
+    vec_text(274, 140, 3, 18, 150, 165, 188, "LIGHT YEARS");
+    vec_text(36, 164, 3, 18, 150, 165, 188, "CASH:");
+    fmt_tenths(buf, cmdr.credits); vec_text(218, 164, 3, 18, 95, 235, 130, buf);
+    vec_text(302, 164, 3, 18, 150, 165, 188, "CR");
+    vec_text(36, 188, 3, 18, 150, 165, 188, "LEGAL STATUS:");
+    if (cmdr.legal == 0) vec_text(218, 188, 3, 18, 95, 235, 130, "CLEAN");
+    else                 vec_text(218, 188, 3, 18, 255, 85, 75, cmdr.legal < 50 ? "OFFENDER" : "FUGITIVE");
+    vec_text(36, 212, 3, 18, 150, 165, 188, "RATING:");
+    vec_text(218, 212, 3, 18, 255, 224, 96, cmdr_rating(cmdr.kills));
 
-    if (toast_timer > 0) { toast_timer--; put_at(4, 24, PAL_YELLOW, PAL_BLACK, toast); }
-    put_at(4, 26, PAL_GREY, PAL_BLACK, "S: Save Commander (Device 4)   L: Load Commander");
-    put_at(4, 28, PAL_CYAN, PAL_BLACK, "1:Launch  2:Market  3:Equip  4:Local  5:Galaxy  6:Data  7:Status  8:Ships");
+    vec_text(36, 250, 3, 18, 100, 232, 245, "EQUIPMENT:");
+    int16_t ey = 274;
+    vec_text(52, ey, 2, 16, 240, 245, 255,
+        cmdr.laser_type == 3 ? "MILITARY LASER" : cmdr.laser_type == 1 ? "BEAM LASER" : "PULSE LASER");
+    ey += 18;
+    if (cmdr.ecm)          { vec_text(52, ey, 2, 16, 240, 245, 255, "E.C.M. SYSTEM"); ey += 18; }
+    if (cmdr.scoops)       { vec_text(52, ey, 2, 16, 240, 245, 255, "FUEL SCOOPS"); ey += 18; }
+    if (cmdr.escape_pod)   { vec_text(52, ey, 2, 16, 240, 245, 255, "ESCAPE POD"); ey += 18; }
+    if (cmdr.energy_bomb)  { vec_text(52, ey, 2, 16, 240, 245, 255, "ENERGY BOMB"); ey += 18; }
+    if (cmdr.energy_unit)  { vec_text(52, ey, 2, 16, 240, 245, 255, "EXTRA ENERGY UNIT"); ey += 18; }
+    if (cmdr.docking_comp) { vec_text(52, ey, 2, 16, 240, 245, 255, "DOCKING COMPUTERS"); ey += 18; }
+    if (cmdr.gal_hyper)    { vec_text(52, ey, 2, 16, 240, 245, 255, "GALACTIC HYPERDRIVE"); }
+
+    if (toast_timer > 0) { toast_timer--; vec_text_center(404, 2, 18, 255, 224, 96, toast); }
+    vec_text_center(422, 2, 16, 145, 162, 186, "S: SAVE COMMANDER (DEVICE 4)   L: LOAD COMMANDER");
+    draw_nav_footer();
+    vec_end();
+    vec_submit_list(v2_buf);
 }
 
 /* --- Input Handling --- */

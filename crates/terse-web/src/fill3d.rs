@@ -435,19 +435,32 @@ pub fn emit_filled_faces(list: &[u8], eye: (f32, f32), view: &Transform, out: &m
         };
 
         if shadows && !solid_only && diff > 0.02 {
-            let mut pts = [[0.0; 3]; 5];
-            pts[0] = fp.centroid;
-            let mut npts = 1usize;
-            for vi in 0..fp.len {
-                pts[npts] = [
-                    fp.centroid[0] * 0.4 + fp.v[vi][0] * 0.6,
-                    fp.centroid[1] * 0.4 + fp.v[vi][1] * 0.6,
-                    fp.centroid[2] * 0.4 + fp.v[vi][2] * 0.6,
-                ];
-                npts += 1;
-            }
+            const UV9: [(f64, f64); 9] = [
+                (0.12, 0.41), (0.22, 0.78), (0.31, 0.12),
+                (0.41, 0.59), (0.50, 0.22), (0.59, 0.88),
+                (0.69, 0.31), (0.78, 0.69), (0.88, 0.50),
+            ];
             let mut hits = 0u32;
-            for pt in &pts[..npts] {
+            for &(ru, rv) in &UV9 {
+                let pt = if fp.len == 4 {
+                    let w0 = (1.0 - ru) * (1.0 - rv);
+                    let w1 = ru * (1.0 - rv);
+                    let w2 = ru * rv;
+                    let w3 = (1.0 - ru) * rv;
+                    [
+                        w0 * fp.v[0][0] + w1 * fp.v[1][0] + w2 * fp.v[2][0] + w3 * fp.v[3][0],
+                        w0 * fp.v[0][1] + w1 * fp.v[1][1] + w2 * fp.v[2][1] + w3 * fp.v[3][1],
+                        w0 * fp.v[0][2] + w1 * fp.v[1][2] + w2 * fp.v[2][2] + w3 * fp.v[3][2],
+                    ]
+                } else {
+                    let (u, v) = if ru + rv > 1.0 { (1.0 - ru, 1.0 - rv) } else { (ru, rv) };
+                    let w0 = 1.0 - u - v;
+                    [
+                        w0 * fp.v[0][0] + u * fp.v[1][0] + v * fp.v[2][0],
+                        w0 * fp.v[0][1] + u * fp.v[1][1] + v * fp.v[2][1],
+                        w0 * fp.v[0][2] + u * fp.v[1][2] + v * fp.v[2][2],
+                    ]
+                };
                 let orig = [
                     pt[0] + fp.normal[0] * 1.2,
                     pt[1] + fp.normal[1] * 1.2,
@@ -463,9 +476,9 @@ pub fn emit_filled_faces(list: &[u8], eye: (f32, f32), view: &Transform, out: &m
                 }
             }
             if hits > 0 {
-                let occ = hits as f64 / npts as f64;
-                let ramp = (diff / 0.25).min(1.0);
-                k *= 1.0 - 0.54 * occ * ramp;
+                let occ = hits as f64 / UV9.len() as f64;
+                let ramp = (diff / 0.30).min(1.0);
+                k *= 1.0 - 0.42 * occ * ramp;
             }
         }
 
