@@ -40,8 +40,8 @@ that it found none and stops.
 
 Or download the file for your system from the
 [latest release](https://github.com/runvnc/terse/releases/latest), unpack it
-and run `terse-host`: the window opens on the launcher with **Manual** chosen.
-Press **Enter**: that is the Tersenet manual, in the reader. Nothing else needs to be
+and run `terse-host`: the window opens on the desktop. Click **Manual** (the
+book on the front panel at the bottom): that is the Tersenet manual. Nothing else needs to be
 installed. Each download also has `terse` (the command-line tool),
 `terse-relay` (for sharing) and a `README.txt`.
 
@@ -101,12 +101,18 @@ feed got the first three samples from an earlier `--demo`, publish the fourth
 
     cargo run --release -p terse-cli --bin terse -- feed publish crates/terse-host/demo/pictures.txt --title "Pictures in articles"
 
-**The shell.** The window opens on the launcher: "Manual" (where the cursor starts:
-Enter opens the manual), then the programs built into
-`terse-host` (reader, sparks, fetch, hello, sketch, holo, reports, reef, sheet). Up and Down choose one, Enter
-starts it as a machine of its own, and it gets the keyboard. Start more the
-same way: **F12 is the home key**, which always brings you back to the
-launcher (no program ever sees F12). The bar at the top shows each machine:
+**The shell.** The window opens on the desktop, in the style of the 1990s
+Common Desktop Environment: each program in a window with a bevelled frame and a
+title bar, four workspaces, and the front panel along the bottom with launchers
+(Manual, Reader, Soft reader, Sheet, Low Bell, Stillwind, Programs for all of them,
+the Style Manager) and drawers. Drag a title bar to move a window, a corner to
+resize it (4:3), double-click it to maximise; Alt+Tab, Alt+F4 and Ctrl+Alt+Left and
+Right work as on a workstation. **F12 is the home key**: it gives the keyboard to
+the shell (no program ever sees F12). See [The shell](#the-shell).
+`terse-host --shell tiles` runs the earlier tiling shell instead: it opens on the
+launcher with "Manual" chosen (Enter opens the manual), then the programs built into `terse-host` (reader, sparks, fetch, hello, sketch,
+holo, reports, reef, sheet, ...). Up and Down choose one, Enter starts it as a
+machine of its own, and it gets the keyboard; F12 brings you back to the launcher. The bar at the top shows each machine:
 its handle, title and share of the frame budget, the focused one in blue.
 In the launcher, Esc goes back to the selected machine, Tab selects the next
 one, X stops it, P pauses it, Z zooms it, L changes the layout (master and
@@ -281,7 +287,8 @@ images were built with clang and LLD 23.1.4.
 
 - `run --shell [<image|id>] [--builtin <image|id>]... [--hash-all]` with the options
   below runs a system (SPEC §machines): the image (default: the built-in shell,
-  `programs/shell`) is the shell, with device 8. The built-in programs (reader,
+  the desktop, `programs/desktop`; `desktop` or `tiles` names a built-in shell,
+  `programs/shell` for `tiles`) is the shell, with device 8. The built-in programs (reader,
   sparks, fetch, hello, sketch, holo, reports, reef, sheet, then each `--builtin` image) are put into the store
   (`--store`; use a temporary one for tests) and offered to the shell. The
   script's events are the host's input and the system routes them: `home` is the
@@ -413,7 +420,7 @@ also takes `--no-feed-relays`. The arrival order of entries (the timeline, SPEC 
 
 `terse-host [<image|id|link> | --shell <image|id>] [--builtin <image|id>]... [--demo] [--consent ask|allow|deny] [--no-trails] [--force-phosphor] [--size <W>x<H>] [--relay ws://...|none]... [--no-feed-relays] [--no-prefetch] [--no-program-download] [--store <dir>] [--config <dir>] [--data <dir>] [--parallax off|pointer] [--eye <dx>,<dy>] [--panels perspective|flat|auto]`
 opens a window and runs at 60 frames/s of virtual time. With no image it runs the
-shell built into the binary (`programs/shell/shell.terse`, see [The shell](#the-shell)),
+shell built into the binary (the desktop, `programs/desktop/desktop.terse`; `--shell tiles`: the tiling shell, `programs/shell/shell.terse`; see [The shell](#the-shell)),
 which starts the built-in programs (reader, sparks, fetch, hello, sketch, holo, reports, reef and sheet, also built in, and
 each `--builtin` image), all put into the store at start; `--shell <image>` uses
 another image as the shell. With an image named it runs that image alone, as a single
@@ -1001,7 +1008,9 @@ running as in [Trying the relay locally](#trying-the-relay-locally):
                          build.sh writes message_id.h, then fetch.terse
     programs/reader/     the feed reader, in C: reader.c, build.sh, the built reader.terse
                          and the golden screens in expected/
-    programs/shell/      the shell (device 8), in C: shell.c, build.sh, the built
+    programs/desktop/    the desktop, the default shell (device 8), in C: desktop.c,
+                         build.sh, the built desktop.terse
+    programs/shell/      the tiling shell (device 8), in C: shell.c, build.sh, the built
                          shell.terse and the golden screens in expected/
     programs/sparks/     a game for the vector display, in C: sparks.c, build.sh, the
                          built sparks.terse, recorded sessions in sessions/ and the golden
@@ -1394,7 +1403,57 @@ file, synced and renamed.
 
 ## The shell
 
-`programs/shell` is the program `terse-host` runs when no image is named: a small C
+`programs/desktop` is the program `terse-host` runs when no image is named: a C
+program with device 8 (SPEC §machines), in the style of the 1990s Common Desktop
+Environment. `--shell tiles` runs `programs/shell`, the earlier tiling shell, below.
+
+- **Windows.** Each machine in a window: its picture (4:3, SPEC §machines.screens),
+  a bevelled border and a title bar with the program's title, the window menu
+  button at the left and minimise, maximise and close at the right. The stacking
+  order is device 8's (`stack`): each window's frame is its whole rectangle, so its
+  border and title bar stay over the windows below and presses there come to the
+  shell, which keeps the pointer while a button is held (drags over other
+  pictures). A click in a window raises it and gives it the keyboard; drag the title
+  bar to move it (title text sits on a terminal row, so windows move up and down a
+  row at a time), a border or corner to resize it keeping 4:3, double-click the
+  title bar to maximise (the largest 4:3 window above the panel, left of the icons) or restore.
+  New windows cascade two rows apart, so each title has a row of its own. A
+  minimised window is an icon (title and its live picture, small); a click restores
+  it, a drag moves it.
+- **The front panel**: a clock and the date; launchers (Manual, Reader, Soft reader,
+  Sheet, Low Bell, Stillwind, Programs, the Style Manager); the workspace buttons One
+  to Four; drawers (the tabs above Reader, Programs and the Style Manager) pop up
+  lists: the readers and the manual; every built-in program, the programs of the
+  feeds you follow and the states Tersenet saved; the Style Manager and the session.
+  Menus, drawers and dialogs are drawn in the shell's own frame (`stack` of handle
+  0), over every picture.
+- **Keys.** The window keys (`terse-host` keeps them for the shell, SPEC
+  §machines.input: they act as the home key, and the home event carries the key):
+  Alt+Tab and Alt+Shift+Tab the next or previous window, Alt+F4 close, Alt+Space the
+  window menu, Ctrl+Alt+Left and Right the previous or next workspace. After F12 the
+  desktop has the keyboard: the same keys without Alt, 1–4 a workspace, S save the
+  session, Esc back to the top window; in a menu Up, Down, Enter, Esc.
+- **Style Manager**: the classic palettes (Default, Alpine, Broica, Crimson, Charcoal,
+  Desert, Lilac, Olive) and the backdrop (Solid, Dots, Diagonal, Grid, Bricks), kept
+  in the named record `style`.
+- **Sessions**: Save session (or S after F12) keeps every running or paused window as
+  a snapshot (slots 0, 1, … in the stacking order) and the record `session` (each
+  window's workspace, place, size, minimised or maximised, the focus); at the next
+  start a dialog offers Restore, Discard or Not now.
+- **Open requests, questions, halted machines** as in the tiling shell below: a
+  question is a dialog with Yes and No (Y, N, Esc); a halted window says why in its
+  frame, and its window menu restores the state Tersenet saved.
+- **The look**: frames, panel, buttons, icons and menus are 3D faces (device 9) with
+  Motif's light and dark edges as 3D lines; text is the terminal's; the backdrop's
+  pattern is device 3's. `terse-host` fills, shades and shadows 3D faces for its
+  built-in desktop by default (`--3d-fill`, `--3d-shadows`; `--no-3d-fill`,
+  `--no-3d-shadows` turn them off, and other hosts may not fill faces): without fill
+  the desktop is line art and works the same. Nothing is drawn again unless
+  something changed. `terse-bus` runs the tiling shell unless given `--shell desktop`.
+
+### The tiling shell
+
+`programs/shell` is a small C
 program (23 KB of ROM, 3 RAM pages) with device 8 (SPEC §machines), which starts the host's
 built-in programs as machines of their own (at most 8) and shows them as tiles.
 Everything about the layout is the shell's; the host only runs the machines, draws

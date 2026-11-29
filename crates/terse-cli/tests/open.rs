@@ -136,7 +136,7 @@ impl Sys {
         }
         node.set_records(terse_net::Records::in_data_dir(&data_dir));
         let ids = builtin::install(node.store(), &setup.extra).unwrap();
-        let shell = Image::parse(builtin::SHELL).unwrap();
+        let shell = Image::parse(builtin::TILES).unwrap();
         let identity = ProgramId { publisher: [0; 32], name: shell.title.clone() };
         // A session that publishes to a live relay hears its own entry
         // back when the relay sends it, a moment that differs from run to
@@ -317,8 +317,8 @@ fn sheet_document_opens_the_sheet() {
     if !common::have_tools() {
         return;
     }
-    // The opener is the first built-in after the twelve shipped ones.
-    let script = "2 press down\n2 press down\n3 press down\n4 press down\n5 press down\n6 press down\n6 press down\n6 press down\n6 press down\n6 press down\n6 press down\n6 press down\n6 press down\n7 press enter\n20 press space\n";
+    // The opener is the first built-in after the thirteen shipped ones.
+    let script = "2 press down\n2 press down\n3 press down\n4 press down\n5 press down\n6 press down\n6 press down\n6 press down\n6 press down\n6 press down\n6 press down\n6 press down\n6 press down\n6 press down\n7 press enter\n20 press space\n";
     let mut s = Sys::new(script, Setup { extra: vec![opener(&blob_id(&sheet_document()))], ..Default::default() });
     s.run(80);
     assert_eq!(s.title(1), "opener");
@@ -370,7 +370,7 @@ fn article_opens_a_reader() {
     if !common::have_tools() {
         return;
     }
-    let script = "2 press down\n2 press down\n3 press down\n4 press down\n5 press down\n6 press down\n6 press down\n6 press down\n6 press down\n6 press down\n6 press down\n6 press down\n6 press down\n7 press enter\n20 press space\n";
+    let script = "2 press down\n2 press down\n3 press down\n4 press down\n5 press down\n6 press down\n6 press down\n6 press down\n6 press down\n6 press down\n6 press down\n6 press down\n6 press down\n6 press down\n7 press enter\n20 press space\n";
     let mut s = Sys::new(script, Setup { extra: vec![opener(&blob_id(SECOND))], ..Default::default() });
     s.run(50);
     assert_eq!(s.title(1), "opener");
@@ -401,7 +401,7 @@ fn experimental_device_in_the_question() {
     if !common::have_tools() {
         return;
     }
-    let script = "2 press down\n2 press down\n3 press down\n4 press down\n5 press down\n6 press down\n6 press down\n6 press down\n6 press down\n6 press down\n6 press down\n6 press down\n6 press down\n7 press enter\n20 press space\n40 press y\n";
+    let script = "2 press down\n2 press down\n3 press down\n4 press down\n5 press down\n6 press down\n6 press down\n6 press down\n6 press down\n6 press down\n6 press down\n6 press down\n6 press down\n6 press down\n7 press enter\n20 press space\n40 press y\n";
     let mut s = Sys::new(script, Setup { extra: vec![opener(&blob_id(&dicer())), dicer()], ..Default::default() });
     s.run(35);
     assert_eq!(s.title(1), "opener");
@@ -427,9 +427,9 @@ fn no_free_handle() {
     for i in 0..7u32 {
         script += &format!("{f} home\n");
         f += 1;
-        // From the focused machine's line (after Manual and the twelve
+        // From the focused machine's line (after Manual and the thirteen
         // built-ins) up to hello, the last time to the reader.
-        let ups = if i < 6 { 9 + i } else { 12 + i };
+        let ups = if i < 6 { 10 + i } else { 13 + i };
         for _ in 0..ups {
             script += &format!("{f} press up\n");
             f += 1;
@@ -503,7 +503,7 @@ fn sketch_round_trip_between_hosts() {
     let ids = builtin::install(node.store(), &[]).unwrap();
     let mut content = ContentService::start_with_consent(node, Consent::Deny);
     content.wait_caught_up(Duration::from_secs(10)).unwrap();
-    let shell = Image::parse(builtin::SHELL).unwrap();
+    let shell = Image::parse(builtin::TILES).unwrap();
     let mut system = System::new(&shell, true, ids);
     system.set_shell_identity(Some(ProgramId { publisher: [0; 32], name: shell.title.clone() }));
     let headless = HeadlessSystem::new(Some(content), Script::parse("2 press down\n2 press enter\n20 press enter\n").unwrap());

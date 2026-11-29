@@ -50,7 +50,9 @@ the pointer is away: the reference eye, unless the user chose another)
 while the pointer is over the picture of a machine whose image lists this
 device, which may read the pointer (§events) like any machine: a single
 machine's whole screen, or in a shell that machine's picture or panel
-(§machines.input). Elsewhere (over the shell's own scene, whose panels are
+(§machines.input), and the shell's own screen while it shows no scene (no
+Screen in effect, §machines.screens: its 3D list is drawn in its screen,
+as a single machine's is). Elsewhere (over the shell's own scene, whose panels are
 hit as seen from the eye in use, or over a machine that does not list this
 device and so draws nothing the eye moves) it may follow the pointer. The
 pointer a program reads is then always over what it drew there.

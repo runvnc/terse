@@ -468,6 +468,25 @@ pub fn emit_filled_faces(list: &[u8], eye: Eye, view: &Transform, out: &mut Vec<
     // 4. Sort faces far-to-near using exact 2D-overlap + 3D ray-plane depth ordering.
     let order = depth_sort_faces(&faces, eye3);
 
+    // Each face's box seen along the light (coordinates across it): a ray
+    // towards the light can only hit a face whose box holds its origin's.
+    let lu = norm(cross(light, [0.0, 0.0, 1.0]));
+    let lv = cross(light, lu);
+    let across = |p: [f64; 3]| (dot(p, lu), dot(p, lv));
+    let light_boxes: Vec<(f64, f64, f64, f64)> = if opts.shadows {
+        faces
+            .iter()
+            .map(|f| {
+                f.v[..f.len].iter().fold((f64::INFINITY, f64::INFINITY, f64::NEG_INFINITY, f64::NEG_INFINITY), |b, &p| {
+                    let (u, v) = across(p);
+                    (b.0.min(u), b.1.min(v), b.2.max(u), b.3.max(v))
+                })
+            })
+            .collect()
+    } else {
+        Vec::new()
+    };
+
     // 5. Infer dominant edge colour, compute lighting & optional ray-tested shadows, emit Triangles.
     for idx in order {
         let fp = &faces[idx];
@@ -523,8 +542,14 @@ pub fn emit_filled_faces(list: &[u8], eye: Eye, view: &Transform, out: &mut Vec<
                     pt[1] + fp.normal[1] * 1.2,
                     pt[2] + fp.normal[2] * 1.2,
                 ];
+                let (ou, ov) = across(orig);
                 let hit = faces.iter().enumerate().any(|(j, other)| {
+                    let bx = light_boxes[j];
                     j != idx
+                        && ou >= bx.0 - 1e-6
+                        && ou <= bx.2 + 1e-6
+                        && ov >= bx.1 - 1e-6
+                        && ov <= bx.3 + 1e-6
                         && (ray_hits_tri(orig, light, other.v[0], other.v[1], other.v[2])
                             || (other.len == 4 && ray_hits_tri(orig, light, other.v[0], other.v[2], other.v[3])))
                 });

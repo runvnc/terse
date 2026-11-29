@@ -345,7 +345,10 @@ fn calls() {
     sw a0, 96(s0)       # info into address 0: FFFFFFFE
     li a7, 0x812
     ecall
-    sw a0, 100(s0)      # 812h: FFFFFFFF
+    sw a0, 100(s0)      # stack, a handle not in use (FFFFFFFEh): 0
+    li a7, 0x813
+    ecall
+    sw a0, 104(s0)      # 813h: FFFFFFFF
 2:  li a7, 0x100
     ecall
     j 2b
@@ -367,7 +370,7 @@ fn calls() {
     assert_eq!((word(64), word(68)), (1, 0));
     assert_eq!((word(72), word(76)), (1, 0));
     assert_eq!((word(80), word(84)), (1, 0));
-    assert_eq!((word(88), word(92), word(96), word(100)), (1, 0, 0xFFFF_FFFE, 0xFFFF_FFFF));
+    assert_eq!((word(88), word(92), word(96), word(100), word(104)), (1, 0, 0xFFFF_FFFE, 0, 0xFFFF_FFFF));
     // The record: still loading (the run flag cleared), the image, the
     // rectangle as clamped.
     let dev = m.machines().unwrap();
@@ -388,12 +391,12 @@ fn calls() {
     plain.run_frame(&FrameInput::default());
     let ram = plain.ram();
     let word = |at: usize| u32::from_le_bytes(ram[at..at + 4].try_into().unwrap());
-    assert!([0, 4, 12, 52, 64, 72, 80, 88, 100].iter().all(|&at| word(at) == 0xFFFF_FFFF));
+    assert!([0, 4, 12, 52, 64, 72, 80, 88, 100, 104].iter().all(|&at| word(at) == 0xFFFF_FFFF));
     // The state section is there (with its flag) only for an image that
     // lists device 8, and differs with the grant.
     let granted = Machine::new_shell(&image, builtins).state();
     let absent = Machine::new(&image).state();
-    assert_eq!(granted.len(), absent.len() + 1 + 8 * (57 + 81) + 1 + 2 * 32 + 1 + 18, "no request waits");
+    assert_eq!(granted.len(), absent.len() + 1 + 8 * (57 + 81) + 1 + 2 * 32 + 1 + 18 + 8 + 9 * 8, "no request waits; the stacking order and the frames");
     assert_eq!(absent.last(), Some(&0));
 }
 

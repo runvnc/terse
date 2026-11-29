@@ -726,7 +726,7 @@
       ctx.fillRect(0, 0, canvas.width, canvas.height);
       ctx.imageSmoothingQuality = "high";
       const seen = new Set();
-      let at = 0;
+      let at = 0, shown = null; // shown: the shell's screen (SHOW), for frames
       while (at < ops.length) {
         const op = ops[at++];
         if (op === 0x01) {
@@ -756,12 +756,23 @@
         } else if (op === 0x14) {
           const img = screenImage(u32(at), V.w, V.h);
           at += 4;
+          shown = img;
           if (img) ctx.drawImage(img, V.x, V.y);
         } else if (op === 0x15) {
           const key = u32(at), x = px(f(at + 4)), y = py(f(at + 8)), w = f(at + 12) * V.s, h = f(at + 16) * V.s;
           at += 20;
           const img = screenImage(key, w, h);
           if (img) ctx.drawImage(img, Math.round(x), Math.round(y), Math.round(w), Math.round(h));
+        } else if (op === 0x1a) {
+          // A frame: the shell's screen again there, over the pictures below.
+          const x = px(f(at)), y = py(f(at + 4)), w = f(at + 8) * V.s, h = f(at + 12) * V.s;
+          at += 16;
+          const img = shown;
+          if (img && w > 0 && h > 0) {
+            const kx = img.width / V.w, ky = img.height / V.h;
+            const dx = Math.round(x), dy = Math.round(y), dw = Math.round(w), dh = Math.round(h);
+            ctx.drawImage(img, (dx - V.x) * kx, (dy - V.y) * ky, dw * kx, dh * ky, dx, dy, dw, dh);
+          }
         } else if (op === 0x16) {
           const key = u32(at), src = [f(at + 4), f(at + 8), f(at + 12), f(at + 16)];
           const c = [0, 1, 2, 3].map((i) => [px(f(at + 20 + 8 * i)), py(f(at + 24 + 8 * i))]);

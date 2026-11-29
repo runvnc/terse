@@ -153,7 +153,7 @@ fn the_phosphor_style_is_still_when_idle() {
     // it the length of the text the beam draws, so the scan's timing of
     // every stroke, by a level or so: MAME's model.)
     let cases: [(&str, Vec<&str>, &str); 3] =
-        [("fetch", vec![&fetch, "--force-phosphor"], ""), ("reader", vec![&reader, "--force-phosphor"], ""), ("shell", vec!["--shell", "--force-phosphor"], "")];
+        [("fetch", vec![&fetch, "--force-phosphor"], ""), ("reader", vec![&reader, "--force-phosphor"], ""), ("shell", vec!["--shell", "tiles", "--force-phosphor"], "")];
     for renderer in ["software", "gpu"] {
         for (name, args, tolerance) in &cases {
             let script = format!("{HELD}settle max 300\nexpect idle 120{tolerance}\nquit\n");
@@ -188,7 +188,7 @@ fn the_shells_clock_shows_the_held_time() {
     let shot = |name: &str, time: u32| {
         let png = dir.path().join(format!("{name}.png"));
         let script = format!("time {time}\nsettle max 300\nshot {}\nquit\n", png.display());
-        let o = drive(dir.path(), &["--shell", "--no-shed", "--perf-rule", "off"], &script, "software", "640x480");
+        let o = drive(dir.path(), &["--shell", "tiles", "--no-shed", "--perf-rule", "off"], &script, "software", "640x480");
         assert!(o.status.success(), "{name}: {}", text(&o));
         read_png(&png)
     };
@@ -240,12 +240,12 @@ fn a_resized_window_shows_the_picture_of_its_final_size() {
             let script = format!("{HELD}settle max 200\n{steps}settle max 300\nshot {}\nquit\n", resized.display());
             // --no-shed: the look shed (a slow adapter, a debug build) would
             // differ from a fresh window's, which is not what is tested.
-            let o = drive(dir.path(), &["--shell", "--force-phosphor", "--no-shed", "--perf-rule", "off"], &script, renderer, start);
+            let o = drive(dir.path(), &["--shell", "tiles", "--force-phosphor", "--no-shed", "--perf-rule", "off"], &script, renderer, start);
             if no_gpu(renderer, &o) {
                 break;
             }
             assert!(o.status.success(), "{name} {renderer}: {}", text(&o));
-            let o = drive(dir.path(), &["--shell", "--force-phosphor", "--no-shed", "--perf-rule", "off"], &format!("{HELD}settle max 300\nshot {}\nquit\n", fresh.display()), renderer, end);
+            let o = drive(dir.path(), &["--shell", "tiles", "--force-phosphor", "--no-shed", "--perf-rule", "off"], &format!("{HELD}settle max 300\nshot {}\nquit\n", fresh.display()), renderer, end);
             assert!(o.status.success(), "{name} {renderer}: {}", text(&o));
             let (a, sa) = read_png(&resized);
             let (b, sb) = read_png(&fresh);

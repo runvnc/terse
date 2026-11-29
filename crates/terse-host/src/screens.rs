@@ -275,6 +275,9 @@ pub struct Screens {
     pub screen: Option<terse_core::Terminal>,
     /// The paper looks' pass (`paperpass.rs`), made when first needed.
     paper: Option<crate::paperpass::PaperPass>,
+    /// The handles in use in the stacking order (SPEC §machines.calls
+    /// `stack`), each with its frame in viewport pixels, if it has one.
+    stack: Vec<(u8, Option<(f32, f32, f32, f32)>)>,
 }
 
 impl Screens {
@@ -299,6 +302,7 @@ impl Screens {
             zoom: 1.0,
             screen: None,
             paper: None,
+            stack: Vec::new(),
         }
     }
 
@@ -396,6 +400,7 @@ impl Screens {
 
         // The children's pictures, in the shell's units, to pixels.
         let shell_rect = self.shell.screen_rect(viewport);
+        self.stack = system.stacked().iter().map(|l| (l.handle, l.frame.map(|f| picture_rect(shell_rect, f)))).collect();
         let mut keep = Vec::new();
         let (no_trails, force, animate, look) = (self.no_trails, self.force_phosphor, self.animate_page, self.look);
         let shaders = self.shell.shaders().clone();
@@ -549,11 +554,15 @@ impl Screens {
         // the pictures in the order they are drawn.
         let direct = |r: &Renderer| r.polarity() == crate::paper::Polarity::Direct;
         let mut rects = vec![([0.0, 0.0, viewport.0 as f32, viewport.1 as f32], direct(&self.shell))];
-        let mut order: Vec<_> = self.children.values().filter(|c| c.panel.is_none()).collect();
-        order.sort_by_key(|c| c.handle);
-        for c in order {
-            let (x, y, w, h) = c.renderer.screen_rect(viewport);
-            rects.push(([x, y, x + w, y + h], direct(&c.renderer)));
+        let order: Vec<_> = self.children.values().filter(|c| c.panel.is_none()).collect();
+        for &(h, frame) in &self.stack {
+            if let Some((x, y, w, hh)) = frame {
+                rects.push(([x, y, x + w, y + hh], direct(&self.shell)));
+            }
+            if let Some(c) = order.iter().find(|c| c.handle == h) {
+                let (x, y, w, h) = c.renderer.screen_rect(viewport);
+                rects.push(([x, y, x + w, y + h], direct(&c.renderer)));
+            }
         }
         if let Some(pass) = &self.paper {
             pass.draw(queue, encoder, target, viewport, paper, &rects);
@@ -641,9 +650,15 @@ impl Screens {
             let shaders = self.shell.shaders().clone();
             s.draw(&shaders, queue, encoder, target, rect, viewport, eye, self.shell.beam_params());
         }
+        // In the stacking order: each frame (the shell's screen again there,
+        // over the pictures below), then its picture.
         let mut order: Vec<_> = self.children.values_mut().filter(|c| c.panel.is_none()).collect();
-        order.sort_by_key(|c| c.handle);
-        for c in order {
+        for &(h, frame) in &self.stack {
+            if let Some(frame) = frame {
+                self.shell.render_region(encoder, target, viewport, frame);
+            }
+            let Some(at) = order.iter().position(|c| c.handle == h) else { continue };
+            let c = order.swap_remove(at);
             c.renderer.render(device, queue, encoder, target, viewport);
             if let Some(s) = &mut c.surfaced {
                 s.prepare(device, queue, encoder);

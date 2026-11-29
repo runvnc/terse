@@ -22,7 +22,7 @@ runs the image without a window for 30 frames (or until it stops; at most 36,000
 | `click` | x, y | a press of the primary button there, then its release |
 | `wheel` | vertical, horizontal (optional) | wheel steps; positive is down and right |
 | `feeds-updated` | none | a feeds-updated event |
-| `home` | none | the home key (with `--shell` only) |
+| `home` | none, or a key and modifiers | the home key (with `--shell` only); with a key, a window key the host keeps for the shell, as its home event carries it |
 | `pad` | n, buttons, lx, ly, rx, ry (rx, ry optional) | controller n's whole state from this frame on |
 | `pad` | n, `off` | controller n disconnected |
 

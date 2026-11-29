@@ -102,6 +102,9 @@ pub struct System<D: Devices = InProcess> {
     next_serial: u32,
     /// Buttons of the last pointer event (to tell presses).
     buttons: u8,
+    /// The shell keeps the pointer: a press went to it and a button is
+    /// still held (SPEC §machines.input).
+    grab: bool,
     /// Snapshots handed to the driver and not yet reported: slot and what
     /// `snapshot_info` will tell once stored.
     saving: Vec<(u8, SnapshotInfo)>,
@@ -110,6 +113,15 @@ pub struct System<D: Devices = InProcess> {
     /// The eye the host draws the 3D scene from (SPEC §vector3d.space), for routing
     /// the pointer over panels.
     eye: (f32, f32),
+}
+
+/// A handle as it is stacked over the shell's screen (SPEC §machines.screens):
+/// its frame and its picture shown flat, in the shell's units.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Stacked {
+    pub handle: u8,
+    pub frame: Option<crate::page::Region>,
+    pub picture: Option<crate::page::Region>,
 }
 
 /// The shell's 3D scene as the host shows it after a frame (SPEC §machines.screens):
@@ -149,6 +161,7 @@ impl<D: Devices> System<D> {
             children: Default::default(),
             next_serial: 1,
             buttons: 0,
+            grab: false,
             saving: Vec::new(),
             saved: Vec::new(),
             eye: (0.0, 0.0),
@@ -256,18 +269,53 @@ impl<D: Devices> System<D> {
 
     /// The children's pictures as the host shows them flat: handle,
     /// rectangle of the picture in the shell's units, in drawing order
-    /// (SPEC §machines.screens); the machine a finished view shows flat in its
-    /// rectangle among them.
+    /// (SPEC §machines.screens: the stacking order, from the bottom); the
+    /// machine a finished view shows flat in its rectangle among them.
     pub fn pictures(&self) -> Vec<(u8, crate::page::Region)> {
+        self.stacked().into_iter().filter_map(|l| Some((l.handle, l.picture?))).collect()
+    }
+
+    /// What the host shows flat over the shell's screen (SPEC
+    /// §machines.screens), in the stacking order from the bottom: for each
+    /// handle in use, its frame (where the shell's screen covers what is
+    /// below) and its picture shown flat, if it has them; last, the shell's
+    /// own frame (handle 0) if it has one.
+    pub fn stacked(&self) -> Vec<Stacked> {
         let Some(dev) = self.shell.machines() else { return Vec::new() };
         let faced = self.faced();
-        self.children()
-            .filter(|(h, c)| c.machine.is_some() && dev.slot(*h).has_picture())
-            .filter_map(|(h, _)| {
-                let rect = if h == faced { dev.view().rect } else { dev.slot(h).rect };
-                Some((h, picture(rect)?))
+        dev.stack()
+            .iter()
+            .filter(|&&h| dev.slot(h).state != state::NONE)
+            .filter_map(|&h| {
+                let s = dev.slot(h);
+                let frame = (s.frame.w > 0 && s.frame.h > 0).then_some(s.frame);
+                let shown = self.child(h).is_some_and(|c| c.machine.is_some()) && s.has_picture();
+                let rect = if h == faced { dev.view().rect } else { s.rect };
+                let picture = if shown { picture(rect) } else { None };
+                (frame.is_some() || picture.is_some()).then_some(Stacked { handle: h, frame, picture })
+            })
+            .chain({
+                // The shell's own frame, over every picture.
+                let f = dev.shell_frame();
+                (f.w > 0 && f.h > 0).then_some(Stacked { handle: 0, frame: Some(f), picture: None })
             })
             .collect()
+    }
+
+    /// What is shown flat at (`x`, `y`) (SPEC §machines.input): `None` if
+    /// nothing; `Some(None)` over a frame with no picture above it there;
+    /// else the topmost picture's machine and the point in its screen.
+    fn flat_at(stacked: &[Stacked], x: u16, y: u16) -> Option<Option<(u8, (u16, u16))>> {
+        let inside = |r: crate::page::Region| x >= r.x && y >= r.y && (x as u32) < r.x as u32 + r.w as u32 && (y as u32) < r.y as u32 + r.h as u32;
+        for l in stacked.iter().rev() {
+            if let Some(at) = l.picture.and_then(|p| map_into(p, x, y)) {
+                return Some(Some((l.handle, at)));
+            }
+            if l.frame.is_some_and(inside) {
+                return Some(None);
+            }
+        }
+        None
     }
 
     /// Whether a host that moves the eye with the pointer may follow it to
@@ -280,12 +328,16 @@ impl<D: Devices> System<D> {
             return !self.shell.has_device(9);
         }
         let lists = |h: u8| self.child(h).and_then(|c| c.machine.as_ref()).is_some_and(|m| m.has_device(9));
-        if let Some(&(h, _)) = self.pictures().iter().rev().find(|(_, p)| map_into(*p, x, y).is_some()) {
-            return !lists(h);
+        // The shell's own screen with no scene: its 3D list is drawn there,
+        // under the pointer it reads, as a single machine's is.
+        let own = !self.shell.has_device(9);
+        match Self::flat_at(&self.stacked(), x, y) {
+            Some(Some((h, _))) => return !lists(h),
+            Some(None) => return own,
+            None => {}
         }
-        if let Some(scene) = self.scene(self.eye)
-            && let Some((h, Some(_))) = crate::vector3::panel_hit(&scene.panels, self.eye, x as f64 + 0.5, y as f64 + 0.5)
-        {
+        let Some(scene) = self.scene(self.eye) else { return own };
+        if let Some((h, Some(_))) = crate::vector3::panel_hit(&scene.panels, self.eye, x as f64 + 0.5, y as f64 + 0.5) {
             return h == 0 || !lists(h);
         }
         true
@@ -671,7 +723,7 @@ impl<D: Devices> System<D> {
             }
             return;
         }
-        let pictures = self.pictures();
+        let stacked = self.stacked();
         let scene = self.scene(eye);
         for &e in events {
             match e.kind {
@@ -683,13 +735,22 @@ impl<D: Devices> System<D> {
                     let (x, y, buttons) = e.pointer_parts();
                     let pressed = buttons & !self.buttons != 0;
                     self.buttons = buttons;
-                    // The topmost picture under the pointer: the highest
-                    // handle; then the nearest panel (SPEC §machines.input).
-                    let mut hit = pictures.iter().rev().find_map(|&(h, p)| Some((h, map_into(p, x, y)?)));
+                    // The shell keeps the pointer from a press it took
+                    // until no button is held (SPEC §machines.input).
+                    if self.grab {
+                        self.grab = buttons != 0;
+                        shell.push(Event::pointer(x, y, buttons));
+                        continue;
+                    }
+                    // The topmost picture under the pointer in the stacking
+                    // order, unless a frame above covers it; then the
+                    // nearest panel (SPEC §machines.input).
+                    let flat = Self::flat_at(&stacked, x, y);
+                    let mut hit = flat.flatten();
                     // The shell's own Surfaces are panels of its scene
                     // (handle 0) when it has one.
                     let mut on_shell = None;
-                    if hit.is_none()
+                    if flat.is_none()
                         && let Some(scene) = &scene
                         && let Some((h, at)) = crate::vector3::panel_hit(&scene.panels, eye, x as f64 + 0.5, y as f64 + 0.5)
                     {
@@ -709,6 +770,7 @@ impl<D: Devices> System<D> {
                                 (None, Some(_)) => (x, y),
                                 (None, None) => own(&self.shell, x, y),
                             };
+                            self.grab = pressed && buttons != 0;
                             shell.push(Event::pointer(x, y, buttons));
                         }
                         Some((h, (cx, cy))) => {
@@ -731,5 +793,34 @@ impl<D: Devices> System<D> {
                 _ => shell.push(e),
             }
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::page::Region;
+
+    /// SPEC §machines.input: the topmost picture in the stacking order takes the
+    /// pointer; a frame above a picture covers it (the shell's); outside
+    /// every frame and picture, nothing is shown flat.
+    #[test]
+    fn frames_cover_the_pictures_below() {
+        let r = |x, y, w, h| Region { x, y, w, h };
+        // Handle 2 at the bottom, its picture at (0, 20); handle 1 above,
+        // its frame from (100, 100) with a title bar, its picture below it.
+        let stacked = [
+            Stacked { handle: 2, frame: Some(r(0, 0, 330, 260)), picture: Some(r(0, 20, 320, 240)) },
+            Stacked { handle: 1, frame: Some(r(100, 100, 330, 260)), picture: Some(r(105, 120, 320, 240)) },
+        ];
+        let at = |x, y| System::<crate::devices::InProcess>::flat_at(&stacked, x, y);
+        assert_eq!(at(10, 30), Some(Some((2, (21, 21)))), "2's picture, outside 1's frame");
+        assert_eq!(at(150, 105), Some(None), "1's title bar over 2's picture: the shell's");
+        assert_eq!(at(105, 120), Some(Some((1, (1, 1)))), "1's picture over 2's");
+        assert_eq!(at(5, 5), Some(None), "2's own title bar");
+        assert_eq!(at(600, 450), None, "nothing");
+        // Without frames (a shell that never stacks), pictures only.
+        let plain = [Stacked { frame: None, ..stacked[0] }, Stacked { frame: None, ..stacked[1] }];
+        assert_eq!(System::<crate::devices::InProcess>::flat_at(&plain, 150, 105), Some(Some((2, (301, 171)))));
     }
 }
