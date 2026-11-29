@@ -1892,7 +1892,9 @@ mod tests {
         let key = account::load_identity(&s.config).unwrap().feed_key();
         let secret = std::fs::read_to_string(account::identity_path(&s.config)).unwrap();
         let t = y.screen_text();
-        assert!(t.contains(&to_hex(&key)) && t.contains("identity.key") && t.contains("Keep a copy"), "{t}");
+        // A long path may wrap anywhere (a temporary folder on macOS): look in the text with its line breaks and indents taken out.
+        let flat: String = t.split('\n').map(str::trim).collect();
+        assert!(t.contains(&to_hex(&key)) && flat.contains("identity.key") && t.contains("Keep a copy"), "{t}");
         assert!(!t.contains(secret.trim()), "the secret key is never shown");
         assert!(t.contains("Your signature is made"), "{t}");
         y.focus = Item::CopyAddress;

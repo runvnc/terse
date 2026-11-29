@@ -75,7 +75,7 @@ jobs:
           sudo bash llvm.sh 23
           sudo apt-get install -y --no-install-recommends lld-23 llvm-23
           echo /usr/lib/llvm-23/bin >> "$GITHUB_PATH"
-          rustup target add riscv32imc-unknown-none-elf
+          rustup target add riscv32imc-unknown-none-elf wasm32-unknown-unknown
 
       # Before the workspace's tests: terse-cli's node tests build the Go
       # reader.
