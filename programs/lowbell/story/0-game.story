@@ -66,6 +66,14 @@ colour reed 120 150 90
 colour tar 120 110 100
 colour stone 150 150 150
 colour sail 210 200 180
+# Depth and light: the far planes are drawn dimmer than the near ones,
+# and light falling from a lamp or window in a dim amber.
+colour far 96 96 106
+colour lake_far 34 68 122
+colour reed_far 72 92 58
+colour oak 118 90 56
+colour glow 150 104 32
+colour star 140 140 168
 
 achievement tally "The ringers' marks" 1
 achievement ten "Ten, on the hour" 1
@@ -341,16 +349,50 @@ event end_lantern_dark_lit at 0:00
 picture two_lights
   layer window colour stone
     line 140 220 140 60 180 36 460 36 500 60 500 220
+    line 152 220 152 66 188 46 452 46 488 66 488 220
+    line 140 60 152 66
+    line 180 36 188 46
+    line 460 36 452 46
+    line 500 60 488 66
     line 120 220 520 220
+    line 120 232 520 232
+  layer stonework colour far
+    line 140 112 152 112
+    line 140 164 152 164
+    line 488 112 500 112
+    line 488 164 500 164
+    line 258 36 258 46
+    line 382 36 382 46
+    line 186 220 186 232
+    line 404 220 404 232
+    line 482 220 482 232
   layer notch colour stone
     line 314 220 320 212 326 220
+  layer stars colour star
+    dots 210 81.5 332 76 440 80 180 108.5 224 96 272 85 300 103 380 89 402 107 484 96 162 90.5 356 110.5 470 110.5 252 110.5 420 72.5
+  layer ridge colour far
+    line 152 128.5 180 121 220 125 260 116 290 119.5 308 114 316 110.5 324 110.5 332 114 360 117.5 400 110.5 440 117.5 480 114 488 116
+    line 317 110.5 318 106.5 320 105 322 106.5 323 110.5
+    line 350 117.5 360 132
+    line 358 116.5 372 134
   layer shore colour dim
-    line 140 150 180 140 230 144 280 130 330 136 380 124 430 134 470 128 500 136
+    line 152 149 180 144.5 220 148 260 139 290 141 310 135.5 326 135.5 360 141 410 134 460 139 488 138.5
+    line 315.5 136 315.5 134 320 132.5 324.5 134 324.5 136
   layer lake colour lake drift 6 0 300
-    line 160 176 200 176
-    line 230 190 290 190
-    line 360 172 420 172
-    line 430 196 480 196
+    line 164 162 204 162
+    line 252 168 300 168
+    line 352 158 410 158
+    line 180 188 244 188
+    line 342 200 386 200
+    line 166 204 210 204
+    line 430 176 476 176
+  layer lake_far colour lake_far
+    line 170 146 198 146
+    line 240 145 272 145
+    line 368 141 394 141
+    line 436 143 470 143
+  layer point colour dim
+    line 488 193 476 195 446 199.5 420 205 402 209.5 414 212 454 210.5 488 208.5
   layer lights colour flame flicker
     circle 320 132 3
     circle 320 112 3
@@ -358,79 +400,267 @@ picture two_lights
     line 330 132 340 131
     line 312 112 304 111
     line 328 112 336 111
+  layer glow colour glow
+    line 313 126 308 122
+    line 327 126 332 122
+    line 314 107 310 104
+    line 326 107 330 104
+    line 320 144 320 148
+    line 320 156 320 162
+    line 320 172 320 180
+    line 320 190 320 200
   layer line_of colour chalk faint
     line 320 136 320 208
   layer ferry colour sail drift 40 0 900
-    poly 210 168 250 168 245 174 215 174
-    line 222 168 223 160 236 160 237 168
+    poly 210 168 250 168 246 174 215 174
+    line 215 171 246 171
+    line 234 168 234 162 244 162 244 168
+    line 222 168 222 154
+    line 222 154 211 168
   layer ferry_light colour amber drift 40 0 900
-    dots 230 156
+    dots 222 152
   layer teeth colour chalk faint
     line 240 184 270 178 300 186
     line 250 192 280 188
+    line 262 198 292 196
 
 picture grounded
   layer window colour stone
     line 140 220 140 60 180 36 460 36 500 60 500 220
+    line 152 220 152 66 188 46 452 46 488 66 488 220
+    line 140 60 152 66
+    line 180 36 188 46
+    line 460 36 452 46
+    line 500 60 488 66
     line 120 220 520 220
+    line 120 232 520 232
+  layer stonework colour far
+    line 140 112 152 112
+    line 140 164 152 164
+    line 488 112 500 112
+    line 488 164 500 164
+    line 258 36 258 46
+    line 382 36 382 46
+    line 186 220 186 232
+    line 404 220 404 232
+    line 482 220 482 232
+  layer stars colour star
+    dots 210 81.5 332 76 440 80 180 108.5 224 96 272 85 300 103 380 89 402 107 484 96 162 90.5 356 110.5 470 110.5 252 110.5 420 72.5
+  layer ridge colour far
+    line 152 128.5 180 121 220 125 260 116 290 119.5 308 114 316 110.5 324 110.5 332 114 360 117.5 400 110.5 440 117.5 480 114 488 116
+    line 317 110.5 318 106.5 320 105 322 106.5 323 110.5
+    line 350 117.5 360 132
+    line 358 116.5 372 134
   layer shore colour dim
-    line 140 150 180 140 230 144 280 130 330 136 380 124 430 134 470 128 500 136
+    line 152 149 180 144.5 220 148 260 139 290 141 310 135.5 326 135.5 360 141 410 134 460 139 488 138.5
+    line 315.5 136 315.5 134 320 132.5 324.5 134 324.5 136
+  layer lake colour lake
+    line 164 162 204 162
+    line 352 158 410 158
+    line 342 200 386 200
+    line 430 176 476 176
+  layer lake_far colour lake_far
+    line 170 146 198 146
+    line 240 145 272 145
+    line 368 141 394 141
+    line 436 143 470 143
+  layer point colour dim
+    line 488 193 476 195 446 199.5 420 205 402 209.5 414 212 454 210.5 488 208.5
   layer lamp colour flame flicker
     circle 320 132 3
     line 310 132 300 131
     line 330 132 340 131
+  layer glow colour glow
+    line 313 126 308 122
+    line 327 126 332 122
+    line 320 144 320 148
+    line 320 156 320 162
   layer ferry colour sail
-    poly 254 176 296 170 292 178 258 182
-    line 268 174 270 166 282 165 283 172
+    poly 256 181 296 175 292 181.6 261 186.25
+    line 261 183.25 292 178.6
+    line 280 177.4 280 171.4 290 169.9 290 175.9
+    line 268 179.2 268 165.2
+    line 268 165.2 257 180.85
   layer ferry_light colour amber
-    dots 276 160
+    dots 268 160
   layer teeth colour chalk
     line 230 184 262 178 300 182 330 190
     line 240 192 280 186 320 194
     line 250 198 300 196
+    dots 246 188 272 183 296 190 312 186 262 194
 
 picture dark_shore
   layer window colour stone
     line 140 220 140 60 180 36 460 36 500 60 500 220
+    line 152 220 152 66 188 46 452 46 488 66 488 220
+    line 140 60 152 66
+    line 180 36 188 46
+    line 460 36 452 46
+    line 500 60 488 66
     line 120 220 520 220
+    line 120 232 520 232
+  layer stonework colour far
+    line 140 112 152 112
+    line 140 164 152 164
+    line 488 112 500 112
+    line 488 164 500 164
+    line 258 36 258 46
+    line 382 36 382 46
+    line 186 220 186 232
+    line 404 220 404 232
+    line 482 220 482 232
+  layer notch colour stone
+    line 314 220 320 212 326 220
+  layer stars colour white
+    dots 210 81.5 332 76 440 80 180 108.5 224 96 272 85
+  layer stars_dim colour star
+    dots 224 96 272 85 300 103 380 89 402 107 162 90.5 356 110.5 470 110.5 420 72.5
+  layer ridge colour far
+    line 152 128.5 180 121 220 125 260 116 290 119.5 308 114 316 110.5 324 110.5 332 114 360 117.5 400 110.5 440 117.5 480 114 488 116
+    line 317 110.5 318 106.5 320 105 322 106.5 323 110.5
   layer shore colour dim
-    line 140 150 180 140 230 144 280 130 330 136 380 124 430 134 470 128 500 136
+    line 152 149 180 144.5 220 148 260 139 290 141 310 135.5 326 135.5 360 141 410 134 460 139 488 138.5
+    line 315.5 136 315.5 134 320 132.5 324.5 134 324.5 136
+  layer lake_far colour lake_far
+    line 170 146 198 146
+    line 240 145 272 145
+    line 368 141 394 141
+    line 436 143 470 143
+  layer point colour dim
+    line 488 193 476 195 446 199.5 420 205 402 209.5 414 212 454 210.5 488 208.5
   layer teeth colour chalk faint
     line 230 184 262 178 300 182 330 190
     line 240 192 280 186 320 194
-  layer stars colour white
-    dots 170 60 220 48 290 70 350 52 410 66 470 58
+  layer ferry_light colour amber
+    dots 396 205
 
 picture one_small_light
   layer window colour stone
     line 140 220 140 60 180 36 460 36 500 60 500 220
+    line 152 220 152 66 188 46 452 46 488 66 488 220
+    line 140 60 152 66
+    line 180 36 188 46
+    line 460 36 452 46
+    line 500 60 488 66
     line 120 220 520 220
+    line 120 232 520 232
+  layer stonework colour far
+    line 140 112 152 112
+    line 140 164 152 164
+    line 488 112 500 112
+    line 488 164 500 164
+    line 258 36 258 46
+    line 382 36 382 46
+    line 186 220 186 232
+    line 404 220 404 232
+    line 482 220 482 232
+  layer notch colour stone
+    line 314 220 320 212 326 220
+  layer stars colour star
+    dots 210 81.5 332 76 440 80 180 108.5 224 96 272 85 300 103 380 89 402 107 484 96 162 90.5 356 110.5 470 110.5 252 110.5 420 72.5
+  layer ridge colour far
+    line 152 128.5 180 121 220 125 260 116 290 119.5 308 114 316 110.5 324 110.5 332 114 360 117.5 400 110.5 440 117.5 480 114 488 116
+    line 317 110.5 318 106.5 320 105 322 106.5 323 110.5
+    line 350 117.5 360 132
+    line 358 116.5 372 134
   layer shore colour dim
-    line 140 150 180 140 230 144 280 130 330 136 380 124 430 134 470 128 500 136
+    line 152 149 180 144.5 220 148 260 139 290 141 310 135.5 326 135.5 360 141 410 134 460 139 488 138.5
+    line 315.5 136 315.5 134 320 132.5 324.5 134 324.5 136
+  layer lake_far colour lake_far
+    line 170 146 198 146
+    line 240 145 272 145
+    line 368 141 394 141
+    line 436 143 470 143
+  layer point colour dim
+    line 488 193 476 195 446 199.5 420 205 402 209.5 414 212 454 210.5 488 208.5
   layer lantern colour amber blink 40 10
     circle 320 112 2
+  layer ferry_light colour amber
+    dots 396 205
 
 picture missed_ten
+  layer stars colour star
+    dots 60 30 140 52 200 22 470 40 540 24 600 60 420 18
+  layer houses colour far
+    line 0 120 60 100 120 118 120 256
+    line 120 140 170 126 214 138 214 236
+    line 640 112 580 96 520 116 520 256
+    line 520 138 470 124 426 136 426 236
+    rect 76 150 18 24
+    rect 548 146 18 24
   layer tower colour stone
     line 260 256 260 70 320 30 380 70 380 256
     rect 300 80 40 50
+    line 300 130 290 140 350 140 340 130
+    line 304 92 336 92
+    line 304 104 336 104
+    line 304 116 336 116
+    line 300 256 300 214 320 200 340 214 340 256
+  layer courses colour far
+    line 260 160 300 160
+    line 340 160 380 160
+    line 260 190 300 190
+    line 340 190 380 190
+    line 280 140 280 160
+    line 360 160 360 190
+    line 272 190 272 220
+  layer bell colour bronze
+    line 310 128 312 120 316 114 324 114 328 120 330 128
   layer lane colour dim
-    line 200 256 250 200
-    line 440 256 390 200
+    line 120 256 214 236 260 226
+    line 520 256 426 236 380 226
+    line 170 248 470 248
+    line 190 240 450 240
   layer people colour flame blink 30 10
     dots 230 236 260 226 410 240 380 224 300 250
+  layer walkers colour dim
+    line 230 246 230 240
+    line 260 236 260 230
+    line 410 250 410 244
+    line 380 234 380 228
 
 picture caught
+  layer office colour far
+    line 360 0 360 120 640 120
+    line 360 40 640 40
+  layer office_window colour amber
+    rect 440 60 50 40
+    line 465 60 465 100
+  layer window_glow colour glow
+    line 440 100 410 130
+    line 490 100 520 130
+  layer lake colour lake_far
+    line 0 150 300 150
+    line 60 170 160 170
   layer reeds colour reed
     line 40 256 46 180
     line 70 256 64 170
     line 100 256 108 186
     line 520 256 512 176
     line 560 256 566 184
+    line 600 256 606 190
+    line 130 256 124 196
+    line 66 210 52 196
+    line 104 220 118 206
+    line 562 214 576 204
+  layer reeds_far colour reed_far
+    line 20 256 24 200
+    line 150 256 154 206
+    line 490 256 486 196
+    line 620 256 616 206
+  layer skiff colour plank
+    line 150 230 170 244 280 244 300 226
+    line 150 230 300 226
   layer oake colour white
     circle 320 120 8
+    line 312 116 328 116
     line 320 128 320 180
-    line 304 150 320 136 336 150
+    line 304 150 320 136 344 146
     line 308 210 320 180 332 210
+    line 312 140 308 186 332 186 328 140
   layer lamp colour flame flicker
     dots 344 146
+  layer lamp_glow colour glow
+    line 350 140 358 134
+    line 352 148 362 150
+    line 338 140 332 134
