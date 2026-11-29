@@ -474,6 +474,48 @@ or whose list is not valid, has no list; it runs exactly as any other.
 `--blob <file>` (each file's bytes are one blob), before the experimental
 table, and refuse a list that would not be valid; `terse info` shows it.
 
+### §image.hints Look hints
+
+An image may say how it would like to be drawn: a few **look hints**, each
+a key and a value. They are advice to the host and nothing more: how a host
+draws is its own choice (§vector.presentation, §vector.phosphor), and a
+host may follow any hint or none. The **hints table** is the last bytes of
+the ROM before the blob list (§image.blobs), or before where the blob list
+would end if the image has no valid list:
+
+| ROM offset | Size | Field |
+|---|---|---|
+| `h` − 5 − n | n | the hints: `key=value` lines, separated by `0Ah` (no `0Ah` after the last) |
+| `h` − 5 | 2 | n: the length of the hints in bytes, 1 to 256 (little-endian) |
+| `h` − 3 | 3 | `54h 4Ch 48h` (`TLH`) |
+
+where `h` is the offset at which the blob list begins if the image has a
+valid one, else `e` as §image.blobs defines it.
+
+The table is **valid** if the ROM is long enough to hold it, it ends with
+`TLH`, n is 1 to 256, and the hints are 1 to 8 lines, each `key=value`
+with the key and the value each 1 to 32 bytes of `a`–`z`, `0`–`9`, `-`
+and `.`, and no key twice. An image whose table is not valid gives no
+hints.
+
+- **It is ROM**, covered by the image ID; like the blob list it changes
+  nothing in the machine: no call, event, charge, state or budget depends
+  on it, and a host that ignores it runs the image identically.
+- **Advice only.** The user's own choices (a host's options and settings)
+  always win over a hint. A host ignores a key or a value it does not know.
+- **Keys.** These are defined; others may be defined later:
+  - `look`: `phosphor` (light on a black screen), `classic` (the same, in
+    a host's older or plainer way), `pencil` (pencil on paper) or
+    `engraving` (ink on paper, fills hatched);
+  - `3d-fill`: `wanted`, the program's 3D faces drawn filled and shaded
+    (§vector3d) where a host can;
+  - `tube`: `xy` (a colour vector monitor), `p31` (a green oscilloscope
+    tube), `amber`, or `vectrex` (a white tube).
+
+`terse build` and `terse pack` write the table from `--hint key=value`
+(in the order given), before the blob list, and refuse one that would not
+be valid; `terse info` shows the hints.
+
 ### §profiles Machine hosts and profiles
 
 A **machine host** implements this document: the machine of §profile,

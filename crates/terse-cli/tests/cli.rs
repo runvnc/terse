@@ -166,6 +166,35 @@ fn pack_lists_blobs_and_put_sends_them() {
     assert!(!out.status.success() && String::from_utf8_lossy(&out.stderr).contains("listed twice"), "{}", String::from_utf8_lossy(&out.stderr));
 }
 
+/// SPEC §image.hints: `pack --hint` writes look hints before the blob list,
+/// `info` shows them, and a bad hint or one given twice is refused.
+#[test]
+fn pack_gives_look_hints() {
+    let dir = tempfile::tempdir().unwrap();
+    let a = dir.path().join("a.scene");
+    std::fs::write(&a, b"scene").unwrap();
+    let bin = dir.path().join("x.bin");
+    std::fs::write(&bin, [0x01, 0x00]).unwrap();
+    let image = dir.path().join("x.terse");
+    let (a, bin, image) = (a.to_str().unwrap(), bin.to_str().unwrap(), image.to_str().unwrap());
+    terse_ok(&["pack", "--rom", bin, "--title", "x", "--ram-pages", "1", "--hint", "look=pencil", "--hint", "tube=amber", "--blob", a, "-o", image]);
+    let parsed = terse_core::Image::parse(&std::fs::read(image).unwrap()).unwrap();
+    assert_eq!(parsed.look_hints(), vec![("look".to_string(), "pencil".to_string()), ("tube".to_string(), "amber".to_string())]);
+    assert_eq!(parsed.blob_list().len(), 1);
+    let info = String::from_utf8(terse_ok(&["info", image]).stdout).unwrap();
+    assert!(info.contains("hints:     look=pencil tube=amber"), "{info}");
+    for bad in [&["--hint", "look"][..], &["--hint", "Look=pencil"], &["--hint", "look=a", "--hint", "look=b"]] {
+        let mut args = vec!["pack", "--rom", bin, "--title", "x", "--ram-pages", "1"];
+        args.extend_from_slice(bad);
+        args.extend(["-o", image]);
+        let out = terse(&args);
+        assert!(!out.status.success() && String::from_utf8_lossy(&out.stderr).contains("hint"), "{bad:?}: {}", String::from_utf8_lossy(&out.stderr));
+    }
+    // Without hints, info shows none.
+    terse_ok(&["pack", "--rom", bin, "--title", "x", "--ram-pages", "1", "-o", image]);
+    assert!(!String::from_utf8(terse_ok(&["info", image]).stdout).unwrap().contains("hints:"));
+}
+
 /// `--events`: scripted input for `terse run`.
 #[test]
 fn run_with_scripted_events() {

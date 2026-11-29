@@ -57,7 +57,7 @@ const PAGE: u32 = 8192;
 
 const BUILD_USAGE: &str = "usage:
   terse build <source>... [-o <out.terse>] [--title <t>] [--ram-pages <n>] [--device <slot:version>]...
-              [--optional <slot:version>]... [--blob <file>]... [--cflag <flag>]... [--clang <path>] [--lld <path>]
+              [--optional <slot:version>]... [--blob <file>]... [--hint <key=value>]... [--cflag <flag>]... [--clang <path>] [--lld <path>]
               [--rustc <path>] [--show] [--run [the options of terse run]...]
   terse build --write-lib <dir>
   terse new <file.c|file.rs|file.S>
@@ -66,7 +66,8 @@ Sources: C (.c) and assembly (.S, .s), several of them, or one Rust crate root (
 (at most 16 bytes). --device and --optional as in `terse pack`; without --device the image requires
 the program profile's devices, 2:0 (terminal) and 3:0 (2D vector display). --ram-pages: default the
 program's data and .bss plus 8 KiB for the stack, in 8 KiB pages. --blob lists a file's bytes as a blob
-the program needs (SPEC §image.blobs: a host gets it with the image), as in `terse pack`. --show prints each command as it
+the program needs (SPEC §image.blobs: a host gets it with the image), as in `terse pack`; --hint gives
+a look hint (SPEC §image.hints), as in `terse pack`. --show prints each command as it
 runs it. --run then runs the image as `terse run` does, with the options after it.
 --write-lib writes the files built into terse (programs/lib and its Rust runtime) to <dir>, for
 building by hand (docs/toolchain.md). Tools: clang, ld.lld (C and assembly) and rustc with the
@@ -286,6 +287,9 @@ pub fn build(all: &[String]) -> Result<ExitCode, String> {
             let name = crate::experimental_names(&args).into_iter().find(|(s, _)| *s == d.slot).map_or(String::new(), |(_, n)| format!("={n}"));
             pack.extend([if d.optional { "--optional" } else { "--device" }.into(), format!("{}:{}{name}", d.slot, d.version)]);
         }
+        for h in args.all("--hint") {
+            pack.extend(["--hint".into(), h.to_string()]);
+        }
         for b in args.all("--blob") {
             pack.extend(["--blob".into(), b.to_string()]);
         }
@@ -296,6 +300,7 @@ pub fn build(all: &[String]) -> Result<ExitCode, String> {
     }
     // SPEC §image.blobs: the blobs the program needs, then (spec/experimental.md)
     // the names of experimental devices, end the ROM.
+    let rom = crate::with_look_hints(&args, rom)?;
     let rom = crate::with_blob_list(&args, rom)?;
     let rom = crate::with_experimental_table(&args, &devices, rom)?;
     let file = Image::build(&title, ram_pages, &devices, &rom);
@@ -320,9 +325,10 @@ pub fn build(all: &[String]) -> Result<ExitCode, String> {
 }
 
 /// The options before --run (everything after it is terse run's).
-const BUILD_OPTIONS: [&str; 12] = [
+const BUILD_OPTIONS: [&str; 13] = [
     "-o",
     "--blob",
+    "--hint",
     "--title",
     "--ram-pages",
     "--device",

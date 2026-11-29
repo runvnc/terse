@@ -18,5 +18,8 @@ else
 fi
 
 "${PYTHON:-python3}" "$here/story.py" "${STORY:-$here/story}" -o "$here/story_data.h"
+# To ask hosts to draw Low Bell in pencil (SPEC §image.hints, advice a host
+# may ignore and the user overrides), add `--hint look=pencil` to the build
+# line below. Not set: that is the owner's choice.
 terse build "$here/$name.c" --title "$name" -o "$out/$name.terse" --ram-pages 6 \
     --device 2:0 --device 3:0 --optional 4:0 --optional 6:0

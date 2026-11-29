@@ -32,12 +32,12 @@ const USAGE: &str = "usage:
   terse get <id> [-o <file>] [--relay ws://...|none] [--store <dir>] [--config <dir>]
   terse hash <file>
   terse build <source>... [-o <out.terse>] [--title <t>] [--ram-pages <n>] [--device <slot:version>]...
-              [--optional <slot:version>]... [--blob <file>]... [--cflag <flag>]... [--clang <path>] [--lld <path>]
+              [--optional <slot:version>]... [--blob <file>]... [--hint <key=value>]... [--cflag <flag>]... [--clang <path>] [--lld <path>]
               [--rustc <path>] [--show] [--run [the options of run]...]   (C, assembly or Rust to an image; `terse build` alone: details)
   terse build --write-lib <dir>   (the C library, linker script and Rust runtime built into terse)
   terse new <file.c|file.rs|file.S>   (a starter program)
   terse pack --rom <raw.bin> --title <t> --ram-pages <n> [--device <slot:version>]... [--optional <slot:version>[=<name>]]...
-             [--blob <file>]... -o <out.terse>
+             [--blob <file>]... [--hint <key=value>]... -o <out.terse>
   terse key new|show|import <file>
   terse feed publish <file> --title <t> [--reply-to <id>] [--dry-run] [--force]
   terse feed publish --program <image.terse> [--name <n>]
@@ -194,6 +194,8 @@ or --optional 10:0: full text, SPEC §terminal.text); `info` shows both. An expe
 --blob <file> lists the file's bytes as a blob the program needs (SPEC §image.blobs: at most 64, 4 MiB
 in all): a host gets the blobs an image lists with the image, and `put` and `feed publish --program`
 send them with it. put: each file; an image's listed blobs go with it, from the files given or the store.
+--hint key=value gives a look hint (SPEC §image.hints: at most 8, advice a host may follow or ignore):
+look=pencil|engraving|phosphor|classic, 3d-fill=wanted, tube=xy|p31|amber|vectrex; `info` shows them.
 
 A shell keeps the snapshots its machines' `snapshot` calls make in <data>/snapshots (SPEC §machines.snapshots).
 
@@ -1094,6 +1096,11 @@ fn info(args: &[String]) -> Result<ExitCode, String> {
             println!("           {} {} bytes", to_hex(&b.id), b.size);
         }
     }
+    // SPEC §image.hints: how the program would like to be drawn (advice).
+    let hints = image.look_hints();
+    if !hints.is_empty() {
+        println!("hints:     {}", hints.iter().map(|(k, v)| format!("{k}={v}")).collect::<Vec<_>>().join(" "));
+    }
     println!("id:        {}", image.id_hex());
     Ok(ExitCode::SUCCESS)
 }
@@ -1253,6 +1260,23 @@ pub(crate) fn with_experimental_table(args: &Args, devices: &[DeviceReq], mut ro
     Ok(rom)
 }
 
+/// `rom` with the look hints at its end (SPEC §image.hints), if `--hint
+/// key=value` gives any, in the order given. The blob list, if any, goes
+/// after them.
+pub(crate) fn with_look_hints(args: &Args, mut rom: Vec<u8>) -> Result<Vec<u8>, String> {
+    let mut hints = Vec::new();
+    for h in args.all("--hint") {
+        let (k, v) = h.split_once('=').ok_or(format!("--hint {h}: a hint is key=value (look=pencil)"))?;
+        hints.push((k.to_string(), v.to_string()));
+    }
+    if hints.is_empty() {
+        return Ok(rom);
+    }
+    terse_core::image::check_look_hints(&hints).map_err(|e| format!("--hint: {e}"))?;
+    rom.extend(terse_core::image::look_hints_table(&hints));
+    Ok(rom)
+}
+
 /// `rom` with the blob list at its end (SPEC §image.blobs), if `--blob`
 /// names files: each file's bytes are a blob the program needs, listed by
 /// its ID and size, in the order given. The experimental device table, if
@@ -1276,7 +1300,7 @@ pub(crate) fn with_blob_list(args: &Args, mut rom: Vec<u8>) -> Result<Vec<u8>, S
 
 fn pack(args: &[String]) -> Result<ExitCode, String> {
     let args = Args::parse(args, &[])?;
-    args.check_known(&["--rom", "--title", "--ram-pages", "--device", "--optional", "--blob", "-o"])?;
+    args.check_known(&["--rom", "--title", "--ram-pages", "--device", "--optional", "--blob", "--hint", "-o"])?;
     if !args.positional.is_empty() {
         return Err(USAGE.to_string());
     }
@@ -1296,6 +1320,7 @@ fn pack(args: &[String]) -> Result<ExitCode, String> {
     if devices.len() > terse_core::image::MAX_DEVICES {
         return Err("more than 16 devices".into());
     }
+    let rom = with_look_hints(&args, rom)?;
     let rom = with_blob_list(&args, rom)?;
     let rom = with_experimental_table(&args, &devices, rom)?;
     let file = Image::build(title, ram_pages, &devices, &rom);
