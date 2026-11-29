@@ -102,7 +102,6 @@ struct Prep {
     dir: [f32; 2],
     nrm: [f32; 2],
     len: f32,
-    pad: f32,
     /// Rows and columns the quad may cover.
     rows: (i32, i32),
     cols: (i32, i32),
@@ -200,7 +199,6 @@ fn prep(b: &BeamInstance, halo: f32) -> Prep {
         dir,
         nrm,
         len,
-        pad,
         rows: ((y0 - 0.5).floor() as i32, (y1 + 0.5).ceil() as i32),
         cols: ((x0 - 0.5).floor() as i32, (x1 + 0.5).ceil() as i32),
         rgb: [b.red, b.green, b.blue],

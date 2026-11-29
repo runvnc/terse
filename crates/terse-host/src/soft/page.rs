@@ -507,9 +507,36 @@ impl PageQuads {
         if clip.is_empty() {
             return;
         }
+        let mut cols: Vec<u32> = Vec::new();
         for q in &self.quads {
             let r = q.r.intersect(&clip);
             if r.is_empty() {
+                continue;
+            }
+            if let Paint::Figure(f, tx) = &q.paint {
+                // The texel column of each pixel, the same on every row.
+                cols.clear();
+                cols.extend((r.x0..r.x1).map(|x| f.col(&q.r, tx, x) as u32 * 4));
+                for y in r.y0..r.y1 {
+                    let row = &mut rows[(y - y0) as usize * stride..][..stride];
+                    let out = &mut row[(r.x0 - x0) as usize..(r.x1 - x0) as usize];
+                    let v = f.row(&q.r, tx, y);
+                    let src = &f.data[v * f.w as usize * 4..][..f.w as usize * 4];
+                    for (p, &u) in out.iter_mut().zip(&cols) {
+                        let t = &src[u as usize..][..4];
+                        match t[3] {
+                            0 => {}
+                            // Opaque: over gives the texel itself.
+                            255 => *p = pack(t[0], t[1], t[2]),
+                            _ => {
+                                // Premultiplied: back to straight colour, then over.
+                                let a = t[3] as f32 / 255.0;
+                                let k = 1.0 / a.max(1.0 / 255.0);
+                                *p = over(*p, [t[0] as f32 * k, t[1] as f32 * k, t[2] as f32 * k], a);
+                            }
+                        }
+                    }
+                }
                 continue;
             }
             for y in r.y0..r.y1 {
