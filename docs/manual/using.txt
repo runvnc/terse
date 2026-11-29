@@ -30,7 +30,7 @@ The shell `terse-host` runs unless told otherwise is the desktop, in the style o
 | Click in a window | raise it and give it the keyboard (the click also reaches the program) |
 | Drag the title bar | move the window |
 | Drag a border or a corner | resize it, keeping 4:3 |
-| Double-click the title bar | maximise it (the largest 4:3 window above the panel), or back |
+| Double-click the title bar | maximise it (the largest 4:3 window above the panel, left of the icons), or back |
 | The left title button | the window menu: Restore, Minimise, Maximise, Lower, To workspace One to Four, Close (and Restore saved state for a halted program) |
 | Click an icon, drag an icon | restore the window, move the icon |
 | Second button on the backdrop | the workspace menu: Manual, Style Manager, Save session, Restore session |

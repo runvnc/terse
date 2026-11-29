@@ -1415,7 +1415,8 @@ Environment. `--shell tiles` runs `programs/shell`, the earlier tiling shell, be
   pictures). A click in a window raises it and gives it the keyboard; drag the title
   bar to move it (title text sits on a terminal row, so windows move up and down a
   row at a time), a border or corner to resize it keeping 4:3, double-click the
-  title bar to maximise (the largest 4:3 window above the panel) or restore. A
+  title bar to maximise (the largest 4:3 window above the panel, left of the icons) or restore.
+  New windows cascade two rows apart, so each title has a row of its own. A
   minimised window is an icon (title and its live picture, small); a click restores
   it, a drag moves it.
 - **The front panel**: a clock and the date; launchers (Manual, Reader, Soft reader,
