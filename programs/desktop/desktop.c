@@ -9,7 +9,11 @@
  * are faces of the 3D display (device 9): a host that fills and lights
  * faces (terse-host --3d-fill, --3d-shadows; on by default for this
  * shell) shows them as solid Motif bevels with drop shadows; another shows
- * their edges as line art. Text is the terminal's (device 2), so a title
+ * their edges as line art. The launchers lie flat on the panel as CDE's
+ * do, and they and the drawers' items have coloured pictures in the
+ * spirit of CDE's icons (filled shapes, dark outlines, light edges, a
+ * soft shadow; see Icons), as do the clock's dial and the date's
+ * calendar page. Text is the terminal's (device 2), so a title
  * bar's text sits on a row: windows move in steps of a row up and down.
  * The backdrop is the terminal's background with a pattern drawn with the
  * 2D vector display (device 3). Nothing is drawn again unless something
@@ -506,15 +510,24 @@ static uint8_t v2buf[12000];
 
 /* (x, y) at depth z (sixteenths, negative: towards the viewer) placed so
  * that the reference eye sees it at (x, y) on the glass. */
-static void p3(int16_t out[3], int32_t x, int32_t y, int32_t z)
+static void p3s(int16_t out[3], int32_t x, int32_t y, int32_t z) /* x, y in sixteenths */
 {
     int32_t s = 960 * 16 + z;
-    out[0] = 320 * 16 + (x * 16 - 320 * 16) * s / (960 * 16);
-    out[1] = 240 * 16 + (y * 16 - 240 * 16) * s / (960 * 16);
+    out[0] = 320 * 16 + (x - 320 * 16) * s / (960 * 16);
+    out[1] = 240 * 16 + (y - 240 * 16) * s / (960 * 16);
     out[2] = z;
 }
+static void p3(int16_t out[3], int32_t x, int32_t y, int32_t z) { p3s(out, x * 16, y * 16, z); }
 
 static void colour3(const uint8_t c[3]) { v3_colour(c[0], c[1], c[2], 255); }
+
+/* The faces and segments in the 3D list so far, which §vector3d.list caps
+ * (256 faces, 131,072 faces x segments): kept with the parts of the list
+ * that are kept between drawings. */
+typedef struct {
+    uint16_t f, s;
+} v3n;
+static v3n nk;
 
 /* A raised (or, `sunk`, pressed) box: four mitred bevels and a flat cap,
  * from depth zb up to zt; light top and left, dark bottom and right as
@@ -541,6 +554,8 @@ static void box(rect r, int16_t zb, int16_t zt, uint8_t bev, const uint8_t c[3],
     v3_face4(o[2], o[3], in[3], in[2]);
     colour3(c);
     v3_face4(in[0], in[1], in[2], in[3]);
+    nk.f += 5;
+    nk.s += 4;
     /* A dark outline a unit outside, at the base: a crisp edge on filled
      * faces, the line art where faces are not filled (clear of the faces'
      * corners, so that a host that colours faces from their edges keeps
@@ -570,6 +585,7 @@ static void plate(rect r, int16_t z, const uint8_t c[3])
     p3(e, r.x, r.y + r.h, z);
     colour3(c);
     v3_face4(a, b, d, e);
+    nk.f++;
 }
 
 static void line3(int32_t x0, int32_t y0, int32_t x1, int32_t y1, int16_t z)
@@ -579,6 +595,7 @@ static void line3(int32_t x0, int32_t y0, int32_t x1, int32_t y1, int16_t z)
     p3(b, x1, y1, z);
     v3_move(a[0], a[1], a[2]);
     v3_line(b[0], b[1], b[2]);
+    nk.s++;
 }
 
 /* Motif's edges on a cap at depth z, `in` units inside its rectangle:
@@ -603,6 +620,7 @@ static void edges(rect r, int16_t z, uint8_t in, const uint8_t c[3], uint8_t sun
     colour3(lo);
     v3_line(e[0], e[1], e[2]);
     v3_line(a[0], a[1], a[2]);
+    nk.s += 4;
 }
 
 /* --- The front panel ----------------------------------------------------- */
@@ -635,135 +653,520 @@ static const rect clock_r = { 6, 418, 44, 56 }, date_r = { 52, 418, 44, 56 }, pa
 
 static uint8_t pressed_launcher = 0xFF;
 
-/* The launchers' pictures, in lines on their caps (units in a 44 x 50 box). */
-static void icon_lines(uint8_t i, rect r, int16_t z)
+/* --- Icons --------------------------------------------------------------
+ * Coloured pictures in the spirit of the 1990s CDE icons: filled shapes
+ * (faces) with dark outlines, light and dark accents and a soft shadow,
+ * drawn on a grid of 64 x 64 steps: on the front panel a step is half a
+ * screen unit (a picture 32 units wide), in a drawer less than a quarter.
+ *
+ * A host that fills faces colours each from the lines whose two ends are
+ * at its corners, or else from the colour in effect when it was given: so
+ * a shape's outline runs a little outside it, its corners clear of the
+ * face's, and the face keeps its own colour. A host that does not fill
+ * faces shows the outlines and the accents as line art (the faces still
+ * hide what is behind them). */
+
+enum {
+    IC_HELP, IC_NEWS, IC_BOOK, IC_SHEET, IC_BELL, IC_TOWER, IC_FOLDER, IC_PALETTE, IC_SPARKS, IC_SKETCH, IC_HOLO,
+    IC_REPORTS, IC_SHIP, IC_FISH, IC_MAIL, IC_HELLO, IC_NOTE, IC_WINDOW, IC_DISK, IC_TRASH, IC_NONE,
+};
+
+static const uint8_t K_INK[3] = { 26, 28, 36 }, K_PAPER[3] = { 240, 238, 230 }, K_WHITE[3] = { 255, 255, 255 },
+                     K_GREY_L[3] = { 212, 214, 218 }, K_GREY[3] = { 166, 168, 176 }, K_GREY_D[3] = { 112, 116, 128 },
+                     K_SLATE[3] = { 88, 100, 132 }, K_TEAL[3] = { 48, 140, 150 }, K_TEAL_L[3] = { 120, 206, 214 },
+                     K_BLUE[3] = { 52, 86, 180 }, K_SKY[3] = { 148, 188, 224 }, K_RED[3] = { 204, 52, 48 },
+                     K_WINE[3] = { 150, 40, 48 }, K_MAGENTA[3] = { 196, 62, 176 }, K_ORANGE[3] = { 236, 128, 40 },
+                     K_YELLOW[3] = { 242, 206, 58 }, K_GOLD[3] = { 222, 170, 58 }, K_GOLD_D[3] = { 156, 106, 30 },
+                     K_GOLD_L[3] = { 250, 230, 150 }, K_GREEN[3] = { 72, 156, 80 },
+                     K_TAN[3] = { 206, 170, 116 }, K_BROWN[3] = { 128, 86, 48 };
+
+static int32_t ic_x, ic_y; /* the grid's top left on the glass, sixteenths */
+static int32_t ic_k;       /* a step on the glass, 256ths of a sixteenth */
+static int16_t ic_z;       /* the depth of the next shape */
+static int16_t ic_floor;   /* the depth of what the picture lies on */
+static uint8_t ic_small;   /* in a drawer: no shadow, fewer accents */
+static uint16_t ic_w;          /* the line width in effect */
+static const uint8_t *ic_c;   /* the colour in effect (0: another) */
+
+static void ic_width(uint16_t w)
 {
-    int16_t x = r.x, y = r.y;
-    v3_width(20);
-    v3_colour(30, 34, 44, 255);
-    switch (i) {
-    case L_MANUAL: /* a book */
-        line3(x + 12, y + 12, x + 30, y + 12, z);
-        line3(x + 30, y + 12, x + 30, y + 38, z);
-        line3(x + 30, y + 38, x + 12, y + 38, z);
-        line3(x + 12, y + 38, x + 12, y + 12, z);
-        line3(x + 15, y + 12, x + 15, y + 38, z);
-        line3(x + 19, y + 19, x + 27, y + 19, z);
-        line3(x + 19, y + 23, x + 27, y + 23, z);
-        break;
-    case L_READER: /* a page of text */
-    case L_SOFT:
-        line3(x + 13, y + 10, x + 27, y + 10, z);
-        line3(x + 27, y + 10, x + 32, y + 15, z);
-        line3(x + 32, y + 15, x + 32, y + 40, z);
-        line3(x + 32, y + 40, x + 13, y + 40, z);
-        line3(x + 13, y + 40, x + 13, y + 10, z);
-        for (int16_t k = 0; k < 4; k++)
-            line3(x + 17, y + 18 + 5 * k, x + (i == L_SOFT && k == 3 ? 23 : 28), y + 18 + 5 * k, z);
-        if (i == L_SOFT)
-            line3(x + 24, y + 34, x + 29, y + 34, z);
-        break;
-    case L_SHEET: /* a grid */
-        for (int16_t k = 0; k < 4; k++) {
-            line3(x + 10, y + 12 + 8 * k, x + 34, y + 12 + 8 * k, z);
-            line3(x + 10 + 8 * k, y + 12, x + 10 + 8 * k, y + 36, z);
+    if (w != ic_w)
+        v3_width(w);
+    ic_w = w;
+}
+
+/* The grid's points as the reference eye sees them on the glass (p3s,
+ * which is a scale about the screen's middle at any one depth: taken at
+ * the picture's depth for all its shapes, a few sixteenths apart). */
+static int32_t ic_gx(int8_t x) { return ic_x + (x * ic_k >> 8); }
+static int32_t ic_gy(int8_t y) { return ic_y + (y * ic_k >> 8); }
+static void ic_at(int16_t o[3], int32_t x, int32_t y, int16_t z)
+{
+    o[0] = (int16_t)x;
+    o[1] = (int16_t)y;
+    o[2] = z;
+}
+
+/* A picture's grid: its top left (x, y) in sixteenths, k eighths of a
+ * sixteenth a step, lying at depth `floor`. */
+static void ic_setup(int32_t x, int32_t y, int32_t k, int16_t floor)
+{
+    int32_t s = 960 * 16 + floor;
+    ic_x = 320 * 16 + (x - 320 * 16) * s / (960 * 16);
+    ic_y = 240 * 16 + (y - 240 * 16) * s / (960 * 16);
+    ic_k = k * 32 * s / (960 * 16);
+    ic_floor = floor;
+    ic_w = 0xFFFF;
+    ic_c = 0;
+}
+
+/* The faces of a convex shape of n corners (3 to 8) at depth z. */
+static void ic_faces(uint8_t n, const int16_t v[][3])
+{
+    uint8_t k = 1;
+    for (; k + 2 < n; k += 2, nk.f++)
+        v3_face4(v[0], v[k], v[k + 1], v[k + 2]);
+    if (k + 1 < n) {
+        v3_face3(v[0], v[k], v[k + 1]);
+        nk.f++;
+    }
+}
+
+
+static void ic_colour(const uint8_t c[3])
+{
+    if (c != ic_c)
+        colour3(c);
+    ic_c = c;
+}
+
+/* An outline round a convex shape (v: its n corners on the glass): its
+ * corners 15 sixteenths out from the shape's in each direction away from
+ * the middle (20 when only one), so that they are more than a unit and a
+ * fifth from them and the faces keep their own colours. */
+static void ic_ring(uint8_t n, int16_t v[][3])
+{
+    int32_t cx = 0, cy = 0;
+    for (uint8_t i = 0; i < n; i++) {
+        cx += v[i][0];
+        cy += v[i][1];
+    }
+    cx /= n;
+    cy /= n;
+    ic_colour(K_INK);
+    ic_width(ic_small ? 12 : 20);
+    nk.s += n;
+    for (uint8_t i = 0; i <= n; i++) {
+        const int16_t *p = v[i < n ? i : 0];
+        int32_t dx = p[0] - cx, dy = p[1] - cy;
+        int16_t ox = dx > 4 ? 15 : dx < -4 ? -15 : 0, oy = dy > 4 ? 15 : dy < -4 ? -15 : 0;
+        if (!ox)
+            oy = oy * 4 / 3;
+        if (!oy)
+            ox = ox * 4 / 3;
+        if (i)
+            v3_line(p[0] + ox, p[1] + oy, ic_z + 3);
+        else
+            v3_move(p[0] + ox, p[1] + oy, ic_z + 3);
+    }
+}
+
+/* The corners xy (x, y pairs on the grid) on the glass at depth z. */
+static void ic_corners(uint8_t n, const int8_t *xy, int16_t v[][3], int16_t z)
+{
+    for (uint8_t i = 0; i < n; i++)
+        ic_at(v[i], ic_gx(xy[2 * i]), ic_gy(xy[2 * i + 1]), z);
+}
+
+/* The outline of a shape drawn in parts. */
+static void ic_outline(uint8_t n, const int8_t *xy)
+{
+    int16_t v[8][3];
+    ic_corners(n, xy, v, ic_z);
+    ic_ring(n, v);
+}
+
+/* A filled convex shape (n corners, 3 to 8, or a shape seen whole from
+ * its first corner) in colour c, outlined when `line`. Each shape lies a
+ * little nearer than the last; its outline and the lines drawn on it
+ * between the two. */
+static void ic_poly(uint8_t n, const int8_t *xy, const uint8_t c[3], uint8_t line)
+{
+    int16_t v[8][3];
+    ic_corners(n, xy, v, ic_z);
+    ic_colour(c);
+    ic_faces(n, v);
+    ic_z -= 4; /* a face hides what is more than 2 sixteenths beyond it */
+    if (line)
+        ic_ring(n, v);
+}
+static void ic_shape(uint8_t n, const int8_t *xy, const uint8_t c[3]) { ic_poly(n, xy, c, 1); }
+static void ic_rect(int8_t x0, int8_t y0, int8_t x1, int8_t y1, const uint8_t c[3])
+{
+    const int8_t xy[8] = { x0, y0, x1, y0, x1, y1, x0, y1 };
+    ic_poly(4, xy, c, 1);
+}
+/* A rectangle without an outline (a part of a shape). */
+static void ic_fill(int8_t x0, int8_t y0, int8_t x1, int8_t y1, const uint8_t c[3])
+{
+    const int8_t xy[8] = { x0, y0, x1, y0, x1, y1, x0, y1 };
+    ic_poly(4, xy, c, 0);
+}
+
+/* Lines on the last shape, in colour c and width w (sixteenths; thinner
+ * in a drawer): a polyline through n points. */
+static void ic_lines(const uint8_t c[3], uint16_t w, uint8_t n, const int8_t *xy)
+{
+    ic_colour(c);
+    ic_width(ic_small ? (w * 3 / 4 < 10 ? 10 : w * 3 / 4) : w);
+    nk.s += n - 1;
+    for (uint8_t i = 0; i < n; i++) {
+        int32_t x = ic_gx(xy[2 * i]), y = ic_gy(xy[2 * i + 1]);
+        if (i)
+            v3_line(x, y, ic_z + 3);
+        else
+            v3_move(x, y, ic_z + 3);
+    }
+}
+static void ic_line(const uint8_t c[3], uint16_t w, int8_t x0, int8_t y0, int8_t x1, int8_t y1)
+{
+    const int8_t xy[4] = { x0, y0, x1, y1 };
+    ic_lines(c, w, 2, xy);
+}
+
+/* The shadow the picture casts on what it lies on: a shape (n corners)
+ * down and to the right, see-through. */
+static void ic_shadow(uint8_t n, const int8_t *xy)
+{
+    int16_t v[8][3];
+    for (uint8_t i = 0; i < n; i++)
+        ic_at(v[i], ic_gx(xy[2 * i]) + 20, ic_gy(xy[2 * i + 1]) + 28, ic_floor - 1);
+    v3_colour(0, 0, 0, 64);
+    ic_c = 0;
+    ic_faces(n, v);
+}
+static void ic_shadow_rect(int8_t x0, int8_t y0, int8_t x1, int8_t y1)
+{
+    const int8_t xy[8] = { x0, y0, x1, y0, x1, y1, x0, y1 };
+    ic_shadow(4, xy);
+}
+
+#define P(...) ((const int8_t[]){ __VA_ARGS__ })
+
+/* Picture `ic` with its grid's top left at (x, y) screen units, `size`
+ * units wide, lying at depth z (the picture comes towards the viewer from
+ * there). Below 24 units (a drawer's) a plainer picture: at most three
+ * faces and nine lines. On the panel at most seven faces and 25 lines:
+ * the 3D list's caps (§vector3d.list) are shared with the windows. */
+static void icon(uint8_t ic, int16_t x, int16_t y, uint8_t size, int16_t z)
+{
+    if (ic == IC_NONE)
+        return;
+    ic_setup(x * 16, y * 16, size * 2, z);
+    ic_small = size < 24;
+    ic_z = z - (ic_small ? 3 : 8);
+    uint8_t s = ic_small;
+    switch (ic) {
+    case IC_HELP: /* books on a shelf and a question mark */
+        if (s) {
+            ic_rect(12, 4, 52, 60, K_BLUE);
+            ic_lines(K_WHITE, 48, 6, P(22, 22, 26, 14, 38, 14, 42, 22, 32, 32, 32, 40));
+            ic_line(K_WHITE, 48, 32, 50, 32, 50);
+            break;
         }
+        ic_shadow_rect(6, 6, 58, 58);
+        ic_rect(6, 12, 22, 58, K_TEAL);
+        ic_rect(22, 4, 40, 58, K_BLUE);
+        ic_rect(40, 14, 58, 58, K_GREY_D);
+        ic_rect(22, 26, 48, 56, K_PAPER);
+        ic_lines(K_INK, 40, 6, P(29, 36, 31, 31, 39, 31, 42, 36, 35, 41, 35, 45));
+        ic_line(K_INK, 44, 35, 50, 35, 50);
         break;
-    case L_LOWBELL: /* a bell */
-        line3(x + 22, y + 9, x + 22, y + 12, z);
-        line3(x + 16, y + 16, x + 22, y + 12, z);
-        line3(x + 22, y + 12, x + 28, y + 16, z);
-        line3(x + 16, y + 16, x + 14, y + 33, z);
-        line3(x + 28, y + 16, x + 30, y + 33, z);
-        line3(x + 10, y + 36, x + 34, y + 36, z);
-        line3(x + 10, y + 36, x + 14, y + 33, z);
-        line3(x + 34, y + 36, x + 30, y + 33, z);
-        line3(x + 20, y + 40, x + 24, y + 40, z);
-        break;
-    case L_STILLWIND: /* hills and wind */
-        line3(x + 8, y + 36, x + 18, y + 22, z);
-        line3(x + 18, y + 22, x + 24, y + 30, z);
-        line3(x + 24, y + 30, x + 30, y + 24, z);
-        line3(x + 30, y + 24, x + 36, y + 36, z);
-        line3(x + 8, y + 36, x + 36, y + 36, z);
-        line3(x + 10, y + 13, x + 26, y + 13, z);
-        line3(x + 14, y + 17, x + 34, y + 17, z);
-        break;
-    case L_PROGRAMS: /* four windows */
-        for (int16_t k = 0; k < 4; k++) {
-            int16_t a = x + 10 + 13 * (k & 1), b = y + 12 + 13 * (k >> 1);
-            line3(a, b, a + 10, b, z);
-            line3(a + 10, b, a + 10, b + 10, z);
-            line3(a + 10, b + 10, a, b + 10, z);
-            line3(a, b + 10, a, b, z);
+    case IC_NEWS: /* a newspaper: masthead, picture, columns */
+        if (!s)
+            ic_shadow_rect(7, 6, 54, 61);
+        ic_rect(7, 6, 54, 61, K_PAPER);
+        ic_fill(12, 11, 49, 20, K_TEAL);
+        if (s) {
+            ic_lines(K_GREY_D, 16, 4, P(12, 30, 49, 30, 49, 42, 12, 42));
+            break;
         }
+        ic_line(K_WHITE, 20, 17, 15, 44, 15);
+        ic_fill(12, 25, 29, 42, K_SKY);
+        ic_poly(3, P(13, 41, 20, 30, 28, 41), K_GREEN, 0);
+        ic_line(K_GREY_D, 16, 34, 28, 49, 28);
+        ic_line(K_GREY_D, 16, 34, 35, 49, 35);
+        ic_line(K_GREY_D, 16, 12, 48, 49, 48);
+        ic_line(K_GREY_D, 16, 12, 55, 40, 55);
         break;
-    case L_STYLE: /* a palette with dabs */
-        line3(x + 10, y + 18, x + 22, y + 11, z);
-        line3(x + 22, y + 11, x + 34, y + 18, z);
-        line3(x + 34, y + 18, x + 32, y + 34, z);
-        line3(x + 32, y + 34, x + 18, y + 38, z);
-        line3(x + 18, y + 38, x + 10, y + 30, z);
-        line3(x + 10, y + 30, x + 10, y + 18, z);
-        v3_colour(200, 40, 40, 255);
-        line3(x + 16, y + 21, x + 18, y + 21, z);
-        v3_colour(40, 120, 200, 255);
-        line3(x + 22, y + 18, x + 24, y + 18, z);
-        v3_colour(40, 160, 60, 255);
-        line3(x + 28, y + 22, x + 30, y + 22, z);
+    case IC_BOOK: /* an open book with a ribbon */
+        if (s) {
+            ic_shape(6, P(32, 16, 60, 8, 60, 52, 32, 58, 4, 52, 4, 8), K_PAPER);
+            ic_line(K_GREY_D, 16, 32, 22, 32, 52);
+            break;
+        }
+        ic_shadow_rect(3, 20, 61, 56);
+        ic_shape(6, P(32, 22, 61, 18, 61, 52, 32, 57, 3, 52, 3, 18), K_WINE);
+        ic_shape(6, P(32, 18, 57, 12, 57, 47, 32, 51, 7, 47, 7, 12), K_PAPER);
+        ic_line(K_GREY_D, 16, 32, 22, 32, 47);
+        for (int8_t k = 0; k < 2; k++) {
+            int8_t d = (int8_t)(9 * k);
+            ic_line(K_GREY_D, 14, 12, (int8_t)(24 + d), 27, (int8_t)(27 + d));
+            ic_line(K_GREY_D, 14, 37, (int8_t)(27 + d), 52, (int8_t)(24 + d));
+        }
+        ic_rect(42, 43, 47, 61, K_GOLD);
+        break;
+    case IC_SHEET: /* a spreadsheet: header row and column, a cell chosen */
+        if (!s)
+            ic_shadow_rect(8, 8, 56, 56);
+        ic_rect(8, 8, 56, 56, K_PAPER);
+        ic_fill(9, 9, 55, 18, K_TEAL);
+        if (s) {
+            ic_line(K_GREY_D, 16, 28, 20, 28, 54);
+            ic_line(K_GREY_D, 16, 10, 37, 54, 37);
+            break;
+        }
+        ic_fill(9, 18, 18, 55, K_GREY_L);
+        for (int8_t k = 0; k < 3; k++) {
+            static const int8_t gx[3] = { 18, 30, 43 }, gy[3] = { 27, 36, 45 };
+            ic_line(K_GREY_D, 12, gx[k], 10, gx[k], 54);
+            ic_line(K_GREY_D, 12, 10, gy[k], 54, gy[k]);
+        }
+        ic_rect(30, 27, 43, 36, K_YELLOW);
+        break;
+    case IC_BELL: /* a brass bell and its clapper */
+        if (!s) {
+            ic_rect(28, 2, 36, 9, K_BROWN);
+            ic_rect(28, 46, 36, 56, K_BROWN);
+        }
+        ic_shape(6, P(25, 7, 39, 7, 46, 16, 49, 43, 15, 43, 18, 16), K_GOLD);
+        if (s) {
+            ic_fill(6, 43, 58, 52, K_GOLD_D);
+            break;
+        }
+        ic_line(K_GOLD_L, 40, 24, 17, 21, 38);
+        ic_shape(4, P(9, 41, 55, 41, 58, 48, 6, 48), K_GOLD_D);
+        break;
+    case IC_TOWER: /* a tower with a pennant on a hill, wind */
+        if (s) {
+            ic_fill(2, 48, 62, 62, K_GREEN);
+            ic_shape(4, P(22, 16, 42, 16, 46, 60, 18, 60), K_GREY_L);
+            ic_poly(3, P(33, 2, 50, 8, 33, 14), K_RED, 0);
+            break;
+        }
+        ic_line(K_TEAL_L, 20, 3, 14, 16, 14);
+        ic_line(K_TEAL_L, 20, 48, 20, 61, 20);
+        ic_shape(5, P(32, 39, 62, 52, 62, 62, 2, 62, 2, 52), K_GREEN);
+        ic_shape(4, P(24, 20, 40, 20, 42, 52, 22, 52), K_GREY_L);
+        ic_rect(19, 10, 45, 22, K_GREY);
+        ic_line(K_INK, 20, 32, 11, 32, 16);
+        ic_fill(29, 42, 35, 52, K_BROWN);
+        ic_line(K_INK, 20, 26, 12, 26, 1);
+        ic_shape(3, P(27, 1, 40, 4, 27, 8), K_RED);
+        break;
+    case IC_FOLDER: /* a folder with coloured tabs and papers */
+        if (s) {
+            ic_fill(8, 10, 30, 22, K_RED);
+            ic_rect(4, 20, 56, 56, K_GREY_L);
+            break;
+        }
+        ic_shape(4, P(13, 17, 43, 4, 50, 18, 20, 31), K_PAPER);
+        ic_line(K_BLUE, 32, 43, 9, 46, 14);
+        ic_fill(8, 14, 21, 23, K_RED);
+        ic_fill(21, 14, 34, 23, K_MAGENTA);
+        ic_fill(34, 14, 48, 23, K_GREEN);
+        ic_outline(4, P(8, 14, 48, 14, 48, 23, 8, 23));
+        ic_rect(4, 23, 56, 58, K_GREY_L);
+        ic_lines(K_WHITE, 16, 3, P(7, 55, 7, 26, 53, 26));
+        ic_rect(21, 32, 39, 43, K_PAPER);
+        ic_fill(22, 33, 38, 38, K_RED);
+        break;
+    case IC_PALETTE: /* a painter's palette with dabs of colour */
+        if (s) {
+            ic_shape(6, P(18, 6, 46, 6, 62, 32, 46, 58, 18, 58, 2, 32), K_TAN);
+            ic_line(K_RED, 96, 24, 24, 24, 24);
+            ic_line(K_BLUE, 96, 42, 36, 42, 36);
+            break;
+        }
+        ic_shape(8, P(16, 9, 42, 5, 58, 17, 61, 36, 49, 53, 24, 57, 7, 45, 5, 24), K_TAN);
+        /* Dabs: dots of wide lines (round ends), which show in every look. */
+        ic_line(K_RED, 88, 22, 22, 22, 22);
+        ic_line(K_YELLOW, 88, 37, 16, 37, 16);
+        ic_line(K_BLUE, 88, 50, 25, 50, 25);
+        ic_line(K_GREEN, 88, 48, 41, 48, 41);
+        ic_line(K_MAGENTA, 88, 34, 45, 34, 45);
+        ic_line(K_GREY_D, 88, 19, 39, 19, 39);
+        break;
+    case IC_SPARKS: /* a burst: two squares and a hot middle */
+        ic_shape(4, P(32, 2, 62, 32, 32, 62, 2, 32), K_ORANGE);
+        ic_fill(14, 14, 50, 50, K_YELLOW);
+        ic_poly(4, P(32, 22, 42, 32, 32, 42, 22, 32), K_PAPER, 0);
+        break;
+    case IC_SKETCH: /* a page and a pencil */
+        ic_rect(8, 6, 44, 56, K_PAPER);
+        ic_poly(4, P(25, 50, 49, 22, 56, 28, 32, 56), K_YELLOW, 0);
+        ic_lines(K_INK, 16, 3, P(25, 50, 20, 61, 32, 56));
+        break;
+    case IC_HOLO: /* a cube of light */
+        ic_poly(4, P(32, 4, 54, 15, 32, 26, 10, 15), K_TEAL_L, 0);
+        ic_poly(4, P(10, 15, 32, 26, 32, 52, 10, 41), K_TEAL, 0);
+        ic_poly(4, P(32, 26, 54, 15, 54, 41, 32, 52), K_SLATE, 0);
+        ic_outline(6, P(32, 4, 54, 15, 54, 41, 32, 52, 10, 41, 10, 15));
+        break;
+    case IC_REPORTS: /* a page with a bar chart */
+        ic_rect(10, 6, 54, 58, K_PAPER);
+        ic_fill(16, 34, 28, 52, K_RED);
+        ic_fill(34, 16, 46, 52, K_BLUE);
+        break;
+    case IC_SHIP: /* a wedge of a ship and its canopy */
+        ic_shape(4, P(32, 6, 60, 46, 32, 56, 4, 46), K_GREY_L);
+        ic_poly(4, P(32, 18, 38, 32, 32, 38, 26, 32), K_SKY, 0);
+        break;
+    case IC_FISH: /* a fish */
+        ic_poly(3, P(14, 32, 2, 18, 2, 46), K_ORANGE, 0);
+        ic_shape(6, P(22, 18, 44, 18, 58, 32, 44, 46, 22, 46, 12, 32), K_ORANGE);
+        ic_line(K_INK, 40, 44, 28, 44, 28);
+        break;
+    case IC_MAIL: /* an envelope */
+        ic_rect(4, 14, 60, 52, K_PAPER);
+        ic_lines(K_INK, 16, 3, P(8, 18, 32, 36, 56, 18));
+        break;
+    case IC_HELLO: /* a speech bubble */
+        ic_poly(3, P(15, 38, 30, 38, 10, 58), K_PAPER, 0);
+        ic_rect(4, 6, 60, 42, K_PAPER);
+        ic_line(K_BLUE, 24, 22, 24, 42, 24);
+        break;
+    case IC_NOTE: /* a note */
+        ic_fill(34, 6, 40, 46, K_INK);
+        ic_poly(4, P(40, 6, 54, 14, 54, 22, 40, 14), K_INK, 0);
+        ic_shape(4, P(18, 40, 40, 38, 38, 54, 16, 56), K_BLUE);
+        break;
+    case IC_WINDOW: /* a window with a title bar */
+        ic_rect(4, 8, 60, 56, K_PAPER);
+        ic_fill(5, 9, 59, 20, K_TEAL);
+        break;
+    case IC_DISK: /* a floppy disk */
+        ic_rect(8, 6, 56, 58, K_SLATE);
+        ic_fill(20, 7, 44, 22, K_GREY_L);
+        ic_fill(14, 32, 50, 57, K_PAPER);
+        break;
+    case IC_TRASH: /* a trash can and its lid */
+        ic_shape(4, P(14, 16, 50, 16, 46, 60, 18, 60), K_GREY_L);
+        ic_fill(9, 9, 55, 17, K_GREY);
         break;
     }
 }
 
-static uint8_t clock_min = 0xFF;
+/* The picture of a program, by its image's title. */
+static uint8_t icon_of_title(const uint8_t *t)
+{
+    static const char *const names[] = { "reader", "soft-reader", "sheet", "lowbell", "stillwind", "sparks", "sketch",
+                                         "holo", "reports", "arcelite", "reef", "fetch", "hello", "tune" };
+    static const uint8_t ics[] = { IC_NEWS, IC_BOOK, IC_SHEET, IC_BELL, IC_TOWER, IC_SPARKS, IC_SKETCH,
+                                   IC_HOLO, IC_REPORTS, IC_SHIP, IC_FISH, IC_MAIL, IC_HELLO, IC_NOTE };
+    static const uint8_t lens[] = { 6, 11, 5, 7, 9, 6, 6, 4, 7, 8, 4, 5, 5, 4 };
+    uint32_t n = title_len(t);
+    for (uint8_t i = 0; i < sizeof ics; i++)
+        if (lens[i] == n && names[i][0] == t[0] && !memcmp(names[i], t, n))
+            return ics[i];
+    return IC_WINDOW;
+}
 
-static void draw_panel(void)
+static const uint8_t launcher_icon[LAUNCHERS] = { IC_HELP, IC_NEWS, IC_BOOK, IC_SHEET, IC_BELL, IC_TOWER, IC_FOLDER, IC_PALETTE };
+
+static uint8_t clock_min = 0xFF;
+/* Where the launchers and the clock start in the panel's part of the 3D
+ * list: a button held or let go draws again from the launchers, a new
+ * minute only the clock. */
+static uint16_t launch_off, clock_off;
+static v3n launch_n, clock_n;
+
+static void draw_clock(void)
 {
     const palette *p = &palettes[pal];
-    box(panel_r, 0, -6, 3, p->bg, 0);
-    uint8_t well[3];
-    shade(well, p->bg, 230);
-    /* The clock: a dial and two hands. */
-    box(clock_r, -6, -15, 3, p->bg, 1);
+    /* The clock: an octagonal dial, its marks and two hands. */
+    ic_setup((clock_r.x + 4) * 16, (clock_r.y + 8) * 16, 64, -6);
+    ic_small = 0;
+    ic_z = -12;
+    uint8_t dial[3];
+    shade(dial, p->bg, 200);
+    ic_shape(8, P(21, 0, 51, 0, 72, 21, 72, 51, 51, 72, 21, 72, 0, 51, 0, 21), dial);
     uint32_t t = terse_time();
     uint32_t m = t / 60 % 60, hr = t / 3600 % 12;
-    int16_t cx = clock_r.x + 22, cy = clock_r.y + 26, z = -15;
-    v3_colour(30, 34, 44, 255);
-    v3_width(16);
-    for (uint8_t k = 0; k < 12; k += 3) {
-        static const int8_t dx[4] = { 0, 1, 0, -1 }, dy[4] = { -1, 0, 1, 0 };
-        line3(cx + dx[k / 3] * 14, cy + dy[k / 3] * 14, cx + dx[k / 3] * 17, cy + dy[k / 3] * 17, z);
-    }
-    /* Hands: sines from a table of 15 steps of 6 degrees (x 64). */
+    int16_t cx = clock_r.x + 22, cy = clock_r.y + 26, z = ic_z;
+    /* Sines from a table of 15 steps of 6 degrees (x 64). */
     static const int8_t sin6[16] = { 0, 7, 13, 20, 26, 32, 38, 43, 48, 52, 55, 58, 61, 63, 64, 64 };
+    int16_t ux[60 / 5], uy[60 / 5];
+    for (uint8_t k = 0; k < 12; k++) {
+        uint8_t q = k / 3, f = k % 3 * 5;
+        int16_t s = sin6[f], c = sin6[15 - f];
+        ux[k] = q == 0 ? s : q == 1 ? c : q == 2 ? -s : -c;
+        uy[k] = q == 0 ? -c : q == 1 ? s : q == 2 ? c : -s;
+    }
+    colour3(K_WHITE);
+    for (uint8_t k = 0; k < 12; k++) {
+        uint8_t big = k % 3 == 0;
+        v3_width(big ? 24 : 20);
+        int16_t r0 = big ? 12 : 14;
+        line3(cx + ux[k] * r0 / 64, cy + uy[k] * r0 / 64, cx + ux[k] * 15 / 64, cy + uy[k] * 15 / 64, z);
+    }
+    /* The hands, light on the dial as CDE's. */
+    v3_colour(204, 240, 248, 255);
     for (uint8_t k = 0; k < 2; k++) {
         uint32_t a = k ? m : hr * 5 + m / 12; /* in minutes of the dial, 0-59 */
         uint8_t q = a / 15, f = a % 15;
         int16_t s = sin6[f], c = sin6[15 - f];
         int16_t x = q == 0 ? s : q == 1 ? c : q == 2 ? -s : -c;
         int16_t y = q == 0 ? -c : q == 1 ? s : q == 2 ? c : -s;
-        int16_t len = k ? 15 : 10;
-        v3_width(k ? 20 : 32);
-        line3(cx, cy, cx + x * len / 64, cy + y * len / 64, z);
+        int16_t len = k ? 13 : 9;
+        v3_width(k ? 24 : 36);
+        line3(cx, cy, cx + x * len / 64, cy + y * len / 64, z - 1);
     }
     clock_min = m;
-    /* The date. */
-    box(date_r, -6, -15, 3, well, 0);
-    for (uint8_t i = 0; i < LAUNCHERS; i++) {
-        rect r = launcher_rect(i);
-        uint8_t down = pressed_launcher == i;
-        box(r, -6, down ? -9 : -15, 3, p->bg, down);
-        icon_lines(i, r, down ? -9 : -15);
+}
+
+/* The front panel from `part` on: 0 all of it, 1 the launchers and the
+ * clock, 2 the clock. */
+static void draw_panel(uint8_t part)
+{
+    const palette *p = &palettes[pal];
+    if (part == 0) {
+        box(panel_r, 0, -6, 3, p->bg, 0);
+        for (uint8_t d = 0; d < DRAWERS; d++) {
+            rect r = tab_rect(d);
+            box(r, -6, -12, 2, p->bg, 0);
+            /* An arrow up. */
+            v3_colour(30, 34, 44, 255);
+            v3_width(20);
+            line3(r.x + 12, r.y + 7, r.x + 18, r.y + 3, -12);
+            line3(r.x + 18, r.y + 3, r.x + 24, r.y + 7, -12);
+        }
+        /* The date: a calendar's page on its rings, the corner turned. */
+        ic_setup((date_r.x + 3) * 16, (date_r.y + 4) * 16, 64, -6);
+        ic_small = 0;
+        ic_z = -16;
+        ic_shadow_rect(0, 8, 72, 92);
+        ic_rect(0, 8, 72, 92, K_GREY_L);
+        ic_lines(K_WHITE, 16, 3, P(3, 89, 3, 11, 69, 11));
+        ic_shape(3, P(58, 92, 72, 78, 72, 92), K_WHITE);
+        ic_rect(14, 2, 20, 13, K_GREY_D);
+        ic_rect(52, 2, 58, 13, K_GREY_D);
+        launch_off = v3_ptr - v3buf;
+        launch_n = nk;
     }
-    for (uint8_t d = 0; d < DRAWERS; d++) {
-        rect r = tab_rect(d);
-        box(r, -6, -12, 2, p->bg, 0);
-        /* An arrow up. */
-        v3_colour(30, 34, 44, 255);
-        v3_width(20);
-        line3(r.x + 12, r.y + 7, r.x + 18, r.y + 3, -12);
-        line3(r.x + 18, r.y + 3, r.x + 24, r.y + 7, -12);
+    if (part <= 1) {
+        for (uint8_t i = 0; i < LAUNCHERS; i++) {
+            rect r = launcher_rect(i);
+            uint8_t down = pressed_launcher == i;
+            int16_t zc = down ? -9 : -6;
+            if (down) /* CDE's launchers are flat: pressed, sunk */
+                box(r, -6, zc, 3, p->bg, 1);
+            icon(launcher_icon[i], r.x + 6, r.y + 9, 32, zc);
+        }
+        clock_off = v3_ptr - v3buf;
+        clock_n = nk;
     }
+    draw_clock();
 }
 
 /* The workspace buttons: drawn with every full drawing (not kept with
@@ -1111,6 +1514,24 @@ static void close_popup(void)
         mach_focus(focus);
 }
 
+/* The picture beside a drawer's item. */
+static uint8_t item_icon(uint8_t i)
+{
+    switch (item_act[i]) {
+    case A_MANUAL: return IC_HELP;
+    case A_PROG: return icon_of_title(prog_title[item_arg[i]]);
+    case A_FEED: return IC_WINDOW;
+    case A_AUTO: case A_SAVE: return IC_DISK;
+    case A_STYLE: return IC_PALETTE;
+    case A_SESSION: return IC_FOLDER;
+    case A_DISCARD: return IC_TRASH;
+    }
+    /* No session kept: its items, greyed, keep their pictures. */
+    if (pop_for == D_SESSION && item_len[i])
+        return item_text[i][0] == 'R' ? IC_FOLDER : item_text[i][0] == 'D' ? IC_TRASH : IC_NONE;
+    return IC_NONE;
+}
+
 static void draw_popup(void)
 {
     const palette *p = &palettes[pal];
@@ -1131,6 +1552,15 @@ static void draw_popup(void)
     if (pop_sel < pop_n && item_act[pop_sel] != A_NONE) {
         rect s = { popup_r.x + 6, pop_row_of(pop_sel) * 16, popup_r.w - 12, 16 };
         box(s, zb - 24, zb - 30, 1, p->act, 0);
+    }
+    /* The items' pictures, last in the list: while the list's caps
+     * leave room for one (many windows open take most of it). */
+    if (pop == POP_DRAWER) {
+        for (uint8_t i = 0; i < pop_n; i++) {
+            if (nk.f + 3 > 250 || (uint32_t)(nk.f + 3) * (nk.s + 9) > 120000 || v3_limit - v3_ptr < 400)
+                break;
+            icon(item_icon(i), popup_r.x + 10, pop_row_of(i) * 16 + 1, 14, zb - 32);
+        }
     }
     if (pop == POP_STYLE) {
         /* Swatches beside the palettes. */
@@ -1164,7 +1594,7 @@ static void popup_text(void)
     }
     for (uint8_t i = 0; i < pop_n; i++) {
         uint8_t fg = i == pop_sel && item_act[i] != A_NONE ? C_ACTIVE_INK : item_act[i] == A_NONE && pop_for != 0xFF ? C_DIM : C_INK;
-        uint8_t col = c0;
+        uint8_t col = pop == POP_DRAWER ? c0 + 2 : c0; /* after the item's picture */
         /* The current palette and backdrop are marked. */
         if ((item_act[i] == A_PALETTE && item_arg[i] == pal) || (item_act[i] == A_BACKDROP && item_arg[i] == backdrop))
             cells[pop_row_of(i) * 80 + c0 - 1] = cell(full_text ? 0x2713 : '*', fg);
@@ -1229,6 +1659,7 @@ static void draw_backdrop(void)
  * shows changes (the palette, the workspace, a button held, the minute). */
 static uint32_t panel_key = 0xFFFFFFFF;
 static uint16_t panel_len;
+static v3n panel_n;
 #define PANEL_ROW 26
 
 /* The top window's text is kept apart, in top_cells, and written over
@@ -1239,6 +1670,7 @@ static uint16_t panel_len;
 static uint8_t only_top;
 static uint8_t base_top;            /* the top window the base was made under (0: none kept) */
 static uint16_t base_len;
+static v3n base_n;
 
 /* The top window's text (window_text into top_cells), written over the
  * cells already written. */
@@ -1266,6 +1698,7 @@ static void draw_all(void)
     if (only_top && !panel && top && top == base_top) {
         v3_begin(v3buf, sizeof v3buf - 1);
         v3_ptr = v3buf + base_len;
+        nk = base_n;
         uint8_t level = 0;
         for (uint8_t i = 0; i < zn; i++)
             level += open_here(zord[i]) && zord[i] != top;
@@ -1289,12 +1722,17 @@ static void draw_all(void)
     }
     v3_begin(v3buf, sizeof v3buf - 1);
     if (panel) {
-        draw_panel();
+        uint8_t part = (key ^ panel_key) & 0xFF ? 0 : (key ^ panel_key) & 0xFF00 ? 1 : 2;
+        v3_ptr = v3buf + (part == 0 ? 0 : part == 1 ? launch_off : clock_off);
+        nk = part == 0 ? (v3n){ 0, 0 } : part == 1 ? launch_n : clock_n;
+        draw_panel(part);
         panel_text();
         panel_len = v3_ptr - v3buf;
+        panel_n = nk;
         panel_key = key;
     } else {
         v3_ptr = v3buf + panel_len;
+        nk = panel_n;
     }
     draw_ws();
     /* Then the icons, the windows in the stacking order and any popup. */
@@ -1311,6 +1749,7 @@ static void draw_all(void)
         if (h == top) {
             /* What is below the top window, kept for drags. */
             base_len = v3_ptr - v3buf;
+            base_n = nk;
             base_top = top;
         }
         draw_window(h, level++);
@@ -2017,7 +2456,7 @@ static void drawer(uint8_t d)
         item_s(sess_n ? A_DISCARD : A_NONE, 0, "Discard session");
     }
     rect t = tab_rect(d);
-    layout_popup(t.x - 16, 25, 0, 22);
+    layout_popup(t.x - 16, 25, 0, 24);
     open_popup(POP_DRAWER);
 }
 
