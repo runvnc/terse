@@ -36,7 +36,11 @@ fn drive(dir: &Path, script: &str, renderer: &str, size: &str) -> Output {
         .arg("--drive")
         .arg(&s)
         .args(["--renderer", renderer, "--size", size, "--consent", "deny"])
-        // gpu runs on llvmpipe here: the host's slow-frame rule is about the host; the software passes keep it on.
+        // The host's slow-frame rule is about the host, not the desktop: a
+        // debug build drawing the 3D fill and shadows (gpu: on llvmpipe)
+        // makes frames late, and the rule's notice and shedding would
+        // change the pictures `expect idle` watches. Late frames are
+        // checked by hand with a release build (above).
         .args(["--perf-rule", "off", "--no-shed"])
         .env("XDG_CACHE_HOME", dir.join("cache"))
         .env("XDG_CONFIG_HOME", dir.join("xdg-config"))

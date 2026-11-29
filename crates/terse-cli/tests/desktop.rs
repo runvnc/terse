@@ -144,10 +144,12 @@ fn windows_stack_and_raise() {
     assert_eq!(d.stack(), [1, 2, 3], "the newest on top");
     assert_eq!(d.system.focus(), 3);
     assert_eq!((d.rect(1), d.frame(1)), ((28, 34, 320, 240), (24, 10, 328, 268)));
-    assert_eq!((d.rect(2), d.frame(2)), ((64, 50, 320, 240), (60, 26, 328, 268)));
-    assert_eq!((d.rect(3), d.frame(3)), ((100, 66, 320, 240), (96, 42, 328, 268)));
-    // The titles on the title bars, the top one's whole.
-    assert!(d.text().lines().nth(3).unwrap().contains("soft-reader"), "{}", d.text());
+    assert_eq!((d.rect(2), d.frame(2)), ((64, 66, 320, 240), (60, 42, 328, 268)));
+    assert_eq!((d.rect(3), d.frame(3)), ((100, 98, 320, 240), (96, 74, 328, 268)));
+    // The titles on the title bars, each on its own row.
+    for (row, title) in [(1, "reader"), (3, "sheet"), (5, "soft-reader")] {
+        assert!(d.text().lines().nth(row).unwrap().contains(title), "{}", d.text());
+    }
     // A click on what shows of the reader's picture raises it.
     d.run(3);
     assert_eq!(d.stack(), [2, 3, 1]);
@@ -194,7 +196,7 @@ fn workspaces() {
     assert_eq!(d.system.focus(), 0);
     d.run(30);
     assert_eq!(d.title(4), "reader");
-    assert_eq!(d.frame(4), (132, 58, 328, 268), "a new window on workspace Two, cascaded");
+    assert_eq!(d.frame(4), (132, 106, 328, 268), "a new window on workspace Two, cascaded");
     d.run(10);
     assert_eq!(d.rect(4), (0, 0, 0, 0), "back on One");
     assert_eq!(d.stack().last(), Some(&3));
@@ -225,16 +227,16 @@ fn window_keys() {
 /// sends a window to another workspace; the close button stops it.
 #[test]
 fn maximise_menu_close() {
-    let script = three() + "100 click 250 50\n101 click 250 50\n";
+    let script = three() + "100 click 250 82\n101 click 250 82\n";
     let mut d = Desk::new(&script, None);
     d.run(103);
     assert_eq!(d.frame(3), (70, 10, 500, 397), "maximised");
     assert_eq!(d.rect(3), (74, 34, 492, 369));
     let mut d = Desk::new(&(script + "110 click 250 15\n111 click 250 15\n"), None);
     d.run(113);
-    assert_eq!(d.frame(3), (96, 42, 328, 268), "restored");
+    assert_eq!(d.frame(3), (96, 74, 328, 268), "restored");
     // The menu: its first item under the button, "To workspace Two" the sixth.
-    let (mx, my) = (96 + 4 + 1 + 9, 42 + 4 + 1 + 9);
+    let (mx, my) = (96 + 4 + 1 + 9, 74 + 4 + 1 + 9);
     let menu_row = (my + 9 + 15) / 16 + 1;
     let item = |n: u16| (mx + 20, (menu_row + n) * 16 + 8);
     let (ix, iy) = item(5);
@@ -247,7 +249,7 @@ fn maximise_menu_close() {
     assert_eq!(d.dev().shell_frame().w, 0);
     assert_eq!(d.system.focus(), 2);
     // Close: the last title button.
-    let (cx, cy) = (96 + 328 - 4 - 1 - 19 + 9, 42 + 4 + 1 + 9);
+    let (cx, cy) = (96 + 328 - 4 - 1 - 19 + 9, 74 + 4 + 1 + 9);
     let mut d = Desk::new(&(three() + &format!("100 click {cx} {cy}\n")), None);
     d.run(103);
     assert_eq!(d.system.state(3), state::NONE);

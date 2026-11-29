@@ -349,12 +349,13 @@ static void new_window(uint8_t h)
     window *w = &win[h];
     if (w->known)
         return;
-    uint8_t k = cascade++ % 6;
+    /* Cascaded two rows apart: each title stays on a row of its own. */
+    uint8_t k = cascade++ % 5;
     w->ws = cur_ws;
     w->min = w->max = 0;
     w->pw = DEF_PW;
     w->x = 24 + 36 * k;
-    w->y = 10 + 16 * k;
+    w->y = 10 + 32 * k;
     w->ix = 640 - (IW + 8) * (1 + (h - 1) / 5);
     w->iy = 10 + 80 * ((h - 1) % 5);
     w->known = 1;
@@ -405,6 +406,10 @@ static void place_all(void)
 /* --- Drawing: cells ------------------------------------------------------ */
 
 static uint32_t cells[80 * 30];
+/* The top window's text, apart (draw_all): the cells under its frame. */
+static uint32_t top_cells[80 * 30];
+/* Where the text is written: cells, or top_cells for the top window. */
+static uint32_t *tgt = cells;
 static uint32_t cell(uint16_t ch, uint8_t fg) { return ch | (uint32_t)fg << 16 | (uint32_t)C_BACK << 24; }
 
 static uint16_t utf8_next(const uint8_t **p)
@@ -435,9 +440,10 @@ static void clear_cells(rect r)
         c1 = 80;
     if (r1 > 30)
         r1 = 30;
+    uint32_t blank = cell(' ', C_INK);
     for (int16_t y = r0 < 0 ? 0 : r0; y < r1; y++)
-        for (int16_t x = c0; x < c1; x++)
-            cells[y * 80 + x] = cell(' ', C_INK);
+        for (uint32_t *c = tgt + y * 80 + c0, *e = tgt + y * 80 + c1; c < e; c++)
+            *c = blank;
 }
 
 /* Writes UTF-8 `s` (at most n bytes, or to a 0) at a cell, cut at column
@@ -455,7 +461,7 @@ static uint8_t text_at(int16_t col, int16_t row, int16_t end, const uint8_t *s, 
         if (c >= 0x1100 && term_is_wide(c))
             c = '?';
         if (col >= 0)
-            cells[row * 80 + col] = cell(c, fg);
+            tgt[row * 80 + col] = cell(c, fg);
         col++;
         k++;
     }
@@ -487,7 +493,7 @@ static void text_centred(int16_t x0, int16_t x1, int16_t row, const uint8_t *s, 
     int16_t room = c1 - c0, col = c0 + (k < (uint32_t)room ? (room - (int16_t)k) / 2 : 0);
     if (k > (uint32_t)room && room > 1) {
         text_at(col, row, c1 - 1, s, n, fg);
-        cells[row * 80 + c1 - 1] = cell(0x2026, fg);
+        tgt[row * 80 + c1 - 1] = cell(0x2026, fg);
         return;
     }
     text_at(col, row, c1, s, n, fg);
@@ -892,6 +898,52 @@ static void draw_window(uint8_t h, uint8_t level)
     }
 }
 
+/* The widest part of the title bar's row from *x0 to *x1 that the
+ * windows above h leave uncovered (in whole cells, as their text covers
+ * it), so that a title partly under another window is centred where it
+ * can be read. */
+static void title_span(uint8_t h, int16_t row, int16_t *x0, int16_t *x1)
+{
+    int16_t a[MACH_MAX + 2], b[MACH_MAX + 2];
+    uint8_t n = 1, i = 0;
+    a[0] = *x0;
+    b[0] = *x1;
+    while (i < zn && zord[i] != h)
+        i++;
+    for (i++; i < zn; i++) {
+        uint8_t g = zord[i];
+        if (!open_here(g))
+            continue;
+        rect o = frame_of(g);
+        if (row < o.y / 16 || row >= (o.y + o.h + 15) / 16)
+            continue;
+        int16_t c0 = o.x / 8 * 8, c1 = (o.x + o.w + 7) / 8 * 8;
+        uint8_t m = n;
+        for (uint8_t k = 0; k < m; k++) {
+            if (c1 <= a[k] || c0 >= b[k])
+                continue;
+            if (c0 > a[k] && c1 < b[k] && n < MACH_MAX + 2) {
+                a[n] = c1; /* split: the right part goes at the end */
+                b[n++] = b[k];
+                b[k] = c0;
+            } else if (c0 > a[k]) {
+                b[k] = c0;
+            } else if (c1 < b[k]) {
+                a[k] = c1;
+            } else {
+                b[k] = a[k]; /* all covered */
+            }
+        }
+    }
+    int16_t best = -1;
+    for (uint8_t k = 0; k < n; k++)
+        if (b[k] - a[k] > best) {
+            best = b[k] - a[k];
+            *x0 = a[k];
+            *x1 = b[k];
+        }
+}
+
 static void window_text(uint8_t h)
 {
     rect f = frame_of(h), pic = picture_of(h);
@@ -913,7 +965,10 @@ static void window_text(uint8_t h)
     const char *suffix = s == MACH_PAUSED ? " (paused)" : s == MACH_EXITED ? " (exited)" : s == MACH_FAULTED ? " (faulted)" : "";
     while (*suffix)
         t[n++] = (uint8_t)*suffix++;
-    text_centred(tb.x, tb.x + tb.w, (tb.y + 2) / 16, t, n, fg);
+    int16_t x0 = tb.x, x1 = tb.x + tb.w;
+    title_span(h, (tb.y + 2) / 16, &x0, &x1);
+    if (x1 - x0 >= 24) /* a sliver: no title */
+        text_centred(x0, x1, (tb.y + 2) / 16, t, n, fg);
     if (has_picture(h))
         return;
     /* Words where the picture would be. */
@@ -1171,14 +1226,31 @@ static uint32_t panel_key = 0xFFFFFFFF;
 static uint16_t panel_len;
 #define PANEL_ROW 26
 
-/* While a drag moves or resizes the top window and nothing else changes,
- * everything below it (the panel, icons, the other windows: their list
- * and their text) is kept from the last full drawing and only the top
- * window is drawn again. */
+/* The top window's text is kept apart, in top_cells, and written over
+ * the rest row by row. While a drag moves or resizes the top window and
+ * nothing else changes, everything below it (the panel, icons, the other
+ * windows: their list and their text) is kept from the last full drawing
+ * and only the top window is drawn again. */
 static uint8_t only_top;
 static uint8_t base_top;            /* the top window the base was made under (0: none kept) */
 static uint16_t base_len;
-static uint32_t base_cells[PANEL_ROW * 80];
+
+/* The top window's text (window_text into top_cells), written over the
+ * cells already written. */
+static void top_text(uint8_t h)
+{
+    rect f = frame_of(h);
+    tgt = top_cells;
+    window_text(h);
+    tgt = cells;
+    int16_t c0 = f.x < 0 ? 0 : f.x / 8, c1 = (f.x + f.w + 7) / 8, r0 = f.y < 0 ? 0 : f.y / 16, r1 = (f.y + f.h + 15) / 16;
+    if (c1 > 80)
+        c1 = 80;
+    if (r1 > PANEL_ROW)
+        r1 = PANEL_ROW;
+    for (int16_t y = r0; y < r1 && c1 > c0; y++)
+        term_cells_write(y * 80 + c0, top_cells + y * 80 + c0, c1 - c0);
+}
 
 static void draw_all(void)
 {
@@ -1187,27 +1259,29 @@ static void draw_all(void)
     uint16_t rows = panel ? 30 : PANEL_ROW;
     uint8_t top = pop ? 0 : top_here();
     if (only_top && !panel && top && top == base_top) {
-        for (uint32_t *c = cells, *b = base_cells, *e = cells + PANEL_ROW * 80; c < e; c++, b++)
-            *c = *b;
         v3_begin(v3buf, sizeof v3buf - 1);
         v3_ptr = v3buf + base_len;
         uint8_t level = 0;
         for (uint8_t i = 0; i < zn; i++)
             level += open_here(zord[i]) && zord[i] != top;
         draw_window(top, level);
-        window_text(top);
         v3_limit++;
         v3_end();
         v3_submit_list(v3buf);
         term_cells_write(0, cells, PANEL_ROW * 80);
+        top_text(top);
         draw_dirty = only_top = 0;
         return;
     }
     only_top = 0;
     base_top = 0;
     uint32_t blank = cell(' ', C_INK);
-    for (uint32_t *c = cells, *e = cells + rows * 80; c < e; c++)
-        *c = blank;
+    for (uint32_t *c = cells, *e = cells + rows * 80; c < e; c += 4) {
+        c[0] = blank;
+        c[1] = blank;
+        c[2] = blank;
+        c[3] = blank;
+    }
     v3_begin(v3buf, sizeof v3buf - 1);
     if (panel) {
         draw_panel();
@@ -1232,12 +1306,11 @@ static void draw_all(void)
         if (h == top) {
             /* What is below the top window, kept for drags. */
             base_len = v3_ptr - v3buf;
-            for (uint32_t *c = cells, *b = base_cells, *e = cells + PANEL_ROW * 80; c < e; c++, b++)
-                *b = *c;
             base_top = top;
         }
         draw_window(h, level++);
-        window_text(h);
+        if (h != top)
+            window_text(h);
     }
     if (pop) {
         draw_popup();
@@ -1247,6 +1320,8 @@ static void draw_all(void)
     v3_end();
     v3_submit_list(v3buf);
     term_cells_write(0, cells, rows * 80);
+    if (top)
+        top_text(top);
     draw_dirty = 0;
 }
 
