@@ -4,8 +4,11 @@
 //! walkthrough of the story is one of them); the walkthrough again through
 //! `terse run --events`; the frame budget and the scene's ink over the
 //! walkthrough; the game without its optional devices (sound, saving);
-//! the same input gives the same run; story_data.h is what story.py makes
-//! of the story, and the image is up to date with it and lowbell.c.
+//! the same input gives the same run; story_data.h and the pictures'
+//! detail blobs are what story.py makes of the story, the image lists the
+//! blobs and is up to date with lowbell.c; the details are fetched through
+//! the content device and drawn over the pictures, and without them the
+//! pictures are drawn from their art alone.
 //!
 //! A transcript (format at the top of transcripts/walkthrough.txt) types
 //! commands and checks fragments of the replies, read from the engine's
@@ -33,7 +36,20 @@ static IMAGE_BYTES: std::sync::LazyLock<Vec<u8>> = std::sync::LazyLock::new(|| s
 fn image() -> Image {
     Image::parse(&IMAGE_BYTES).unwrap()
 }
-const RAM_PAGES: u8 = 6;
+const RAM_PAGES: u8 = 16;
+
+/// The pictures' details (blobs/detail-<name>-<hash>.bin): name, bytes.
+fn blobs() -> Vec<(String, Vec<u8>)> {
+    let mut v: Vec<(String, Vec<u8>)> = std::fs::read_dir(dir().join("blobs"))
+        .map(|d| d.map(|e| e.unwrap().path()).collect::<Vec<_>>())
+        .unwrap_or_default()
+        .into_iter()
+        .filter(|p| p.extension().is_some_and(|e| e == "bin"))
+        .map(|p| (p.file_name().unwrap().to_string_lossy().into_owned(), std::fs::read(&p).unwrap()))
+        .collect();
+    v.sort();
+    v
+}
 
 /// A game being played: the machine, a content service for its saved
 /// games, and what each frame used.
@@ -56,14 +72,26 @@ struct Game {
 
 impl Game {
     fn new(grants: Option<Grants>) -> Self {
+        Self::with_details(grants, true)
+    }
+
+    /// A game whose host holds the image's listed blobs (the pictures'
+    /// details), as a host that got the image from a relay does, or not.
+    fn with_details(grants: Option<Grants>, details: bool) -> Self {
         let dir = tempfile::tempdir().unwrap();
         let image = image();
         let m = match grants {
             Some(g) => Machine::with_grants(&image, g),
             None => Machine::new(&image),
         };
+        let store = BlobStore::open(dir.path().join("store"), None).unwrap();
+        if details {
+            for (_, b) in blobs() {
+                store.put(&b).unwrap();
+            }
+        }
         let content = m.has_device(4).then(|| {
-            let mut node = Node::new(BlobStore::open(dir.path().join("store"), None).unwrap(), None);
+            let mut node = Node::new(store, None);
             node.set_records(Records::in_data_dir(&dir.path().join("data")));
             ContentService::start(node)
         });
@@ -381,9 +409,9 @@ fn frames_stay_inside_the_budget_and_ink() {
         eprintln!("lowbell: {}; most ink {ink}", stats.describe());
         assert!(common::pct(stats.busiest) < 50.0, "busiest frame {} units", stats.busiest);
         assert!(common::pct(stats.median) < 15.0, "typical frame {} units", stats.median);
-        // The pictures are drawn to use 30 to 40% of the cap (beam and
-        // figures included), never near it.
-        assert!(ink < 230_400 * 2 / 5, "ink {ink}");
+        // The pictures with their details use the cap fully, but never
+        // past it less a margin (story.py checks each place's worst).
+        assert!(ink < 230_400 * 19 / 20, "ink {ink}");
         assert_eq!(g.spilled, 0);
     }
 }
@@ -436,7 +464,55 @@ fn image_is_up_to_date() {
             "programs/lowbell/story_data.h is out of date: run programs/lowbell/build.sh"
         );
     }
-    common::check_up_to_date(&IMAGE_BYTES, &[&format!("{NAME}/{NAME}.c")], true, NAME, RAM_PAGES, &[(2, 0), (3, 0), (4, 0x80), (6, 0x80)]);
+    // The image lists the details' blobs (SPEC §image.blobs), in file name
+    // order, after the program's own ROM; story.py made them.
+    if python {
+        let tmp = tempfile::tempdir().unwrap();
+        let o = std::process::Command::new("python3")
+            .arg(dir().join("story.py"))
+            .arg(dir().join("story"))
+            .arg("-o")
+            .arg(tmp.path().join("story_data.h"))
+            .output()
+            .unwrap();
+        assert!(o.status.success(), "story.py: {}", String::from_utf8_lossy(&o.stderr));
+        let mut fresh: Vec<(String, Vec<u8>)> = std::fs::read_dir(tmp.path().join("blobs"))
+            .unwrap()
+            .map(|e| e.unwrap().path())
+            .map(|p| (p.file_name().unwrap().to_string_lossy().into_owned(), std::fs::read(&p).unwrap()))
+            .collect();
+        fresh.sort();
+        assert!(fresh == blobs(), "programs/lowbell/blobs/ is out of date: run programs/lowbell/build.sh");
+    }
+    let img = image();
+    let listed: Vec<([u8; 32], u32)> = img.blob_list().iter().map(|b| (b.id, b.size)).collect();
+    let want: Vec<([u8; 32], u32)> = blobs().iter().map(|(_, b)| (terse_net::blob_id(b), b.len() as u32)).collect();
+    assert_eq!(listed, want, "the image's blob list is not the details': run programs/lowbell/build.sh");
+    let code = if listed.is_empty() { &img.rom[..] } else { &img.rom[..img.rom.len() - 4 - 36 * listed.len()] };
+    let without = Image::build(NAME, img.ram_pages, &img.devices.clone(), code);
+    common::check_up_to_date(&without, &[&format!("{NAME}/{NAME}.c")], true, NAME, RAM_PAGES, &[(2, 0), (3, 0), (4, 0x80), (6, 0x80)]);
+}
+
+/// The details come through the content device and are drawn over the
+/// pictures (the list of a place with one is larger); without them (a
+/// host that does not hold them, or no content device) the same places
+/// are drawn from their art alone, and the story plays the same.
+#[test]
+fn details_are_fetched_and_drawn() {
+    let text = std::fs::read_to_string(dir().join("transcripts/walkthrough.txt")).unwrap();
+    let mut with = Game::with_details(None, true);
+    let mut without = Game::with_details(None, false);
+    assert!(play("walkthrough.txt", &text, &mut with).is_empty());
+    assert!(play("walkthrough.txt", &text, &mut without).is_empty());
+    let mut more = 0;
+    for (place, w) in &with.per_room {
+        let wo = without.per_room.get(place).map(|v| v[2]).unwrap_or(0);
+        eprintln!("{place:28} list {} bytes with its detail, {wo} without", w[2]);
+        if w[2] > wo + 2000 {
+            more += 1;
+        }
+    }
+    assert!(more >= 3, "no place drew its detail");
 }
 
 /// story.py --check finds the mistakes a writer makes, each with its file
