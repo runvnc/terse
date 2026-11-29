@@ -1,11 +1,11 @@
 #!/usr/bin/env python3
 """story.py: the Low Bell story compiler and its tools (Python 3, standard
-library only). STORY.md describes the story format.
+library only; --draw's PNGs are drawn better with Pillow and numpy). STORY.md describes the story format.
 
     story.py [-o story_data.h] <story dir or files>       compile
     story.py --check <story>                              check only, print sizes
     story.py --draw <room|picture|object> [-o out.svg|out.png] [--flag F]...
-             [--hidden] [--beam X,Y] [--no-objects] <story>
+             [--hidden] [--beam X,Y] [--no-objects] [--paper] <story>
     story.py --import-svg drawing.svg [--layer NAME] [--colour C]
              [--scale S] [--offset X,Y]                   print art lines
     story.py --events transcript.txt [-o out.events]       transcript to a
@@ -573,6 +573,7 @@ class Layer:
         self.cond = None
         self.hidden = False
         self.faint = False
+        self.width = 16          # sixteenths: bold 24, fine 10
         self.reveal = None
         self.reveal_text = ''
         self.anchor = None
@@ -916,7 +917,7 @@ def p_layer(c, rest):
     w = c.where()
     t = tokens(rest, w)
     if not t:
-        D.error(w, 'layer <name> [colour C] [hidden] [faint] [reveal FLAG ["text"]] [at X Y] [flicker | drift DX DY FRAMES | blink ON OFF] [if CONDITION]')
+        D.error(w, 'layer <name> [colour C] [hidden] [faint] [bold | fine] [reveal FLAG ["text"]] [at X Y] [flicker | drift DX DY FRAMES | blink ON OFF] [if CONDITION]')
         return Layer('?', w)
     L = Layer(t[0], w)
     i = 1
@@ -930,6 +931,12 @@ def p_layer(c, rest):
             i += 1
         elif k == 'faint':
             L.faint = True
+            i += 1
+        elif k == 'bold':
+            L.width = 24
+            i += 1
+        elif k == 'fine':
+            L.width = 10
             i += 1
         elif k == 'reveal' and i + 1 < len(t):
             L.reveal = (t[i + 1], w)
@@ -958,7 +965,7 @@ def p_layer(c, rest):
             L.cond = (t[i + 1:], w)
             break
         else:
-            D.error(w, f'unexpected {k!r} in layer' + (closest(k, ['colour', 'hidden', 'faint', 'reveal', 'at', 'flicker', 'drift', 'blink', 'if']) if isinstance(k, str) else ''))
+            D.error(w, f'unexpected {k!r} in layer' + (closest(k, ['colour', 'hidden', 'faint', 'bold', 'fine', 'reveal', 'at', 'flicker', 'drift', 'blink', 'if']) if isinstance(k, str) else ''))
             i += 1
     for s in c.children:
         shape(L, s)
@@ -1947,13 +1954,21 @@ def emit(out_path, check_only=False, stats=False):
                 ax, ay = (min(xs) + max(xs)) / 2, (min(ys) + max(ys)) / 2
             else:
                 ax = ay = 0
-            ltype = (L_HIDDEN if L.hidden else L_NORMAL) | (4 if L.faint else 0)
+            if L.hidden and L.width != 16:
+                D.error(L.where, 'a hidden layer has its own width (bold and fine are for the rest)')
+            # A layer that is not hidden is stored as display-list commands
+            # (a Move and Lines a shape, in sixteenths), which the engine
+            # copies into the list as they are; a hidden one as points
+            # (3 bytes each), which it reads to clip, dash and remember.
+            listed = not L.hidden
+            ltype = (L_HIDDEN if L.hidden else L_NORMAL) | (4 if L.faint else 0) | (8 if L.width == 24 else 16 if L.width == 10 else 0) | (32 if listed else 0)
+            shape_bytes = sum(5 * max(2, min(255, len(pts))) if listed else 1 + 3 * min(255, len(pts)) for pts, w in L.shapes)
             an, a1, a2, a3, a4 = L.anim
             if an == A_DRIFT:
                 a3 = max(8, min(2000, a3)) // 8
             art_b.extend(bytes([ltype]) + bytes(L.colour) + bytes([an, a1 & 255, a2 & 255, a3 & 255, a4 & 255, reveal])
                          + text_ref(rtext) + pack_point(ax, ay) + struct.pack('<HHHH', cond, len(L.shapes), ST.hidden_count if L.hidden else 0,
-                                                                              sum(1 + 3 * min(255, len(pts)) for pts, w in L.shapes)))
+                                                                              shape_bytes))
             # The layer's box, in cells of 4 units (the engine skips a layer
             # whose box the beam misses, in a dark place); a figure's or a
             # drifting layer's box is the whole screen.
@@ -1977,11 +1992,15 @@ def emit(out_path, check_only=False, stats=False):
                 if len(pts) > 255:
                     D.error(w, 'a shape has more than 255 points; split it')
                     pts = pts[:255]
-                art_b.append(len(pts))
-                for (x, y) in pts:
-                    art_b.extend(pack_point(x, y))
+                if listed:
+                    for k, (x, y) in enumerate(pts if len(pts) > 1 else pts * 2):
+                        art_b.extend(struct.pack('<Bhh', 4 if k == 0 else 5, int(round(x * 16)), int(round(y * 16))))
+                else:
+                    art_b.append(len(pts))
+                    for (x, y) in pts:
+                        art_b.extend(pack_point(x, y))
                 npts += len(pts)
-                ink += shape_ink(pts)
+                ink += shape_ink(pts, L.width)
         if npts > MAX_ROOM_POINTS:
             D.error(where, f'{ident}: {npts} points; at most {MAX_ROOM_POINTS} in one picture')
         return off, ink
@@ -2003,7 +2022,10 @@ def emit(out_path, check_only=False, stats=False):
         pics.append(res[0])
         room_ink['picture ' + name] = res[1]
     # Worst ink per room: its art, the figures that start there, the beam.
-    beam_ink = shape_ink([(math.cos(a / 12 * math.pi * 2) * ST.beam + 320, math.sin(a / 12 * math.pi * 2) * ST.beam + 128) for a in range(13)]) * 2 + 2 * shape_ink([(320, 256), (320, 100)])
+    # The beam: its spot as four rings and its cone as nine rays (lowbell.c
+    # beam_draw), at the longest.
+    beam_ink = sum(shape_ink([(math.cos(a / 12 * math.pi * 2) * ST.beam * f + 320, math.sin(a / 12 * math.pi * 2) * ST.beam * f + 128) for a in range(13)])
+                   for f in (1, 0.75, 0.5, 0.1875)) + 9 * shape_ink([(320, 254), (0, 0)])
     frame_ink = shape_ink([(0, 0), (640, 0), (640, 256), (0, 256), (0, 0)])
     worst_room, worst = None, 0
     for r in ST.room_order:
@@ -2464,10 +2486,9 @@ def pack_point(x, y):
     return bytes([v & 255, (v >> 8) & 255, (v >> 16) & 255])
 
 
-def shape_ink(pts):
+def shape_ink(pts, w=16):
     """The ink of a polyline as the vector device counts it (SPEC
-    §vector.ink-cap), width 16 sixteenths, in square screen units."""
-    w = 16
+    §vector.ink-cap), w the width in sixteenths, in square screen units."""
     total = 0
     if len(pts) == 1:
         pts = pts * 2
@@ -2572,7 +2593,7 @@ def collect_draw(target, flags, hidden, beam, objects):
             if L.faint:
                 col = tuple(c // 3 for c in col)
             for pts, w in L.shapes:
-                out.append(([(x + ox, y + oy) for x, y in pts], col, style, L.hidden))
+                out.append(([(x + ox, y + oy) for x, y in pts], col, style, L.hidden, L.width))
     if target in ST.rooms:
         r = ST.rooms[target]
         if r.art:
@@ -2610,7 +2631,7 @@ def draw_svg(items, beam, path, dark):
         bx, by = beam
         s.append(f'<clipPath id="beam"><circle cx="{bx}" cy="{by}" r="{ST.beam}"/></clipPath>')
         s.append(f'<circle cx="{bx}" cy="{by}" r="{ST.beam}" fill="none" stroke="#554" stroke-width="0.7"/>')
-    for pts, col, style, hidden in items:
+    for pts, col, style, hidden, width in items:
         c = '#%02x%02x%02x' % col
         clip = ''
         if beam and (dark or (hidden and style == 'hidden')):
@@ -2620,15 +2641,107 @@ def draw_svg(items, beam, path, dark):
             s.append(f'<circle cx="{pts[0][0]:g}" cy="{pts[0][1]:g}" r="0.9" fill="{c}"{clip}/>')
         else:
             p = ' '.join(f'{x:g},{y:g}' for x, y in pts)
-            s.append(f'<polyline points="{p}" fill="none" stroke="{c}" stroke-width="1" stroke-linecap="round" stroke-linejoin="round"{dash}{clip}/>')
+            s.append(f'<polyline points="{p}" fill="none" stroke="{c}" stroke-width="{width / 16:g}" stroke-linecap="round" stroke-linejoin="round"{dash}{clip}/>')
     s.append('</svg>')
     with open(path, 'w', encoding='utf-8', newline='\n') as f:
         f.write('\n'.join(s) + '\n')
 
 
-def draw_png(items, beam, path, dark, scale=2):
+PAPER = (236, 228, 206)       # --paper: the paper
+PAPER_INK = (34, 28, 26)      # and the darkest ink
+
+
+def dashes(pts, on=5, off=3):
+    """A polyline cut into dashes (the engine's hidden lines: 5 on, 3 off)."""
+    out, cur, pos = [], [pts[0]], 0.0
+    for (x0, y0), (x1, y1) in zip(pts, pts[1:]):
+        d = math.hypot(x1 - x0, y1 - y0)
+        t = 0.0
+        while t < d:
+            ph = pos % (on + off)
+            step = min(d - t, (on - ph) if ph < on else (on + off - ph))
+            t2 = t + step
+            p = (x0 + (x1 - x0) * t2 / d, y0 + (y1 - y0) * t2 / d)
+            if ph < on:
+                cur.append(p)
+            else:
+                if len(cur) > 1:
+                    out.append(cur)
+                cur = [p]
+            pos += step
+            t = t2
+    if len(cur) > 1:
+        out.append(cur)
+    return out
+
+
+def draw_png(items, beam, path, dark, scale=3, paper=False):
+    """The picture as a PNG, `scale` pixels a unit: light lines on black as
+    the phosphor display shows them (light adds up), or with paper=True as
+    the pencil and engraving looks will: each line's brightness becomes the
+    darkness of its ink on light paper, the widths kept. Needs Pillow and
+    numpy; without them, the plain renderer (one pixel lines)."""
+    try:
+        import numpy as np
+        from PIL import Image, ImageDraw
+    except ImportError:
+        return draw_png_plain(items, beam, path, dark, paper=paper)
+    ss = 3                                     # supersampling
+    S = scale * ss
+    W, H = SCENE_W * S, SCENE_H * S
+    acc = np.zeros((H, W, 3), np.float32)
+    if beam:
+        yy, xx = np.mgrid[0:H, 0:W]
+        beam_mask = (((xx + 0.5) / S - beam[0]) ** 2 + ((yy + 0.5) / S - beam[1]) ** 2 <= ST.beam ** 2).astype(np.float32)
+    # Group the lines by colour, width and clipping; each group is drawn
+    # on its own mask (a group's own crossings do not add up).
+    groups = {}
+    for pts, col, style, hidden, width in items:
+        clip = bool(beam) and (dark or (hidden and style == 'hidden'))
+        if style == 'hidden':
+            width = 32 if beam else width
+            col = col if beam else tuple(c // 3 for c in col)
+        if style == 'revealed':
+            col = tuple(c // 3 for c in col)
+        polys = dashes(pts) if style in ('hidden', 'revealed') and len(pts) > 1 else [pts]
+        groups.setdefault((col, width, clip), []).extend(polys)
+    for (col, width, clip), polys in groups.items():
+        img = Image.new('L', (W, H), 0)
+        d = ImageDraw.Draw(img)
+        wpx = max(1, int(round(width / 16 * S * 0.7)))
+        r = wpx / 2
+        for pts in polys:
+            P = [(x * S, y * S) for x, y in pts]
+            if len(P) == 1 or all(p == P[0] for p in P):
+                d.ellipse([P[0][0] - r, P[0][1] - r, P[0][0] + r, P[0][1] + r], fill=255)
+                continue
+            d.line(P, fill=255, width=wpx, joint='curve')
+            for x, y in (P[0], P[-1]):
+                d.ellipse([x - r, y - r, x + r, y + r], fill=255)
+        m = np.asarray(img, np.float32) / 255.0
+        if clip:
+            m = m * beam_mask
+        if paper:
+            # Darkness from brightness (the brightest colours near black ink).
+            lum = (0.3 * col[0] + 0.55 * col[1] + 0.15 * col[2]) / 255.0
+            dk = min(1.0, lum * 1.25) ** 0.8
+            acc += (m * dk)[:, :, None]
+        else:
+            acc += m[:, :, None] * np.array(col, np.float32)
+    if paper:
+        dk = np.clip(acc, 0, 1)
+        paper_c = np.array(PAPER, np.float32)
+        ink_c = np.array(PAPER_INK, np.float32)
+        out = paper_c * (1 - dk) + ink_c * dk
+    else:
+        out = np.clip(acc, 0, 255)
+    img = Image.fromarray(out.astype(np.uint8), 'RGB').resize((SCENE_W * scale, SCENE_H * scale), Image.LANCZOS)
+    img.save(path)
+
+
+def draw_png_plain(items, beam, path, dark, scale=2, paper=False):
     W, H = SCENE_W * scale, SCENE_H * scale
-    buf = bytearray(W * H * 3)
+    buf = bytearray((PAPER if paper else (0, 0, 0)) * (W * H))
 
     def plot(x, y, col):
         if 0 <= x < W and 0 <= y < H:
@@ -2637,9 +2750,13 @@ def draw_png(items, beam, path, dark, scale=2):
                     return
             i = (y * W + x) * 3
             for k in range(3):
-                buf[i + k] = min(255, buf[i + k] + col[k])
+                if paper:
+                    lum = (0.3 * col[0] + 0.55 * col[1] + 0.15 * col[2]) / 255.0
+                    buf[i + k] = max(PAPER_INK[k], int(buf[i + k] - lum * (PAPER[k] - PAPER_INK[k])))
+                else:
+                    buf[i + k] = min(255, buf[i + k] + col[k])
     clip_needed = [False]
-    for pts, col, style, hidden in items:
+    for pts, col, style, hidden, width in items:
         clip_needed[0] = bool(beam) and (dark or (hidden and style == 'hidden'))
         if len(pts) == 1:
             pts = pts * 2
@@ -2896,6 +3013,7 @@ def main(argv):
     ap.add_argument('--hidden', action='store_true', help='with --draw: show hidden layers (dashed in SVG)')
     ap.add_argument('--beam', help='with --draw: the beam at X,Y (hidden layers and dark rooms seen through it)')
     ap.add_argument('--no-objects', action='store_true', help='with --draw: leave out the objects\' figures')
+    ap.add_argument('--paper', action='store_true', help='with --draw to a .png: dark lines on light paper, as the pencil and engraving looks will draw it (brightness becomes darkness)')
     ap.add_argument('--import-svg', metavar='FILE', help='print an SVG drawing as art lines')
     ap.add_argument('--layer', default='imported', help='with --import-svg: the layer name')
     ap.add_argument('--colour', default='white', help='with --import-svg: the layer colour')
@@ -2926,7 +3044,10 @@ def main(argv):
             beam = tuple(float(v) for v in a.beam.split(',')) if a.beam else None
             items, dark = collect_draw(a.draw, set(a.flag), a.hidden, beam, not a.no_objects)
             out = a.output or f'{a.draw}.svg'
-            (draw_png if out.endswith('.png') else draw_svg)(items, beam, out, dark)
+            if out.endswith('.png'):
+                draw_png(items, beam, out, dark, paper=a.paper)
+            else:
+                draw_svg(items, beam, out, dark)
             report_diag()
             print(f'{out}: {a.draw}, {len(items)} shapes', file=sys.stderr)
             return 0

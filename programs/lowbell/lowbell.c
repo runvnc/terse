@@ -138,6 +138,9 @@ enum { T_AT = 1, T_EVERY, T_WHEN, T_WHENEVER, T_TIMER, T_NOISE, T_ENTER, T_ATTIM
 /* Art. */
 #define LT_HIDDEN 1
 #define LT_FAINT 4
+#define LT_BOLD 8     /* drawn 1.5 units wide (width 24) */
+#define LT_FINE 16    /* drawn 0.625 units wide (width 10) */
+#define LT_LIST 32    /* its shapes are stored as list commands (Move, Line) */
 enum { AN_NONE, AN_FLICKER, AN_DRIFT, AN_BLINK };
 /* A layer's head: its kind, colour, animation, reveal, anchor, condition,
  * shape count, first hidden line, the length of its shapes in bytes (so
@@ -1400,6 +1403,48 @@ static const uint8_t *draw_shapes(const uint8_t *p, uint16_t n, int32_t ox, int3
     return p;
 }
 
+/* A listed layer's commands copied into the list as they are: the
+ * picture's lines cost a few instructions each instead of decoding,
+ * offsetting and writing every point. Only whole commands (5 bytes each)
+ * are copied; what does not fit ends the list there. */
+static void copy_list(const uint8_t *s, uint32_t n)
+{
+    if (vec_overflow)
+        return;
+    uint8_t *d = vec_ptr;
+    uint32_t room = (uint32_t)(vec_limit - d);
+    if (n > room) {
+        n = room - room % 5;
+        vec_overflow = 1;
+    }
+    const uint8_t *e = s + n;
+    while (((uintptr_t)s & 3) && s < e)
+        *d++ = *s++;
+    while (s + 8 <= e) {
+        uint32_t w = *(const uint32_t *)s, v = *(const uint32_t *)(s + 4);
+        d[0] = (uint8_t)w, d[1] = (uint8_t)(w >> 8), d[2] = (uint8_t)(w >> 16), d[3] = (uint8_t)(w >> 24);
+        d[4] = (uint8_t)v, d[5] = (uint8_t)(v >> 8), d[6] = (uint8_t)(v >> 16), d[7] = (uint8_t)(v >> 24);
+        d += 8, s += 8;
+    }
+    while (s < e)
+        *d++ = *s++;
+    vec_ptr = d;
+}
+
+/* A listed layer seen only in the beam (a dark place): its commands read
+ * back as points (half units), each line clipped to the beam. */
+static void draw_list_clipped(const uint8_t *p, uint16_t len, int32_t ox, int32_t oy, int32_t dx, int32_t dy)
+{
+    const uint8_t *e = p + len;
+    int32_t x0 = 0, y0 = 0, c[4];
+    for (; p < e; p += 5) {
+        int32_t x = ((int16_t)(p[1] | p[2] << 8) >> 3) + ox, y = ((int16_t)(p[3] | p[4] << 8) >> 3) + oy;
+        if (p[0] == VEC_OP_LINE && clip_seg(x0, y0, x, y, c))
+            seg(c[0] * 8 + dx, c[1] * 8 + dy, c[2] * 8 + dx, c[3] * 8 + dy);
+        x0 = x, y0 = y;
+    }
+}
+
 static uint32_t hash32(uint32_t x)
 {
     x ^= x >> 16;
@@ -1497,8 +1542,70 @@ static void draw_art(uint32_t off, int32_t ox, int32_t oy, uint8_t mode, uint8_t
             continue;
         }
         vec_rgb(r, g, b);
-        p = draw_shapes(start, n, ox, oy, dx, dy, mode == 1, 1);
+        /* The line's weight: bold for the outlines that carry a picture,
+         * fine for hatching and texture. */
+        uint8_t wt = (h[0] & LT_BOLD) ? 24 : (h[0] & LT_FINE) ? 10 : 16;
+        if (wt != 16)
+            vec_width(wt);
+        if (h[0] & LT_LIST) {
+            uint16_t len = rd16(h + 22);
+            if (mode == 1) {
+                draw_list_clipped(start, len, ox, oy, dx, dy);
+            } else {
+                int32_t gx = ox * 8 + dx, gy = oy * 8 + dy;
+                if (gx || gy)
+                    vec_origin((int16_t)gx, (int16_t)gy);
+                copy_list(start, len);
+                if (gx || gy)
+                    vec_origin(0, 0);
+                pen_x = -32000;
+            }
+            p = start + len;
+        } else {
+            p = draw_shapes(start, n, ox, oy, dx, dy, mode == 1, 1);
+        }
+        if (wt != 16)
+            vec_width(16);
     }
+}
+
+/* The lantern's beam as a cone of light: a fan of rays from the lantern
+ * to the spot, bright near the lantern and fading with distance, and the
+ * spot as rings, brightest at the middle. */
+static void beam_draw(void)
+{
+    int32_t bx = shown_bx, by = shown_by, r = BEAM_R * 2, lx = 640, ly = 508;
+    static const uint8_t ring_rgb[4][3] = {{90, 75, 40}, {120, 98, 50}, {160, 128, 62}, {220, 180, 90}};
+    static const uint8_t ring_f[4] = {16, 12, 8, 3};   /* sixteenths of r */
+    pen_x = -32000;
+    for (int k = 0; k < 4; k++) {
+        vec_rgb(ring_rgb[k][0], ring_rgb[k][1], ring_rgb[k][2]);
+        vec_move(bx * 8, by * 8);
+        vec_circle((uint16_t)(r * ring_f[k] / 16 * 8));
+    }
+    int32_t ddx = bx - lx, ddy = by - ly;
+    uint32_t len = isqrt32((uint32_t)(ddx * ddx + ddy * ddy));
+    if (len <= (uint32_t)r)
+        return;
+    int32_t px = -ddy * r / (int32_t)len, py = ddx * r / (int32_t)len;
+    /* Three bands along the cone, near to far, each fainter. */
+    static const uint8_t band_rgb[3][3] = {{110, 90, 44}, {70, 58, 28}, {42, 35, 17}};
+    for (int band = 0; band < 3; band++) {
+        vec_rgb(band_rgb[band][0], band_rgb[band][1], band_rgb[band][2]);
+        for (int i = -4; i <= 4; i++) {
+            if (band == 0 && (i & 1))
+                continue;
+            int32_t ex = bx + px * i / 4, ey = by + py * i / 4;
+            int32_t ax = lx + (ex - lx) * band / 3, ay = ly + (ey - ly) * band / 3;
+            int32_t cx = lx + (ex - lx) * (band + 1) / 3, cy = ly + (ey - ly) * (band + 1) / 3;
+            if (i == -4 || i == 4)
+                vec_rgb(band_rgb[0][0], band_rgb[0][1], band_rgb[0][2]);
+            seg(ax * 8, ay * 8, cx * 8, cy * 8);
+            if (i == -4 || i == 4)
+                vec_rgb(band_rgb[band][0], band_rgb[band][1], band_rgb[band][2]);
+        }
+    }
+    pen_x = -32000;
 }
 
 static void scene_build(uint8_t draw)
@@ -1518,40 +1625,33 @@ static void scene_build(uint8_t draw)
         vec_line(2 * 16, 255 * 16);
         vec_line(2 * 16, 1 * 16);
         pen_x = -32000;
+        /* The line under the status row (drawn first, so that no
+         * picture's size can cut it). */
+        seg(2 * 16, 273 * 16, 638 * 16, 273 * 16);
+        pen_x = -32000;
     }
     clip_x = shown_bx, clip_y = shown_by, clip_r = BEAM_R * 2;
+    /* The beam and the things' figures are drawn before the room's art,
+     * not after it. In the phosphor style nothing is filled, so the order
+     * changes nothing that is seen; but a picture past the list's size or
+     * the ink cap loses its end, and the end is the art's finest detail
+     * (each picture lists its layers most important first), not the beam
+     * and the things. */
+    if (draw && beam)
+        beam_draw();
     if (G.ended && G.picture != 0xFF) {
         draw_art(picture_art[G.picture], 0, 0, 0, 0, draw, 1);
     } else if (is_lit || beam) {
         /* A dark place lit only by the lantern is seen only in its beam. */
         uint8_t mode = lit_by(0) ? 0 : 1;
-        draw_art(rooms[G.room].art, 0, 0, mode, beam, draw, 1);
         for (uint8_t o = 0; o < N_OBJS; o++) {
             int16_t x, y;
             if (objs[o].art && obj_pos(o, &x, &y))
                 draw_art(objs[o].art, x, y, mode, beam, draw, 17 + o * 5);
         }
-    }
-    if (draw && beam) {
-        /* The beam: its spot, and the edges of its cone from the lantern. */
-        int32_t bx = shown_bx, by = shown_by, r = BEAM_R * 2, lx = 640, ly = 508;
-        vec_rgb(90, 75, 40);
-        pen_x = -32000;
-        vec_move(bx * 8, by * 8);
-        vec_circle(r * 8);
-        int32_t ddx = bx - lx, ddy = by - ly;
-        uint32_t len = isqrt32((uint32_t)(ddx * ddx + ddy * ddy));
-        if (len > (uint32_t)r) {
-            int32_t px = -ddy * r / (int32_t)len, py = ddx * r / (int32_t)len;
-            vec_rgb(45, 38, 20);
-            seg(lx * 8, ly * 8, (bx + px) * 8, (by + py) * 8);
-            seg(lx * 8, ly * 8, (bx - px) * 8, (by - py) * 8);
-        }
+        draw_art(rooms[G.room].art, 0, 0, mode, beam, draw, 1);
     }
     if (draw) {
-        /* The line under the status row. */
-        vec_rgb(70, 70, 80);
-        seg(2 * 16, 273 * 16, 638 * 16, 273 * 16);
         vec_end();
         vec_submit_list(vlist);
     }
