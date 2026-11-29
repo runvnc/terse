@@ -537,3 +537,74 @@ fn an_idle_gallery_draws_nothing() {
     soft.render(SIZE);
     assert!(!soft.damage().is_empty(), "the eye moved");
 }
+
+/// The software renderer redraws only what changed in a screen's image
+/// (the page's quads and the vector list's shapes that differ, compared
+/// from both ends of their lists: a walker's layer moved damages its old
+/// and new boxes). Over a walk in stillwind (its scenes in the store) and
+/// in painted-test, clean and then phosphor, every frame drawn so is
+/// pixel for pixel the frame drawn whole.
+#[test]
+fn damaged_redraws_equal_whole_redraws() {
+    let root = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../programs");
+    let walk = "40 down left\n100 up left\n105 down up\n140 up up\n145 down right\n215 up right\n220 down down\n240 up down\n\
+                250 text phosphor\n251 press enter\n270 down left\n330 up left\n335 down right\n380 up right\n";
+    for name in ["stillwind", "painted-test"] {
+        let image = std::fs::read(root.join(format!("{name}/{name}.terse"))).unwrap();
+        let blobs: Vec<Vec<u8>> = std::fs::read_dir(root.join(format!("{name}/blobs")))
+            .map(|d| d.flatten().map(|e| std::fs::read(e.path()).unwrap()).collect())
+            .unwrap_or_default();
+        damaged_equals_whole(name, &image, &blobs, walk, 400);
+    }
+}
+
+fn damaged_equals_whole(name: &str, bytes: &[u8], blobs: &[Vec<u8>], events: &str, frames: u32) {
+    use crate::display::Display;
+    use std::sync::{Arc, Mutex};
+    let Some(looks) = looks() else { return };
+    let dir = tempfile::tempdir().unwrap();
+    let node = Node::new(BlobStore::open(dir.path().join("store"), None).unwrap(), None);
+    for b in blobs {
+        node.store().put(b).unwrap();
+    }
+    let image = Image::parse(bytes).unwrap();
+    let content = image.lists(4).then(|| ContentService::start_with_consent(node, Consent::Deny));
+    let mut system = terse_core::System::new(&image, false, Vec::new());
+    let mut headless = terse_net::HeadlessSystem::new(content, Script::parse(events).unwrap());
+    let typesetter = Arc::new(Mutex::new(page::Typesetter::new(&looks.page_fonts).unwrap()));
+    type Latest = Arc<Mutex<Option<Arc<page::HostLayout>>>>;
+    let latest: Arc<Mutex<std::collections::HashMap<u32, Latest>>> = Arc::default();
+    {
+        let latest = latest.clone();
+        headless = headless.with_layouter(Box::new(move |serial| {
+            let layouter = page::SyncLayouter::shared(typesetter.clone());
+            latest.lock().unwrap().insert(serial, layouter.latest.clone());
+            Box::new(layouter)
+        }));
+    }
+    let shown = |serial: u32| latest.lock().unwrap().get(&serial).and_then(|l| l.lock().unwrap().clone());
+    let glyphs = crate::glyphs::TermGlyphs::new(crate::FONT_PX, &looks.term_fonts).unwrap();
+    let mut damaged = crate::soft::SoftScreens::new(Box::new(glyphs.clone()), 2);
+    let mut whole = crate::soft::SoftScreens::new(Box::new(glyphs), 2);
+    for d in [&mut damaged, &mut whole] {
+        Display::configure(d, false, false, false);
+    }
+    let size = (800, 600);
+    let (mut changed, mut before, mut phosphor) = (0, Vec::new(), false);
+    for f in 0..frames {
+        let done = headless.frame(&mut system);
+        let ran: Vec<u32> = done.shell.iter().map(|_| 0).collect();
+        Display::update(&mut damaged, &system, size, &ran, &shown, None);
+        Display::update(&mut whole, &system, size, &ran, &shown, None);
+        whole.redraw_whole();
+        let a = Display::snapshot(&mut damaged, size).unwrap();
+        let b = Display::snapshot(&mut whole, size).unwrap();
+        let off = a.chunks_exact(4).zip(b.chunks_exact(4)).filter(|(p, q)| p != q).count();
+        assert_eq!(off, 0, "{name}, frame {f}: {off} pixels differ from the whole redraw");
+        changed += usize::from(a != before);
+        before = a;
+        phosphor |= Display::shell_phosphor(&damaged);
+    }
+    assert!(changed > 60, "{name}: only {changed} frames changed: the walk did not happen");
+    assert!(phosphor, "{name}: the phosphor style was never shown");
+}
