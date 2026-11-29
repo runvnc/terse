@@ -115,7 +115,7 @@
         }
       },
     };
-    const V = "?v=20261128n";
+    const V = "?v=20261128o";
     const [inst, bundle] = await Promise.all([
       (async () => {
         const r = await fetch("terse-web.wasm" + V, { cache: "no-cache" });

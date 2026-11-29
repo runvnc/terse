@@ -16,6 +16,7 @@
 #define KEY_1 0x1E
 #define KEY_2 0x1F
 #define KEY_3 0x20
+#define KEY_C 0x06
 #define KEY_D 0x07
 #define KEY_M 0x10
 #define KEY_N 0x11
@@ -26,7 +27,7 @@
 #define KEY_SLASH 0x38
 
 enum { VIEW_TIMELINE = 0, VIEW_FEEDS = 1, VIEW_SEARCH = 2, VIEW_ARTICLE = 3, VIEW_FEED = 4 };
-enum { MODAL_NONE = 0, MODAL_SUBSCRIBE = 1, MODAL_NICKNAME = 2, MODAL_PROFILE = 3 };
+enum { MODAL_NONE = 0, MODAL_SUBSCRIBE = 1, MODAL_NICKNAME = 2, MODAL_PROFILE = 3, MODAL_COMPOSE = 4 };
 
 /* Layout rectangles (aligned to 8x16 cells) */
 static const sui_rect R_NAV     = {  16,   0, 288,  48 };
@@ -51,6 +52,14 @@ static const sui_rect R_MOD_INPUT  = { 144, 176, 352,  48 };
 static const sui_rect R_MOD_TOGGLE = { 436, 236,  52,  24 };
 static const sui_rect R_MOD_CANCEL = { 264, 272, 104,  48 };
 static const sui_rect R_MOD_OK     = { 380, 272, 120,  48 };
+
+/* Floating Compose Article Modal geometry */
+static const sui_rect R_CMP_MODAL  = {  64,  64, 512, 344 };
+static const sui_rect R_CMP_CLOSE  = { 532,  80,  28,  28 };
+static const sui_rect R_CMP_TITLE  = {  96, 128, 448,  44 };
+static const sui_rect R_CMP_BODY   = {  96, 184, 448, 152 };
+static const sui_rect R_CMP_CANCEL = { 312, 348, 108,  44 };
+static const sui_rect R_CMP_OK     = { 432, 348, 112,  44 };
 
 static const char *const nav_labels[3] = { "Timeline", "Feeds", "Search" };
 
@@ -94,6 +103,9 @@ static uint8_t modal = MODAL_NONE;
 static uint8_t modal_listed = 1; /* toggle for Profile modal */
 static sui_input_state search_in;
 static sui_input_state modal_in;
+static char compose_body[1024];
+static uint16_t compose_body_len = 0;
+static uint8_t compose_focus = 0; /* 0 = Title, 1 = Body */
 
 static uint16_t sel_tl = 0;
 static uint16_t sel_feed = 0;
@@ -161,17 +173,23 @@ static void open_view(uint8_t v)
 static void open_modal(uint8_t m)
 {
     modal = m;
-    sui_input_init(&modal_in, m == MODAL_SUBSCRIBE ? 120 : 48);
+    sui_input_init(&modal_in, (m == MODAL_SUBSCRIBE || m == MODAL_COMPOSE) ? 100 : 48);
     if (m == MODAL_PROFILE)
         modal_listed = 1;
+    if (m == MODAL_COMPOSE) {
+        compose_body[0] = 0;
+        compose_body_len = 0;
+        compose_focus = 0;
+    }
     dirty_ui = 1;
     dirty_page = 1;
 }
 
 static void close_modal(void)
 {
+    uint8_t was = modal;
     modal = MODAL_NONE;
-    sui_term_clear_rect(R_MODAL, SUI_PAL_BG);
+    sui_term_clear_rect(was == MODAL_COMPOSE ? R_CMP_MODAL : R_MODAL, SUI_PAL_BG);
     dirty_ui = 1;
     dirty_page = 1;
 }
@@ -577,16 +595,51 @@ static void render_ui(void)
 
     const char *mtitle = modal == MODAL_SUBSCRIBE ? "Subscribe to Feed"
                        : modal == MODAL_NICKNAME  ? "Set Feed Nickname"
+                       : modal == MODAL_COMPOSE   ? "Compose Article"
                        :                            "Public Profile";
     const char *mhint  = modal == MODAL_SUBSCRIBE ? "terse:feed/<key>[@relay]"
                        : modal == MODAL_NICKNAME  ? "Nickname (empty to clear)"
+                       : modal == MODAL_COMPOSE   ? "Article title..."
                        :                            "Your public display name";
     const char *mok    = modal == MODAL_SUBSCRIBE ? "Subscribe"
                        : modal == MODAL_NICKNAME  ? "Save"
                        :                            "Publish";
 
     /* Floating Pop-Up Modal */
-    if (modal != MODAL_NONE) {
+    if (modal == MODAL_COMPOSE) {
+        sui_popup_2d(R_CMP_MODAL);
+        sui_input_2d(R_CMP_TITLE, compose_focus == 0);
+        sui_input_2d(R_CMP_BODY, compose_focus == 1);
+        sui_button_2d(R_CMP_CANCEL, 0);
+        sui_button_2d(R_CMP_OK, 1);
+
+        /* Render multi-line body text inside R_CMP_BODY (cols 13..66, rows 12..20) */
+        const uint8_t col0 = 13, max_cols = 53, row0 = 12, max_rows = 8;
+        if (compose_body_len == 0) {
+            sui_term_put(col0, row0, SUI_PAL_MUTED, SUI_PAL_BG,
+                compose_focus == 1 ? "_ (Write your article in Markdown...)" : "Tab or click here to write body...");
+        } else {
+            uint8_t row = 0, col = 0;
+            char line[60];
+            uint8_t lpos = 0;
+            for (uint16_t i = 0; i <= compose_body_len && row < max_rows; i++) {
+                char c = (i < compose_body_len) ? compose_body[i] : 0;
+                if (c == '\n' || c == 0 || col >= max_cols) {
+                    if (c == 0 && compose_focus == 1 && lpos < max_cols) line[lpos++] = '_';
+                    line[lpos] = 0;
+                    sui_term_put(col0, (uint8_t)(row0 + row), SUI_PAL_INK, SUI_PAL_BG, line);
+                    row++; col = 0; lpos = 0;
+                    if (c != '\n' && c != 0 && row < max_rows) {
+                        line[lpos++] = c; col = 1;
+                    }
+                } else {
+                    line[lpos++] = c;
+                    col++;
+                }
+            }
+        }
+        sui_term_put(12, 22, SUI_PAL_MUTED, SUI_PAL_BG, "Tab: Field  Enter: Newline");
+    } else if (modal != MODAL_NONE) {
         sui_popup_2d(R_MODAL);
         sui_input_2d(R_MOD_INPUT, 1);
         if (modal == MODAL_PROFILE)
@@ -619,7 +672,13 @@ static void render_ui(void)
     sui_icon_btn_3d(R_BTN_REF, -10, SUI_ICON_REFRESH, 0);
     sui_icon_btn_3d(R_BTN_HLP, -10, SUI_ICON_HELP, 0);
 
-    if (modal != MODAL_NONE) {
+    if (modal == MODAL_COMPOSE) {
+        sui_popup_3d(R_CMP_MODAL, -16, mtitle);
+        sui_icon_btn_3d_on(R_CMP_CLOSE, -20, -25, SUI_ICON_CLOSE, 0);
+        sui_input_3d(R_CMP_TITLE, -24, &modal_in, mhint, compose_focus == 0);
+        sui_button_3d_on(R_CMP_CANCEL, -16, -24, "Cancel", 0);
+        sui_button_3d_on(R_CMP_OK, -16, -24, mok, 1);
+    } else if (modal != MODAL_NONE) {
         /* Floating CDE Dialog Window + titlebar + recessed input + Cancel/OK */
         sui_popup_3d(R_MODAL, -16, mtitle);
         sui_icon_btn_3d_on(R_MOD_CLOSE, -20, -25, SUI_ICON_CLOSE, 0);
@@ -641,7 +700,7 @@ static void render_ui(void)
         sui_button_3d(R_ACT_2, -10, "Profile", 0);
         sui_button_3d(R_ACT_3, -10, "Unsubscribe", 0);
     } else if (view == VIEW_TIMELINE) {
-        sui_button_3d(R_ACT_1, -10, "Publish Test", 0);
+        sui_button_3d(R_ACT_1, -10, "Compose", 0);
     }
 
     v3_end();
@@ -744,6 +803,9 @@ static void submit_modal(void)
     } else if (modal == MODAL_PROFILE) {
         rc_set_profile(&store, modal_in.text, modal_in.len, modal_listed);
         close_modal();
+    } else if (modal == MODAL_COMPOSE) {
+        rc_publish_article(&store, modal_in.text, (uint8_t)modal_in.len, compose_body, compose_body_len);
+        close_modal();
     }
 }
 
@@ -810,6 +872,20 @@ static void handle_events(void)
 
             if (!held) dragging_slider_off: dragging_scrub = 0;
 
+            if (modal == MODAL_COMPOSE) {
+                if (pressed) {
+                    if (sui_in_rect(R_CMP_CLOSE, px, py) || sui_in_rect(R_CMP_CANCEL, px, py))
+                        close_modal();
+                    else if (sui_in_rect(R_CMP_OK, px, py))
+                        submit_modal();
+                    else if (sui_in_rect(R_CMP_TITLE, px, py)) {
+                        compose_focus = 0; dirty_ui = 1;
+                    } else if (sui_in_rect(R_CMP_BODY, px, py)) {
+                        compose_focus = 1; dirty_ui = 1;
+                    }
+                }
+                continue;
+            }
             if (modal != MODAL_NONE) {
                 if (pressed) {
                     if (sui_in_rect(R_MOD_CLOSE, px, py) || sui_in_rect(R_MOD_CANCEL, px, py))
@@ -846,12 +922,16 @@ static void handle_events(void)
                 } else if (view == VIEW_ARTICLE && sui_in_rect(R_SCRUB, px, py)) {
                     dragging_scrub = 1;
                 } else if (view == VIEW_TIMELINE && sui_in_rect(R_ACT_1, px, py)) {
-                    rc_publish_test(&store);
-                    dirty_ui = 1;
+                    open_modal(MODAL_COMPOSE);
                 } else if (view == VIEW_FEEDS) {
-                    if (sui_in_rect(R_ACT_1, px, py) && store.sub_n > 0)
-                        open_modal(MODAL_NICKNAME);
-                    else if (sui_in_rect(R_ACT_2, px, py))
+                    if (sui_in_rect(R_ACT_1, px, py)) {
+                        if (store.sub_n > 0) open_modal(MODAL_NICKNAME);
+                        else {
+                            rc_sb sb; rc_sb_init(&sb, store.status, sizeof(store.status));
+                            rc_sb_s(&sb, "Subscribe to a feed first");
+                            store.status_err = 1; dirty_ui = 1;
+                        }
+                    } else if (sui_in_rect(R_ACT_2, px, py))
                         open_modal(MODAL_PROFILE);
                     else if (sui_in_rect(R_ACT_3, px, py) && sel_feed < store.sub_n) {
                         rc_unsubscribe(&store, store.sub_buf + sel_feed * 36);
@@ -865,6 +945,40 @@ static void handle_events(void)
             }
             (void)0;
             if (0) goto dragging_slider_off;
+        } else if (modal == MODAL_COMPOSE) {
+            if (ev.type == EV_TEXT && skip_next_text) {
+                skip_next_text = 0;
+            } else if (ev.type == EV_KEY_DOWN && ev.a == KEY_ESCAPE) {
+                close_modal();
+            } else if (ev.type == EV_KEY_DOWN && ev.a == KEY_TAB) {
+                compose_focus ^= 1;
+                dirty_ui = 1;
+            } else if (ev.type == EV_KEY_DOWN && ev.a == KEY_ENTER) {
+                if (compose_focus == 0) {
+                    compose_focus = 1;
+                    dirty_ui = 1;
+                } else if (ev.b & 2) {
+                    submit_modal();
+                } else if (compose_body_len + 1 < sizeof(compose_body)) {
+                    compose_body[compose_body_len++] = '\n';
+                    compose_body[compose_body_len] = 0;
+                    dirty_ui = 1;
+                }
+            } else if (compose_focus == 0) {
+                if (sui_input_key(&modal_in, &ev)) dirty_ui = 1;
+            } else if (ev.type == EV_KEY_DOWN && ev.a == KEY_BACKSPACE) {
+                if (compose_body_len > 0) {
+                    compose_body[--compose_body_len] = 0;
+                    dirty_ui = 1;
+                }
+            } else if (ev.type == EV_TEXT) {
+                uint32_t cp = ev.a;
+                if (cp >= 32 && cp < 127 && compose_body_len + 1 < sizeof(compose_body)) {
+                    compose_body[compose_body_len++] = (char)cp;
+                    compose_body[compose_body_len] = 0;
+                    dirty_ui = 1;
+                }
+            }
         } else if (modal != MODAL_NONE) {
             if (ev.type == EV_TEXT && skip_next_text) {
                 skip_next_text = 0;
@@ -924,6 +1038,9 @@ static void handle_events(void)
             } else if (ev.a == KEY_U && view == VIEW_FEEDS && sel_feed < store.sub_n) {
                 rc_unsubscribe(&store, store.sub_buf + sel_feed * 36);
                 dirty_ui = 1;
+            } else if (ev.a == KEY_C && view != VIEW_ARTICLE) {
+                skip_next_text = 1;
+                open_modal(MODAL_COMPOSE);
             } else if (ev.a == KEY_T && view != VIEW_ARTICLE) {
                 rc_publish_test(&store);
                 dirty_ui = 1;

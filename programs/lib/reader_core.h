@@ -179,8 +179,10 @@ typedef struct {
     /* Pending content requests */
     content_req req_tl, req_sub, req_nm, req_id, req_art, req_sf, req_se, req_mut;
     uint8_t pend_tl, pend_sub, pend_nm, pend_id, pend_art, pend_sf, pend_se, pend_mut;
-    uint8_t mut_kind; /* 1=sub, 2=unsub, 3=nick, 4=profile, 5=put_test, 6=pub_test */
+    uint8_t mut_kind; /* 1=sub, 2=unsub, 3=nick, 4=profile, 5=put_pub, 6=pub */
     uint8_t pub_blob[32];
+    char    pub_title[121];
+    uint8_t pub_title_len;
 } rc_store;
 
 void rc_init(rc_store *s);
@@ -212,6 +214,8 @@ void rc_unsubscribe(rc_store *s, const uint8_t key[32]);
 void rc_set_nickname(rc_store *s, const uint8_t key[32], const char *nick, uint32_t len);
 void rc_set_profile(rc_store *s, const char *name, uint32_t len, uint8_t listed);
 void rc_publish_test(rc_store *s);
+void rc_publish_article(rc_store *s, const char *title, uint8_t title_len,
+                        const char *body, uint32_t body_len);
 
 /* Themeable ARTICLE.md -> Device 7 Page document compiler.
  * Builds into `doc_buf` (capacity `doc_cap`), populating `s->links` / `s->link_n`.

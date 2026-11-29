@@ -405,7 +405,9 @@ uint8_t rc_poll(rc_store *s)
                 /* Put done -> now publish */
                 memcpy(s->pub_blob, s->req_mut.id, 32);
                 s->mut_kind = 6;
-                if (content_publish(&s->req_mut, s->pub_blob, "Soft Reader Test Article", 24))
+                const char *t = s->pub_title_len ? s->pub_title : "Soft Reader Article";
+                uint8_t tl = s->pub_title_len ? s->pub_title_len : 19;
+                if (content_publish(&s->req_mut, s->pub_blob, t, tl))
                     s->pend_mut = 1;
                 return chg;
             }
@@ -414,7 +416,7 @@ uint8_t rc_poll(rc_store *s)
             else if (s->mut_kind == 2) ok_msg = "Unsubscribed from feed";
             else if (s->mut_kind == 3) ok_msg = "Nickname updated";
             else if (s->mut_kind == 4) ok_msg = "Public profile published";
-            else if (s->mut_kind == 6) ok_msg = "Test article published";
+            else if (s->mut_kind == 6) ok_msg = "Article published";
             set_status(s, 0, ok_msg);
             rc_refresh_all(s);
         } else if (st == STATUS_REFUSED) {
@@ -668,18 +670,40 @@ void rc_set_profile(rc_store *s, const char *name, uint32_t len, uint8_t listed)
 
 void rc_publish_test(rc_store *s)
 {
-    if (s->pend_mut) { set_status(s, 1, "Another request is pending"); return; }
+    static const char title[] = "Soft Reader Test Article";
     static const char sample[] =
-        "# Hello from Soft Reader\n\n"
         "This test article was published from Terse's Soft-UI Reader.\n\n"
         "- Clean tactile light theme\n"
         "- Moulded 3D SDF rounded surfaces\n"
         "- Shared `reader_core` engine\n";
+    rc_publish_article(s, title, sizeof(title) - 1, sample, sizeof(sample) - 1);
+}
+
+void rc_publish_article(rc_store *s, const char *title, uint8_t title_len,
+                        const char *body, uint32_t body_len)
+{
+    if (s->pend_mut) { set_status(s, 1, "Another request is pending"); return; }
+    if (title_len == 0) { set_status(s, 1, "Title cannot be empty"); return; }
+    if (title_len > 120) title_len = 120;
+    memcpy(s->pub_title, title, title_len);
+    s->pub_title[title_len] = 0;
+    s->pub_title_len = title_len;
+
+    static char md[2048];
+    uint32_t n = 0;
+    if (body_len == 0 || body[0] != '#') {
+        md[n++] = '#'; md[n++] = ' ';
+        for (uint8_t i = 0; i < title_len && n + 4 < sizeof(md); i++) md[n++] = title[i];
+        md[n++] = '\n'; md[n++] = '\n';
+    }
+    for (uint32_t i = 0; i < body_len && n + 2 < sizeof(md); i++) md[n++] = body[i];
+    if (n == 0 || md[n - 1] != '\n') md[n++] = '\n';
+
     s->mut_kind = 5;
-    if (content_put(&s->req_mut, sample, sizeof(sample) - 1))
+    if (content_put(&s->req_mut, md, n))
         s->pend_mut = 1;
     else
-        set_status(s, 1, "Could not store test article");
+        set_status(s, 1, "Could not store article");
 }
 
 /* --- Themeable ARTICLE.md -> Device 7 Page Compiler --- */
