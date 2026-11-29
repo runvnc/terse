@@ -180,6 +180,7 @@ fn compose(
         Some(b) if top.is_none() => Some(beam_lines(b, &layers.lines, rect, pool)),
         _ => None,
     };
+    let shadow_shapes: Vec<Shape> = layers.shadows.iter().map(|p| Shape::new(p, 0)).collect();
     let shapes: Vec<Shape> = if lit.is_some() { Vec::new() } else { layers.lines.iter().map(|p| Shape::new(p, 0)).collect() };
     let clip_all = IRect::covering(rect).intersect(&area);
     let bands = tile_rows(&mut image.data, stride, area);
@@ -188,6 +189,17 @@ fn compose(
         let clip = clip_all.intersect(&IRect::new(area.x0, y0, area.x1, y0 + rows));
         if clip.is_empty() {
             return;
+        }
+        for s in &shadow_shapes {
+            let [r, g, b, a] = s.rgba();
+            if a == 0 {
+                continue;
+            }
+            let (c, alpha) = ([r as f32, g as f32, b as f32], a as f32 / 255.0);
+            visit(s, &geom, Mode::Cover, clip, |x, y, v| {
+                let p = &mut band[(y - y0) as usize * stride + (x - area.x0) as usize];
+                *p = over(*p, c, alpha * v);
+            });
         }
         draw_panels(&placed, band, area, y0, clip, mode);
         if let Some(t) = top {

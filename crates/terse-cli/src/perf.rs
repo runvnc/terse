@@ -468,7 +468,7 @@ fn shell_rows(rows: &mut Vec<Row>, runs: usize) -> Result<(), String> {
         let content = service(&dir, &Net::None, None)?;
         let image = Image::parse(builtin::SHELL).map_err(|e| e.to_string())?;
         let mut system = System::new(&image, true, builtins);
-        let script = Script::parse("2 press down\n3 press down\n4 press enter\n")?;
+        let script = Script::parse("2 press down\n2 press down\n3 press down\n4 press enter\n")?;
         let mut headless = HeadlessSystem::new(Some(content), script).realtime();
         let (mut shown, mut first, mut done) = (None, None, None);
         let mut enter_at = None;

@@ -115,13 +115,16 @@ pub struct SoftScreens {
     zoom: f32,
     /// Where the shell's image was when the frame was last put together.
     shell_area: IRect,
+    /// The host's own screens (`you`), over the shell's screen from row 1.
+    screen: Option<terse_core::Terminal>,
 }
 
 impl SoftScreens {
     /// `threads`: the workers that draw (0: one per core).
     pub fn new(glyphs: Box<dyn GlyphSource>, threads: usize) -> Self {
+        let shell = SoftScreen::new(glyphs);
         SoftScreens {
-            shell: SoftScreen::new(glyphs),
+            shell,
             children: HashMap::new(),
             scene: None,
             panel_mode: PanelMode::Perspective,
@@ -138,6 +141,7 @@ impl SoftScreens {
             notice: None,
             zoom: 1.0,
             shell_area: IRect::EMPTY,
+            screen: None,
         }
     }
 
@@ -350,23 +354,9 @@ impl Display for SoftScreens {
         // The screen fills the window at 4:3 (at the user's zoom), the
         // shell's or a program's alone alike.
         self.shell.set_rect(Some(zoomed_rect(viewport, self.zoom)));
-        let shown = displayed_terminal(shell);
-        match &prompt {
-            Some((p, waiting, title)) => {
-                self.shell.update(&consent::with_prompt(&shown, title, p, *waiting));
-                self.shell.set_overlay(Some(consent::FIRST_ROW));
-            }
-            None => match &self.notice {
-                Some(n) => {
-                    self.shell.update(&consent::with_notice(&shown, &n.heading, &n.what, &n.then));
-                    self.shell.set_overlay(Some(consent::FIRST_ROW));
-                }
-                None => {
-                    self.shell.update(&shown);
-                    self.shell.set_overlay(None);
-                }
-            },
-        }
+        let (shown, overlay) = consent::host_drawn(displayed_terminal(shell), self.screen.as_ref(), &prompt, self.notice.as_ref());
+        self.shell.update(&shown);
+        self.shell.set_overlay(overlay);
         let eye = self.eye;
         // With Screens in effect the shell's 3D lines are drawn over the
         // panels, not in its own screen (SPEC §machines.screens); with its own
@@ -487,6 +477,10 @@ impl Display for SoftScreens {
         self.zoom = zoom;
     }
 
+    fn set_screen(&mut self, screen: Option<terse_core::Terminal>) {
+        self.screen = screen;
+    }
+
     fn configure(&mut self, no_trails: bool, force_phosphor: bool, animate_page: bool) {
         self.set_no_trails(no_trails);
         self.set_force_phosphor(force_phosphor);
@@ -532,6 +526,10 @@ impl Display for SoftScreens {
 
     fn take_page_figure_log(&mut self) -> Vec<String> {
         self.shell.take_page_figure_log()
+    }
+
+    fn page_shown_generation(&self) -> Option<u64> {
+        self.shell.page_shown_generation()
     }
 
     fn snapshot(&mut self, viewport: (u32, u32)) -> Result<Vec<u8>, String> {

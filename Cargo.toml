@@ -12,6 +12,7 @@ members = [
     "crates/terse-mame-crt",
     "crates/terse-testkit",
     "crates/terse-dirs",
+    "crates/terse-web",
     "sdk/rust",
 ]
 
@@ -48,7 +49,7 @@ opt-level = 3
 opt-level = 2
 
 # The libraries terse-host's software renderer draws with (page text
-# shaped and rasterised, figures filled, glyphs, the drawing threads):
+# shaped and rasterised, glyphs, the drawing threads):
 # unoptimised, the first picture of a page and a page re-laid out take
 # longer than a frame in a debug build, so the window tests (--drive,
 # `expect no-slow` at 1280 x 960, the screen filling the window) would
@@ -79,11 +80,7 @@ opt-level = 2
 [profile.dev.package.yazi]
 opt-level = 2
 
-[profile.dev.package.tiny-skia]
-opt-level = 2
 
-[profile.dev.package.tiny-skia-path]
-opt-level = 2
 
 [profile.dev.package.fontdue]
 opt-level = 2
@@ -105,3 +102,13 @@ opt-level = 2
 
 [profile.dev.package.rayon-core]
 opt-level = 2
+
+# The page's figures are rasterised by tiny-skia: unoptimised it takes 10 to
+# 20 times as long (a scene's figures in a debug build: a quarter to half a
+# second before its picture is shown, 2560 x 1440), which the window tests
+# and anyone running a debug terse-host would see as the host being slow.
+[profile.dev.package.tiny-skia]
+opt-level = 3
+
+[profile.dev.package.tiny-skia-path]
+opt-level = 3

@@ -9,7 +9,7 @@ const FORMS: &str = "\
 terse-host [<image|id|link> | --shell <image|id>] [--builtin <image|id>]... [--demo] [--relay ws://...|none]...
            [--no-feed-relays] [--no-prefetch] [--no-program-download] [--consent ask|allow|deny] [--store <dir>]
            [--config <dir>] [--data <dir>] [--no-trails] [--force-phosphor] [--size <W>x<H>]
-           [--parallax off|pointer] [--eye <dx>,<dy>] [--panels perspective|flat|auto] [--volume <0-100>] [--mute]
+           [--parallax off|pointer|always] [--eye <dx>,<dy>] [--panels perspective|flat|auto] [--volume <0-100>] [--mute]
 terse-host [<image|id> | --shell [<image|id>]] --screenshot <out.png> --frames <N> [--size <W>x<H>] [--eye <dx>,<dy>]
            [--events <file>] [--demo] [--consent ask|allow|deny] [--relay ws://...] [--store <dir>]
            [--config <dir>] [--data <dir>] [--no-trails] [--force-phosphor]
@@ -74,7 +74,7 @@ const ENTRIES: &[(&str, Kind, &str)] = &[
          (PERFORMANCE.md R19): p50, p99 and max (default 600 frames).",
     ),
     (
-        "3D vector display: --parallax off|pointer, --eye <dx>,<dy>",
+        "3D vector display: --parallax off|pointer|always, --eye <dx>,<dy>",
         Topic,
         "3D vector display (device 9, SPEC §vector3d): in a window the eye follows the pointer (parallax): the \
          pointer at the picture's centre is the reference eye, at an edge the eye is 160 units that way; \
@@ -125,9 +125,11 @@ const ENTRIES: &[(&str, Kind, &str)] = &[
         "The shell: --shell <image>, --builtin <image|id>, terse: links",
         Topic,
         "With no image, runs the shell built into terse-host (programs/shell, SPEC §machines): it starts the \
-         built-in programs (reader, sparks, fetch, hello, sketch, holo, reports, reef, sheet, and each --builtin image) as machines of their \
+         built-in programs (reader, sparks, fetch, hello, sketch, holo, reports, reef, sheet, soft-reader, stillwind, arcelite, and each --builtin image) as machines of their \
          own and shows them as tiles. F12, the home key, gives the keyboard back to the shell (its \
-         launcher); F12 never reaches a program. --shell <image> runs another image as the shell; with \
+         launcher); F12 never reaches a program. F10 opens and closes the host's own screens: your \
+         signature (key), profile, publishing, the feeds you follow and your relays, without a \
+         terminal (README, Getting started). --shell <image> runs another image as the shell; with \
          --screenshot and --selftest, --shell alone is the built-in shell. <image> alone runs that image \
          as a single machine, as before. A terse: link instead of <image> (README, Links on the command \
          line): terse:<id> runs an image alone and gives any other blob (an article, a document) to the \
@@ -213,6 +215,14 @@ const ENTRIES: &[(&str, Kind, &str)] = &[
         Option,
         "--force-phosphor: show the phosphor presentation (the whole screen as a glowing \
          tube) whatever style the program sets; for testing.",
+    ),
+    (
+        "--3d-fill, --3d-shade, --no-3d-shade, --3d-shadows",
+        Option,
+        "--3d-fill: fill 3D faces (v3_face3/v3_face4) using the dominant colour of edges touching each \
+         face's vertices; implies --3d-shade unless --no-3d-shade is given. --3d-shade / --no-3d-shade: \
+         enable or disable studio key+hemisphere lighting on filled 3D faces. --3d-shadows: cast shadows \
+         between 3D faces and soft drop shadows behind elevated 3D panels.",
     ),
     (
         "Fonts",

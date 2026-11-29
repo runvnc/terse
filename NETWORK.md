@@ -381,7 +381,9 @@ passed on like any other) and need not open their blobs (section 6).
 
 An **attachment** entry (kind 5) keeps a part of an earlier entry of the
 same feed: its blob is something that entry's article links to (another
-article, a document), and its reply-to is that earlier entry's blob ID.
+article, a document), or a blob that entry's program image lists
+(`SPEC.md` §image.blobs: published with the image), and its reply-to is
+that earlier entry's blob ID.
 Its title is empty or a short label, any title as for an article. It
 exists so that relays keep the part as long as they keep the entry (a
 relay that drops blobs no entry names, section 5.3, would otherwise drop
@@ -464,8 +466,11 @@ received first is kept.
   whenever one of its program entries arrives, the client gets the image
   of the current version of each of the feed's programs that it does not
   hold, whatever the article limit, if its size is at most 262,208 bytes
-  (the largest image); not older versions. The user may turn this off. A
-  client that does not run programs does not download them.
+  (the largest image); not older versions. With the image it gets the
+  blobs the image lists (`SPEC.md` §image.blobs: at most 64, 4 MiB in
+  all) that it does not hold, each kept only if its size is the one
+  listed; they are not scanned for links. The user may turn this off
+  (both). A client that does not run programs does not download them.
 - **Prefetch:** when the client stores an article blob through automatic
   download for an article entry (kind 1) of a subscribed feed, it scans
   the text for article links (`terse:` and 64 lowercase hexadecimal
@@ -587,8 +592,9 @@ declared name.
   last one of the page before, in the same order, so a page holds no
   result of an earlier one. Results the relay stores after the first
   page do not move the pages after it: an entry stored since then is not
-  in them. (A feed whose profile changes between pages may be missed or
-  shown twice; clients drop the repeat.)
+  in them; for scope 1, a feed whose profile in force was stored after
+  the first page is not in them. (A feed whose profile changes between
+  pages may be missed or shown twice; clients drop the repeat.)
 - The cursor is the relay's own: the client sends it back unchanged, only
   to the relay that gave it, with the same scope and query. A relay
   should put in the cursor what it needs to continue (for example, the
@@ -598,8 +604,12 @@ declared name.
   client starts again from the first page. A page is a find like any
   other, for the relay's allowance below.
 - Before this revision a find ended at the query and its reply at the
-  last entry. A relay takes a find that ends at the query as `c` 0; a
-  client takes a reply that ends at the last entry as `c` 0.
+  last entry. A relay takes a find that ends at the query as `c` 0 and
+  answers it with a reply that ends at the last entry (no `c`, so no
+  cursor: its client could not read one); a client takes a reply that
+  ends at the last entry as `c` 0. A client whose first page (with `c`)
+  is refused with status `3` may ask once more without `c`: a relay from
+  before this revision refuses a find with `c`.
 - A relay may refuse a find (status `3`, or a "try again" status of
   section 3.1; `count` 0) from a connection or an address that searches
   too often.
@@ -616,8 +626,13 @@ declared name.
   for more, it sends the next find to each relay whose last reply carried
   a cursor, merges those pages by the rules above, drops results it has
   already shown (same feed and `seq`; scope 1, same feed), and shows up
-  to 16 more after the ones already shown. There are more while any relay
-  has a cursor. A relay that refuses a cursor is asked again from its
+  to 16 more after the ones already shown. Results a relay returned that
+  are not shown yet are kept for the next pages, not dropped; a relay is
+  asked for its next page only when fewer than 16 of its results are
+  waiting. For scope 1, a result is shown only once every relay that has
+  a cursor has returned a result at or after it in the order, so a page
+  may hold fewer than 16. There are more while any relay has a cursor or
+  a result waiting. A relay that refuses a cursor is asked again from its
   first page, and the results already shown are dropped from it.
 
 ### 4.8 Lookup
@@ -1062,7 +1077,9 @@ This section concerns only clients that run the Terse machine
   user's consent first (`spec/content.md` §content.feeds). The timeline of section
   4.4 is what a program reads with the timeline operation (`spec/content.md` §content.feeds).
 - A host may start a program by image ID: it gets the blob, validates it
-  as an image (`SPEC.md` §image) and runs it. A program's identity,
+  as an image (`SPEC.md` §image) and runs it, and gets the blobs the image
+  lists that it does not hold beside the start, without waiting for them
+  (`SPEC.md` §image.blobs). A program's identity,
   (feed key, name) of section 4.2, is the one of `spec/machines.md` §machines.shell;
   a host looks a program up (section 4.8) when a shell starts a program
   it holds no entry for (`spec/machines.md` §machines.calls, `start_program`), and

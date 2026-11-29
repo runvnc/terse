@@ -11,6 +11,7 @@ mod app;
 pub mod audio;
 pub mod consent;
 pub mod display;
+pub mod fill3d;
 #[cfg(feature = "window")]
 mod drive;
 pub mod fonts;
@@ -67,6 +68,7 @@ pub mod halt;
 pub mod hold;
 pub mod rule;
 pub mod watch;
+pub mod you;
 
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};
@@ -121,6 +123,7 @@ pub fn run(args: Vec<String>) -> Result<ExitCode, String> {
     let mut frames = None;
     let mut size = None;
     let (mut selftest, mut csv, mut no_trails, mut force_phosphor) = (false, None, false, false);
+    let (mut fill_3d, mut shade_3d, mut shadows_3d) = (false, None::<bool>, false);
     let mut version = false;
     let mut hardware_check = false;
     let mut sound_check = false;
@@ -135,7 +138,7 @@ pub fn run(args: Vec<String>) -> Result<ExitCode, String> {
     let (mut renderer, mut threads, mut bench, mut warmup, mut sweep) = (RendererChoice::Auto, 0usize, false, None, false);
     let mut look = phosphor::Look::default();
     let mut look_args: Vec<(String, Option<String>)> = Vec::new();
-    let (mut eye, mut parallax) = ((0.0f32, 0.0f32), true);
+    let (mut eye, mut parallax, mut parallax_always) = ((0.0f32, 0.0f32), true, false);
     let mut panels = soft::panel::PanelMode::Perspective;
     let mut it = args.into_iter();
     while let Some(a) = it.next() {
@@ -179,11 +182,21 @@ pub fn run(args: Vec<String>) -> Result<ExitCode, String> {
                 };
             }
             "--parallax" => {
-                parallax = match it.next().ok_or_else(usage)?.as_str() {
-                    "pointer" => true,
-                    "off" => false,
-                    v => return Err(format!("bad --parallax {v} (off or pointer)")),
-                };
+                match it.next().ok_or_else(usage)?.as_str() {
+                    "pointer" => {
+                        parallax = true;
+                        parallax_always = false;
+                    }
+                    "always" => {
+                        parallax = true;
+                        parallax_always = true;
+                    }
+                    "off" => {
+                        parallax = false;
+                        parallax_always = false;
+                    }
+                    v => return Err(format!("bad --parallax {v} (off, pointer or always)")),
+                }
             }
             "--demo" => demo = true,
             "--version" => version = true,
@@ -217,6 +230,13 @@ pub fn run(args: Vec<String>) -> Result<ExitCode, String> {
                 return Ok(ExitCode::SUCCESS);
             }
             "--force-phosphor" => force_phosphor = true,
+            "--3d-fill" => fill_3d = true,
+            "--3d-shade" => {
+                fill_3d = true;
+                shade_3d = Some(true);
+            }
+            "--no-3d-shade" => shade_3d = Some(false),
+            "--3d-shadows" => shadows_3d = true,
             "--csv" => csv = Some(PathBuf::from(it.next().ok_or_else(usage)?)),
             "--relay" => relays.push(it.next().ok_or_else(usage)?),
             "--relay-authority" => local::add_relay_authority(Path::new(&it.next().ok_or_else(usage)?)),
@@ -249,6 +269,11 @@ pub fn run(args: Vec<String>) -> Result<ExitCode, String> {
     for (name, value) in &look_args {
         look.set_option(name, value.as_deref())?;
     }
+    fill3d::set(fill3d::Fill3d {
+        fill: fill_3d,
+        shade: shade_3d.unwrap_or(fill_3d),
+        shadows: shadows_3d,
+    });
     if version {
         // The fonts this host would draw with (README "Fonts").
         let config = config.clone().or_else(default_config_dir);
@@ -276,6 +301,7 @@ pub fn run(args: Vec<String>) -> Result<ExitCode, String> {
             look,
             eye,
             parallax,
+            parallax_always,
             panels,
             perf: None,
             started,
@@ -487,12 +513,20 @@ pub fn run(args: Vec<String>) -> Result<ExitCode, String> {
             node.set_subscriptions(Subscriptions::load(config.join("subscriptions"))?);
             node.set_identity_path(config.join("identity.key"))?;
             node.set_nicknames(terse_net::profile::Nicknames::load_from_config(&config)?);
-            Some(ContentService::start_with_consent(node, consent))
+            let mut content = ContentService::start_with_consent(node, consent);
+            // SPEC §image.blobs: the blobs it lists, if not held, while it starts.
+            content.fetch_listed(&image);
+            Some(content)
         }
     };
     // The built-in shell has the identity of a built-in (SPEC §machines.calls).
     let identity = image_path.is_none().then(|| terse_core::ProgramId { publisher: [0; 32], name: image.title.clone() });
-    let program = Program { image, shell, builtins, identity, data, argument: shell_argument };
+    // The host's own screens: with a shell and the content device.
+    let you = (shell && content.is_some()).then(|| {
+        let home = you::home_dir();
+        you::Setup { config: config.clone(), store: store.clone(), relays: relays.clone(), feed_relays, documents: you::documents_dir(&home), home }
+    });
+    let program = Program { image, shell, builtins, identity, data, argument: shell_argument, you };
 
     if sound_check {
         let script = match &events {
@@ -524,7 +558,7 @@ pub fn run(args: Vec<String>) -> Result<ExitCode, String> {
             let _ = (script, frames, csv);
             SelfTestStub
         };
-        let looks = Looks { no_trails, force_phosphor, term_fonts, page_fonts, window: size, renderer, threads, look, eye, parallax, panels, perf: perf.clone(), started, check: None, rule };
+        let looks = Looks { no_trails, force_phosphor, term_fonts, page_fonts, window: size, renderer, threads, look, eye, parallax, parallax_always, panels, perf: perf.clone(), started, check: None, rule };
         return run_window(program, content, Some(test), None, looks);
     }
     if csv.is_some() {
@@ -532,7 +566,7 @@ pub fn run(args: Vec<String>) -> Result<ExitCode, String> {
     }
     #[cfg(feature = "window")]
     if let Some(path) = &drive_script {
-        let looks = Looks { no_trails, force_phosphor, term_fonts, page_fonts, window: size, renderer, threads, look, eye, parallax, panels, perf: perf.clone(), started, check: None, rule };
+        let looks = Looks { no_trails, force_phosphor, term_fonts, page_fonts, window: size, renderer, threads, look, eye, parallax, parallax_always, panels, perf: perf.clone(), started, check: None, rule };
         let d = drive::Drive::new(path)?;
         let status = run_window(program, content, None, Some(d), looks);
         if let Some(d) = &scratch {
@@ -551,14 +585,14 @@ pub fn run(args: Vec<String>) -> Result<ExitCode, String> {
         }
     };
     if bench {
-        let looks = Looks { no_trails, force_phosphor, term_fonts, page_fonts, window: None, renderer, threads, look, eye, parallax, panels, perf: perf.clone(), started, check: None, rule };
+        let looks = Looks { no_trails, force_phosphor, term_fonts, page_fonts, window: None, renderer, threads, look, eye, parallax, parallax_always, panels, perf: perf.clone(), started, check: None, rule };
         let mode = Headless::Bench { warmup: warmup.unwrap_or(60), frames: frames.unwrap_or(0), sweep };
         run_headless(program, content, script()?, mode, size, looks)?;
         return Ok(ExitCode::SUCCESS);
     }
     match (screenshot, frames) {
         (Some(out), Some(frames)) => {
-            let looks = Looks { no_trails, force_phosphor, term_fonts, page_fonts, window: None, renderer, threads, look, eye, parallax, panels, perf: perf.clone(), started, check: None, rule };
+            let looks = Looks { no_trails, force_phosphor, term_fonts, page_fonts, window: None, renderer, threads, look, eye, parallax, parallax_always, panels, perf: perf.clone(), started, check: None, rule };
             let mode = Headless::Screenshot { frames };
             let (pixels, (width, height), frame) = run_headless(program, content, script()?, mode, size, looks)?.expect("a picture");
             write_png(Path::new(&out), &pixels, (width, height))?;
@@ -566,7 +600,7 @@ pub fn run(args: Vec<String>) -> Result<ExitCode, String> {
             Ok(ExitCode::SUCCESS)
         }
         (None, None) if events.is_none() => {
-            let mut looks = Looks { no_trails, force_phosphor, term_fonts, page_fonts, window: size, renderer, threads, look, eye, parallax, panels, perf: perf.clone(), started, check: None, rule };
+            let mut looks = Looks { no_trails, force_phosphor, term_fonts, page_fonts, window: size, renderer, threads, look, eye, parallax, parallax_always, panels, perf: perf.clone(), started, check: None, rule };
             // R16: the worst legal frames, drawn once per build and computer.
             if let Some((check, cached)) = hwcheck::cached(&looks, hwcheck::default_cache()) {
                 if !cached {
@@ -598,6 +632,9 @@ pub struct Program {
     /// The shell's argument (SPEC §system `argument`): a blob a link on the
     /// command line named, which the built-in shell opens.
     pub argument: Option<[u8; 32]>,
+    /// Where the host's own screens (`you`) find the user's things: a
+    /// shell with the content device only.
+    pub you: Option<you::Setup>,
 }
 
 #[cfg(feature = "window")]
@@ -635,8 +672,9 @@ pub struct Looks {
     /// from the reference eye; in a window with parallax, where it rests.
     pub eye: display::Eye,
     /// `--parallax pointer` (the default): in a window the eye follows the
-    /// pointer; `off`: it stays at `eye`.
+    /// pointer; `always`: also over machines that list device 9; `off`: it stays at `eye`.
     pub parallax: bool,
+    pub parallax_always: bool,
     /// `--panels`: how the software renderer draws the shell's panels
     /// (SPEC §machines.screens); the GPU renderer draws them in perspective.
     pub panels: soft::panel::PanelMode,

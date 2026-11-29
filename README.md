@@ -131,6 +131,24 @@ Enter does nothing. While the prompt is up, the keyboard goes to the host,
 not to the program, and the program can neither see nor draw over the
 prompt. Several requests are asked about one at a time.
 
+**Your feed without a terminal.** With the shell, **F10** opens the host's own
+screens, drawn by `terse-host` itself over everything below the bar (no program
+sees them, nor any key or pointer movement while they are open; F10, Esc or F12
+closes them). Five pages, chosen with Left and Right on the top row, 1 to 5, or a
+click: **Signature** makes your key with one key press (or takes a key file you
+already have), says where it is kept and that it must be backed up, and shows and
+copies your feed address (the secret key itself is never shown); **Profile**
+publishes your name, a description and whether search finds you, listing the
+relays the profile names (encrypted ones only); **Publish** picks a text file
+from your documents folder (or a typed path), previews it, and publishes it after
+asking, as `terse feed publish` does; **Follow** follows a pasted address or a
+feed found by name, and lists and unfollows the feeds you follow; **Relays**
+shows the relays in use and edits the relay list (with `pin=` and authority
+options), taking effect at the next start. Up, Down and Tab move, Enter does
+what is chosen, Ctrl+V pastes; whatever goes to the network or cannot be undone
+asks first (Y or N). Each page does what the `terse` command does, through the
+same code (`terse_net::account`).
+
 **Which relays.** Without `--relay`, `terse-host` uses, in this order: the
 URLs listed in the file `relays` in the config directory, one per line
 (`terse relay add <url>` writes it; an older single-URL `relay` file is read
@@ -420,7 +438,8 @@ followed feeds; `--data` is where named records are kept
 program's requests to subscribe, unsubscribe, publish, set its profile and set a
 nickname: `ask` (the default) shows the
 host's prompt, `allow` and `deny` answer every one without asking. Keys go to the
-host's prompt first, then F12 (the home key, with a shell), then to the machine with
+host's prompt first, then F10 (the host's own screens, with a shell; while they are
+open every key is theirs), then F12 (the home key, with a shell), then to the machine with
 the focus. Ctrl+V and
 Shift+Insert paste: the clipboard's text goes to the focused program as text events (SPEC §events),
 tabs and newlines kept and other control characters dropped, fed in only as fast as the event
@@ -818,7 +837,10 @@ to an article (a blob of UTF-8 text); see NETWORK.md section 4. All `key` and
 Commands:
 
 - `key new` creates your identity (refuses to replace one) and prints its feed key;
-  `key show` prints it again.
+  `key show` prints it again; `key import <file>` takes a key file kept elsewhere (a
+  backup, another computer's) as your identity, never replacing one. The window's F10
+  screens do these, and the profile, publish, follow and relay commands below, without a
+  terminal ([Getting started](#getting-started)).
 - `feed publish <file> --title <t> [--reply-to <blob id>] [--dry-run] [--force]` puts the
   article and publishes the next entry of your feed; prints `seq N blob <id>`. First it
   lists each `terse:` link of the article (`link terse:<id>: held here, uploaded now ...;
@@ -868,7 +890,10 @@ Commands:
 - `find <text>` asks your relays for listed feeds whose name contains the text
   (ASCII letters match either case; names starting with it first) and prints key
   and name; `find --entries <text>` finds articles and documents of listed feeds by title,
-  `find --programs <text>` programs by name (current versions only).
+  `find --programs <text>` programs by name (current versions only). It prints a
+  page of up to 16 results, and says when the relays have more: `--pages <n>`
+  prints the first n pages, `--all` every page (at most 64), each page the
+  next 16 not printed before (NETWORK 4.7, "More results").
 - `feed sync [--watch] [--auto-download <bytes>] [--no-prefetch] [--no-program-download]` connects to the relay, receives
   new entries of subscribed feeds, verifies and stores them, and downloads
   articles up to 16,384 bytes (or `--auto-download`), and with them the first
@@ -1155,12 +1180,12 @@ without a frame number run one after another, `wait <frames>` and `type
     time 1800000000       hold the Unix time the machines see (the shell's clock) at this value
     settle [max N]        until 10 presented pictures in a row are the same
     shot out.png          the picture last presented, as presented
-    dump page             page (this host's layout), terminal, vectors or state; `> file` to a file
+    dump page             page (this host's layout), terminal, vectors, state or host (the host's own screens, F10); `> file` to a file
     watch 120 [save dir]  report pictures that changed, where, how much, and blinks
     expect idle 60        fail if the picture changes in the next 60 frames
-    expect page contains Total     (or lacks; terminal, vectors, state)
+    expect page contains Total     (or lacks; terminal, vectors, state, host)
     expect budget 80      fail if a machine used more than 80% of a frame's budget
-    expect no-slow        fail if a frame was late or the host warned
+    expect no-slow        fail if a frame was late, the host warned or was slow to respond
     perf / budget         the slow-frame notes / each machine's budget use
     quit
 
@@ -1285,6 +1310,27 @@ it (the output is deterministic, and it is checked in):
 every link resolves to a page of it or to the project on GitHub, that every page
 has the header and footer, that no page but the front page holds a script, and
 that the downloads are of the current version.
+
+#### Try it in the browser
+
+One page is the exception: `try.html` (with `try.js`, in `docs/manual/site-files/`)
+runs Tersenet in the browser, nothing to install. `crates/terse-web` is terse-core
+compiled to WebAssembly (`terse-web.wasm`, plain `wasm32-unknown-unknown`, no
+wasm-bindgen, no npm) with a small host: the built-in shell and its programs (or one
+alone, `try.html#sparks`), each machine with its frame budget at 60 frames a second,
+the keys, pointer and wheel mapped as terse-host maps them. The content device
+answers from `try-content.bin`, which `terse manual site` writes (the shell, the
+built-in programs, Low Bell and the manual's articles, zlib-compressed); there is no
+network, no feed key, no sound, and pages are laid out with the reference layout and
+drawn in the browser's fonts. Nothing is loaded until Start is pressed. After
+changing terse-core or terse-web, rebuild the module and commit it with
+`crates/terse-web/wasm.sources` (a test fails while they are stale):
+
+    scripts/build-web
+
+`cargo test -p terse-web` builds the module, checks the site's try page and its size,
+and, where Chrome and Node 22 are found, runs the page in a headless Chrome
+(`scripts/try-browser.mjs`; screenshots in `target/try-browser/`).
 
 #### Any feed as a website
 
@@ -1497,7 +1543,9 @@ the terminal shows only the status row (row 29: key hints, the position such as
     articles (title; feed, date, size), or why the relays could not be
     searched (no relay could be reached; the relays refused, which a relay
     does when one connection searches more than 4 times a second, and which a
-    reading-profile host always does).
+    reading-profile host always does). A section the relays have more for
+    ends with **More results**: Enter on it adds the next page (up to 16,
+    op 12h) at the end of the section, up to 64 results a section.
 
   Both match as NETWORK.md 4.7 says: the query's bytes in a row, A–Z and
   a–z alike, every other byte only itself (`köln` finds `Köln`, `KÖLN` does
@@ -1621,7 +1669,7 @@ height arrives in the next; the whole height of a 48 KiB article arrives 16 fram
 after Enter. The busiest frame uses 76,183 units (61% of 125,000, building an
 article's document; 77,383 (62%) for a 48 KiB article of nothing but tables);
 a typical frame 183; no frame runs out of budget.
-ROM 60,000 bytes, 42 RAM pages (the 64 KiB document, the 48 KiB article, the
+ROM 60,000 bytes, 45 RAM pages (the 64 KiB document, the 48 KiB article, the
 timeline records, the names, the search results, a table's 1,024 cells, and about
 100 KiB for searching this host's articles: a 64 KiB ring of chunks, an 8 KiB
 timeline page, 16 entries in hand and 64 results). Following a `terse:` link to
@@ -1817,7 +1865,7 @@ not depend on the display's refresh rate and screenshots are the same on every r
 
 `--tube` chooses the tube: `xy` (the default, a colour XY monitor: each line in its
 colour), `p31` (a green oscilloscope tube with a very short fast afterglow, 3 ms),
-`amber` (50 ms) or `vectrex` (white, 15 ms); the monochrome tubes show colours as
+`amber` (33 ms) or `vectrex` (white, 15 ms); the monochrome tubes show colours as
 brightness. `--vignette` darkens the glass towards the corners (by up to 30%). Both
 renderers draw all of this the same way, within rounding. (`--bloom`, which chose the
 resolution of the earlier bloom, is gone: the halo is always computed on its pyramid.)
@@ -2631,7 +2679,7 @@ recorded sessions.
 |---|---|---|---|---|---|
 | hello | 881 bytes | 1 page | 1,649 (1.3%, frame 0) | 152 (0.1%) | about 1 µs |
 | fetch | 1,544 bytes | 1 page | 2,239 (1.8%) | 36 | about 1 µs |
-| reader | 60,000 bytes | 42 pages | 77,383 (61.9%, building a 48 KiB article of tables) | 183 (0.1%) | — |
+| reader | 60,000 bytes | 45 pages | 77,383 (61.9%, building a 48 KiB article of tables) | 183 (0.1%) | — |
 | holo | 5,460 bytes | 2 pages | 24,898 (19.9%) in the city (11 solid blocks: 55 faces, 3,195 list bytes); 20,753 (16.6%) in the starfield | 10,698 (8.6%) | the city's projection 0.14 ms |
 | sparks | 6,464 bytes | 1 page | 8,953 (7.2%, frame 0); 5,400 (4.3%) after | 2,077 (1.7%) | 12 µs |
 | conform | 39,224 bytes | 16 pages | 125,000 (stress) | — | 0.57 ms (stress) |

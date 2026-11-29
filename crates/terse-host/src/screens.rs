@@ -61,6 +61,7 @@ struct Surfaced {
     format: wgpu::TextureFormat,
     pipeline: Arc<PanelPipeline>,
     quads: PanelQuads,
+    shadows: VectorLayer,
     lines: VectorLayer,
     /// The lines by the beam (the glass in the phosphor style's MAME model).
     beam: crate::beamlines::BeamLines,
@@ -99,6 +100,7 @@ impl Surfaced {
         let textures = vec![&self.texture; quads.len()];
         {
             let mut pass = load_pass(encoder, target, "surfaces and lines");
+            self.shadows.draw(queue, &mut pass, viewport, rect);
             self.pipeline.draw(&mut pass, &self.quads, &textures, scissor);
             if beam.is_none() {
                 self.lines.draw(queue, &mut pass, viewport, rect);
@@ -209,6 +211,7 @@ fn update_surfaced(
             layers: layers.clone(),
             format,
             quads: pipeline.quads(make.device),
+            shadows: VectorLayer::for_target(make.shaders, format),
             lines: VectorLayer::for_target(make.shaders, format),
             beam: crate::beamlines::BeamLines::new(),
             pipeline,
@@ -234,6 +237,7 @@ fn update_surfaced(
         }
         s.dirty = true;
     }
+    s.shadows.upload(make.queue, &layers.shadows);
     s.lines.upload(make.queue, &layers.lines);
     s.layers = layers;
 }
@@ -249,6 +253,7 @@ pub struct Screens {
     /// what draws it: the panels' quads and the shell's 3D lines over them.
     scene: Option<SceneLayers>,
     scene_quads: Option<PanelQuads>,
+    scene_shadows: Option<VectorLayer>,
     lines: Option<VectorLayer>,
     /// The shell's scene's lines by the beam (the phosphor style's MAME model).
     beam_lines: crate::beamlines::BeamLines,
@@ -266,6 +271,8 @@ pub struct Screens {
     pub notice: Option<consent::Notice>,
     /// The user's zoom ([`crate::display::zoomed_rect`]).
     pub zoom: f32,
+    /// The host's own screens (`you`), over the shell's screen from row 1.
+    pub screen: Option<terse_core::Terminal>,
 }
 
 impl Screens {
@@ -276,6 +283,7 @@ impl Screens {
             children: HashMap::new(),
             scene: None,
             scene_quads: None,
+            scene_shadows: None,
             lines: None,
             beam_lines: crate::beamlines::BeamLines::new(),
             pipelines: Vec::new(),
@@ -287,6 +295,7 @@ impl Screens {
             eye: (0.0, 0.0),
             notice: None,
             zoom: 1.0,
+            screen: None,
         }
     }
 
@@ -349,23 +358,9 @@ impl Screens {
         // at 4:3 (at the user's zoom), with glyphs rasterised for that
         // size, rather than the largest whole multiple of the native grid.
         self.shell.set_rect(device, Some(zoomed_rect(viewport, self.zoom)));
-        let shown = crate::displayed_terminal(shell);
-        match &prompt {
-            Some((p, waiting, title)) => {
-                self.shell.update(queue, &consent::with_prompt(&shown, title, p, *waiting));
-                self.shell.set_overlay(Some(consent::FIRST_ROW));
-            }
-            None => match &self.notice {
-                Some(n) => {
-                    self.shell.update(queue, &consent::with_notice(&shown, &n.heading, &n.what, &n.then));
-                    self.shell.set_overlay(Some(consent::FIRST_ROW));
-                }
-                None => {
-                    self.shell.update(queue, &shown);
-                    self.shell.set_overlay(None);
-                }
-            },
-        }
+        let (shown, overlay) = consent::host_drawn(crate::displayed_terminal(shell), self.screen.as_ref(), &prompt, self.notice.as_ref());
+        self.shell.update(queue, &shown);
+        self.shell.set_overlay(overlay);
         let eye = self.eye;
         // With Screens in effect the shell's 3D lines are drawn over the
         // panels, not in its own screen (SPEC §machines.screens); with Surfaces, over
@@ -586,11 +581,14 @@ impl Screens {
             let (shapes, textures): (Vec<Quad>, Vec<&PanelTexture>) = quads.into_iter().unzip();
             let scene_quads = self.scene_quads.get_or_insert_with(|| pipeline.quads(device));
             pipeline.upload(queue, scene_quads, &shapes, eye_point(eye), rect, viewport);
+            let scene_shadows = self.scene_shadows.get_or_insert_with(|| VectorLayer::for_target(&shaders, self.format));
+            scene_shadows.upload(queue, &layers.shadows);
             let lines = self.lines.get_or_insert_with(|| VectorLayer::for_target(&shaders, self.format));
             lines.upload(queue, &layers.lines);
             let beam = self.shell.beam_params();
             if let Some(scissor) = scissor(rect, viewport) {
                 let mut pass = load_pass(encoder, target, "panels and lines");
+                scene_shadows.draw(queue, &mut pass, viewport, rect);
                 pipeline.draw(&mut pass, scene_quads, &textures, scissor);
                 if beam.is_none() {
                     lines.draw(queue, &mut pass, viewport, rect);
@@ -709,6 +707,10 @@ impl Display for GpuDisplay {
         self.screens.zoom = zoom;
     }
 
+    fn set_screen(&mut self, screen: Option<terse_core::Terminal>) {
+        self.screens.screen = screen;
+    }
+
     fn configure(&mut self, no_trails: bool, force_phosphor: bool, animate_page: bool) {
         self.screens.set_no_trails(no_trails);
         self.screens.set_force_phosphor(force_phosphor);
@@ -745,6 +747,10 @@ impl Display for GpuDisplay {
 
     fn take_page_figure_log(&mut self) -> Vec<String> {
         self.screens.shell.take_page_figure_log()
+    }
+
+    fn page_shown_generation(&self) -> Option<u64> {
+        self.screens.shell.page_shown_generation()
     }
 
     fn snapshot(&mut self, viewport: (u32, u32)) -> Result<Vec<u8>, String> {

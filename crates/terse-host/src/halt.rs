@@ -131,7 +131,7 @@ mod tests {
     #[test]
     fn a_machine_saved_and_halted_shows_in_the_shell_and_is_restored() {
         // Hello (handle 1); later the home key and Enter on its line.
-        let mut s = Sys::new("2 press down\n3 press down\n4 press down\n5 press enter\n35 home\n230 press enter\n");
+        let mut s = Sys::new("2 press down\n2 press down\n3 press down\n4 press down\n5 press enter\n35 home\n230 press enter\n");
         s.run_until(20);
         assert_eq!(s.system.state(1), state::RUNNING);
         let serial = s.system.child(1).unwrap().serial;

@@ -9,7 +9,7 @@ use crate::BlobId;
 pub const SHELL: &[u8] = include_bytes!("../../../programs/shell/shell.terse");
 
 /// The built-in programs, in the order `builtin` lists them.
-pub const PROGRAMS: [&[u8]; 9] = [
+pub const PROGRAMS: [&[u8]; 12] = [
     include_bytes!("../../../programs/reader/reader.terse"),
     include_bytes!("../../../programs/sparks/sparks.terse"),
     include_bytes!("../../../programs/fetch/fetch.terse"),
@@ -19,10 +19,19 @@ pub const PROGRAMS: [&[u8]; 9] = [
     include_bytes!("../../../programs/reports/reports.terse"),
     include_bytes!("../../../programs/reef/reef.terse"),
     include_bytes!("../../../programs/sheet/sheet.terse"),
+    include_bytes!("../../../programs/soft-reader/soft-reader.terse"),
+    include_bytes!("../../../programs/stillwind/stillwind.terse"),
+    include_bytes!("../../../programs/arcelite/arcelite.terse"),
 ];
 
-/// Other blobs a built-in program needs: the message `fetch` shows.
-const DATA: [&[u8]; 1] = [include_bytes!("../../../programs/fetch/message.txt")];
+/// Other blobs a built-in program needs: the message `fetch` shows and
+/// `stillwind`'s room scenes.
+pub const DATA: [&[u8]; 4] = [
+    include_bytes!("../../../programs/fetch/message.txt"),
+    include_bytes!("../../../programs/stillwind/blobs/foot-4cf47c0a8b546aa2.scene"),
+    include_bytes!("../../../programs/stillwind/blobs/hall-5b010eae2ef866df.scene"),
+    include_bytes!("../../../programs/stillwind/blobs/meadow-2d1630d561ebda01.scene"),
+];
 
 // The manual (docs/manual/build): `MANUAL`, (name, title, text) in
 // reading order, the index first.

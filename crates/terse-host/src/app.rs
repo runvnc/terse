@@ -23,7 +23,7 @@ use winit::window::{Window, WindowId};
 use crate::display::{Display, GlyphSource, RendererChoice};
 use crate::gamepad::Gamepads;
 use crate::glyphs::TermGlyphs;
-use crate::keymap::{HOME_KEY, MAX_PASTE, hid_usage, modifier_bits, paste_chars, prompt_answer, swallow};
+use crate::keymap::{HOME_KEY, MAX_PASTE, YOU_KEY, hid_usage, modifier_bits, paste_chars, prompt_answer, swallow, you_key};
 use crate::page::{PageThread, PageWorker};
 use crate::selftest::SelfTest;
 use crate::soft::SoftScreens;
@@ -52,11 +52,15 @@ fn host_part(c: terse_perflog::Component) -> &'static str {
 /// R15): `machine<h>:<ms>:<frame>`, machine h's frames (0: the shell or the
 /// machine alone) each sleep ms milliseconds from the host's frame on;
 /// `compose:<ms>:<frame>`, the drawing; `:spin` after either, busy on a CPU
-/// for that much CPU time instead.
+/// for that much CPU time instead. For R20: `store:<ms>`, every content
+/// request the host answers itself waits that long first; `figures:<ms>`,
+/// every page figure takes that much longer to rasterise.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 enum SlowPart {
     Machine(u8),
     Compose,
+    Store,
+    Figures,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -73,6 +77,8 @@ impl Slow {
         let mut f = s.split(':');
         let what = match f.next()? {
             "compose" => SlowPart::Compose,
+            "store" => SlowPart::Store,
+            "figures" => SlowPart::Figures,
             m => SlowPart::Machine(m.strip_prefix("machine")?.parse().ok()?),
         };
         let ms = f.next()?.parse().ok()?;
@@ -114,7 +120,7 @@ impl Slow {
         let v = std::env::var("TERSE_HOST_SLOW").ok()?;
         let s = Slow::parse(&v);
         if s.is_none() {
-            eprintln!("terse-host: TERSE_HOST_SLOW={v} not understood (machine<h>:<ms>:<frame>[:spin] or compose:<ms>:<frame>[:spin])");
+            eprintln!("terse-host: TERSE_HOST_SLOW={v} not understood (machine<h>:<ms>:<frame>[:spin], compose:<ms>:<frame>[:spin], store:<ms> or figures:<ms>)");
         }
         s
     }
@@ -203,13 +209,31 @@ pub fn run(
         watch,
         data: program.data.clone(),
         slow: Slow::from_env(),
+        page_seen: None,
+        page_wait: None,
+        page_slow: None,
+        slow_lines: 0,
+        slow_notice_after: 0,
         notice: None,
         halted: None,
         monitor: None,
         drive,
         used: Vec::new(),
         audio,
+        you_setup: program.you.clone(),
+        you: None,
+        you_open: false,
     };
+    // The test hooks of R20: a slow store, slow figures.
+    match app.slow {
+        Some(Slow { what: SlowPart::Store, ms, .. }) => {
+            if let Some(c) = &mut app.content {
+                c.set_local_delay(Duration::from_millis(ms));
+            }
+        }
+        Some(Slow { what: SlowPart::Figures, ms, .. }) => crate::figures::slow_by(ms),
+        _ => {}
+    }
     event_loop.run_app(&mut app).map_err(|e| e.to_string())?;
     if let Some(e) = app.error {
         return Err(e);
@@ -815,6 +839,18 @@ struct App {
     slow: Option<Slow>,
     /// The host's notice (R15) and the host frame after which it goes.
     notice: Option<(crate::consent::Notice, u64)>,
+    /// R20: the shell's (or the machine alone's) page generation last seen,
+    /// and the document submitted and not yet shown whole: its generation,
+    /// when it was submitted (the end of that frame's emulation).
+    page_seen: Option<u64>,
+    page_wait: Option<(u64, Instant)>,
+    /// A page shown too late, said at the next frame's start.
+    page_slow: Option<f64>,
+    /// `slow` and `relay` lines written this run (at most
+    /// `SLOW_LINES_MAX`), and the frame before which no other notice of a
+    /// slow response is shown.
+    slow_lines: u64,
+    slow_notice_after: u64,
     /// The device whose slowness stopped the shell or the machine alone,
     /// and where its snapshot went: the run ends with status 4.
     halted: Option<(u8, String)>,
@@ -828,6 +864,12 @@ struct App {
     /// first gives samples.
     /// The sound (SPEC §sound.presentation).
     audio: crate::audio::Audio,
+    /// The host's own screens (`you`): where they find the user's things
+    /// (with a shell and the content device), the screens once opened,
+    /// and whether they are open.
+    you_setup: Option<crate::you::Setup>,
+    you: Option<crate::you::You>,
+    you_open: bool,
 }
 
 use terse_net::service::image_from;
@@ -884,6 +926,10 @@ impl App {
             self.drive = Some(d);
         }
         self.coalesced_input();
+        // The host's screens take in what their thread finished.
+        if self.you_open && self.you.as_mut().is_some_and(crate::you::You::poll) {
+            self.show_you();
+        }
         let mut controllers = self.gamepads.poll();
         if let Some(c) = self.drive.as_ref().and_then(|d| d.controllers()) {
             controllers = c;
@@ -899,6 +945,7 @@ impl App {
         self.watch.begin();
         // SPEC §content.submit: whatever finished since the last frame completes now;
         // images the shell started arrive (SPEC §machines.frames).
+        let mut timings = Vec::new();
         if let Some(content) = &mut self.content {
             for (tag, c) in content.take_finished_tagged() {
                 if c.handle == 0 && self.fetching.contains(&tag) {
@@ -916,6 +963,12 @@ impl App {
             for (tag, r) in restored {
                 self.system.deliver_snapshot(tag, r);
             }
+            timings = content.take_timings();
+        }
+        self.responses(&timings);
+        if let Some(ms) = self.page_slow.take() {
+            let image = *self.system.shell().image_id();
+            self.host_slow("page", ms, Some(image));
         }
         // Pasted text, as much as the focused machine's queue has room for
         // (with space for the completions' events and a page anchor), the
@@ -957,6 +1010,12 @@ impl App {
         // Panels are hit as the eye now sees them (SPEC §machines.input).
         self.system.set_eye(self.eye);
         self.system.frame(&self.pending, controllers, &mut driver);
+        // R20: a new page document is timed from here to its picture shown.
+        let generation = self.system.shell().page().map(|p| p.generation());
+        if generation != self.page_seen {
+            self.page_seen = generation;
+            self.page_wait = generation.map(|g| (g, Instant::now()));
+        }
         let ran = driver.ran;
         self.used = driver.used;
         if let Some(text) = self.copied.take() {
@@ -991,7 +1050,7 @@ impl App {
             if self.looks.parallax && self.selftest.is_none() {
                 let max = terse_core::vector3::MAX_EYE_OFFSET;
                 let target = match self.pointer_px {
-                    Some((x, y)) if !self.system.eye_may_follow(gfx.display().screen_pos(viewport, x, y)) => self.looks.eye,
+                    Some((x, y)) if !self.looks.parallax_always && !self.system.eye_may_follow(gfx.display().screen_pos(viewport, x, y)) => self.looks.eye,
                     Some((x, y)) => {
                         let (ux, uy) = gfx.display().screen_pos(viewport, x, y);
                         let w = terse_core::SCREEN_WIDTH as f32 / 2.0;
@@ -1207,6 +1266,28 @@ impl App {
                 return;
             }
         }
+        // The host's own screens: their key opens and closes them; while
+        // they are open every key is theirs (the home key closes them too).
+        if self.is_system() && self.you_setup.is_some() && physical_key == PhysicalKey::Code(YOU_KEY) {
+            if pressed {
+                swallow(&mut self.swallowed, usage);
+                if !repeat {
+                    self.toggle_you();
+                }
+            }
+            return;
+        }
+        if self.you_open {
+            if physical_key == PhysicalKey::Code(HOME_KEY) && pressed {
+                self.toggle_you();
+            } else {
+                if pressed {
+                    swallow(&mut self.swallowed, usage);
+                    self.you_input(physical_key, text);
+                }
+                return;
+            }
+        }
         // SPEC §machines.input: the home key is the host's, never a key event.
         if self.is_system() && physical_key == PhysicalKey::Code(HOME_KEY) {
             if pressed && !repeat {
@@ -1272,6 +1353,105 @@ impl App {
         }
     }
 
+    /// Opens or closes the host's own screens (`you`).
+    fn toggle_you(&mut self) {
+        self.you_open = !self.you_open;
+        if self.you_open {
+            match &mut self.you {
+                Some(y) => y.reopen(),
+                None => self.you = self.you_setup.clone().map(crate::you::You::new),
+            }
+        }
+        self.show_you();
+    }
+
+    /// The host's screens as they are now, to the display (or away).
+    fn show_you(&mut self) {
+        let screen = self.you.as_ref().filter(|_| self.you_open).map(crate::you::You::render);
+        if let Some(gfx) = &mut self.gfx {
+            gfx.display_mut().set_screen(screen);
+        }
+    }
+
+    /// What the host's screens asked for after an input.
+    fn you_effect(&mut self, e: crate::you::Effect) {
+        match e {
+            crate::you::Effect::None => {}
+            crate::you::Effect::Close => {
+                self.you_open = false;
+            }
+            crate::you::Effect::Copy(text) => self.copy_to_clipboard(text.as_bytes()),
+        }
+        self.show_you();
+    }
+
+    /// A key pressed while the host's screens are open: theirs, with the
+    /// text it types; Ctrl+V and Shift+Insert paste into them.
+    fn you_input(&mut self, physical_key: PhysicalKey, text: Option<&str>) {
+        let PhysicalKey::Code(code) = physical_key else { return };
+        let Some(you) = &mut self.you else { return };
+        let paste = (self.modifiers.control_key() && !self.modifiers.alt_key() && code == KeyCode::KeyV)
+            || (self.modifiers.shift_key() && code == KeyCode::Insert);
+        let mut effect = crate::you::Effect::None;
+        if paste {
+            let text = self.clipboard_text().unwrap_or_default();
+            let you = self.you.as_mut().unwrap();
+            for c in paste_chars(&text).take(MAX_PASTE) {
+                you.text(c);
+            }
+        } else if let Some(k) = you_key(code, self.modifiers) {
+            effect = you.key(k);
+        } else {
+            for c in crate::keymap::typed_text(text, self.modifiers) {
+                effect = you.text(c);
+                if effect != crate::you::Effect::None {
+                    break;
+                }
+            }
+        }
+        self.you_effect(effect);
+    }
+
+    /// R20: the content requests completed this frame, timed. One the host
+    /// answered itself over its bound is the host's fault (recorded, said,
+    /// noticed); one that went to the relays is only recorded, when long.
+    fn responses(&mut self, timings: &[terse_net::Timing]) {
+        use terse_perflog::record::{RELAY_NOTED_MS, SLOW_LINES_MAX, SLOW_STORE_MS};
+        for t in timings {
+            let image = self.system.machine_by_serial(t.tag).map(|(_, m)| *m.image_id());
+            if t.relay {
+                if t.ms >= RELAY_NOTED_MS && self.slow_lines < SLOW_LINES_MAX {
+                    self.slow_lines += 1;
+                    self.watch.add(terse_perflog::Line::relay(self.watch.frame, t.ms, image.as_ref()));
+                }
+            } else if t.ms > SLOW_STORE_MS {
+                self.host_slow("store", t.ms, image);
+            }
+        }
+    }
+
+    /// R20: a response of the host's own (`store`, `page`) took longer than
+    /// its bound: recorded as the host's, said on standard error and to
+    /// `--drive`, and shown (at most once in 300 frames). The program is
+    /// not blamed: it did not choose how long this took.
+    fn host_slow(&mut self, what: &str, ms: f64, image: Option<[u8; 32]>) {
+        let frame = self.watch.frame;
+        if self.slow_lines < terse_perflog::record::SLOW_LINES_MAX {
+            self.slow_lines += 1;
+            self.watch.add(terse_perflog::Line::slow(frame, ms, what, image.as_ref()));
+        }
+        let text = match what {
+            "store" => format!("a content request answered from this computer's own store took {ms:.0} ms"),
+            _ => format!("a page took {ms:.0} ms from its submit to its picture shown"),
+        };
+        eprintln!("terse-host: slow: {text} (PERFORMANCE.md R20: the host's doing; `terse perf log` shows the record)");
+        self.note_slow(format!("host slow: {text}"));
+        if frame >= self.slow_notice_after {
+            self.slow_notice_after = frame + 300;
+            self.show_notice("Tersenet was slow", format!("{text}."), "The host's doing, not the program's; recorded (terse perf log).");
+        }
+    }
+
     /// The host noted a slow frame: `--drive` reports it.
     fn note_slow(&mut self, note: String) {
         if let Some(d) = &mut self.drive {
@@ -1302,7 +1482,16 @@ impl App {
                 };
                 self.key_input(PhysicalKey::Code(code), pressed, repeat, text.as_deref(), answer);
             }
-            // As a paste: no faster than the focused machine's queue has room for.
+            // As a paste: no faster than the focused machine's queue has
+            // room for; into the host's screens when they are open.
+            Action::Text(t) if self.you_open => {
+                if let Some(you) = &mut self.you {
+                    for c in paste_chars(&t) {
+                        you.text(c);
+                    }
+                }
+                self.show_you();
+            }
             Action::Text(t) => self.paste.extend(t.chars()),
             Action::Pointer { x, y, px } => {
                 let pos = if px {
@@ -1353,17 +1542,28 @@ impl App {
         }
     }
 
-    fn paste_clipboard(&mut self) {
+    /// The clipboard's text, if there is a clipboard with text.
+    fn clipboard_text(&mut self) -> Option<String> {
         if self.clipboard.is_none() {
             match arboard::Clipboard::new() {
                 Ok(c) => self.clipboard = Some(c),
-                Err(e) => return eprintln!("terse-host: clipboard: {e}"),
+                Err(e) => {
+                    eprintln!("terse-host: clipboard: {e}");
+                    return None;
+                }
             }
         }
-        let text = match self.clipboard.as_mut().unwrap().get_text() {
-            Ok(t) => t,
-            Err(e) => return eprintln!("terse-host: clipboard: {e}"),
-        };
+        match self.clipboard.as_mut().unwrap().get_text() {
+            Ok(t) => Some(t),
+            Err(e) => {
+                eprintln!("terse-host: clipboard: {e}");
+                None
+            }
+        }
+    }
+
+    fn paste_clipboard(&mut self) {
+        let Some(text) = self.clipboard_text() else { return };
         let room = MAX_PASTE.saturating_sub(self.paste.len());
         self.paste.extend(paste_chars(&text).take(room));
     }
@@ -1381,6 +1581,18 @@ impl App {
             }
         }
         if self.selftest.is_some() {
+            return;
+        }
+        // The host's screens take the wheel; no program sees the pointer.
+        if self.you_open {
+            let steps = self.wheel.0.trunc();
+            self.wheel = (self.wheel.0 - steps, 0.0);
+            if steps != 0.0
+                && let Some(you) = &mut self.you
+            {
+                you.wheel(steps as i32);
+                self.show_you();
+            }
             return;
         }
         if let Some((x, y)) = self.pointer
@@ -1435,6 +1647,18 @@ impl App {
             ElementState::Pressed => self.buttons |= bit,
             ElementState::Released => self.buttons &= !bit,
         }
+        if self.you_open {
+            // Theirs, and no program's: the release that follows too.
+            self.pointer_sent = self.pointer;
+            if state == ElementState::Pressed
+                && bit == buttons::PRIMARY
+                && let (Some((x, y)), Some(you)) = (self.pointer, &mut self.you)
+            {
+                let e = you.click(x, y);
+                self.you_effect(e);
+            }
+            return;
+        }
         // Button changes are sent at once, in order with key events, at the
         // current position.
         if let Some((x, y)) = self.pointer {
@@ -1454,6 +1678,12 @@ impl crate::drive::Probe for App {
     fn dump(&self, what: &str, handle: Option<u8>) -> Result<String, String> {
         if what == "state" {
             return Ok(self.state_dump());
+        }
+        if what == "host" {
+            return Ok(match self.you.as_ref().filter(|_| self.you_open) {
+                Some(y) => y.screen_text(),
+                None => "-- the host's screens are closed --\n".into(),
+            });
         }
         let h = handle.unwrap_or_else(|| self.system.focus());
         let (machine, serial) = match h {
@@ -1601,6 +1831,9 @@ impl ApplicationHandler for App {
                 }
                 let capture = self.drive.as_ref().is_some_and(crate::drive::Drive::wants_picture);
                 let holding = self.hold.holding();
+                // R20: a page is ready when the drawing that shows it whole
+                // begins (its own time is the drawing's, judged as compose).
+                let draw_start = Instant::now();
                 if !self.occluded
                     && let Some(gfx) = &mut self.gfx
                     && let Some((acquire, render, picture)) = if holding { gfx.draw_held(capture, &mut self.watch) } else { gfx.draw(capture, &mut self.watch) }
@@ -1615,6 +1848,19 @@ impl ApplicationHandler for App {
                     }
                     let render = render + slept;
                     self.presented_at = Some(Instant::now());
+                    // R20: the page document waited for is shown whole.
+                    if let Some((g, at)) = self.page_wait
+                        && gfx.display().page_shown_generation() == Some(g)
+                    {
+                        self.page_wait = None;
+                        let ms = draw_start.saturating_duration_since(at).as_secs_f64() * 1000.0;
+                        if self.trace {
+                            eprintln!("page: frame {}: document {g} shown {ms:.1} ms after its submit", self.system.shell().frame());
+                        }
+                        if ms > terse_perflog::record::SLOW_PAGE_MS {
+                            self.page_slow = Some(ms);
+                        }
+                    }
                     if self.trace {
                         for line in gfx.display_mut().take_page_figure_log() {
                             eprintln!("page: frame {}: {line}", self.system.shell().frame());

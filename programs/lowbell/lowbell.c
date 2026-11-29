@@ -139,7 +139,11 @@ enum { T_AT = 1, T_EVERY, T_WHEN, T_WHENEVER, T_TIMER, T_NOISE, T_ENTER, T_ATTIM
 #define LT_HIDDEN 1
 #define LT_FAINT 4
 enum { AN_NONE, AN_FLICKER, AN_DRIFT, AN_BLINK };
-#define LAYER_HEAD 22
+/* A layer's head: its kind, colour, animation, reveal, anchor, condition,
+ * shape count, first hidden line, the length of its shapes in bytes (so
+ * that a walk skips a layer whole), and its box in cells of 4 units (0, 0,
+ * 255, 255 for a figure's or a drifting layer's). */
+#define LAYER_HEAD 28
 
 /* Terminal colours (palette entries this program sets). */
 #define C_TEXT 1
@@ -482,37 +486,54 @@ static const uint16_t cp1252[32] = {
 static uint16_t code_point(uint8_t b) { return b < 0x80 ? b : b < 0xA0 ? cp1252[b - 0x80] : b; }
 
 /* Writes text `id`: pairs expanded, escapes read raw. */
+/* Text is most of what a frame costs: the common character (not the
+ * first of a wrapped line, not one that fills or ends the line, not
+ * capitalised or captured) goes straight onto the current line, with the
+ * line's length kept in a register; out_ch handles the rest. */
 static void text(uint16_t id)
 {
     if (!id)
         return;
     const uint8_t *p = text_data + text_off[id];
     uint8_t stack[48];
+    uint32_t len = curlen;
+    uint8_t *line = cur;
+    uint32_t slow = to_buf | cap_next;
+#define TEXT_SLOW(x) do { curlen = len; x; len = curlen; slow = to_buf | cap_next; } while (0)
     for (;;) {
         uint8_t c = *p++;
         if (c == 0)
             break;
         if (c == 1) {
-            out_ch(*p++);
+            uint8_t d = *p++;
+            TEXT_SLOW(out_ch(d));
             continue;
         }
         if (c == 2) {
-            placeholder(*p++);
+            uint8_t ph = *p++;
+            TEXT_SLOW(placeholder(ph));
             continue;
         }
-        uint8_t sp = 0;
+        uint32_t sp = 0;
         stack[sp++] = c;
         while (sp) {
             uint8_t b = stack[--sp];
             uint8_t k = token_of[b];
-            if (k == 255)
-                out_ch(b);
-            else if (sp < sizeof stack - 2) {
+            if (k == 255) {
+                if (!slow && b > ' ' && len < COLS)
+                    line[len++] = b;
+                else if (!slow && b == ' ' && len && len < COLS)
+                    line[len++] = b;
+                else
+                    TEXT_SLOW(out_ch(b));
+            } else if (sp < sizeof stack - 2) {
                 stack[sp++] = text_tokens[k][1];
                 stack[sp++] = text_tokens[k][0];
             }
         }
     }
+#undef TEXT_SLOW
+    curlen = len;
 }
 
 /* A message or text on its own line(s). */
@@ -878,8 +899,9 @@ static void go_room(uint8_t r)
     /* The beam starts in the middle of each new place. */
     G.beam_x = 640;
     G.beam_y = 300;
-    look();
-    enter_events();
+    /* The place is described, and its arrival events run, in the next
+     * frame: the command's own reply and the clock fill this one. */
+    pending_look = 2;
 }
 
 static void try_action(uint8_t a, uint8_t o1, uint8_t o2);
@@ -1202,11 +1224,24 @@ static void vec_rgb(uint8_t r, uint8_t g, uint8_t b)
 }
 
 /* A line from a to b in sixteenths, joined to the last if it starts there. */
-static void seg_solid(int16_t ax, int16_t ay, int16_t bx, int16_t by)
+static inline __attribute__((always_inline)) void seg_solid(int16_t ax, int16_t ay, int16_t bx, int16_t by)
 {
-    if (ax != pen_x || ay != pen_y)
-        vec_move(ax, ay);
-    vec_line(bx, by);
+    /* The commands written straight into the list (the same bytes as
+     * vec_move and vec_line write): the picture's lines are most of a
+     * scene's cost. Near the end of the list, the library's calls. */
+    uint8_t *p = vec_ptr;
+    if (vec_overflow || vec_limit - p < 10) {
+        if (ax != pen_x || ay != pen_y)
+            vec_move(ax, ay);
+        vec_line(bx, by);
+    } else {
+        if (ax != pen_x || ay != pen_y) {
+            p[0] = VEC_OP_MOVE, p[1] = (uint8_t)ax, p[2] = (uint8_t)((uint16_t)ax >> 8), p[3] = (uint8_t)ay, p[4] = (uint8_t)((uint16_t)ay >> 8);
+            p += 5;
+        }
+        p[0] = VEC_OP_LINE, p[1] = (uint8_t)bx, p[2] = (uint8_t)((uint16_t)bx >> 8), p[3] = (uint8_t)by, p[4] = (uint8_t)((uint16_t)by >> 8);
+        vec_ptr = p + 5;
+    }
     pen_x = bx, pen_y = by;
 }
 
@@ -1218,12 +1253,20 @@ static uint8_t dashing;
 static int32_t dash_at, dash_x = -1, dash_y = -1;
 static uint32_t isqrt32(uint32_t v);
 
-static void seg(int16_t ax, int16_t ay, int16_t bx, int16_t by)
+static void __attribute__((noinline)) seg_dashed(int16_t ax, int16_t ay, int16_t bx, int16_t by);
+
+/* A line, dashed while `dashing`. The test is inlined: a solid line, most
+ * of a picture, costs no call into the dashing's registers. */
+static inline __attribute__((always_inline)) void seg(int16_t ax, int16_t ay, int16_t bx, int16_t by)
 {
-    if (!dashing) {
+    if (!dashing)
         seg_solid(ax, ay, bx, by);
-        return;
-    }
+    else
+        seg_dashed(ax, ay, bx, by);
+}
+
+static void __attribute__((noinline)) seg_dashed(int16_t ax, int16_t ay, int16_t bx, int16_t by)
+{
     int32_t dx = bx - ax, dy = by - ay;
     int32_t len = (int32_t)isqrt32((uint32_t)(dx * dx + dy * dy));
     if (len == 0) {
@@ -1310,6 +1353,13 @@ static int clip_seg(int32_t x0, int32_t y0, int32_t x1, int32_t y1, int32_t *o)
     if (!in1)
         o[2] = x0 + dx * s1 / len, o[3] = y0 + dy * s1 / len;
     return 1;
+}
+
+/* Whether a layer's box (its head) lies wholly outside the beam's square. */
+static int box_missed(const uint8_t *h)
+{
+    int32_t r = clip_r;
+    return h[24] * 8 > clip_x + r || h[26] * 8 < clip_x - r || h[25] * 8 > clip_y + r || h[27] * 8 < clip_y - r;
 }
 
 /* While nonzero: draw only the hidden lines already seen, the first of
@@ -1411,7 +1461,7 @@ static void draw_art(uint32_t off, int32_t ox, int32_t oy, uint8_t mode, uint8_t
         if (show && !layer_anim(h, &bright, &dx, &dy, salt + i))
             show = 0;
         if (!show || !draw) {
-            p = draw_shapes(p, n, 0, 0, 0, 0, 0, 0);
+            p += rd16(h + 22);
             continue;
         }
         uint8_t r = h[1], g = h[2], b = h[3];
@@ -1431,14 +1481,19 @@ static void draw_art(uint32_t off, int32_t ox, int32_t oy, uint8_t mode, uint8_t
             only_seen = rd16(h + 20) + 1;
             draw_shapes(start, n, ox, oy, dx, dy, 0, 1);
             only_seen = 0;
-            if (beam) {
+            if (beam && !box_missed(h)) {
                 vec_rgb(r, g, b);
                 vec_width(32);
                 draw_shapes(start, n, ox, oy, dx, dy, 1, 1);
                 vec_width(16);
             }
             dashing = 0;
-            p = draw_shapes(start, n, 0, 0, 0, 0, 0, 0);
+            p = start + rd16(h + 22);
+            continue;
+        }
+        if (mode == 1 && box_missed(h)) {
+            /* A dark place: the beam does not reach this layer. */
+            p = start + rd16(h + 22);
             continue;
         }
         vec_rgb(r, g, b);
@@ -1549,9 +1604,13 @@ static uint8_t mark_seen(uint32_t off, int32_t ox, int32_t oy)
         uint16_t n = rd16(h + 18), first = rd16(h + 20);
         p += LAYER_HEAD;
         uint8_t live = (h[0] & LT_HIDDEN) && cond(rd16(h + 16));
+        if (!live || box_missed(h)) {
+            p += rd16(h + 22);
+            continue;
+        }
         for (uint16_t s = 0; s < n; s++) {
             uint8_t np = *p++;
-            if (live && !bit(G.seen, first + s)) {
+            if (!bit(G.seen, first + s)) {
                 int32_t x0, y0, x1, y1, c[4];
                 point_at(p, &x0, &y0);
                 for (uint8_t k = 0; k < np; k++) {
@@ -1588,8 +1647,7 @@ static void beam_check(void)
     uint8_t nl = *p++;
     for (uint8_t i = 0; i < nl; i++) {
         const uint8_t *h = p;
-        uint16_t n = rd16(h + 18);
-        p = draw_shapes(p + LAYER_HEAD, n, 0, 0, 0, 0, 0, 0);
+        p += LAYER_HEAD + rd16(h + 22);
         if (!(h[0] & LT_HIDDEN) || h[9] == 0xFF || flag(h[9]) || !cond(rd16(h + 16)))
             continue;
         int32_t ax, ay;

@@ -21,9 +21,11 @@
 //!   with verification; following and publishing feeds.
 //! - [`records`]: named records, the data programs keep on this host (SPEC §content.records).
 //! - [`snapshots`]: snapshots of the machines a shell runs (SPEC §machines.snapshots).
+//! - [`search`]: a search kept for more results (NETWORK 4.7).
 //! - [`service`]: runs a node on a background thread for the frame loop.
 //! - [`timeline`]: the arrival order of entries and the feed records of SPEC §content.feeds.
 
+pub mod account;
 pub mod address;
 pub mod article;
 pub mod article_parse;
@@ -36,6 +38,7 @@ pub mod driverlist;
 pub mod fontlist;
 pub mod identity;
 pub mod link;
+pub mod links;
 pub mod local;
 pub mod manual;
 pub mod manual_site;
@@ -46,12 +49,14 @@ pub mod profile;
 pub mod protocol;
 pub mod records;
 pub mod relay;
+pub mod search;
 pub mod service;
 pub mod snapshots;
 pub mod store;
 pub mod timeline;
 pub mod tls;
 pub mod trust;
+pub mod try_page;
 pub mod vectors;
 
 pub use blob::{BlobId, blob_id, parse_hex, to_hex};
@@ -60,6 +65,6 @@ pub use feeds::{FeedStore, Subscriptions};
 pub use identity::{FeedKey, Identity};
 pub use node::{Article, Delivery, Done, Draft, FeedEvent, Node};
 pub use records::{Owner, Records};
-pub use service::{Asked, Consent, ContentService, FeedCommand, HeadlessSystem, Prompt};
+pub use service::{Asked, Consent, ContentService, FeedCommand, HeadlessSystem, Prompt, Timing};
 pub use snapshots::Snapshots;
 pub use store::{BlobStore, default_config_dir, default_data_dir, default_store_dir};
