@@ -27,16 +27,6 @@
   }
   function free([p, n]) { wasm.tw_free(p, n); }
 
-  async function load(status) {
-    status("Loading the machine…");
-    const env = {
-      tw_random(ptr, len) {
-        for (let o = 0; o < len; o += 65536) {
-          crypto.getRandomValues(new Uint8Array(mem.buffer, ptr + o, Math.min(65536, len - o)));
-        }
-      },
-    };
-    const V = "?v=20261128m";
   const DEFAULT_RELAY = "wss://relay.tersenet.org";
 
   // ---- IndexedDB Persistence (tersenet-v1) -------------------------------
@@ -115,6 +105,17 @@
       } else break;
     }
   }
+
+  async function load(status) {
+    status("Loading the machine…");
+    const env = {
+      tw_random(ptr, len) {
+        for (let o = 0; o < len; o += 65536) {
+          crypto.getRandomValues(new Uint8Array(mem.buffer, ptr + o, Math.min(65536, len - o)));
+        }
+      },
+    };
+    const V = "?v=20261128n";
     const [inst, bundle] = await Promise.all([
       (async () => {
         const r = await fetch("terse-web.wasm" + V, { cache: "no-cache" });
