@@ -167,6 +167,8 @@ struct Drawn {
     overlay: u32,
     page: PageKey,
     page_scissor: IRect,
+    /// The page's quads as drawn, to damage only those that changed.
+    page_quads: Vec<super::page::Quad>,
     shapes: Vec<Shape>,
     bounds: Vec<IRect>,
 }
@@ -333,6 +335,15 @@ impl SoftScreen {
                 self.atlas = CellAtlas::new(self.cell_px);
                 self.terminal_bytes.clear();
             }
+        }
+    }
+
+    /// Draws the whole image again at the next render (clean style; the
+    /// phosphor style's light is not touched): what a damaged redraw must
+    /// equal, for tests.
+    pub fn redraw_whole(&mut self) {
+        if !self.style.0 {
+            self.drawn.valid = false;
         }
     }
 
@@ -931,20 +942,31 @@ impl SoftScreen {
                 damage.add(IRect::new(area.x0, self.row_px[first as usize].0, area.x1, area.y1));
             }
             if page_changed {
-                damage.add(self.drawn.page_scissor);
-                damage.add(self.page.quads.scissor);
+                if self.drawn.page_scissor == self.page.quads.scissor {
+                    // Only the quads that changed, where they were and
+                    // where they are (a layer moved: its old and new box).
+                    let (old, new) = (&self.drawn.page_quads, &self.page.quads.quads);
+                    let (p, s) = common_ends(old, new, super::page::Quad::same);
+                    for q in old[p..old.len() - s].iter().chain(&new[p..new.len() - s]) {
+                        damage.add(q.r.intersect(&self.page.quads.scissor));
+                    }
+                } else {
+                    damage.add(self.drawn.page_scissor);
+                    damage.add(self.page.quads.scissor);
+                }
             }
             let (now, was) = (&self.vectors.prepared, &self.drawn.shapes);
             if now != was {
-                for i in 0..now.len().max(was.len()) {
-                    if now.get(i) != was.get(i) {
-                        if let Some(s) = now.get(i) {
-                            damage.add(s.bounds(&geom, false));
-                        }
-                        if let Some(b) = self.drawn.bounds.get(i) {
-                            damage.add(*b);
-                        }
-                    }
+                // The shapes between the first and the last that differ,
+                // compared by content from both ends: a shape inserted,
+                // removed or moved damages its boxes, not every shape
+                // after it in the list.
+                let (p, s) = common_ends(was, now, |a, b| a == b);
+                for shape in &now[p..now.len() - s] {
+                    damage.add(shape.bounds(&geom, false));
+                }
+                for b in &self.drawn.bounds[p..was.len() - s] {
+                    damage.add(*b);
                 }
             }
         }
@@ -958,6 +980,7 @@ impl SoftScreen {
         if page_changed {
             self.drawn.page = self.page.key(rect, false);
             self.drawn.page_scissor = self.page.quads.scissor;
+            self.drawn.page_quads.clone_from(&self.page.quads.quads);
         }
         if self.drawn.shapes != self.vectors.prepared {
             self.drawn.shapes.clone_from(&self.vectors.prepared);
@@ -1148,4 +1171,15 @@ pub(crate) fn tint_primitive(p: &Primitive, look: &Look) -> Primitive {
         | Primitive::Triangle { rgba, .. } => *rgba = look.tint_bytes(*rgba),
     }
     p
+}
+
+/// How many items `old` and `new` have in common at their start, and then
+/// at their end (not overlapping): what lies between changed. Everything
+/// outside the changed items is the same in both, in the same order, so a
+/// pixel that no changed item covers is drawn the same.
+fn common_ends<T>(old: &[T], new: &[T], same: impl Fn(&T, &T) -> bool) -> (usize, usize) {
+    let n = old.len().min(new.len());
+    let p = (0..n).find(|&i| !same(&old[i], &new[i])).unwrap_or(n);
+    let s = (0..n - p).find(|&i| !same(&old[old.len() - 1 - i], &new[new.len() - 1 - i])).unwrap_or(n - p);
+    (p, s)
 }

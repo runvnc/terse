@@ -155,6 +155,17 @@ impl SoftScreens {
         }
     }
 
+    /// The next render draws every screen's image (clean style) and the
+    /// frame whole, as a first picture is drawn: what the damaged redraw
+    /// must equal (tests).
+    pub fn redraw_whole(&mut self) {
+        self.shell.redraw_whole();
+        for c in self.children.values_mut() {
+            c.screen.redraw_whole();
+        }
+        self.frame = Pixels::default();
+    }
+
     pub fn set_no_trails(&mut self, on: bool) {
         self.no_trails = on;
         self.shell.set_no_trails(on);

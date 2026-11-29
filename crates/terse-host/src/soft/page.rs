@@ -80,6 +80,21 @@ pub struct Quad {
     pub paint: Paint,
 }
 
+impl Quad {
+    /// Whether two quads draw the same pixels: the same rectangle and the
+    /// same paint (an image by identity, with the same texels).
+    pub fn same(a: &Quad, b: &Quad) -> bool {
+        a.r == b.r
+            && match (&a.paint, &b.paint) {
+                (Paint::Solid(x), Paint::Solid(y)) => x == y,
+                (Paint::Mask(g, c), Paint::Mask(h, d)) => Arc::ptr_eq(g, h) && c == d,
+                (Paint::Colour(g), Paint::Colour(h)) => Arc::ptr_eq(g, h),
+                (Paint::Figure(f, t), Paint::Figure(g, u)) => Arc::ptr_eq(f, g) && t.map(f32::to_bits) == u.map(f32::to_bits),
+                _ => false,
+            }
+    }
+}
+
 /// What the page shows, to tell whether it changed since it was drawn.
 #[derive(Clone, PartialEq, Debug, Default)]
 pub struct PageKey {
