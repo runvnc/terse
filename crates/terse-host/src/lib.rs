@@ -160,7 +160,7 @@ const USAGE: &str = "usage:
   allows), and in a window also after 3 frames in a row that took longer than a frame to draw (one
   level more each time; one less after 120 quick frames); --no-shed keeps the whole look always.
   With no image, runs the shell built into terse-host (programs/shell, SPEC §machines): it starts the
-  built-in programs (reader, sparks, fetch, hello, sketch, holo, reports, reef, sheet, soft-reader, stillwind, and each --builtin image) as machines of their
+  built-in programs (reader, sparks, fetch, hello, sketch, holo, reports, reef, sheet, soft-reader, stillwind, arcelite, and each --builtin image) as machines of their
   own and shows them as tiles. F12, the home key, gives the keyboard back to the shell (its
   launcher); F12 never reaches a program. F10 opens and closes the host's own screens: your
   signature (key), profile, publishing, the feeds you follow and your relays, without a

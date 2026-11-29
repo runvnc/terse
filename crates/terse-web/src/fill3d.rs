@@ -117,31 +117,171 @@ fn push_tri_projected(a: [f64; 3], b: [f64; 3], c: [f64; 3], eye_xy: (f64, f64),
     }
 }
 
-struct FaceTri {
-    v: [[f64; 3]; 3],
+struct FacePoly {
+    v: [[f64; 3]; 4],
+    len: usize,
+    proj: [(f64, f64); 4],
+    bb_min: (f64, f64),
+    bb_max: (f64, f64),
     fallback: Rgba,
     centroid: [f64; 3],
     normal: [f64; 3],
 }
 
-fn dominant_edge_colour(tri: &FaceTri, lines: &[([f64; 3], [f64; 3], Rgba)]) -> Option<Rgba> {
+fn poly2d_overlap_point(a: &[(f64, f64)], b: &[(f64, f64)]) -> Option<(f64, f64)> {
+    let mut area_b = 0.0;
+    for i in 0..b.len() {
+        let p = b[i];
+        let q = b[(i + 1) % b.len()];
+        area_b += p.0 * q.1 - q.0 * p.1;
+    }
+    if area_b.abs() < 1e-3 {
+        return None;
+    }
+    let sign = if area_b > 0.0 { 1.0 } else { -1.0 };
+
+    let mut cur = [(0.0, 0.0); 12];
+    let mut cur_n = a.len().min(12);
+    cur[..cur_n].copy_from_slice(&a[..cur_n]);
+    let mut nxt = [(0.0, 0.0); 12];
+
+    for i in 0..b.len() {
+        if cur_n < 3 {
+            return None;
+        }
+        let p = b[i];
+        let q = b[(i + 1) % b.len()];
+        let ex = q.0 - p.0;
+        let ey = q.1 - p.1;
+        let side = |r: (f64, f64)| sign * (ex * (r.1 - p.1) - ey * (r.0 - p.0));
+
+        let mut nxt_n = 0usize;
+        for j in 0..cur_n {
+            let s = cur[j];
+            let e = cur[(j + 1) % cur_n];
+            let ds = side(s);
+            let de = side(e);
+            let ins = ds >= 0.0;
+            let ine = de >= 0.0;
+            if ins && nxt_n < 12 {
+                nxt[nxt_n] = s;
+                nxt_n += 1;
+            }
+            if ins != ine && nxt_n < 12 {
+                let denom = ds - de;
+                if denom.abs() > 1e-12 {
+                    let t = (ds / denom).clamp(0.0, 1.0);
+                    nxt[nxt_n] = (s.0 + (e.0 - s.0) * t, s.1 + (e.1 - s.1) * t);
+                    nxt_n += 1;
+                }
+            }
+        }
+        cur[..nxt_n].copy_from_slice(&nxt[..nxt_n]);
+        cur_n = nxt_n;
+    }
+    if cur_n < 3 {
+        return None;
+    }
+    let mut area = 0.0;
+    let (mut sx, mut sy) = (0.0, 0.0);
+    for i in 0..cur_n {
+        let p = cur[i];
+        let q = cur[(i + 1) % cur_n];
+        area += p.0 * q.1 - q.0 * p.1;
+        sx += p.0;
+        sy += p.1;
+    }
+    if area.abs() < 1e-2 {
+        return None;
+    }
+    Some((sx / cur_n as f64, sy / cur_n as f64))
+}
+
+fn depth_sort_faces(faces: &[FacePoly], eye3: [f64; 3]) -> Vec<usize> {
+    let n = faces.len();
+    if n <= 1 {
+        return (0..n).collect();
+    }
+    if n > 600 {
+        let mut order: Vec<usize> = (0..n).collect();
+        order.sort_by(|&a, &b| faces[b].centroid[2].total_cmp(&faces[a].centroid[2]).then(a.cmp(&b)));
+        return order;
+    }
+
+    let mut adj: Vec<Vec<usize>> = vec![Vec::new(); n];
+    let mut indeg: Vec<u32> = vec![0; n];
+
+    for i in 0..n {
+        let a = &faces[i];
+        for j in (i + 1)..n {
+            let b = &faces[j];
+            if a.bb_max.0 <= b.bb_min.0 + 0.05
+                || b.bb_max.0 <= a.bb_min.0 + 0.05
+                || a.bb_max.1 <= b.bb_min.1 + 0.05
+                || b.bb_max.1 <= a.bb_min.1 + 0.05
+            {
+                continue;
+            }
+            let Some((sx, sy)) = poly2d_overlap_point(&a.proj[..a.len], &b.proj[..b.len]) else {
+                continue;
+            };
+            let dir = [sx - eye3[0], sy - eye3[1], EYE_DISTANCE];
+            let da = dot(dir, a.normal);
+            let db = dot(dir, b.normal);
+            if da.abs() < 1e-6 || db.abs() < 1e-6 {
+                continue;
+            }
+            let ta = dot(sub(a.v[0], eye3), a.normal) / da;
+            let tb = dot(sub(b.v[0], eye3), b.normal) / db;
+            if ta > tb + 1e-4 {
+                adj[i].push(j);
+                indeg[j] += 1;
+            } else if tb > ta + 1e-4 {
+                adj[j].push(i);
+                indeg[i] += 1;
+            }
+        }
+    }
+
+    let mut emitted = vec![false; n];
+    let mut order = Vec::with_capacity(n);
+    for _ in 0..n {
+        let mut best: Option<usize> = None;
+        for i in 0..n {
+            if !emitted[i] && indeg[i] == 0 {
+                if best.map_or(true, |b| faces[i].centroid[2] > faces[b].centroid[2]) {
+                    best = Some(i);
+                }
+            }
+        }
+        let pick = match best {
+            Some(i) => i,
+            None => (0..n)
+                .filter(|&i| !emitted[i])
+                .max_by(|&a, &b| faces[a].centroid[2].total_cmp(&faces[b].centroid[2]).then(b.cmp(&a)))
+                .unwrap(),
+        };
+        emitted[pick] = true;
+        order.push(pick);
+        for &next in &adj[pick] {
+            indeg[next] = indeg[next].saturating_sub(1);
+        }
+    }
+    order
+}
+
+fn dominant_edge_colour(fp: &FacePoly, lines: &[([f64; 3], [f64; 3], Rgba)]) -> Option<Rgba> {
     let mut votes: Vec<(Rgba, u32)> = Vec::new();
     let close = |p: [f64; 3], q: [f64; 3]| {
         let d = sub(p, q);
         dot(d, d) < 1.5
     };
+    let touches_vertex = |p: [f64; 3]| fp.v[..fp.len].iter().any(|&v| close(p, v));
     for &(a, b, rgba) in lines {
         if rgba[3] == 0 {
             continue;
         }
-        let touches = tri.v.iter().filter(|&&c| close(c, a) || close(c, b)).count();
-        if touches >= 2 {
-            if let Some(e) = votes.iter_mut().find(|(c, _)| *c == rgba) {
-                e.1 += 3;
-            } else {
-                votes.push((rgba, 3));
-            }
-        } else if touches == 1 {
+        if touches_vertex(a) && touches_vertex(b) {
             if let Some(e) = votes.iter_mut().find(|(c, _)| *c == rgba) {
                 e.1 += 1;
             } else {
@@ -170,7 +310,7 @@ pub fn emit_filled_faces(list: &[u8], eye: (f32, f32), view: &Transform, out: &m
     let moved = *view != Transform::IDENTITY;
 
     let mut state = State::default();
-    let mut tris: Vec<FaceTri> = Vec::new();
+    let mut faces: Vec<FacePoly> = Vec::new();
     let mut lines: Vec<([f64; 3], [f64; 3], Rgba)> = Vec::new();
 
     for cmd in decode(list) {
@@ -181,32 +321,62 @@ pub fn emit_filled_faces(list: &[u8], eye: (f32, f32), view: &Transform, out: &m
                 lines.push((a, b, state.rgba));
             }
             Figure::Face(corners) => {
-                let corners: Vec<[f64; 3]> = if moved { corners.into_iter().map(|p| view.apply(p)).collect() } else { corners };
-                let mut add_tri = |a: [f64; 3], b: [f64; 3], c: [f64; 3]| {
-                    let n_raw = cross(sub(b, a), sub(c, a));
-                    if dot(n_raw, n_raw) < 1e-12 {
-                        return;
-                    }
-                    let centroid = [(a[0] + b[0] + c[0]) / 3.0, (a[1] + b[1] + c[1]) / 3.0, (a[2] + b[2] + c[2]) / 3.0];
-                    let to_eye = sub(eye3, centroid);
-                    let mut normal = norm(n_raw);
-                    if dot(normal, to_eye) < 0.0 {
-                        normal = [-normal[0], -normal[1], -normal[2]];
-                    }
-                    tris.push(FaceTri { v: [a, b, c], fallback: state.rgba, centroid, normal });
-                };
-                if corners.len() >= 3 {
-                    add_tri(corners[0], corners[1], corners[2]);
+                let len = corners.len().min(4);
+                if len < 3 {
+                    continue;
                 }
-                if corners.len() >= 4 {
-                    add_tri(corners[0], corners[2], corners[3]);
+                let mut v = [[0.0; 3]; 4];
+                for i in 0..len {
+                    v[i] = if moved { view.apply(corners[i]) } else { corners[i] };
                 }
+                let mut n_raw = cross(sub(v[1], v[0]), sub(v[2], v[0]));
+                if dot(n_raw, n_raw) < 1e-12 && len == 4 {
+                    n_raw = cross(sub(v[2], v[0]), sub(v[3], v[0]));
+                }
+                if dot(n_raw, n_raw) < 1e-12 {
+                    continue;
+                }
+                let inv = 1.0 / len as f64;
+                let mut centroid = [0.0; 3];
+                let mut proj = [(0.0, 0.0); 4];
+                let (mut min_x, mut max_x) = (f64::INFINITY, f64::NEG_INFINITY);
+                let (mut min_y, mut max_y) = (f64::INFINITY, f64::NEG_INFINITY);
+                for i in 0..len {
+                    centroid[0] += v[i][0] * inv;
+                    centroid[1] += v[i][1] * inv;
+                    centroid[2] += v[i][2] * inv;
+                    let p = if v[i][2] >= NEAR_Z + 1.0 {
+                        to_glass(v[i], eye_xy)
+                    } else {
+                        to_glass([v[i][0], v[i][1], NEAR_Z + 1.0], eye_xy)
+                    };
+                    proj[i] = p;
+                    min_x = min_x.min(p.0);
+                    max_x = max_x.max(p.0);
+                    min_y = min_y.min(p.1);
+                    max_y = max_y.max(p.1);
+                }
+                let to_eye = sub(eye3, centroid);
+                let mut normal = norm(n_raw);
+                if dot(normal, to_eye) < 0.0 {
+                    normal = [-normal[0], -normal[1], -normal[2]];
+                }
+                faces.push(FacePoly {
+                    v,
+                    len,
+                    proj,
+                    bb_min: (min_x, min_y),
+                    bb_max: (max_x, max_y),
+                    fallback: state.rgba,
+                    centroid,
+                    normal,
+                });
             }
             _ => {}
         }
     }
 
-    if tris.is_empty() {
+    if faces.is_empty() {
         return;
     }
 
@@ -219,8 +389,8 @@ pub fn emit_filled_faces(list: &[u8], eye: (f32, f32), view: &Transform, out: &m
         ];
         for (l_dir, alpha) in shadow_lights {
             let rgba = [0, 0, 0, alpha];
-            for ft in &tris {
-                if ft.centroid[2] >= -1.0 || dot(ft.normal, light) <= 0.35 {
+            for fp in &faces {
+                if fp.centroid[2] >= -1.0 || dot(fp.normal, light) <= 0.35 {
                     continue;
                 }
                 let proj = |p: [f64; 3]| -> [f64; 3] {
@@ -231,23 +401,25 @@ pub fn emit_filled_faces(list: &[u8], eye: (f32, f32), view: &Transform, out: &m
                         [p[0] - l_dir[0] * t, p[1] - l_dir[1] * t, 0.0]
                     }
                 };
-                push_tri_projected(proj(ft.v[0]), proj(ft.v[1]), proj(ft.v[2]), eye_xy, rgba, out);
+                push_tri_projected(proj(fp.v[0]), proj(fp.v[1]), proj(fp.v[2]), eye_xy, rgba, out);
+                if fp.len == 4 {
+                    push_tri_projected(proj(fp.v[0]), proj(fp.v[2]), proj(fp.v[3]), eye_xy, rgba, out);
+                }
             }
         }
     }
 
-    let mut order: Vec<usize> = (0..tris.len()).collect();
-    order.sort_by(|&a, &b| tris[b].centroid[2].total_cmp(&tris[a].centroid[2]).then(a.cmp(&b)));
+    let order = depth_sort_faces(&faces, eye3);
 
     for idx in order {
-        let ft = &tris[idx];
-        let edge_col = dominant_edge_colour(ft, &lines);
-        let base = edge_col.unwrap_or(ft.fallback);
+        let fp = &faces[idx];
+        let edge_col = dominant_edge_colour(fp, &lines);
+        let base = edge_col.unwrap_or(fp.fallback);
         let solid_only = edge_col.is_none();
 
         let mut k = if shade {
-            let diff = dot(ft.normal, light).max(0.0);
-            let hemi = 0.5 - 0.5 * ft.normal[1];
+            let diff = dot(fp.normal, light).max(0.0);
+            let hemi = 0.5 - 0.5 * fp.normal[1];
             if solid_only {
                 0.64 + 0.44 * diff + 0.16 * hemi
             } else {
@@ -261,21 +433,26 @@ pub fn emit_filled_faces(list: &[u8], eye: (f32, f32), view: &Transform, out: &m
 
         if shadows && !solid_only {
             let orig = [
-                ft.centroid[0] + ft.normal[0] * 0.5,
-                ft.centroid[1] + ft.normal[1] * 0.5,
-                ft.centroid[2] + ft.normal[2] * 0.5,
+                fp.centroid[0] + fp.normal[0] * 0.5,
+                fp.centroid[1] + fp.normal[1] * 0.5,
+                fp.centroid[2] + fp.normal[2] * 0.5,
             ];
-            let shadowed = tris.iter().enumerate().any(|(j, other)| {
-                j != idx && ray_hits_tri(orig, light, other.v[0], other.v[1], other.v[2])
+            let shadowed = faces.iter().enumerate().any(|(j, other)| {
+                j != idx
+                    && (ray_hits_tri(orig, light, other.v[0], other.v[1], other.v[2])
+                        || (other.len == 4 && ray_hits_tri(orig, light, other.v[0], other.v[2], other.v[3])))
             });
             if shadowed {
                 k *= 0.42;
             }
         }
 
-        k *= (if solid_only { 1.0 } else { 0.78 }) * depth_cue(ft.centroid[2]);
+        k *= (if solid_only { 1.0 } else { 0.78 }) * depth_cue(fp.centroid[2]);
         let ch = |v: u8| ((v as f64 * k).round().clamp(0.0, 255.0)) as u8;
         let rgba = [ch(base[0]), ch(base[1]), ch(base[2]), base[3]];
-        push_tri_projected(ft.v[0], ft.v[1], ft.v[2], eye_xy, rgba, out);
+        push_tri_projected(fp.v[0], fp.v[1], fp.v[2], eye_xy, rgba, out);
+        if fp.len == 4 {
+            push_tri_projected(fp.v[0], fp.v[2], fp.v[3], eye_xy, rgba, out);
+        }
     }
 }

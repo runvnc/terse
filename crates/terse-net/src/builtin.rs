@@ -9,7 +9,7 @@ use crate::BlobId;
 pub const SHELL: &[u8] = include_bytes!("../../../programs/shell/shell.terse");
 
 /// The built-in programs, in the order `builtin` lists them.
-pub const PROGRAMS: [&[u8]; 11] = [
+pub const PROGRAMS: [&[u8]; 12] = [
     include_bytes!("../../../programs/reader/reader.terse"),
     include_bytes!("../../../programs/sparks/sparks.terse"),
     include_bytes!("../../../programs/fetch/fetch.terse"),
@@ -21,6 +21,7 @@ pub const PROGRAMS: [&[u8]; 11] = [
     include_bytes!("../../../programs/sheet/sheet.terse"),
     include_bytes!("../../../programs/soft-reader/soft-reader.terse"),
     include_bytes!("../../../programs/stillwind/stillwind.terse"),
+    include_bytes!("../../../programs/arcelite/arcelite.terse"),
 ];
 
 /// Other blobs a built-in program needs: the message `fetch` shows and

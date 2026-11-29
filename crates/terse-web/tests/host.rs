@@ -8,7 +8,7 @@ use terse_web::bundle::{self, BLOB, MANUAL_INDEX, PROGRAM, SHELL};
 use terse_web::draw::{self, Ops};
 use terse_web::{Host, Start};
 
-const PROGRAMS: [&str; 11] = ["reader", "sparks", "fetch", "hello", "sketch", "holo", "reports", "reef", "sheet", "soft-reader", "stillwind"];
+const PROGRAMS: [&str; 12] = ["reader", "sparks", "fetch", "hello", "sketch", "holo", "reports", "reef", "sheet", "soft-reader", "stillwind", "arcelite"];
 
 /// The bundle `terse manual site` writes, from the repository's files.
 fn bundle() -> Vec<u8> {
@@ -88,7 +88,7 @@ fn shell_opens_the_manual() {
 
 #[test]
 fn programs_run_alone() {
-    for title in ["sparks", "sheet", "sketch", "lowbell", "stillwind", "soft-reader", "reader"] {
+    for title in ["sparks", "sheet", "sketch", "lowbell", "stillwind", "soft-reader", "arcelite", "reader"] {
         let mut r = Run::new(Start::Alone(title));
         r.frames(120);
         assert!(r.host.system.stopped().is_none(), "{title} runs");
