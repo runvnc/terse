@@ -81,58 +81,54 @@ for idx, name in enumerate(names):
         if m > rad:
             rad = m
 
-    # Detect coplanar decal facets (exhausts, cockpit windows, stripes, laser mounts)
-    # that sit on an earlier hull facet's plane and lift them slightly outward along
-    # their outward normal so they never z-fight at any rotation angle.
-    base_verts = set()
+    # First pass: identify structural hull vertices (vertices that belong to >= 2
+    # non-coplanar faces). A triangle touching structural hull vertices is part of
+    # the welded 3D hull (never a decal), so lifting decals will NEVER open cracks.
+    vert_normals = [ [] for _ in range(len(pts)) ]
+    tri_normals = []
+    for f in fcs:
+        a, b, c = f[0], f[1], f[2]
+        n = outward_normal(pts[a], pts[b], pts[c])
+        tri_normals.append(n)
+        if n is not None:
+            for vi in (a, b, c):
+                if not any(n[0]*qn[0] + n[1]*qn[1] + n[2]*qn[2] > 0.96 for qn in vert_normals[vi]):
+                    vert_normals[vi].append(n)
+    structural_verts = {vi for vi, ns in enumerate(vert_normals) if len(ns) >= 2}
+
+    # Second pass: detect coplanar decal facets (exhausts, cockpit windows, stripes)
+    # that sit on an earlier hull facet's plane and do NOT use structural hull vertices,
+    # then lift them slightly outward along their outward normal so they never z-fight.
     planes = []
     decal_offset = max(3.0, rad * 0.028)
     new_fcs = []
-    lifted_map = {}  # (orig_vidx, nx_q, ny_q, nz_q) -> new_vidx
+    lifted_verts = set()
 
-    for f in fcs:
+    for fi, f in enumerate(fcs):
         a, b, c, col = f[0], f[1], f[2], f[3] & 0xFF
-        n = outward_normal(pts[a], pts[b], pts[c])
+        n = tri_normals[fi]
         is_decal = False
         if n is not None:
             d = n[0] * pts[a][0] + n[1] * pts[a][1] + n[2] * pts[a][2]
-            for (pn, pd, pcol) in planes:
-                if pcol != col and (n[0] * pn[0] + n[1] * pn[1] + n[2] * pn[2]) > 0.98 and abs(d - pd) < 3.5:
-                    is_decal = True
-                    break
-            planes.append((n, d, col))
+            if a not in structural_verts and b not in structural_verts and c not in structural_verts:
+                for (pn, pd, pcol) in planes:
+                    if pcol != col and (n[0] * pn[0] + n[1] * pn[1] + n[2] * pn[2]) > 0.98 and abs(d - pd) < 3.5:
+                        is_decal = True
+                        break
+            if not is_decal:
+                planes.append((n, d, col))
 
         if is_decal and n is not None:
             decal_tris_fixed += 1
-            nq = (round(n[0] * 16), round(n[1] * 16), round(n[2] * 16))
-            tri_v = []
             for vi in (a, b, c):
-                key = (vi, nq)
-                if key in lifted_map:
-                    tri_v.append(lifted_map[key])
-                else:
-                    nx_p = [
+                if vi not in lifted_verts:
+                    pts[vi] = [
                         int(round(pts[vi][0] + n[0] * decal_offset)),
                         int(round(pts[vi][1] + n[1] * decal_offset)),
                         int(round(pts[vi][2] + n[2] * decal_offset)),
                     ]
-                    if vi not in base_verts:
-                        pts[vi] = nx_p
-                        lifted_map[key] = vi
-                        tri_v.append(vi)
-                    elif len(pts) < 255:
-                        nvi = len(pts)
-                        pts.append(nx_p)
-                        lifted_map[key] = nvi
-                        tri_v.append(nvi)
-                    else:
-                        tri_v.append(vi)
-            new_fcs.append((tri_v[0], tri_v[1], tri_v[2], col))
-        else:
-            base_verts.add(a)
-            base_verts.add(b)
-            base_verts.add(c)
-            new_fcs.append((a, b, c, col))
+                    lifted_verts.add(vi)
+        new_fcs.append((a, b, c, col))
 
     v_off = len(all_verts)
     for p in pts:

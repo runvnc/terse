@@ -591,11 +591,12 @@ static void step_space(void)
     mat_ident(inv_m);
     m3_rot_step(inv_m, -pl_pitch, -pl_roll);
 
-    /* Move & rotate stars */
+    /* Move & rotate stars (tuned to real Archimedes Elite ~25 fps pacing at 60 fps) */
+    int32_t move_step = (pl_speed + 1) >> 1;
     for (int i = 0; i < NUM_STARS; i++) {
         int32_t tmp[3];
         m3_vec_mul(inv_m, stars[i], tmp);
-        tmp[2] -= pl_speed;
+        tmp[2] -= move_step;
         if (tmp[2] < 40) {
             tmp[0] = (int32_t)(rng() % 1400) - 700;
             tmp[1] = (int32_t)(rng() % 900) - 450;
@@ -679,7 +680,7 @@ static void step_space(void)
         /* Apply inverse player rotation to entity position and orientation */
         int32_t np[3];
         m3_vec_mul(inv_m, e->pos, np);
-        e->pos[0] = np[0]; e->pos[1] = np[1]; e->pos[2] = np[2] - pl_speed;
+        e->pos[0] = np[0]; e->pos[1] = np[1]; e->pos[2] = np[2] - move_step;
 
         /* Rotate entity basis rows by inv_m */
         for (int r = 0; r < 3; r++) {
@@ -690,8 +691,8 @@ static void step_space(void)
 
         if (sc->role == ROLE_STATION) {
             /* Classic Coriolis / Dodo slow spin about its docking axis */
-            m3_rot_step(e->mat, 0, 90);
-            if ((frame_no & 15) == 0) mat_tidy(e->mat);
+            m3_rot_step(e->mat, 0, 75);
+            mat_tidy(e->mat);
             /* Manual docking check */
             if (e->pos[2] > 0 && e->pos[2] < 320 && iabs32(e->pos[0]) < 190 && iabs32(e->pos[1]) < 190) {
                 dock_at_station();
@@ -702,14 +703,15 @@ static void step_space(void)
 
         if (sc->role == ROLE_DEBRIS) {
             e->pos[0] += e->vel[0]; e->pos[1] += e->vel[1]; e->pos[2] += e->vel[2];
-            m3_rot_step(e->mat, 320, 420);
+            m3_rot_step(e->mat, 220, 290);
+            mat_tidy(e->mat);
             if (--e->ttl <= 0) e->active = 0;
             continue;
         }
 
         if (sc->role == ROLE_ASTEROID || sc->role == ROLE_CARGO) {
-            m3_rot_step(e->mat, 70, 90);
-            if ((frame_no & 31) == 0) mat_tidy(e->mat);
+            m3_rot_step(e->mat, 48, 64);
+            mat_tidy(e->mat);
             /* Fuel scoop collection for cargo pods */
             if (sc->role == ROLE_CARGO && cmdr.scoops && e->pos[2] > 0 && e->pos[2] < 180
                 && iabs32(e->pos[0]) < 130 && e->pos[1] < 0 && e->pos[1] > -150) {
@@ -753,21 +755,22 @@ static void step_space(void)
             continue;
         }
 
-        /* Ship AI: move along own forward vector & steer */
-        e->pos[0] += (e->mat[6] * e->speed) >> 14;
-        e->pos[1] += (e->mat[7] * e->speed) >> 14;
-        e->pos[2] += (e->mat[8] * e->speed) >> 14;
+        /* Ship AI: move along own forward vector & steer (Archimedes Elite pacing) */
+        int32_t es = (e->speed + 1) >> 1;
+        e->pos[0] += (e->mat[6] * es) >> 14;
+        e->pos[1] += (e->mat[7] * es) >> 14;
+        e->pos[2] += (e->mat[8] * es) >> 14;
 
         if (e->hostile) {
-            /* Turn toward player (at origin) when far, peel off when close */
+            /* Turn toward player (at origin) when far, peel off when close; deadzone avoids jitter */
             int32_t dist2 = (e->pos[0] >> 4) * (e->pos[0] >> 4) + (e->pos[1] >> 4) * (e->pos[1] >> 4) + (e->pos[2] >> 4) * (e->pos[2] >> 4);
             int32_t to_p[3] = { -e->pos[0], -e->pos[1], -e->pos[2] };
             int32_t local_to_p[3];
             m3_vec_mul(e->mat, to_p, local_to_p);
             int32_t steer = (dist2 < 1200) ? -1 : 1;
-            int32_t dp = (local_to_p[1] > 0 ? 110 : -110) * steer;
-            int32_t dy = (local_to_p[0] > 0 ? 110 : -110) * steer;
-            m3_rot_step(e->mat, dp, 45);
+            int32_t dp = (local_to_p[1] > 60 ? 55 : local_to_p[1] < -60 ? -55 : 0) * steer;
+            int32_t dy = (local_to_p[0] > 60 ? 55 : local_to_p[0] < -60 ? -55 : 0) * steer;
+            m3_rot_step(e->mat, dp, 30);
             m3_yaw_step(e->mat, dy);
 
             /* Enemy laser fire */
@@ -794,11 +797,11 @@ static void step_space(void)
             }
         } else {
             /* Gentle patrol orbit */
-            m3_yaw_step(e->mat, 45);
-            m3_rot_step(e->mat, 20, 35);
+            m3_yaw_step(e->mat, 32);
+            m3_rot_step(e->mat, 14, 24);
         }
 
-        if ((frame_no & 15) == 0) mat_tidy(e->mat);
+        mat_tidy(e->mat);
 
         /* Keep ships within radar bounds */
         if (iabs32(e->pos[0]) > 4200 || iabs32(e->pos[1]) > 4200 || iabs32(e->pos[2]) > 4200) {
@@ -844,22 +847,22 @@ static void emit_model_3d(uint8_t mdl_idx, const int32_t mat[9], const int32_t p
     if (vc > 96) vc = 96;
 
     for (uint8_t i = 0; i < vc; i++) {
+        /* Preserve 5 extra fractional bits before Q14 rotation, then project directly
+         * into 1/16 screen units (U=16) so vertices glide smoothly without 1px jitter. */
         int32_t lv[3] = {
-            (int32_t)arc_verts[m->v_off + i][0] * scale256 / 256,
-            (int32_t)arc_verts[m->v_off + i][1] * scale256 / 256,
-            (int32_t)arc_verts[m->v_off + i][2] * scale256 / 256,
+            ((int32_t)arc_verts[m->v_off + i][0] * scale256) >> 3,
+            ((int32_t)arc_verts[m->v_off + i][1] * scale256) >> 3,
+            ((int32_t)arc_verts[m->v_off + i][2] * scale256) >> 3,
         };
         int32_t wv[3];
         m3_vec_mul(mat, lv, wv);
-        int32_t wx = pos[0] + wv[0];
-        int32_t wy = pos[1] + wv[1];
-        int32_t wz = pos[2] + wv[2];
-
-        int32_t sy = view_cy - (wy / 2);
-        if (sy > max_y) sy = max_y;
-        tv[i][0] = clamp16((320 + (wx / 2)) * U);
-        tv[i][1] = clamp16(sy * U);
-        tv[i][2] = clamp16(((wz / 2) - 420) * U);
+        int32_t tx = (320 * U) + pos[0] * (U / 2) + (wv[0] >> 2);
+        int32_t ty = (view_cy * U) - pos[1] * (U / 2) - (wv[1] >> 2);
+        int32_t tz = (pos[2] * (U / 2)) + (wv[2] >> 2) - (420 * U);
+        if (ty > max_y * U) ty = max_y * U;
+        tv[i][0] = clamp16(tx);
+        tv[i][1] = clamp16(ty);
+        tv[i][2] = clamp16(tz);
     }
 
     uint8_t last_col = 0xFF;
@@ -1262,8 +1265,8 @@ static void render_space_frame(void)
 
 static void render_title(void)
 {
-    m3_rot_step(enc_mat, 95, 130);
-    if ((frame_no & 15) == 0) mat_tidy(enc_mat);
+    m3_rot_step(enc_mat, 60, 85);
+    mat_tidy(enc_mat);
 
     vec_begin(v2_buf, sizeof(v2_buf));
     vec_colour(64, 110, 175, 255);
@@ -1292,8 +1295,8 @@ static void render_title(void)
 
 static void render_encyclopedia(void)
 {
-    m3_rot_step(enc_mat, 80, 110);
-    if ((frame_no & 15) == 0) mat_tidy(enc_mat);
+    m3_rot_step(enc_mat, 55, 78);
+    mat_tidy(enc_mat);
 
     const arc_model *m = &arc_models[enc_mdl];
     char buf[32];
