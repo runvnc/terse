@@ -266,12 +266,17 @@ fn depth_sort_faces(faces: &[FacePoly], eye3: [f64; 3]) -> Vec<usize> {
             }
             let ta = dot(sub(a.v[0], eye3), a.normal) / da;
             let tb = dot(sub(b.v[0], eye3), b.normal) / db;
-            if ta > tb + 1e-4 {
+            if ta > tb + 4e-4 {
                 adj[i].push(j);
                 indeg[j] += 1;
-            } else if tb > ta + 1e-4 {
+            } else if tb > ta + 4e-4 {
                 adj[j].push(i);
                 indeg[i] += 1;
+            } else {
+                // Coplanar overlapping faces (e.g. ship exhaust/cockpit decals, UI labels):
+                // preserve program emission order (i < j => draw i before j).
+                adj[i].push(j);
+                indeg[j] += 1;
             }
         }
     }
@@ -469,11 +474,11 @@ pub fn emit_filled_faces(list: &[u8], eye: Eye, view: &Transform, out: &mut Vec<
         let base = edge_col.unwrap_or(fp.fallback);
         let solid_only = edge_col.is_none();
 
+        let diff = dot(fp.normal, light).max(0.0);
         let mut k = if opts.shade {
-            let diff = dot(fp.normal, light).max(0.0);
             let hemi = 0.5 - 0.5 * fp.normal[1];
             if solid_only {
-                0.64 + 0.44 * diff + 0.16 * hemi
+                0.32 + 0.88 * diff + 0.22 * hemi
             } else {
                 0.22 + 0.60 * diff + 0.14 * hemi
             }
@@ -483,19 +488,40 @@ pub fn emit_filled_faces(list: &[u8], eye: Eye, view: &Transform, out: &mut Vec<
             0.70
         };
 
-        if opts.shadows && !solid_only {
-            let orig = [
-                fp.centroid[0] + fp.normal[0] * 0.5,
-                fp.centroid[1] + fp.normal[1] * 0.5,
-                fp.centroid[2] + fp.normal[2] * 0.5,
-            ];
-            let shadowed = faces.iter().enumerate().any(|(j, other)| {
-                j != idx
-                    && (ray_hits_tri(orig, light, other.v[0], other.v[1], other.v[2])
-                        || (other.len == 4 && ray_hits_tri(orig, light, other.v[0], other.v[2], other.v[3])))
-            });
-            if shadowed {
-                k *= 0.42;
+        if opts.shadows && !solid_only && diff > 0.02 {
+            // 5-point soft shadow sampling across the face with smooth terminator ramp
+            // so cast shadows fade smoothly during rotation instead of popping.
+            let mut pts = [[0.0; 3]; 5];
+            pts[0] = fp.centroid;
+            let mut npts = 1usize;
+            for vi in 0..fp.len {
+                pts[npts] = [
+                    fp.centroid[0] * 0.4 + fp.v[vi][0] * 0.6,
+                    fp.centroid[1] * 0.4 + fp.v[vi][1] * 0.6,
+                    fp.centroid[2] * 0.4 + fp.v[vi][2] * 0.6,
+                ];
+                npts += 1;
+            }
+            let mut hits = 0u32;
+            for pt in &pts[..npts] {
+                let orig = [
+                    pt[0] + fp.normal[0] * 1.2,
+                    pt[1] + fp.normal[1] * 1.2,
+                    pt[2] + fp.normal[2] * 1.2,
+                ];
+                let hit = faces.iter().enumerate().any(|(j, other)| {
+                    j != idx
+                        && (ray_hits_tri(orig, light, other.v[0], other.v[1], other.v[2])
+                            || (other.len == 4 && ray_hits_tri(orig, light, other.v[0], other.v[2], other.v[3])))
+                });
+                if hit {
+                    hits += 1;
+                }
+            }
+            if hits > 0 {
+                let occ = hits as f64 / npts as f64;
+                let ramp = (diff / 0.25).min(1.0);
+                k *= 1.0 - 0.54 * occ * ramp;
             }
         }
 

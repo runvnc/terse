@@ -901,7 +901,99 @@ static void emit_model_3d(uint8_t mdl_idx, const int32_t mat[9], const int32_t p
     }
 }
 
-/* --- Cockpit Dashboard (Device 3 2D Vector + Device 2 Terminal) --- */
+/* --- 5x7 Vector Stroke Font (Device 3) --- */
+
+static const char *arc_glyph_strokes(char ch)
+{
+    if (ch >= 'a' && ch <= 'z') ch = (char)(ch - 'a' + 'A');
+    switch (ch) {
+    case 'A': return "06020220204242460444";
+    case 'B': return "0006003030414142423303333344444545363606";
+    case 'C': return "4130301010010105051616363645";
+    case 'D': return "000600303041414545363606";
+    case 'E': return "4000000606460333";
+    case 'F': return "400000060333";
+    case 'G': return "413030101001010505161636364545434323";
+    case 'H': return "000640460343";
+    case 'I': return "103020261636";
+    case 'J': return "10403035352626161605";
+    case 'K': return "000640030346";
+    case 'L': return "00060646";
+    case 'M': return "0600002323404046";
+    case 'N': return "060000464640";
+    case 'O': return "10303041414545363616160505010110";
+    case 'P': return "060000303041414242333303";
+    case 'Q': return "103030414145453636161605050101102446";
+    case 'R': return "0600003030414142423333032346";
+    case 'S': return "41303010100101020213133333444445453636161605";
+    case 'T': return "00402026";
+    case 'U': return "00050516163636454540";
+    case 'V': return "00262640";
+    case 'W': return "0006062323464640";
+    case 'X': return "00464006";
+    case 'Y': return "002340232326";
+    case 'Z': return "004040060646";
+    case '0': return "103030414145453636161605050101100541";
+    case '1': return "112020261636";
+    case '2': return "011010303041414242060646";
+    case '3': return "01101030304141424233332333444445453636161605";
+    case '4': return "363030040444";
+    case '5': return "40000003033333444445453636161605";
+    case '6': return "301010010105051616363645454444333303";
+    case '7': return "00404016";
+    case '8': return "103030414142423333131302020101101304040505161636364545444433";
+    case '9': return "45363616424542333313130202010110103030414142";
+    case ':': return "22222525";
+    case '.': return "2526";
+    case ',': return "2516";
+    case '/': return "0640";
+    case '-': return "1333";
+    case '+': return "21250343";
+    case '(': return "301212141436";
+    case ')': return "103232343416";
+    case '!': return "20242626";
+    case '_': return "0646";
+    default:  return 0;
+    }
+}
+
+static void vec_text(int16_t x, int16_t y, int16_t sc, uint16_t w,
+                     uint8_t r, uint8_t g, uint8_t b, const char *s)
+{
+    vec_colour(r, g, b, 255);
+    vec_width(w);
+    int16_t adv = (int16_t)(sc * 6);
+    int16_t cx = x * U;
+    int16_t cy = y * U;
+    while (*s) {
+        const char *gl = arc_glyph_strokes(*s);
+        if (gl) {
+            while (gl[0] && gl[1] && gl[2] && gl[3]) {
+                int16_t x0 = (int16_t)(cx + (gl[0] - '0') * sc * U / 2);
+                int16_t y0 = (int16_t)(cy + (gl[1] - '0') * sc * U / 2);
+                int16_t x1 = (int16_t)(cx + (gl[2] - '0') * sc * U / 2);
+                int16_t y1 = (int16_t)(cy + (gl[3] - '0') * sc * U / 2);
+                vec_move(x0, y0);
+                vec_line(x1, y1);
+                gl += 4;
+            }
+        }
+        cx = (int16_t)(cx + adv * U / 2);
+        s++;
+    }
+}
+
+static void vec_text_center(int16_t y, int16_t sc, uint16_t w,
+                            uint8_t r, uint8_t g, uint8_t b, const char *s)
+{
+    int len = 0;
+    while (s[len]) len++;
+    if (len == 0) return;
+    int16_t total_w = (int16_t)(((len * 6 - 2) * sc) / 2);
+    vec_text((int16_t)(320 - total_w / 2), y, sc, w, r, g, b, s);
+}
+
+/* --- Cockpit Dashboard (Device 3 2D Vector) --- */
 
 static void draw_bar(int16_t x, int16_t y, int16_t w, int16_t h, int32_t val, int32_t max_val,
                      uint8_t r, uint8_t g, uint8_t b)
@@ -1072,6 +1164,47 @@ static void render_space_frame(void)
         }
     }
 
+    /* --- Vector Stroke HUD Labels (Device 3) --- */
+    vec_text(10, 8, 3, 18, 255, 224, 96, "ARCELITE");
+    vec_text(104, 8, 3, 18, 100, 232, 245, galaxy[cmdr.planet_idx].name);
+    char cr[24]; fmt_tenths(cr, cmdr.credits);
+    int crl = 0; while (cr[crl]) crl++;
+    cr[crl++] = ' '; cr[crl++] = 'C'; cr[crl++] = 'R'; cr[crl] = 0;
+    vec_text(216, 8, 3, 18, 95, 235, 130, cr);
+    vec_text(352, 9, 2, 16, 145, 162, 186, "1-8:VIEWS  C:DOCK  H:JUMP  W:WIRE");
+
+    if (toast_timer > 0) {
+        toast_timer--;
+        vec_text_center(286, 3, 18, 255, 224, 96, toast);
+    }
+
+    /* Left cockpit gauge labels */
+    vec_text(16, 336, 3, 18, 100, 232, 245, "FS");
+    vec_text(16, 352, 3, 18, 100, 232, 245, "AS");
+    vec_text(16, 368, 3, 18, 255, 224,  96, "FU");
+    vec_text(16, 384, 3, 18, 240, 140,  70, "CT");
+    vec_text(16, 400, 3, 18, 245,  85,  75, "LT");
+    vec_text(16, 423, 3, 18, 150, 165, 188, "MS");
+
+    /* Right cockpit gauge labels */
+    vec_text(476, 336, 3, 18, 255, 224,  96, "SP");
+    vec_text(476, 352, 3, 18, 100, 232, 245, "RL");
+    vec_text(476, 368, 3, 18, 100, 232, 245, "PT");
+    vec_text(476, 388, 3, 18,  95, 235, 130, "E1");
+    vec_text(476, 402, 3, 18,  95, 235, 130, "E2");
+    vec_text(476, 416, 3, 18,  95, 235, 130, "E3");
+    vec_text(476, 430, 3, 18,  95, 235, 130, "E4");
+
+    /* Condition & bottom control bar */
+    uint8_t any_hostile = 0;
+    for (int i = 0; i < MAX_ENTITIES; i++) if (ents[i].active && ents[i].hostile) any_hostile = 1;
+    if (any_hostile) vec_text(16, 450, 3, 18, 255, 75, 65, "COND: RED");
+    else             vec_text(16, 450, 3, 18, 85, 235, 120, "COND: GREEN");
+
+    if (dock_auto)       vec_text_center(465, 2, 16, 100, 232, 245, "DOCKING COMPUTER ACTIVE");
+    else if (ecm_timer)  vec_text_center(465, 2, 16, 255, 224,  96, "E.C.M. ACTIVE");
+    else                 vec_text_center(465, 2, 16, 145, 162, 186, "S/X:PITCH  ,/.:ROLL  SPC:SPD  A:FIRE  T/M:MSL");
+
     vec_end();
     vec_submit_list(v2_buf);
 
@@ -1114,47 +1247,9 @@ static void render_space_frame(void)
     v3_end();
     v3_submit_list(v3_buf);
 
-    /* --- Terminal HUD Labels (Device 2) --- */
+    /* Clear terminal so pure vector HUD shines through cleanly */
     term_color(PAL_WHITE, PAL_BLACK);
     term_cmd(TERM_CLEAR);
-
-    /* Top bar */
-    put_at(1, 0, PAL_YELLOW, PAL_BLACK, "ARCELITE");
-    put_at(12, 0, PAL_CYAN, PAL_BLACK, galaxy[cmdr.planet_idx].name);
-    char cr[20]; fmt_tenths(cr, cmdr.credits);
-    put_at(26, 0, PAL_GREEN, PAL_BLACK, cr);
-    int crl = 0; while (cr[crl]) crl++;
-    put_at((uint8_t)(27 + crl), 0, PAL_GREY, PAL_BLACK, "Cr");
-    put_at(44, 0, PAL_GREY, PAL_BLACK, "1-8:Views  C:Dock  H:Jump  W:Wire");
-
-    if (toast_timer > 0) {
-        toast_timer--;
-        put_at(22, 18, PAL_YELLOW, PAL_BLACK, toast);
-    }
-
-    /* Cockpit labels (rows 21..29) */
-    put_at(2, 21, PAL_CYAN, PAL_BLACK, "FS");
-    put_at(2, 22, PAL_CYAN, PAL_BLACK, "AS");
-    put_at(2, 23, PAL_YELLOW, PAL_BLACK, "FU");
-    put_at(2, 24, PAL_ORANGE, PAL_BLACK, "CT");
-    put_at(2, 25, PAL_RED, PAL_BLACK, "LT");
-    put_at(2, 26, PAL_GREY, PAL_BLACK, "MS");
-
-    put_at(60, 21, PAL_YELLOW, PAL_BLACK, "SP");
-    put_at(60, 22, PAL_CYAN, PAL_BLACK, "RL");
-    put_at(60, 23, PAL_CYAN, PAL_BLACK, "PT");
-    put_at(60, 24, PAL_GREEN, PAL_BLACK, "E1");
-    put_at(60, 25, PAL_GREEN, PAL_BLACK, "E2");
-    put_at(60, 26, PAL_GREEN, PAL_BLACK, "E3");
-    put_at(60, 27, PAL_GREEN, PAL_BLACK, "E4");
-
-    /* Status & indicators */
-    uint8_t any_hostile = 0;
-    for (int i = 0; i < MAX_ENTITIES; i++) if (ents[i].active && ents[i].hostile) any_hostile = 1;
-    put_at(2, 28, any_hostile ? PAL_RED : PAL_GREEN, PAL_BLACK, any_hostile ? "COND: RED" : "COND: GREEN");
-    if (dock_auto) put_at(28, 29, PAL_CYAN, PAL_BLACK, "DOCKING COMPUTER ACTIVE");
-    else if (ecm_timer) put_at(32, 29, PAL_YELLOW, PAL_BLACK, "E.C.M. ACTIVE");
-    else put_at(18, 29, PAL_GREY, PAL_BLACK, "S/X:Pitch  ,/.:Roll  Spc:Spd  A:Fire  T/M:Msl");
 }
 
 /* --- Non-Space Screens (Title, Market, Equip, Charts, System Data, Status, Encyclopedia) --- */
@@ -1169,6 +1264,12 @@ static void render_title(void)
     vec_width(24);
     vec_move(24 * U, 24 * U); vec_line(616 * U, 24 * U);
     vec_line(616 * U, 456 * U); vec_line(24 * U, 456 * U); vec_line(24 * U, 24 * U);
+
+    vec_text_center(48, 6, 26, 255, 224, 96, "ARCHIMEDES ELITE");
+    vec_text_center(86, 3, 18, 100, 232, 245, "TERSE32 RV32IMC PORT - 80 SOLID 3D MODELS");
+    vec_text_center(366, 3, 18,  95, 235, 130, "SPACE / ENTER : LAUNCH FROM LAVE");
+    vec_text_center(394, 3, 18, 225, 235, 245, "8 : SHIP ENCYCLOPEDIA (ALL 80 MODELS)");
+    vec_text_center(418, 3, 18, 145, 162, 186, "L : LOAD SAVED COMMANDER JAMESON");
     vec_end();
     vec_submit_list(v2_buf);
 
@@ -1181,11 +1282,6 @@ static void render_title(void)
 
     term_color(PAL_WHITE, PAL_BLACK);
     term_cmd(TERM_CLEAR);
-    put_at(22, 3, PAL_YELLOW, PAL_BLACK, "A R C H I M E D E S   E L I T E");
-    put_at(19, 5, PAL_CYAN, PAL_BLACK, "Terse32 RV32IMC Port  ·  80 Solid 3D Models");
-    put_at(22, 23, PAL_GREEN, PAL_BLACK, "SPACE / ENTER : Launch from Lave");
-    put_at(22, 25, PAL_WHITE, PAL_BLACK, "8 : Ship Encyclopedia (all 80 models)");
-    put_at(22, 26, PAL_GREY, PAL_BLACK,  "L : Load Saved Commander JAMESON");
 }
 
 static void render_encyclopedia(void)
@@ -1193,36 +1289,38 @@ static void render_encyclopedia(void)
     m3_rot_step(enc_mat, 80, 110);
     if ((frame_no & 15) == 0) mat_tidy(enc_mat);
 
+    const arc_model *m = &arc_models[enc_mdl];
+    char buf[32];
+
     vec_begin(v2_buf, sizeof(v2_buf));
     vec_colour(54, 96, 152, 255);
     vec_width(20);
     vec_move(20 * U, 48 * U); vec_line(620 * U, 48 * U);
     vec_move(20 * U, 432 * U); vec_line(620 * U, 432 * U);
+
+    vec_text_center(18, 4, 20, 255, 224, 96, "ARCHIMEDES ELITE SHIP ENCYCLOPEDIA");
+    vec_text(32, 392, 3, 18, 100, 232, 245, "MODEL:");
+    vec_text(104, 392, 3, 18, 240, 245, 255, m->name);
+    vec_text(340, 392, 3, 18, 150, 165, 188, "VERTS:");
+    fmt_u32(buf, m->v_cnt); vec_text(412, 392, 3, 18, 95, 235, 130, buf);
+    vec_text(480, 392, 3, 18, 150, 165, 188, "TRIS:");
+    fmt_u32(buf, m->t_cnt); vec_text(542, 392, 3, 18, 95, 235, 130, buf);
+    vec_text_center(448, 2, 16, 145, 162, 186, "LEFT/RIGHT: BROWSE 80 MODELS   W: WIREFRAME   1: LAUNCH   ESC: BACK");
     vec_end();
     vec_submit_list(v2_buf);
 
     v3_begin(v3_buf, sizeof(v3_buf));
-    const arc_model *m = &arc_models[enc_mdl];
     int32_t scale = (m->radius > 0) ? (56000 / (int32_t)m->radius) : 320;
     if (scale > 900) scale = 900;
     if (scale < 64) scale = 64;
     int32_t pos[3] = { 0, 0, 460 };
     uint16_t fl = 248;
-    emit_model_3d(enc_mdl, enc_mat, pos, scale, 235, 425, &fl);
+    emit_model_3d(enc_mdl, enc_mat, pos, scale, 225, 385, &fl);
     v3_end();
     v3_submit_list(v3_buf);
 
     term_color(PAL_WHITE, PAL_BLACK);
     term_cmd(TERM_CLEAR);
-    put_at(2, 1, PAL_YELLOW, PAL_BLACK, "ARCHIMEDES ELITE SHIP ENCYCLOPEDIA (B5052480.C)");
-    char buf[32];
-    put_at(4, 24, PAL_CYAN, PAL_BLACK, "MODEL:");
-    put_at(12, 24, PAL_WHITE, PAL_BLACK, m->name);
-    put_at(40, 24, PAL_GREY, PAL_BLACK, "VERTS:");
-    fmt_u32(buf, m->v_cnt); put_at(47, 24, PAL_GREEN, PAL_BLACK, buf);
-    put_at(54, 24, PAL_GREY, PAL_BLACK, "TRIS:");
-    fmt_u32(buf, m->t_cnt); put_at(60, 24, PAL_GREEN, PAL_BLACK, buf);
-    put_at(4, 28, PAL_GREY, PAL_BLACK, "Left/Right: Browse 80 Models   W: Wireframe   1: Launch   Esc: Back");
 }
 
 static void render_market(void)
