@@ -275,6 +275,9 @@ pub struct Screens {
     /// the window at 4:3 with re-rasterised glyphs instead of integer scaling.
     native_grid: (u32, u32),
     fill_viewport: bool,
+    /// The handles in use in the stacking order (SPEC §machines.calls
+    /// `stack`), each with its frame in viewport pixels, if it has one.
+    stack: Vec<(u8, Option<(f32, f32, f32, f32)>)>,
 }
 
 impl Screens {
@@ -298,6 +301,7 @@ impl Screens {
             eye: (0.0, 0.0),
             notice: None,
             screen: None,
+            stack: Vec::new(),
             native_grid,
             fill_viewport: false,
         }
@@ -402,6 +406,7 @@ impl Screens {
 
         // The children's pictures, in the shell's units, to pixels.
         let shell_rect = self.shell.screen_rect(viewport);
+        self.stack = system.stacked().iter().map(|l| (l.handle, l.frame.map(|f| picture_rect(shell_rect, f)))).collect();
         let mut keep = Vec::new();
         let (no_trails, force, animate, look) = (self.no_trails, self.force_phosphor, self.animate_page, self.look);
         let shaders = self.shell.shaders().clone();
@@ -610,9 +615,15 @@ impl Screens {
             let shaders = self.shell.shaders().clone();
             s.draw(&shaders, queue, encoder, target, rect, viewport, eye, self.shell.beam_params());
         }
+        // In the stacking order: each frame (the shell's screen again there,
+        // over the pictures below), then its picture.
         let mut order: Vec<_> = self.children.values_mut().filter(|c| c.panel.is_none()).collect();
-        order.sort_by_key(|c| c.handle);
-        for c in order {
+        for &(h, frame) in &self.stack {
+            if let Some(frame) = frame {
+                self.shell.render_region(encoder, target, viewport, frame);
+            }
+            let Some(at) = order.iter().position(|c| c.handle == h) else { continue };
+            let c = order.swap_remove(at);
             c.renderer.render(device, queue, encoder, target, viewport);
             if let Some(s) = &mut c.surfaced {
                 s.prepare(device, queue, encoder);
