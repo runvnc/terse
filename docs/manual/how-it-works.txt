@@ -233,13 +233,13 @@ own memory, devices, events and budget. The host runs the machines, draws
 their screens where the shell put them, and routes input; layout and
 policy are the shell's. A machine can ask the shell to open a blob or a
 program, and the shell decides what to do. The host's built-in shell shows
-machines as tiles, with a launcher of built-in programs and of programs
+machines in windows on a desktop (another shows them as tiles), with launchers of built-in programs and of programs
 from the feeds the user follows.
 
 The reader is the first built-in program: a feed reader that shows the
 timeline of followed feeds and typesets articles on the page device. When
 the user follows a link to a program, the reader asks the shell to open it
-in a tile of its own.
+in a window (a tile) of its own.
 
 ## Where to go next
 

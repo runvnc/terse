@@ -47,9 +47,13 @@ and is then in one of these states:
 | 7 | halted | stopped by the host: a device it uses did not keep up (SPEC §stopping, `PERFORMANCE.md` R15); its snapshot from just before is in its automatic slot (§machines.snapshots) |
 
 Each handle also has a **run flag**, a **rectangle** (x, y, width,
-height in the shell's screen units) and possibly an **identity**. The
-system has a **focus**: a handle, or 0 for the shell; it is 0 at reset;
-and a **view** of the shell's 3D scene (`face`, below): none at reset.
+height in the shell's screen units), a **frame** (a rectangle too, `stack`
+below; none, 0 × 0, until the shell sets one) and possibly an
+**identity**. The system has a **focus**: a handle, or 0 for the shell; it
+is 0 at reset; a **view** of the shell's 3D scene (`face`, below): none at
+reset; and a **stacking order**: the handles 1 to 8, each once, from the
+bottom, in which flat pictures are drawn (§machines.screens); 1, 2, …, 8
+at reset; and a **frame** of its own (none at reset).
 
 A program's **identity** is its publisher's feed key and its name: the
 (feed key, title) of a program entry (`NETWORK.md` section 4.2). The
@@ -82,6 +86,7 @@ starts as its own built-in shell has the identity of a built-in. §content.recor
 | `80Fh` | `face` | `a0` = handle, `a1` = frames, `a2` = x, `a3` = y, `a4` = width, `a5` = height | 1, or 0 if refused | core |
 | `810h` | `unface` | `a0` = frames | 1, or 0 if refused | core |
 | `811h` | `experimental` | `a0` = handle, `a1` = index, `a2` = buffer (32 bytes, written) | 2 granted, 1 not granted, or 0 if there is no such entry | core |
+| `812h` | `stack` | `a0` = handle or 0, `a1` = x, `a2` = y, `a3` = width, `a4` = height | 1, or 0 if the handle is not in use | core |
 
 - **`start`** reads the 32-byte image ID at `a0`, which must lie wholly in
   ROM or wholly in RAM (else `FFFF_FFFEh`). If every handle is in use it
@@ -114,13 +119,27 @@ starts as its own built-in shell has the identity of a built-in. §content.recor
   length (1) and the name, padded with `00h` to 48 bytes; it returns 1. For
   a handle not in use or with no identity it writes nothing and returns 0.
 - **`stop`** with a handle in use: the machine ceases to exist and the
-  handle is not in use (state none, run flag clear, rectangle and record
-  zero); if it had the focus, the focus becomes 0. Its pending content
+  handle is not in use (state none, run flag clear, rectangle, frame and
+  record zero; its place in the stacking order does not change); if it had
+  the focus, the focus becomes 0. Its pending content
   requests are never completed, and the host withdraws its consent prompts
   for them. Returns 1, or 0 for any other `a0`.
 - **`place`** sets the rectangle of a handle in use, clamped to the screen as
   the page's `region` is (§page.calls). Returns 1, or 0 (and nothing
   changes) for a handle not in use.
+- **`stack`** with a handle in use: the handle moves to the top of the
+  stacking order (the others keep their order below it), and its frame
+  becomes the rectangle `a1`–`a4`, clamped as `place` clamps (a width or
+  height of 0: no frame). Returns 1, or 0 (and nothing changes) for a
+  handle not in use. The frame is where the shell's screen covers the
+  pictures below the machine (§machines.screens) and where the pointer
+  goes to the shell (§machines.input): a window manager gives it the
+  window's whole rectangle, its title bar and borders, so they stay over
+  the windows below. With `a0` = 0 the call sets the shell's own frame
+  (none at reset) and returns 1: there the shell's screen is shown over
+  every picture (a menu or dialog of the shell's), and the stacking order
+  does not change. A shell that never calls `stack` has its pictures drawn
+  in handle order, with no frames.
 - **`run`** with a handle that is loading, running or paused: `a1` = 1 sets
   the run flag, 0 clears it; a running handle becomes paused, a paused one
   running, at once; a loading one keeps its state. Returns 1; returns 0 and
@@ -287,10 +306,14 @@ bottom:
 
 1. the shell's screen, over the whole of the host's screen as a single
    machine's would be, combined as §vector.layers says;
-2. each flat picture, in increasing handle order, each a complete
-   screen (its own layers, style, any afterglow and page, §vector.layers, §vector.phosphor,
-   §page) scaled into its picture and covering what is below it; outside the
-   picture, the rest of the rectangle shows what is below;
+2. each handle in use, in the stacking order from the bottom: first, if it
+   has a frame, the shell's screen as step 1 draws it, within the frame,
+   covering what is below it there; then, if the machine is shown flat, its
+   picture, a complete screen (its own layers, style, any afterglow and
+   page, §vector.layers, §vector.phosphor, §page) scaled into its picture
+   and covering what is below it; outside the picture, the rest of the
+   rectangle shows what is below; last, if the shell has a frame of its
+   own, the shell's screen within it, covering every picture;
 3. the host's own prompts (§content.feeds), over everything; a consent prompt
    names the image title of the machine whose request it is.
 
@@ -306,7 +329,7 @@ bottom:
 3. the lines, points and circles of the shell's 3D list as §vector3d
    draws them, each Screen and Surface in effect hiding what is behind it
    as a face of its four corners does;
-4. each flat picture, in increasing handle order, as step 2 above;
+4. each frame and flat picture, in the stacking order, as step 2 above;
 5. the host's own prompts, as step 3 above.
 
 A **panel** shows its machine's complete screen (as a flat picture does)
@@ -412,7 +435,8 @@ from):
 | Input | Goes to |
 |---|---|
 | Key down, key up, text, wheel | the machine with the focus if it is running; the shell if the focus is 0; otherwise nobody |
-| Pointer, over a flat picture | the machine whose picture it is (the highest handle where pictures overlap), mapped into its screen units, if it is running; otherwise nobody |
+| Pointer, over a flat picture | the machine whose picture it is (the highest in the stacking order where pictures overlap), mapped into its screen units, if it is running; otherwise nobody |
+| Pointer, over a frame and over no picture above it in the stacking order (the shell's own frame is above every picture) | the shell, unchanged |
 | Pointer, over the front of a panel and no flat picture | while the view moves (§machines.calls), nobody; otherwise the machine whose panel it is, mapped into its screen units, if it is running; otherwise nobody |
 | Pointer, over nothing else | the shell, unchanged (but for the shell's own Surfaces, below) |
 | Controllers (§controllers) | the machine with the focus (the shell if the focus is 0); every other machine reads every controller as not connected, so nobody reads them while the machine with the focus does not run |
@@ -456,12 +480,26 @@ for the shell. A host running a single machine, not a system, has no
 shell to tell: the home key does nothing there (the reference host then
 treats that key as an ordinary key).
 
+**Window keys.** A host may also keep a few keys for the shell's window
+management (Keys a host keeps, §events): each acts as the home key, and
+its home event carries the key: `a` its usage and `b` the modifiers held
+(the home key's own event has `a` = 0). Its release reaches no machine.
+Which keys, if any, is up to the host. (The reference host keeps Alt+Tab,
+Alt+Shift+Tab, Alt+F4, Alt+Space, Ctrl+Alt+Left and Ctrl+Alt+Right.)
+
+**The shell keeps the pointer.** A pointer event that presses a button
+and goes to the shell (over no picture, or over a frame) makes the shell
+keep the pointer: every pointer event after it goes to the shell,
+unchanged, and gives no machine pressed event, up to and including the
+next one with no button held. So a shell can drag a window's title bar
+over other pictures.
+
 **Events for the shell** (§events):
 
 | Type | Name | `a` | `b` | `c` |
 |---|---|---|---|---|
 | `0Ah` | Machine changed | handle | the new state | 0 |
-| `0Bh` | Home | 0 | 0 | 0 |
+| `0Bh` | Home | 0, or a window key's usage | 0, or its modifiers | 0 |
 | `0Ch` | Machine pressed | handle | buttons | 0 |
 | `0Fh` | Open requested | handle | 0 | 0 |
 | `10h` | Snapshot done | slot | 1 stored, 3 failed | 0 |
@@ -535,7 +573,7 @@ delivers, the built-in programs and what `snapshot_info` tells, and the entries
 is the shell's own state, and the eye the host routes the pointer by is
 part of the input. For a machine
 the shell started, what `open` returns (whether a request of it still
-waits for the shell) is an input like a completion. The identities the shell gave are its own state. Device 8's state is part of the shell's state (`STATE.md`
+waits for the shell) is an input like a completion. The identities the shell gave, the stacking order and the frames are its own state. Device 8's state is part of the shell's state (`STATE.md`
 1.10); a started machine's state is its own and holds nothing of the
 system.
 

@@ -216,7 +216,7 @@ fn hash_all_lists_the_shells_machines() {
     std::fs::write(p("ev"), "2 press down\n2 press enter\n").unwrap();
     let run = |frames: &str| {
         let out = terse_ok(&[
-            "run", "--shell", "--frames", frames, "--hash-all", "--hash-every", "1", "--events", &p("ev"), "--store", &p("store"),
+            "run", "--shell", "tiles", "--frames", frames, "--hash-all", "--hash-every", "1", "--events", &p("ev"), "--store", &p("store"),
             "--config", &p("config"), "--data", &p("data"),
         ]);
         String::from_utf8(out.stdout).unwrap()

@@ -13,6 +13,7 @@
 //! 10 wheel <vertical> [<horizontal>]          wheel steps (06h); positive is down and right
 //! 10 feeds-updated                            feeds updated (07h)
 //! 10 home                                     the host's home key (SPEC §machines.input; a system only)
+//! 10 home <key> [modifiers]                   a window key the host keeps for the shell (its home event carries the key)
 //! 10 pad <n> <buttons> <lx> <ly> [<rx> <ry>]    controller n (0-3) state (SPEC §controllers)
 //! 10 pad <n> off                               controller n disconnected
 //! ```
@@ -307,7 +308,8 @@ impl Script {
                 events.push(Event::wheel(steps(words.first(), "vertical steps")?, h));
             }
             "feeds-updated" => events.push(Event::feeds_updated()),
-            "home" => events.push(Event::home()),
+            "home" if words.is_empty() => events.push(Event::home()),
+            "home" => events.push(Event::home_key(key()?, modifier_bits(&words[1..])?)),
             _ => return Err(format!("unknown command {command:?}")),
         }
         Ok(())

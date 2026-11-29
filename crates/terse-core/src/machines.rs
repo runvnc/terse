@@ -184,6 +184,7 @@ pub mod call {
     pub const FACE: u32 = 0x80F;
     pub const UNFACE: u32 = 0x810;
     pub const EXPERIMENTAL: u32 = 0x811;
+    pub const STACK: u32 = 0x812;
 }
 
 /// What `experimental` reports of an entry (SPEC §machines.calls): the
@@ -281,6 +282,9 @@ pub struct Slot {
     pub run: bool,
     /// Where the machine's screen is shown, in the shell's screen units.
     pub rect: Region,
+    /// Its frame (`stack`): where the shell's screen covers the pictures
+    /// below it in the stacking order (SPEC §machines.screens); empty: none.
+    pub frame: Region,
     pub exit_code: u8,
     /// The fault kind as STATE.md numbers it (1 illegal … 6 misaligned).
     pub fault_kind: u8,
@@ -353,6 +357,29 @@ pub fn map_into(picture: Region, x: u16, y: u16) -> Option<(u16, u16)> {
     Some((mx as u16, my as u16))
 }
 
+/// The bytes of the stacking order and the frames (the shell's, then each
+/// handle's) in the state (STATE.md 1.10).
+pub const STACK_BYTES: usize = MAX_MACHINES + 8 * (MAX_MACHINES + 1);
+
+/// The stacking order of the handles (SPEC §machines.calls `stack`): each
+/// of 1 to 8 once, from the bottom; handle order at reset.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Stack(pub [u8; MAX_MACHINES]);
+
+impl Default for Stack {
+    fn default() -> Self {
+        Stack(std::array::from_fn(|i| i as u8 + 1))
+    }
+}
+
+impl Stack {
+    /// Puts handle `h` at the top.
+    pub fn raise(&mut self, h: u8) {
+        let at = self.0.iter().position(|&x| x == h).expect("a handle 1-8");
+        self.0[at..].rotate_left(1);
+    }
+}
+
 /// What the shell asked for that the host carries out after its frame.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Command {
@@ -388,6 +415,11 @@ pub struct Machines {
     snapshots: [Option<SnapshotInfo>; TABLE],
     /// The host's view of the shell's 3D scene (`face`, `unface`).
     view: View,
+    /// The stacking order (`stack`).
+    stack: Stack,
+    /// The shell's own frame (`stack` of handle 0): where its screen is
+    /// shown over every picture.
+    shell_frame: Region,
 }
 
 /// What a call of device 8 may look at besides RAM and ROM: the shell's
@@ -594,6 +626,22 @@ impl Machines {
                 self.view = View { toward: false, from, start: ctx.frame, duration: a0 as u16, ..self.view };
                 (1, 0)
             }
+            call::STACK if a0 == 0 => {
+                let mut page = crate::page::Page::default();
+                page.set_region(a1, a2, a3, a4);
+                self.shell_frame = page.region();
+                (1, 0)
+            }
+            call::STACK => match slot(a0).filter(|&i| self.slots[i].state != state::NONE) {
+                None => (0, 0),
+                Some(i) => {
+                    let mut page = crate::page::Page::default();
+                    page.set_region(a1, a2, a3, a4);
+                    self.slots[i].frame = page.region();
+                    self.stack.raise(a0 as u8);
+                    (1, 0)
+                }
+            },
             call::EXPERIMENTAL => {
                 let Some(at) = ram_range(ram.len(), a2, EXPERIMENTAL_BYTES) else { return (ERR_BUFFER, 0) };
                 match slot(a0).and_then(|i| self.slots[i].experimental.get(a1 as usize)) {
@@ -637,6 +685,16 @@ impl Machines {
                 listed & 1 << (h - 1) != 0 && s.has_picture() && picture(s.rect).is_none() && present(h)
             })
             .fold(0, |m, h| m | 1 << (h - 1))
+    }
+
+    /// The stacking order, from the bottom (SPEC §machines.calls `stack`).
+    pub fn stack(&self) -> &[u8; MAX_MACHINES] {
+        &self.stack.0
+    }
+
+    /// The shell's own frame (`stack` of handle 0); empty: none.
+    pub fn shell_frame(&self) -> Region {
+        self.shell_frame
     }
 
     /// The view (SPEC §machines.calls `face`).
@@ -732,6 +790,12 @@ impl Machines {
             }
         }
         out.extend_from_slice(&self.view.bytes());
+        out.extend_from_slice(&self.stack.0);
+        for f in std::iter::once(&self.shell_frame).chain(self.slots.iter().map(|s| &s.frame)) {
+            for v in [f.x, f.y, f.w, f.h] {
+                out.extend_from_slice(&v.to_le_bytes());
+            }
+        }
     }
 }
 
@@ -887,7 +951,7 @@ mod tests {
         // The state's bytes.
         let mut out = Vec::new();
         m.write_state(&mut out);
-        assert_eq!(out[out.len() - VIEW_BYTES..], [1, 1, 3, 0, 23, 0, 122, 2, 198, 1, 0, 16, 200, 0, 0, 0, 0, 0]);
+        assert_eq!(out[out.len() - STACK_BYTES - VIEW_BYTES..out.len() - STACK_BYTES], [1, 1, 3, 0, 23, 0, 122, 2, 198, 1, 0, 16, 200, 0, 0, 0, 0, 0]);
         // Its Screen leaves the list: the view returns at once.
         m.check_view(&screen);
         assert_eq!(m.view().handle, 1);
@@ -900,7 +964,39 @@ mod tests {
         assert_eq!(*m.view(), View::default());
         let mut none = Vec::new();
         m.write_state(&mut none);
-        assert_eq!(none[none.len() - VIEW_BYTES..], [0; VIEW_BYTES], "none: all zero");
+        assert_eq!(none[none.len() - STACK_BYTES - VIEW_BYTES..none.len() - STACK_BYTES], [0; VIEW_BYTES], "none: all zero");
+    }
+
+    /// `stack` (SPEC §machines.calls): a handle in use goes to the top with its
+    /// frame clamped; others keep their order; refused for a handle not in
+    /// use; `stop` clears the frame and keeps the order; the state's bytes.
+    #[test]
+    fn stack_orders_and_frames() {
+        let mut ram = vec![0u8; 64];
+        let mut m = Machines::new(Vec::new());
+        assert_eq!(*m.stack(), [1, 2, 3, 4, 5, 6, 7, 8], "handle order at reset");
+        let mut call = |m: &mut Machines, n, a: [u32; 6]| m.call(n, a, &[], &mut ram, CallContext::default());
+        assert_eq!(call(&mut m, call::STACK, [2, 0, 0, 10, 10, 0]), (0, 0), "not in use");
+        assert_eq!(call(&mut m, call::STACK, [9, 0, 0, 10, 10, 0]), (0, 0));
+        assert_eq!(call(&mut m, call::STACK, [0, 630, 0, 30, 10, 0]), (1, 0), "the shell's own frame");
+        assert_eq!((m.shell_frame(), *m.stack()), (Region { x: 630, y: 0, w: 10, h: 10 }, [1, 2, 3, 4, 5, 6, 7, 8]));
+        m.slot_mut(2).state = state::RUNNING;
+        m.slot_mut(5).state = state::LOADING;
+        assert_eq!(call(&mut m, call::STACK, [2, 600, 470, 100, 100, 0]), (1, 0));
+        assert_eq!(*m.stack(), [1, 3, 4, 5, 6, 7, 8, 2]);
+        assert_eq!(m.slot(2).frame, Region { x: 600, y: 470, w: 40, h: 10 }, "clamped as place clamps");
+        assert_eq!(call(&mut m, call::STACK, [5, 1, 2, 3, 4, 0]), (1, 0));
+        assert_eq!(call(&mut m, call::STACK, [2, 0, 0, 0, 0, 0]), (1, 0), "no frame");
+        assert_eq!(*m.stack(), [1, 3, 4, 6, 7, 8, 5, 2]);
+        assert_eq!(m.slot(2).frame, Region::default());
+        let mut out = Vec::new();
+        m.write_state(&mut out);
+        let tail = &out[out.len() - STACK_BYTES..];
+        assert_eq!(tail[..8], [1, 3, 4, 6, 7, 8, 5, 2]);
+        assert_eq!(tail[8..16], [118, 2, 0, 0, 10, 0, 10, 0], "the shell's frame");
+        assert_eq!(tail[8 + 5 * 8..8 + 6 * 8], [1, 0, 2, 0, 3, 0, 4, 0], "handle 5's frame");
+        assert_eq!(call(&mut m, call::STOP, [5, 0, 0, 0, 0, 0]), (1, 0));
+        assert_eq!((m.slot(5).frame, *m.stack()), (Region::default(), [1, 3, 4, 6, 7, 8, 5, 2]));
     }
 
     #[test]

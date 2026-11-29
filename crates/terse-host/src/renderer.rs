@@ -1305,6 +1305,40 @@ impl Renderer {
         pass.draw(0..3, 0..1);
     }
 
+    /// Draws this screen again within `rect` (viewport pixels) over what the
+    /// target holds: a frame of the shell's (SPEC §machines.calls `stack`),
+    /// where the shell's screen covers the pictures below it; after
+    /// `render` in the same frame.
+    pub fn render_region(&mut self, encoder: &mut wgpu::CommandEncoder, target: &wgpu::TextureView, viewport: (u32, u32), rect: (f32, f32, f32, f32)) {
+        let Some((_, _, group)) = &self.layer else { return };
+        let (gx, gy, gw, gh) = self.grid_rect(viewport);
+        let (x, y, w, h) = rect;
+        let x0 = (x.max(gx).max(0.0).floor() as u32).min(viewport.0);
+        let y0 = (y.max(gy).max(0.0).floor() as u32).min(viewport.1);
+        let x1 = ((x + w).min(gx + gw).max(0.0).ceil() as u32).min(viewport.0);
+        let y1 = ((y + h).min(gy + gh).max(0.0).ceil() as u32).min(viewport.1);
+        if x1 <= x0 || y1 <= y0 {
+            return;
+        }
+        let mut pass = encoder.begin_render_pass(&wgpu::RenderPassDescriptor {
+            label: Some("frame"),
+            color_attachments: &[Some(wgpu::RenderPassColorAttachment {
+                view: target,
+                depth_slice: None,
+                resolve_target: None,
+                ops: wgpu::Operations { load: wgpu::LoadOp::Load, store: wgpu::StoreOp::Store },
+            })],
+            depth_stencil_attachment: None,
+            timestamp_writes: None,
+            occlusion_query_set: None,
+            multiview_mask: None,
+        });
+        pass.set_pipeline(&self.pipeline);
+        pass.set_bind_group(0, group, &[]);
+        pass.set_scissor_rect(x0, y0, x1 - x0, y1 - y0);
+        pass.draw(0..3, 0..1);
+    }
+
     /// Draws the host's overlay rows again over what the target holds (the
     /// other machines' screens drawn after this one, SPEC §machines.screens); after
     /// `render` in the same frame.

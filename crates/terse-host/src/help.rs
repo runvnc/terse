@@ -6,7 +6,7 @@ use std::io::IsTerminal;
 
 /// The forms of the command line.
 const FORMS: &str = "\
-terse-host [<image|id|link> | --shell <image|id>] [--builtin <image|id>]... [--demo] [--relay ws://...|none]...
+terse-host [<image|id|link> | --shell <image|id|desktop|tiles>] [--builtin <image|id>]... [--demo] [--relay ws://...|none]...
            [--no-feed-relays] [--no-prefetch] [--no-program-download] [--consent ask|allow|deny] [--store <dir>]
            [--config <dir>] [--data <dir>] [--no-trails] [--force-phosphor] [--size <W>x<H>]
            [--parallax off|pointer|always] [--eye <dx>,<dy>] [--panels perspective|flat|auto] [--volume <0-100>] [--mute]
@@ -122,12 +122,16 @@ const ENTRIES: &[(&str, Kind, &str)] = &[
          level more each time; one less after 120 quick frames); --no-shed keeps the whole look always.",
     ),
     (
-        "The shell: --shell <image>, --builtin <image|id>, terse: links",
+        "The shell: --shell <image|desktop|tiles>, --builtin <image|id>, terse: links",
         Topic,
-        "With no image, runs the shell built into terse-host (programs/shell, SPEC §machines): it starts the \
-         built-in programs (reader, sparks, fetch, hello, sketch, holo, reports, reef, sheet, soft-reader, stillwind, arcelite, and each --builtin image) as machines of their \
-         own and shows them as tiles. F12, the home key, gives the keyboard back to the shell (its \
-         launcher); F12 never reaches a program. F10 opens and closes the host's own screens: your \
+        "With no image, runs the shell built into terse-host, the desktop (programs/desktop, SPEC \
+         §machines): it starts the built-in programs (reader, sparks, fetch, hello, sketch, holo, reports, \
+         reef, sheet, soft-reader, stillwind, arcelite, lowbell, and each --builtin image) as machines of \
+         their own, each in a window, with four workspaces and a front panel. --shell tiles runs the \
+         earlier tiling shell (programs/shell) instead, --shell desktop the desktop. F12, the home key, \
+         gives the keyboard back to the shell; F12 never reaches a program. In a system the host also \
+         keeps Alt+Tab, Alt+F4, Alt+Space and Ctrl+Alt+Left/Right for the shell: each acts as the home \
+         key and its home event carries the key. F10 opens and closes the host's own screens: your \
          signature (key), profile, publishing, the feeds you follow and your relays, without a \
          terminal (README, Getting started). --shell <image> runs another image as the shell; with \
          --screenshot and --selftest, --shell alone is the built-in shell. <image> alone runs that image \
@@ -217,12 +221,14 @@ const ENTRIES: &[(&str, Kind, &str)] = &[
          tube) whatever style the program sets; for testing.",
     ),
     (
-        "--3d-fill, --3d-shade, --no-3d-shade, --3d-shadows",
+        "--3d-fill, --no-3d-fill, --3d-shade, --no-3d-shade, --3d-shadows, --no-3d-shadows",
         Option,
         "--3d-fill: fill 3D faces (v3_face3/v3_face4) using the dominant colour of edges touching each \
          face's vertices; implies --3d-shade unless --no-3d-shade is given. --3d-shade / --no-3d-shade: \
          enable or disable studio key+hemisphere lighting on filled 3D faces. --3d-shadows: cast shadows \
-         between 3D faces and soft drop shadows behind elevated 3D panels.",
+         between 3D faces and soft drop shadows behind elevated 3D panels. All three are on for the \
+         built-in desktop shell (its frames and front panel are 3D faces); --no-3d-fill and \
+         --no-3d-shadows turn them off (it then shows them as line art).",
     ),
     (
         "Fonts",

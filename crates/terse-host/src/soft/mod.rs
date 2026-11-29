@@ -8,7 +8,8 @@
 //! covers, brought up to date where it changed (`screen.rs`; the phosphor
 //! tube in `phosphor.rs`, shapes in `shapes.rs`, the page in `page.rs`).
 //! The frame is then put together where anything changed: the shell's
-//! image, each machine's picture over it in increasing handle order, the
+//! image, then in the stacking order (SPEC §machines.calls `stack`) each
+//! machine's frame (the shell's image again there) and its picture, the
 //! host's prompt over everything. The frame's damage (tiles of
 //! [`base::TILE`] pixels) is kept for the presenter, so an idle system
 //! costs almost nothing per frame and a presenter can copy only what
@@ -109,6 +110,9 @@ pub struct SoftScreens {
     /// What the frame was put together from: the children's areas in
     /// order, and the overlay's rectangle.
     composed: (Vec<IRect>, IRect),
+    /// The handles in use in the stacking order, each with its frame in
+    /// pixels (empty: none), from the last update.
+    stack: Vec<(u8, IRect)>,
     /// The host's notice (R15), drawn like the prompt.
     notice: Option<consent::Notice>,
     /// The user's zoom ([`crate::display::zoomed_rect`]).
@@ -138,6 +142,7 @@ impl SoftScreens {
             eye: (0.0, 0.0),
             last_damage: Vec::new(),
             composed: (Vec::new(), IRect::EMPTY),
+            stack: Vec::new(),
             notice: None,
             zoom: 1.0,
             shell_area: IRect::EMPTY,
@@ -262,8 +267,10 @@ impl SoftScreens {
                 }
             }
         }
+        let stack = &self.stack;
+        let position = |h: u8| stack.iter().position(|s| s.0 == h).unwrap_or(usize::MAX);
         let mut order: Vec<&mut Child> = self.children.values_mut().filter(|c| c.panel.is_none()).collect();
-        order.sort_by_key(|c| c.handle);
+        order.sort_by_key(|c| position(c.handle));
         for c in order.iter_mut() {
             let s = &mut c.screen;
             s.render(viewport, pool);
@@ -279,8 +286,15 @@ impl SoftScreens {
                 }
             }
         }
-        // Pictures that came, went or moved, and the overlay.
-        let areas: Vec<IRect> = order.iter().map(|c| c.screen.area()).collect();
+        // Pictures and frames that came, went, moved or changed order, and
+        // the overlay.
+        let mut areas: Vec<IRect> = Vec::new();
+        for &(h, frame) in stack {
+            areas.push(frame);
+            if let Some(c) = order.iter().find(|c| c.handle == h) {
+                areas.push(c.screen.area());
+            }
+        }
         let overlay = self.shell.overlay_rect(viewport);
         if (&areas, overlay) != (&self.composed.0, self.composed.1) {
             for r in areas.iter().chain(&self.composed.0) {
@@ -296,8 +310,17 @@ impl SoftScreens {
         }
         // Put the frame together, a tile row per thread.
         let bottom = self.scene.as_ref().map_or(&self.shell.image, |s| &s.image);
-        let screens: Vec<&Pixels> = std::iter::once(bottom).chain(order.iter().map(|c| c.image())).collect();
         let shell = &self.shell.image;
+        // From the bottom: an image, or the shell's image within a frame.
+        let mut screens: Vec<(&Pixels, Option<IRect>)> = vec![(bottom, None)];
+        for &(h, frame) in stack {
+            if !frame.is_empty() {
+                screens.push((shell, Some(frame)));
+            }
+            if let Some(c) = order.iter().find(|c| c.handle == h) {
+                screens.push((c.image(), None));
+            }
+        }
         let rows = self.damage.rows();
         let stride = self.frame.stride();
         let area = self.frame.area;
@@ -309,8 +332,9 @@ impl SoftScreens {
                 for y in run.y0..run.y1 {
                     let line = &mut band[(y - y0) as usize * stride..][..stride];
                     line[run.x0 as usize..run.x1 as usize].fill(0);
-                    for img in &screens {
+                    for &(img, within) in &screens {
                         let a = img.area.intersect(&run);
+                        let a = within.map_or(a, |w| a.intersect(&w));
                         if a.is_empty() || y < a.y0 || y >= a.y1 {
                             continue;
                         }
@@ -378,6 +402,12 @@ impl Display for SoftScreens {
             self.shell.accumulate(viewport, true, &self.pool);
         }
         let shell_rect = self.shell.screen_rect(viewport);
+        // SPEC §machines.screens: frames and pictures in the stacking order.
+        self.stack = system
+            .stacked()
+            .iter()
+            .map(|l| (l.handle, l.frame.map_or(IRect::EMPTY, |f| IRect::covering(picture_rect(shell_rect, f)).intersect(&IRect::of_size(viewport)))))
+            .collect();
         let mut keep = Vec::new();
         let (no_trails, force, animate, look) = (self.no_trails, self.force_phosphor, self.animate_page, self.look);
         let fresh_screen = |shell_s: &SoftScreen, width: u32| {

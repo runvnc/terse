@@ -123,7 +123,7 @@ pub fn run(args: Vec<String>) -> Result<ExitCode, String> {
     let mut frames = None;
     let mut size = None;
     let (mut selftest, mut csv, mut no_trails, mut force_phosphor) = (false, None, false, false);
-    let (mut fill_3d, mut shade_3d, mut shadows_3d) = (false, None::<bool>, false);
+    let (mut fill_3d, mut shade_3d, mut shadows_3d) = (None::<bool>, None::<bool>, None::<bool>);
     let mut version = false;
     let mut hardware_check = false;
     let mut sound_check = false;
@@ -230,13 +230,15 @@ pub fn run(args: Vec<String>) -> Result<ExitCode, String> {
                 return Ok(ExitCode::SUCCESS);
             }
             "--force-phosphor" => force_phosphor = true,
-            "--3d-fill" => fill_3d = true,
+            "--3d-fill" => fill_3d = Some(true),
+            "--no-3d-fill" => fill_3d = Some(false),
             "--3d-shade" => {
-                fill_3d = true;
+                fill_3d = Some(true);
                 shade_3d = Some(true);
             }
             "--no-3d-shade" => shade_3d = Some(false),
-            "--3d-shadows" => shadows_3d = true,
+            "--3d-shadows" => shadows_3d = Some(true),
+            "--no-3d-shadows" => shadows_3d = Some(false),
             "--csv" => csv = Some(PathBuf::from(it.next().ok_or_else(usage)?)),
             "--relay" => relays.push(it.next().ok_or_else(usage)?),
             "--relay-authority" => local::add_relay_authority(Path::new(&it.next().ok_or_else(usage)?)),
@@ -269,11 +271,24 @@ pub fn run(args: Vec<String>) -> Result<ExitCode, String> {
     for (name, value) in &look_args {
         look.set_option(name, value.as_deref())?;
     }
-    fill3d::set(fill3d::Fill3d {
-        fill: fill_3d,
-        shade: shade_3d.unwrap_or(fill_3d),
-        shadows: shadows_3d,
-    });
+    // The 3D fill, shading and shadows: as the options say; for the
+    // built-in desktop (below) on unless they say otherwise.
+    let fill_options = move |desktop: bool| {
+        let fill = fill_3d.unwrap_or(desktop);
+        fill3d::Fill3d { fill, shade: shade_3d.unwrap_or(fill), shadows: shadows_3d.unwrap_or(desktop) }
+    };
+    fill3d::set(fill_options(false));
+    // `--shell desktop` or `--shell tiles`: a built-in shell by name (a
+    // file of that name is an image as before).
+    let mut builtin_shell = builtin::SHELL;
+    if shell_flag
+        && let Some(name) = image_path.as_deref()
+        && !Path::new(name).exists()
+        && let Some(b) = builtin::shell_named(name)
+    {
+        builtin_shell = b;
+        image_path = None;
+    }
     if version {
         // The fonts this host would draw with (README "Fonts").
         let config = config.clone().or_else(default_config_dir);
@@ -481,9 +496,14 @@ pub fn run(args: Vec<String>) -> Result<ExitCode, String> {
     };
     let bytes = match (&image_path, link_bytes) {
         (_, Some(bytes)) => bytes,
-        (None, None) => builtin::SHELL.to_vec(),
+        (None, None) => builtin_shell.to_vec(),
         (Some(p), None) => image_bytes(p, &mut node)?,
     };
+    // The desktop's look is the 3D fill's: on for it unless the options
+    // say otherwise.
+    if image_path.is_none() && bytes == builtin::DESKTOP {
+        fill3d::set(fill_options(true));
+    }
     let image = Image::parse(&bytes).map_err(|e| format!("{path}: {e}"))?;
     // SPEC §machines.calls: the built-in programs, in the store for the shell.
     let mut builtins = Vec::new();

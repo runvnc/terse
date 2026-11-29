@@ -13,16 +13,11 @@ use crate::manual::Built;
 /// The page's content file.
 pub const CONTENT: &str = "try-content.bin";
 
-/// Low Bell, which the page offers besides the built-in programs (as
-/// `terse-host --builtin` would).
-const LOWBELL: &[u8] = include_bytes!("../../../programs/lowbell/lowbell.terse");
-
 /// The bundle of `built` (the manual as the site shows it), uncompressed.
 pub fn bundle(built: &[Built]) -> Vec<u8> {
     use terse_web::bundle::{BLOB, MANUAL_INDEX, PROGRAM, SHELL, encode};
     let mut entries: Vec<(u8, &[u8])> = vec![(SHELL, builtin::SHELL)];
     entries.extend(builtin::PROGRAMS.iter().map(|p| (PROGRAM, *p)));
-    entries.push((PROGRAM, LOWBELL));
     entries.extend(builtin::DATA.iter().map(|d| (BLOB, *d)));
     for b in built {
         entries.push((if b.name == "index" { MANUAL_INDEX } else { BLOB }, b.text.as_bytes()));
@@ -46,7 +41,7 @@ mod tests {
         let entries = terse_web::bundle::decode(&b).unwrap();
         assert_eq!(entries[0], (terse_web::bundle::SHELL, builtin::SHELL.to_vec()));
         let programs = entries.iter().filter(|e| e.0 == terse_web::bundle::PROGRAM).count();
-        assert_eq!(programs, builtin::PROGRAMS.len() + 1);
+        assert_eq!(programs, builtin::PROGRAMS.len());
         assert!(entries.contains(&(terse_web::bundle::MANUAL_INDEX, built[0].text.as_bytes().to_vec())));
         let z = content(&built);
         assert_eq!(miniz_oxide::inflate::decompress_to_vec_zlib(&z).unwrap(), b);

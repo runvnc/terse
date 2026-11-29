@@ -1295,6 +1295,18 @@ impl App {
             }
             return;
         }
+        // The window keys: the shell's, each as the home key with the key.
+        if self.is_system()
+            && let PhysicalKey::Code(code) = physical_key
+            && let Some(u) = usage
+            && crate::keymap::shell_window_key(code, self.modifiers)
+        {
+            if pressed {
+                swallow(&mut self.swallowed, usage);
+                self.pending.push(Event::home_key(u, modifier_bits(self.modifiers)));
+            }
+            return;
+        }
         // The volume: the host's keys, never a program's.
         if let PhysicalKey::Code(code) = physical_key
             && let Some(k) = crate::keymap::volume_key(code, self.modifiers)
