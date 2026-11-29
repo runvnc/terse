@@ -17,6 +17,18 @@ const FLAG_SHADOWS: u8 = 4;
 // Enabled by default on the web try page; toggled via `tw_set_fill3d`.
 static FLAGS: AtomicU8 = AtomicU8::new(FLAG_FILL | FLAG_SHADE | FLAG_SHADOWS);
 
+/// The page's paper look (try.js: 0 off, 1 pencil, 2 engraving): faces are
+/// shaded as ink, the side away from the light darker (as terse-host does).
+static PAPER: AtomicU8 = AtomicU8::new(0);
+
+pub fn set_paper(code: u8) {
+    PAPER.store(code, Ordering::Relaxed);
+}
+
+fn paper() -> bool {
+    PAPER.load(Ordering::Relaxed) != 0
+}
+
 pub fn set_enabled(on: bool) {
     FLAGS.store(if on { FLAG_FILL | FLAG_SHADE | FLAG_SHADOWS } else { 0 }, Ordering::Relaxed);
 }
@@ -391,7 +403,7 @@ pub fn emit_filled_faces(list: &[u8], eye: (f32, f32), view: &Transform, out: &m
             (norm([-0.38, -0.58, -0.72]), 22u8),
         ];
         for (l_dir, alpha) in shadow_lights {
-            let rgba = [0, 0, 0, alpha];
+            let rgba = if paper() { [255, 255, 255, alpha.saturating_mul(2)] } else { [0, 0, 0, alpha] };
             for fp in &faces {
                 if fp.centroid[2] >= -1.0 || dot(fp.normal, light) <= 0.35 {
                     continue;
@@ -484,7 +496,14 @@ pub fn emit_filled_faces(list: &[u8], eye: (f32, f32), view: &Transform, out: &m
 
         k *= (if solid_only { 1.0 } else { 0.78 }) * depth_cue(fp.centroid[2]);
         let ch = |v: u8| ((v as f64 * k).round().clamp(0.0, 255.0)) as u8;
-        let rgba = [ch(base[0]), ch(base[1]), ch(base[2]), base[3]];
+        let mut rgba = [ch(base[0]), ch(base[1]), ch(base[2]), base[3]];
+        if paper() {
+            let lit = if shade { (k / if solid_only { 1.2 } else { 0.75 }).clamp(0.0, 1.0) } else { 0.6 };
+            let dark = (0.08 + 0.72 * (1.0 - lit)) * depth_cue(fp.centroid[2]);
+            let mx = base[0].max(base[1]).max(base[2]).max(1) as f64;
+            let hue = |v: u8| ((v as f64 / mx * 255.0 * dark).round().clamp(0.0, 255.0)) as u8;
+            rgba = [hue(base[0]), hue(base[1]), hue(base[2]), base[3]];
+        }
         push_tri_projected(fp.v[0], fp.v[1], fp.v[2], eye_xy, rgba, out);
         if fp.len == 4 {
             push_tri_projected(fp.v[0], fp.v[2], fp.v[3], eye_xy, rgba, out);

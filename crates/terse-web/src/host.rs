@@ -277,6 +277,14 @@ pub struct Host {
     pub copied: Option<Vec<u8>>,
     /// Budget units each machine used in the last frame (handle, units).
     pub used: Vec<(u8, u64)>,
+    /// The look hints of the image started (SPEC §image.hints): `key=value`
+    /// lines.
+    pub hints: String,
+}
+
+/// An image's look hints as `key=value` lines.
+fn hints_text(image: &Image) -> String {
+    image.look_hints().iter().map(|(k, v)| format!("{k}={v}\n")).collect()
 }
 
 impl Host {
@@ -294,11 +302,11 @@ impl Host {
                 }
             }
         }
-        let (system, identity) = match start {
+        let (system, identity, hints) = match start {
             Start::Shell => {
                 let image = load_image(&shell.ok_or("the bundle has no shell")?).map_err(|e| e.message)?;
                 let identity = ProgramId { publisher: [0; 32], name: image.title.clone() };
-                (System::new(&image, true, builtins), identity)
+                (System::new(&image, true, builtins), identity, hints_text(&image))
             }
             Start::Alone(title) => {
                 let id = content.find_builtin(title.as_bytes(), &builtins).ok_or(format!("no built-in program {title}"))?;
@@ -309,7 +317,8 @@ impl Host {
                 if title == "reader" {
                     system.shell_mut().set_argument(index);
                 }
-                (system, identity)
+                let hints = hints_text(&image);
+                (system, identity, hints)
             }
         };
         let mut system = system;
@@ -322,6 +331,7 @@ impl Host {
             input: Input::default(),
             copied: None,
             used: Vec::new(),
+            hints,
         })
     }
 

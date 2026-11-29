@@ -9,6 +9,7 @@
 //
 // Steps: `start` (click Start), `wait <frames>` (machine frames),
 // `press <code>` (a key by KeyboardEvent.code, e.g. ArrowDown, Enter, KeyA),
+// `look <0|1|2>` (the page's look: light, pencil, engraving),
 // `type <text>`, `shot <name.png>`, `click <x> <y>` (screen units), `home`
 // (the page's Home button).
 // Prints `frames <n> frame-ms <machines> draw-ms <drawing>` at the end and
@@ -114,6 +115,7 @@ try {
       await waitFrames(2);
     } else if (s === "wait") await waitFrames(Number(steps.shift()));
     else if (s === "press") { await key(steps.shift()); await waitFrames(2); }
+    else if (s === "look") { const v = steps.shift(); await evaluate(`(() => { const s = document.querySelector(".terse-demo .look"); s.value = "${v}"; s.dispatchEvent(new Event("change")); })()`); await waitFrames(2); }
     else if (s === "type") { for (const c of steps.shift()) { await send("Input.insertText", { text: c }); } await waitFrames(2); }
     else if (s === "click") {
       const [x, y] = await screenPoint(Number(steps.shift()), Number(steps.shift()));

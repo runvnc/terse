@@ -248,6 +248,28 @@ fn runs_in_a_headless_browser() {
     let text = String::from_utf8_lossy(&out.stdout);
     eprintln!("{text}{}", String::from_utf8_lossy(&out.stderr));
     assert!(out.status.success(), "holo alone failed:\n{text}");
+    // The paper looks (the toolbar's Look): sparks in pencil, holo's solids
+    // engraved; the page logs no error and keeps drawing.
+    for (prog, steps) in [
+        ("sparks", "wait 60 look 1 wait 60 shot 12-sparks-pencil.png press Enter wait 60 shot 13-sparks-pencil-playing.png"),
+        ("holo", "wait 30 press Digit5 wait 60 look 2 wait 90 shot 14-holo-engraving.png look 0 wait 30"),
+    ] {
+        let out = Command::new("node")
+            .arg(root().join("scripts/try-browser.mjs"))
+            .arg(&chrome)
+            .arg(format!("http://127.0.0.1:{port}/try.html#{prog}"))
+            .arg(&shots)
+            .args(steps.split(' '))
+            .output()
+            .unwrap();
+        let text = String::from_utf8_lossy(&out.stdout);
+        eprintln!("{text}{}", String::from_utf8_lossy(&out.stderr));
+        assert!(out.status.success(), "{prog} on paper failed:\n{text}");
+        assert!(text.contains("frames ") && !text.contains("frames 0 "), "{text}");
+    }
+    for s in ["12-sparks-pencil.png", "14-holo-engraving.png"] {
+        assert!(shots.join(s).metadata().is_ok_and(|m| m.len() > 1000), "{s}");
+    }
     for s in ["1-shell.png", "2-manual.png", "4-launcher.png", "5-two-machines.png", "7-sparks-playing.png", "11-holo-cockpit.png"] {
         assert!(shots.join(s).metadata().is_ok_and(|m| m.len() > 1000), "{s}");
     }
