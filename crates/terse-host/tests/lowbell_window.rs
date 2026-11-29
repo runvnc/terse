@@ -4,7 +4,9 @@
 //! picture drawn as listed, the picture still where nothing is animated
 //! (the dark clock room) and only the text changing while the player types,
 //! each machine frame within half its budget; with both renderers, at
-//! 640 x 480 and 1900 x 1000. Late frames are checked by hand (--drive).
+//! 640 x 480 and 1900 x 1000; the host holding the image's listed blobs
+//! (the pictures' details), as one that got the image from a relay does.
+//! Late frames are checked by hand (--drive).
 
 #![cfg(target_os = "linux")]
 
@@ -25,6 +27,19 @@ fn image() -> std::path::PathBuf {
     Path::new(env!("CARGO_MANIFEST_DIR")).join("../../programs/lowbell/lowbell.terse")
 }
 
+/// A store holding the pictures' details (programs/lowbell/blobs).
+fn store(dir: &Path) -> std::path::PathBuf {
+    let path = dir.join("store");
+    let store = terse_net::BlobStore::open(path.clone(), None).unwrap();
+    for e in std::fs::read_dir(image().parent().unwrap().join("blobs")).unwrap() {
+        let p = e.unwrap().path();
+        if p.extension().is_some_and(|x| x == "bin") {
+            store.put(&std::fs::read(&p).unwrap()).unwrap();
+        }
+    }
+    path
+}
+
 fn drive(dir: &Path, script: &str, renderer: &str, size: &str) -> Output {
     let s = dir.join(format!("script-{renderer}-{size}.txt"));
     std::fs::write(&s, script).unwrap();
@@ -32,6 +47,8 @@ fn drive(dir: &Path, script: &str, renderer: &str, size: &str) -> Output {
         .arg(image())
         .arg("--drive")
         .arg(&s)
+        .arg("--store")
+        .arg(store(dir))
         .args(["--renderer", renderer, "--size", size, "--consent", "deny"])
         // The host sheds its phosphor look when drawing runs long
         // (PERFORMANCE.md R15), which changes the whole picture whatever the

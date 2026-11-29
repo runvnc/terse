@@ -24,6 +24,9 @@ import struct
 import sys
 import zlib
 
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+from blake3 import blake3  # noqa: E402
+
 # --- Fixed numbers shared with lowbell.c (engine.h) ------------------------
 
 SCENE_W, SCENE_H = 640, 256        # art space, screen units
@@ -32,6 +35,8 @@ TEXT_ROWS = 12                     # lines of text shown at once
 INK_CAP = 230400
 INK_ERROR = INK_CAP // 2           # a scene may use at most half the cap
 MAX_ROOM_POINTS = 1500
+LIST_MAX = 16384                   # the device's largest list (SPEC §vector.calls)
+INK_DETAIL = INK_CAP * 19 // 20    # a picture with its detail: the cap less 5%
 BEAM_RADIUS = 44
 
 DIRS = ['north', 'south', 'east', 'west', 'northeast', 'northwest', 'southeast', 'southwest', 'up', 'down', 'in', 'out']
@@ -578,6 +583,7 @@ class Layer:
         self.reveal_text = ''
         self.anchor = None
         self.anim = (A_NONE, 0, 0, 0, 0)
+        self.on = None           # (object, where): a detail layer drawn where the object is
         self.shapes = []         # list of list of (x, y) in units (floats)
 
 
@@ -623,6 +629,7 @@ class Story:
         self.hidden_count = 0
         self.default_minutes = 1
         self.rooms, self.objs, self.events, self.hints, self.sounds, self.pictures = {}, {}, {}, [], {}, {}
+        self.details = {}        # room or picture -> (Art, where): its detail, a blob of its own
         self.rules = []
         self.verbs = []          # (action, words, default text, flags, where)
         self.custom_actions = []  # names
@@ -961,11 +968,14 @@ def p_layer(c, rest):
             if not (1 <= L.anim[3] <= 255 and 1 <= L.anim[4] <= 255):
                 D.error(w, 'blink <frames on> <frames off>: 1 to 255 each')
             i += 3
+        elif k == 'on' and i + 1 < len(t):
+            L.on = (t[i + 1], w)
+            i += 2
         elif k == 'if':
             L.cond = (t[i + 1:], w)
             break
         else:
-            D.error(w, f'unexpected {k!r} in layer' + (closest(k, ['colour', 'hidden', 'faint', 'bold', 'fine', 'reveal', 'at', 'flicker', 'drift', 'blink', 'if']) if isinstance(k, str) else ''))
+            D.error(w, f'unexpected {k!r} in layer' + (closest(k, ['colour', 'hidden', 'faint', 'bold', 'fine', 'reveal', 'at', 'flicker', 'drift', 'blink', 'on', 'if']) if isinstance(k, str) else ''))
             i += 1
     for s in c.children:
         shape(L, s)
@@ -1332,6 +1342,20 @@ def p_picture(lines, n, rest, colon):
         ST.pictures[ident] = (len(ST.pictures), a, n.where())
 
 
+def p_detail(lines, n, rest, colon):
+    """detail <room or picture>: layers drawn over its art when the detail's
+    blob has come (the engine fetches it through the content device; without
+    it the picture is its art alone). Its layers are plain or `if`, never
+    hidden, revealed or animated; `on <object>` gives a layer drawn where the
+    object is, its points relative to it."""
+    ident = need_ident(rest.strip(), n.where(), 'a room or picture')
+    if ident:
+        if ident in ST.details:
+            D.error(n.where(), f'detail "{ident}" is already declared')
+        a = p_art(lines, n, relative=False)
+        ST.details[ident] = (a, n.where())
+
+
 def p_achievement(lines, n, rest, colon):
     t = tokens(rest, n.where())
     if len(t) != 3 or not isinstance(t[1], tuple):
@@ -1344,7 +1368,7 @@ TOP = {
     'game': p_game, 'colour': p_colour, 'color': p_colour, 'flag': p_flag, 'counter': p_counter,
     'message': p_message, 'room': p_room, 'object': p_object, 'npc': p_npc, 'verb': p_verb,
     'on': p_rule('on'), 'after': p_rule('after'), 'event': p_event, 'hint': p_hint, 'sound': p_sound,
-    'picture': p_picture, 'achievement': p_achievement, 'minutes': p_minutes,
+    'picture': p_picture, 'achievement': p_achievement, 'minutes': p_minutes, 'detail': p_detail,
 }
 
 
@@ -2039,6 +2063,94 @@ def emit(out_path, check_only=False, stats=False):
             D.error(r.where, f'{r.id}: the picture may draw {ink} square units of ink; at most {INK_ERROR} (half the device\'s cap)')
     ST.worst_ink = (worst_room, worst)
 
+    # Details: each a blob of its own (blobs/detail-<name>-<hash>.bin), in
+    # the art's format with every layer listed, each layer's commands at a
+    # multiple of 4 bytes in the blob (the engine copies them a word at a
+    # time). The engine puts a detail first in the list, before the frame,
+    # the beam, the figures and the art, and keeps it there while only those
+    # change: so the art's own worst list and ink, with any figure that may
+    # come to the place, and the detail must fit the device together.
+    ST.detail_blobs = []
+    portable_ink = sum(obj_ink[o.id] for o in ST.obj_order if o.figure and o.portable)
+    room_detail = [0xFF] * len(ST.room_order)
+    pic_detail = [0xFF] * len(pics)
+    ST.detail_stats = {}
+    for name, (dart, dw) in sorted(ST.details.items()):
+        if name in ST.rooms:
+            r = ST.rooms[name]
+            if r.dark:
+                D.error(dw, f'detail "{name}": a dark place is seen only in the beam; its detail would never be drawn')
+                continue
+            base = list_bound(r.art) if r.art else 0
+            base_ink = room_ink[r.id] + beam_ink + frame_ink + portable_ink
+            for o in ST.obj_order:
+                if o.loc and o.loc[0] == r.id and o.figure:
+                    base += list_bound(o.figure)
+                    if not o.portable:
+                        base_ink += obj_ink[o.id]
+            # The frame, the rule and the beam. Things the player brings and
+            # drops here are not counted: should they not fit beside the
+            # detail, the engine draws the place without it (lowbell.c
+            # scene_build); their ink is counted, the device would cut the
+            # list's end.
+            base += 80
+        elif name in ST.pictures:
+            base = list_bound(ST.pictures[name][1]) + 40
+            base_ink = room_ink['picture ' + name] + frame_ink
+        else:
+            D.error(dw, f'detail "{name}": no room or picture of that name' + closest(name, list(ST.rooms) + list(ST.pictures)))
+            continue
+        b = bytearray([len(dart.layers), 0, 0, 0])
+        ink = 0
+        dbytes = 0
+        for L in dart.layers:
+            if L.hidden or L.reveal or L.anim[0] != A_NONE or L.anchor:
+                D.error(L.where, 'a detail\'s layer is drawn as it is: never hidden, revealed, anchored or animated')
+            cond = CODE.add(compile_cond(L.cond[0], L.cond[1])) if L.cond else 0
+            obj = 0xFF
+            if L.on:
+                o = ST.objs.get(L.on[0])
+                if not o or not o.figure:
+                    D.error(L.on[1], f'unknown object with a figure "{L.on[0]}"' + closest(L.on[0], ST.objs))
+                else:
+                    obj = o.index
+            cmds = bytearray()
+            for pts, w in L.shapes:
+                for (x, y) in pts:
+                    if L.on:
+                        if not (-200 <= x <= 200 and -200 <= y <= 200):
+                            D.error(w, f'a layer on an object has its points within 200 units of it (got {x:g}, {y:g})')
+                    elif not (0 <= x <= SCENE_W and 0 <= y <= SCENE_H):
+                        D.error(w, f'point ({x:g}, {y:g}) is outside the picture (0 to {SCENE_W} by 0 to {SCENE_H})')
+                for k, (x, y) in enumerate(pts if len(pts) > 1 else pts * 2):
+                    cmds.extend(struct.pack('<Bhh', 4 if k == 0 else 5, int(round(x * 16)), int(round(y * 16))))
+                ink += shape_ink(pts, L.width)
+            if len(cmds) > 0xFFFF:
+                D.error(L.where, 'a detail layer holds at most 65,535 bytes of commands')
+            ltype = 32 | (4 if L.faint else 0) | (8 if L.width == 24 else 16 if L.width == 10 else 0) | (64 if L.on else 0)
+            b += bytes([ltype]) + bytes(L.colour) + bytes([0, 0, 0, 0, 0, obj]) + bytes(3) + bytes(3) \
+                + struct.pack('<HHHH', cond, len(L.shapes), 0, len(cmds)) + bytes([0, 0, 255, 255])
+            b += cmds + bytes(-len(cmds) % 4)
+            # In the list: a colour, a width and at most 3 bytes of no-ops
+            # (to align the copy), an origin and its reset for an object's.
+            dbytes += 7 + 3 + len(cmds) + (10 if L.on else 0)
+        dbytes += 2                              # the width put back to 1 unit
+        if base + dbytes + 1 > LIST_MAX:
+            D.error(dw, f'detail "{name}": {dbytes} bytes in the list, with the picture\'s own {base} at most; '
+                        f'together at most {LIST_MAX - 1}')
+        if base_ink + ink > INK_DETAIL:
+            D.error(dw, f'detail "{name}": {ink} square units of ink, with the picture\'s own {base_ink} at most; '
+                        f'together at most {INK_DETAIL} (the device\'s cap less a margin)')
+        h = blake3(bytes(b))
+        i = len(ST.detail_blobs)
+        ST.detail_blobs.append((name, h.hex(), bytes(b)))
+        ST.detail_stats[name] = dict(bytes=dbytes, base=base, ink=ink, base_ink=base_ink, blob=len(b),
+                                     segments=sum(max(1, len(p) - 1) for L in dart.layers for p, w in L.shapes))
+        if name in ST.rooms:
+            room_detail[ST.rooms[name].index] = i
+        else:
+            pic_detail[ST.pictures[name][0]] = i
+
     # Objects.
     wl = [0]  # word lists: count, ids
     objs_c = []
@@ -2431,6 +2543,13 @@ def emit(out_path, check_only=False, stats=False):
     P(f'static const uint8_t sound_data[{max(1, len(snd_b))}] = {{{c_bytes(snd_b) or "0"}}};')
     P(f'static const uint16_t sound_off[{max(1, len(snd_offs))}] = {{{", ".join(map(str, snd_offs)) or "0"}}};')
     P(f'static const uint32_t picture_art[{max(1, len(pics))}] = {{{", ".join(map(str, pics)) or "0"}}};')
+    nd = len(ST.detail_blobs)
+    P(f'#define N_DETAILS {nd}')
+    P(f'#define DETAIL_MAX {max([4] + [len(d) for n_, h_, d in ST.detail_blobs])}')
+    P(f'static const uint8_t detail_ids[{max(1, nd)}][32] = {{{", ".join("{" + c_bytes(bytes.fromhex(h_)) + "}" for n_, h_, d in ST.detail_blobs) or "{0}"}}};')
+    P(f'static const uint32_t detail_len[{max(1, nd)}] = {{{", ".join(str(len(d)) for n_, h_, d in ST.detail_blobs) or "0"}}};')
+    P(f'static const uint8_t room_detail[N_ROOMS] = {{{", ".join(map(str, room_detail))}}};')
+    P(f'static const uint8_t picture_detail[{max(1, len(pics))}] = {{{", ".join(map(str, pic_detail)) or "255"}}};')
     P('static const struct room rooms[N_ROOMS] = {' + ', '.join(
         '{%d,%d,%d,%d,%d,%d,%d,%d,%d}' % (r['name'], r['desc'], r['art'], r['exits'], r['notes'], r['spots_off'], r['dark'], r['amb'], r['amb_every'])
         for r in rooms_c) + '};')
@@ -2483,6 +2602,22 @@ def pack_point(x, y):
     xi, yi = int(round(x * 2)), int(round(y * 2))
     v = (xi & 0xFFF) | (yi & 0xFFF) << 12
     return bytes([v & 255, (v >> 8) & 255, (v >> 16) & 255])
+
+
+def list_bound(art):
+    """The most bytes an art block can put in the list: every layer shown,
+    a colour, width and origin each; a hidden layer's lines dashed (a Move
+    and a Line a dash of 8 units) twice, faint and in the beam."""
+    n = 0
+    for L in art.layers:
+        n += 5 + 4 + 10
+        for pts, w in L.shapes:
+            if L.hidden:
+                length = sum(math.hypot(b[0] - a[0], b[1] - a[1]) for a, b in zip(pts, pts[1:]))
+                n += 2 * 10 * (int(length / 8) + len(pts) + 1)
+            else:
+                n += 5 * max(2, len(pts)) + 5
+    return n
 
 
 def shape_ink(pts, w=16):
@@ -2574,7 +2709,7 @@ def cond_eval_static(toks, flags):
     return ok
 
 
-def collect_draw(target, flags, hidden, beam, objects):
+def collect_draw(target, flags, hidden, beam, objects, detail=True):
     """The polylines to draw: list of (points, colour, style)."""
     out = []
 
@@ -2615,6 +2750,21 @@ def collect_draw(target, flags, hidden, beam, objects):
         dark = False
     else:
         raise StoryError(f'no room, picture or object with a figure called "{target}"' + closest(target, list(ST.rooms) + list(ST.pictures) + list(ST.objs)))
+    if detail and target in ST.details and not dark:
+        # The detail, as the engine draws it when its blob has come: a layer
+        # on an object where the object starts (if it starts here).
+        for L in ST.details[target][0].layers:
+            if L.cond and not cond_eval_static(L.cond[0], flags):
+                continue
+            ox = oy = 0
+            if L.on:
+                o = ST.objs.get(L.on[0])
+                if not (o and o.at and o.loc and o.loc[0] == target and objects):
+                    continue
+                ox, oy = o.at
+            col = tuple(c // 3 for c in L.colour) if L.faint else L.colour
+            for pts, w in L.shapes:
+                out.append(([(x + ox, y + oy) for x, y in pts], col, 'solid', False, L.width))
     return out, dark
 
 
@@ -3018,6 +3168,8 @@ def main(argv):
     ap.add_argument('--colour', default='white', help='with --import-svg: the layer colour')
     ap.add_argument('--scale', type=float, help='with --import-svg: units per SVG unit (default: fit the viewBox to 640 x 256)')
     ap.add_argument('--offset', help='with --import-svg: X,Y added after scaling')
+    ap.add_argument('--blobs', metavar='DIR', help='where to write the details\' blobs (default: blobs/ beside the header)')
+    ap.add_argument('--no-detail', action='store_true', help='with --draw: leave out the picture\'s detail (as without its blob)')
     ap.add_argument('--events', metavar='TRANSCRIPT', help='print a transcript as a `terse run` events script')
     a = ap.parse_args(argv)
     try:
@@ -3041,7 +3193,7 @@ def main(argv):
                 report_diag()
                 return 1
             beam = tuple(float(v) for v in a.beam.split(',')) if a.beam else None
-            items, dark = collect_draw(a.draw, set(a.flag), a.hidden, beam, not a.no_objects)
+            items, dark = collect_draw(a.draw, set(a.flag), a.hidden, beam, not a.no_objects, not a.no_detail)
             out = a.output or f'{a.draw}.svg'
             if out.endswith('.png'):
                 draw_png(items, beam, out, dark, paper=a.paper)
@@ -3065,8 +3217,23 @@ def main(argv):
         print(f'most ink: {wr}, {wi} square units ({100 * wi / INK_CAP:.1f}% of the cap)', file=sys.stderr)
         for where, n in TEXTS.long:
             print(f'{where}: note: this text takes {n} lines: it is shown with a MORE prompt', file=sys.stderr)
+        for name, st in sorted(ST.detail_stats.items()):
+            print(f'detail {name}: {st["segments"]} segments, {st["bytes"]} list bytes (picture {st["base"]} at most), '
+                  f'ink {100 * st["ink"] / INK_CAP:.0f}% (picture {100 * st["base_ink"] / INK_CAP:.0f}%), blob {st["blob"]} bytes', file=sys.stderr)
         if out:
             print(f'wrote {out}', file=sys.stderr)
+            # The details' blobs, beside the header in blobs/ (named by
+            # their hashes; old ones removed).
+            bdir = a.blobs or os.path.join(os.path.dirname(os.path.abspath(out)), 'blobs')
+            os.makedirs(bdir, exist_ok=True)
+            want = {f'detail-{n_}-{h_[:16]}.bin': d for n_, h_, d in ST.detail_blobs}
+            for f in os.listdir(bdir):
+                if f.startswith('detail-') and f.endswith('.bin') and f not in want:
+                    os.remove(os.path.join(bdir, f))
+            for f, d in want.items():
+                with open(os.path.join(bdir, f), 'wb') as fh:
+                    fh.write(d)
+            print(f'wrote {len(want)} detail blobs to {bdir}', file=sys.stderr)
         return 0
     except StoryError as e:
         report_diag()
