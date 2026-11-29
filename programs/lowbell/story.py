@@ -1952,7 +1952,16 @@ def emit(out_path, check_only=False, stats=False):
             if an == A_DRIFT:
                 a3 = max(8, min(2000, a3)) // 8
             art_b.extend(bytes([ltype]) + bytes(L.colour) + bytes([an, a1 & 255, a2 & 255, a3 & 255, a4 & 255, reveal])
-                         + text_ref(rtext) + pack_point(ax, ay) + struct.pack('<HHH', cond, len(L.shapes), ST.hidden_count if L.hidden else 0))
+                         + text_ref(rtext) + pack_point(ax, ay) + struct.pack('<HHHH', cond, len(L.shapes), ST.hidden_count if L.hidden else 0,
+                                                                              sum(1 + 3 * min(255, len(pts)) for pts, w in L.shapes)))
+            # The layer's box, in cells of 4 units (the engine skips a layer
+            # whose box the beam misses, in a dark place); a figure's or a
+            # drifting layer's box is the whole screen.
+            if xs and not relative and an != A_DRIFT:
+                art_b.extend(bytes([max(0, min(255, math.floor(min(xs) / 4))), max(0, min(255, math.floor(min(ys) / 4))),
+                                    max(0, min(255, math.ceil(max(xs) / 4))), max(0, min(255, math.ceil(max(ys) / 4)))]))
+            else:
+                art_b.extend(bytes([0, 0, 255, 255]))
             if L.hidden:
                 ST.hidden_count += len(L.shapes)
             for pts, w in L.shapes:

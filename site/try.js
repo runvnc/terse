@@ -27,6 +27,85 @@
   }
   function free([p, n]) { wasm.tw_free(p, n); }
 
+  const DEFAULT_RELAY = "wss://relay.tersenet.org";
+
+  // ---- IndexedDB Persistence (tersenet-v1) -------------------------------
+  const IDB_STORES = ["records", "blobs", "meta", "subs", "entries", "nicks"];
+  function openDB() {
+    return new Promise((resolve) => {
+      if (!window.indexedDB) { resolve(null); return; }
+      const req = indexedDB.open("tersenet-v1", 1);
+      req.onupgradeneeded = () => {
+        const db = req.result;
+        for (const s of IDB_STORES) if (!db.objectStoreNames.contains(s)) db.createObjectStore(s);
+      };
+      req.onsuccess = () => resolve(req.result);
+      req.onerror = () => resolve(null);
+    });
+  }
+  function idbGetAll(db, store) {
+    return new Promise((resolve) => {
+      if (!db) { resolve([]); return; }
+      const out = [];
+      const req = db.transaction(store, "readonly").objectStore(store).openCursor();
+      req.onsuccess = () => {
+        const c = req.result;
+        if (c) { out.push([c.key, c.value]); c.continue(); } else resolve(out);
+      };
+      req.onerror = () => resolve(out);
+    });
+  }
+  function toHex(u8) {
+    let s = "";
+    for (let i = 0; i < u8.length; i++) s += u8[i].toString(16).padStart(2, "0");
+    return s;
+  }
+  function fromHex(s) {
+    const u8 = new Uint8Array(s.length >> 1);
+    for (let i = 0; i < u8.length; i++) u8[i] = parseInt(s.slice(i * 2, i * 2 + 2), 16);
+    return u8;
+  }
+  function applyPersistOps(db, buf) {
+    if (!db || !buf.length) return;
+    const tx = db.transaction(IDB_STORES, "readwrite");
+    const dv = new DataView(buf.buffer, buf.byteOffset, buf.byteLength);
+    let at = 0;
+    const rdBytes = () => { const n = dv.getUint32(at, true); at += 4; const s = buf.slice(at, at + n); at += n; return s; };
+    while (at < buf.length) {
+      const op = buf[at++];
+      if (op === 1) { // PUT_RECORD
+        const o = rdBytes(), n = rdBytes(), d = rdBytes();
+        tx.objectStore("records").put(d, toHex(o) + ":" + toHex(n));
+      } else if (op === 2) { // DEL_RECORD
+        const o = rdBytes(), n = rdBytes();
+        tx.objectStore("records").delete(toHex(o) + ":" + toHex(n));
+      } else if (op === 3) { // PUT_BLOB
+        const d = rdBytes();
+        tx.objectStore("blobs").put(d, toHex(d.slice(0, 16)) + ":" + d.length + ":" + Date.now());
+      } else if (op === 4) { // PUT_IDENTITY
+        const seed = buf.slice(at, at + 32); at += 32;
+        tx.objectStore("meta").put(seed, "feed_key");
+      } else if (op === 5) { // PUT_SUB
+        const feed = buf.slice(at, at + 32); at += 32;
+        tx.objectStore("subs").put(feed, toHex(feed));
+      } else if (op === 6) { // DEL_SUB
+        const feed = buf.slice(at, at + 32); at += 32;
+        tx.objectStore("subs").delete(toHex(feed));
+      } else if (op === 7) { // PUT_ENTRY
+        const entry = rdBytes();
+        if (entry.length >= 36) {
+          const k = toHex(entry.slice(0, 32)) + ":" + new DataView(entry.buffer, entry.byteOffset, entry.byteLength).getUint32(32, true);
+          tx.objectStore("entries").put(entry, k);
+        }
+      } else if (op === 8) { // PUT_NICK
+        const feed = buf.slice(at, at + 32); at += 32;
+        const name = rdBytes();
+        if (name.length) tx.objectStore("nicks").put(name, toHex(feed));
+        else tx.objectStore("nicks").delete(toHex(feed));
+      } else break;
+    }
+  }
+
   async function load(status) {
     status("Loading the machine…");
     const env = {
@@ -36,9 +115,10 @@
         }
       },
     };
+    const V = "?v=20261128o";
     const [inst, bundle] = await Promise.all([
       (async () => {
-        const r = await fetch("terse-web.wasm");
+        const r = await fetch("terse-web.wasm" + V, { cache: "no-cache" });
         if (!r.ok) throw new Error("terse-web.wasm: " + r.status);
         if (WebAssembly.instantiateStreaming && (r.headers.get("content-type") || "").includes("wasm")) {
           return (await WebAssembly.instantiateStreaming(r, { env })).instance;
@@ -46,7 +126,7 @@
         return (await WebAssembly.instantiate(await r.arrayBuffer(), { env })).instance;
       })(),
       (async () => {
-        const r = await fetch("try-content.bin");
+        const r = await fetch("try-content.bin" + V, { cache: "no-cache" });
         if (!r.ok) throw new Error("try-content.bin: " + r.status);
         // zlib-compressed by `terse manual site`.
         const s = r.body.pipeThrough(new DecompressionStream("deflate"));
@@ -183,6 +263,141 @@
       free(b); free(t);
       if (!ok) throw new Error(dec.decode(bytes().slice(wasm.tw_error(), wasm.tw_error() + wasm.tw_error_len())));
     }
+
+    // ---- Hydrate IndexedDB (records, blobs, identity, subs, entries, nicks) -
+    const db = await openDB();
+    let savedRelay = DEFAULT_RELAY;
+    if (db && wasm.tw_hydrate_record) {
+      const meta = new Map(await idbGetAll(db, "meta"));
+      if (typeof meta.get("relay_url") === "string") savedRelay = meta.get("relay_url");
+      const seed = meta.get("feed_key");
+      if (seed instanceof Uint8Array && seed.length === 32) {
+        const p = put(seed); wasm.tw_hydrate_identity(p[0], p[1]); free(p);
+      }
+      for (const [k, val] of await idbGetAll(db, "records")) {
+        const sep = String(k).indexOf(":");
+        if (sep > 0 && val instanceof Uint8Array) {
+          const po = put(fromHex(k.slice(0, sep))), pn = put(fromHex(k.slice(sep + 1))), pd = put(val);
+          wasm.tw_hydrate_record(po[0], po[1], pn[0], pn[1], pd[0], pd[1]);
+          free(po); free(pn); free(pd);
+        }
+      }
+      for (const [, val] of await idbGetAll(db, "blobs")) {
+        if (val instanceof Uint8Array) { const p = put(val); wasm.tw_hydrate_blob(p[0], p[1]); free(p); }
+      }
+      for (const [, val] of await idbGetAll(db, "subs")) {
+        if (val instanceof Uint8Array && val.length === 32) { const p = put(val); wasm.tw_hydrate_sub(p[0], p[1]); free(p); }
+      }
+      for (const [, val] of await idbGetAll(db, "entries")) {
+        if (val instanceof Uint8Array) { const p = put(val); wasm.tw_hydrate_entry(p[0], p[1]); free(p); }
+      }
+      for (const [k, val] of await idbGetAll(db, "nicks")) {
+        if (val instanceof Uint8Array) {
+          const pf = put(fromHex(String(k))), pn = put(val);
+          wasm.tw_hydrate_nick(pf[0], pf[1], pn[0], pn[1]);
+          free(pf); free(pn);
+        }
+      }
+    }
+    if (wasm.tw_set_consent_interactive) wasm.tw_set_consent_interactive(1);
+    let feedKeyHex = "";
+    if (wasm.tw_ensure_identity) {
+      const pkPtr = wasm.tw_ensure_identity();
+      feedKeyHex = toHex(bytes().slice(pkPtr, pkPtr + 32));
+    }
+
+    // ---- WebSocket Relay Connection ----------------------------------------
+    let ws = null, wsUrl = savedRelay, wsRetryMs = 2000, wsTimer = null;
+    const netDot = root.querySelector(".net-dot");
+    const netStateEl = root.querySelector(".net-state");
+    const relayInput = root.querySelector(".relay-url");
+    const feedIdEl = root.querySelector(".feed-id");
+    if (relayInput) relayInput.value = wsUrl;
+    if (feedIdEl && feedKeyHex) feedIdEl.textContent = "Key: " + feedKeyHex.slice(0, 12) + "…";
+    function setNetUI(state, label) {
+      if (netDot) { netDot.classList.toggle("on", state === "on"); netDot.classList.toggle("wait", state === "wait"); }
+      if (netStateEl) netStateEl.textContent = label;
+    }
+    function normalizeRelay(raw) {
+      const s = (raw || "").trim();
+      if (!s) return "";
+      if (/^wss?:\/\//i.test(s)) return s;
+      if (/^(localhost|127\.0\.0\.1)(:|\/|$)/i.test(s)) return "ws://" + s;
+      return "wss://" + s;
+    }
+    function connectRelay(url) {
+      if (wsTimer) { clearTimeout(wsTimer); wsTimer = null; }
+      if (ws) { try { ws.onclose = null; ws.close(); } catch (_) {} ws = null; }
+      wsUrl = normalizeRelay(url);
+      if (wasm.tw_ws_state) wasm.tw_ws_state(0);
+      if (!wsUrl) { setNetUI("off", "Offline"); return; }
+      if (location.protocol === "https:" && wsUrl.startsWith("ws://") && !/^ws:\/\/(localhost|127\.0\.0\.1)/.test(wsUrl)) {
+        setNetUI("off", "Blocked (use wss:// on HTTPS)");
+        return;
+      }
+      setNetUI("wait", "Connecting…");
+      try {
+        const sock = new WebSocket(wsUrl);
+        sock.binaryType = "arraybuffer";
+        ws = sock;
+        sock.onopen = () => {
+          if (ws !== sock) return;
+          wsRetryMs = 2000;
+          setNetUI("on", "Connected");
+          if (wasm.tw_ws_state) wasm.tw_ws_state(1);
+        };
+        sock.onmessage = (ev) => {
+          if (ws !== sock || !(ev.data instanceof ArrayBuffer) || !wasm.tw_ws_recv) return;
+          const p = put(new Uint8Array(ev.data));
+          wasm.tw_ws_recv(p[0], p[1]);
+          free(p);
+        };
+        sock.onerror = () => {};
+        sock.onclose = () => {
+          if (ws !== sock) return;
+          ws = null;
+          if (wasm.tw_ws_state) wasm.tw_ws_state(0);
+          setNetUI("off", "Offline (retrying…)");
+          wsTimer = setTimeout(() => connectRelay(wsUrl), wsRetryMs);
+          wsRetryMs = Math.min(30000, wsRetryMs * 2);
+        };
+      } catch (_) {
+        setNetUI("off", "Offline");
+      }
+    }
+    connectRelay(wsUrl);
+
+    const netToggle = root.querySelector(".net-toggle");
+    const netPanel = root.querySelector(".net-panel");
+    if (netToggle && netPanel) netToggle.addEventListener("click", () => { netPanel.classList.toggle("show"); });
+    const relayApply = root.querySelector(".relay-apply");
+    if (relayApply && relayInput) {
+      relayApply.addEventListener("click", () => {
+        const u = normalizeRelay(relayInput.value);
+        relayInput.value = u;
+        if (db) db.transaction("meta", "readwrite").objectStore("meta").put(u, "relay_url");
+        wsRetryMs = 2000;
+        connectRelay(u);
+        canvas.focus();
+      });
+    }
+    const clearBtn = root.querySelector(".clear-idb");
+    if (clearBtn) {
+      clearBtn.addEventListener("click", () => {
+        if (db) db.close();
+        if (window.indexedDB) indexedDB.deleteDatabase("tersenet-v1");
+        location.reload();
+      });
+    }
+
+    // ---- Consent Bar -------------------------------------------------------
+    const consentEl = root.querySelector(".consent");
+    const consentMsg = consentEl && consentEl.querySelector(".msg");
+    const allowBtn = consentEl && consentEl.querySelector(".allow");
+    const refuseBtn = consentEl && consentEl.querySelector(".refuse");
+    let lastConsent = "";
+    if (allowBtn) allowBtn.addEventListener("click", () => { wasm.tw_consent_reply(1); lastConsent = ""; consentEl.classList.remove("show"); canvas.focus(); });
+    if (refuseBtn) refuseBtn.addEventListener("click", () => { wasm.tw_consent_reply(0); lastConsent = ""; consentEl.classList.remove("show"); canvas.focus(); });
     root.classList.add("running");
     canvas.focus();
 
@@ -312,12 +527,48 @@
       for (const k of [...screens.keys()]) if (!seen.has(k)) screens.delete(k);
     }
 
+    // ---- Web Audio (48 kHz stereo PCM from terse-core device 6) ----------
+    let audioCtx = null, nextAudio = 0, soundOn = true;
+    function unlockAudio() {
+      if (!soundOn) return;
+      const AC = window.AudioContext || window.webkitAudioContext;
+      if (!AC) return;
+      if (!audioCtx) {
+        try { audioCtx = new AC({ sampleRate: 48000 }); } catch (_) { audioCtx = new AC(); }
+      }
+      if (audioCtx.state === "suspended") audioCtx.resume().catch(() => {});
+    }
+    function playAudio() {
+      if (!soundOn || !audioCtx || audioCtx.state !== "running" || !wasm.tw_audio_len) return;
+      const n = wasm.tw_audio_len();
+      if (!n) return;
+      const pcm = new Int16Array(wasm.memory.buffer, wasm.tw_audio(), n);
+      let loud = false;
+      for (let i = 0; i < n; i++) if (pcm[i] !== 0) { loud = true; break; }
+      if (!loud) return;
+      const frames = n >> 1;
+      const buf = audioCtx.createBuffer(2, frames, 48000);
+      const l = buf.getChannelData(0), r = buf.getChannelData(1);
+      for (let i = 0; i < frames; i++) {
+        l[i] = pcm[i * 2] / 32768;
+        r[i] = pcm[i * 2 + 1] / 32768;
+      }
+      const now = audioCtx.currentTime;
+      if (nextAudio < now || nextAudio > now + 0.14) nextAudio = now + 0.025;
+      const src = audioCtx.createBufferSource();
+      src.buffer = buf;
+      src.connect(audioCtx.destination);
+      src.start(nextAudio);
+      nextAudio += frames / 48000;
+    }
+
     // ---- Input -----------------------------------------------------------
 
     const mods = (e) => (e.shiftKey ? 1 : 0) | (e.ctrlKey ? 2 : 0) | (e.altKey ? 4 : 0) | (e.metaKey ? 8 : 0);
     const withStr = (s, fn) => { const b = put(enc.encode(s)); try { return fn(b[0], b[1]); } finally { free(b); } };
     let pasteKey = null;
     canvas.addEventListener("keydown", (e) => {
+      unlockAudio();
       const m = mods(e);
       // Ctrl+V and Shift+Insert paste (SPEC §events): the browser's paste event brings the text.
       const isPaste = (e.code === "KeyV" && e.ctrlKey && !e.altKey && !e.metaKey) || (e.code === "Insert" && e.shiftKey);
@@ -356,6 +607,7 @@
     const buttons = (b) => (b & 1) | (b & 2) | ((b & 4) ? 4 : 0); // DOM: 1 primary, 2 secondary, 4 middle
     canvas.addEventListener("pointermove", (e) => { const [x, y] = unitPos(e); wasm.tw_pointer(x, y); });
     canvas.addEventListener("pointerdown", (e) => {
+      unlockAudio();
       canvas.focus();
       canvas.setPointerCapture(e.pointerId);
       const [x, y] = unitPos(e); wasm.tw_pointer(x, y); wasm.tw_buttons(buttons(e.buttons));
@@ -374,6 +626,27 @@
     if (home) home.addEventListener("click", () => { wasm.tw_home(); canvas.focus(); });
     const trailBox = root.querySelector(".trails");
     if (trailBox) trailBox.addEventListener("change", () => { trails = trailBox.checked; canvas.focus(); });
+    const fill3dBox = root.querySelector(".fill3d");
+    if (fill3dBox && wasm.tw_set_fill3d) {
+      wasm.tw_set_fill3d(fill3dBox.checked ? 1 : 0);
+      fill3dBox.addEventListener("change", () => { wasm.tw_set_fill3d(fill3dBox.checked ? 1 : 0); canvas.focus(); });
+    }
+    const parallaxBox = root.querySelector(".parallax");
+    if (parallaxBox && wasm.tw_set_parallax) {
+      wasm.tw_set_parallax(parallaxBox.checked ? 1 : 0);
+      parallaxBox.addEventListener("change", () => { wasm.tw_set_parallax(parallaxBox.checked ? 1 : 0); canvas.focus(); });
+    }
+    const soundBox = root.querySelector(".sound");
+    if (soundBox) {
+      soundOn = soundBox.checked;
+      unlockAudio();
+      soundBox.addEventListener("change", () => {
+        soundOn = soundBox.checked;
+        if (soundOn) unlockAudio();
+        else if (audioCtx && audioCtx.state === "running") audioCtx.suspend().catch(() => {});
+        canvas.focus();
+      });
+    }
 
     // ---- The frame loop: one machine frame per 1/60 s, never catching up
     // (SPEC §frames: a host that falls behind lets virtual time lag).
@@ -384,6 +657,26 @@
         next = Math.max(next + FRAME_MS, now - FRAME_MS);
         const t0 = performance.now();
         const running = wasm.tw_frame(Date.now() / 1000);
+        playAudio();
+        if (wasm.tw_persist_take) {
+          const pn = wasm.tw_persist_take();
+          if (pn > 0) applyPersistOps(db, bytes().slice(wasm.tw_persist_ptr(), wasm.tw_persist_ptr() + pn));
+        }
+        if (ws && ws.readyState === 1 && wasm.tw_ws_poll) {
+          let wn;
+          while ((wn = wasm.tw_ws_poll()) > 0) {
+            ws.send(bytes().slice(wasm.tw_ws_out_ptr(), wasm.tw_ws_out_ptr() + wn));
+          }
+        }
+        if (consentEl && wasm.tw_consent_prompt) {
+          const cn = wasm.tw_consent_prompt();
+          if (cn > 0) {
+            const txt = dec.decode(bytes().slice(wasm.tw_consent_ptr(), wasm.tw_consent_ptr() + cn));
+            if (txt !== lastConsent) { lastConsent = txt; consentMsg.textContent = txt; consentEl.classList.add("show"); }
+          } else if (lastConsent) {
+            lastConsent = ""; consentEl.classList.remove("show");
+          }
+        }
         const t1 = performance.now();
         draw();
         const t2 = performance.now();

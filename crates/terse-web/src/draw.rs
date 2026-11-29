@@ -37,7 +37,7 @@
 use std::borrow::Cow;
 use std::collections::HashMap;
 
-use terse_core::page::{FigurePath, Layout, Segment, face};
+use terse_core::page::{FigurePath, LayerBudget, LayerState, Layout, Segment, face};
 use terse_core::system_ink::Share;
 use terse_core::vector::{decode_outlines_within, decode_within};
 use terse_core::vector3::{self, Panel, SceneView};
@@ -124,10 +124,15 @@ impl Ops {
 /// Draws what the system shows after its last frame into `out`, using and
 /// updating `last` (each screen's commands as last given).
 pub fn frame(host: &Host, last: &mut HashMap<u32, Vec<u8>>, out: &mut Ops) {
+    frame_with_eye(host, EYE, last, out);
+}
+
+/// [`frame`] seen from `eye` (for pointer parallax).
+pub fn frame_with_eye(host: &Host, eye: (f32, f32), last: &mut HashMap<u32, Vec<u8>>, out: &mut Ops) {
     out.buf.clear();
     let system = &host.system;
     let shares = system.shares();
-    let scene = system.scene(EYE);
+    let scene = system.scene(eye);
     let pictures = system.pictures();
     let serial_of = |h: u8| system.child(h).map(|c| c.serial);
 
@@ -144,7 +149,7 @@ pub fn frame(host: &Host, last: &mut HashMap<u32, Vec<u8>>, out: &mut Ops) {
     let mut keep = HashMap::new();
     for (key, machine, share, with3d) in shown {
         screen.buf.clear();
-        draw_screen(&mut screen, machine, host.layout(key).as_deref(), share, with3d);
+        draw_screen(&mut screen, machine, host.layout(key).as_deref(), share, with3d, eye);
         let phosphor = machine.vector().is_some_and(|v| v.phosphor());
         let changed = last.get(&key) != Some(&screen.buf);
         out.op(SCREEN);
@@ -163,20 +168,22 @@ pub fn frame(host: &Host, last: &mut HashMap<u32, Vec<u8>>, out: &mut Ops) {
     out.op(SHOW);
     out.u32(0);
     if let Some(scene) = &scene {
-        let eye = eye_point(EYE);
+        let ep = eye_point(eye);
         for p in &panels {
             let key = if p.front { serial_of(p.handle).unwrap_or(0) } else { 0 };
             out.op(PANEL);
             out.u32(key);
             out.fs(&p.source.map(|v| v as f32));
             for c in p.corners {
-                let (x, y) = vector3::to_glass([c[0], c[1], c[2].max(vector3::NEAR_Z + 1.0)], eye);
+                let (x, y) = vector3::to_glass([c[0], c[1], c[2].max(vector3::NEAR_Z + 1.0)], ep);
                 out.fs(&[x as f32, y as f32]);
             }
         }
         // The shell's 3D lines, over the panels, which hide what is behind them.
         let mut segments = Vec::new();
-        vector3::project_scene(&system.shell().list3(), EYE, &scene.view, &mut segments, &mut Vec::new(), &mut Vec::new());
+        let list = system.shell().list3();
+        crate::fill3d::emit_filled_faces(&list, eye, &scene.view.view, &mut segments);
+        vector3::project_scene(&list, eye, &scene.view, &mut segments, &mut Vec::new(), &mut Vec::new());
         out.op(DIRECT);
         for p in &segments {
             primitive(out, p);
@@ -219,7 +226,7 @@ fn rgb(c: [u8; 3]) -> [u8; 4] {
 }
 
 /// One machine's screen in its own units.
-fn draw_screen(out: &mut Ops, machine: &Machine, layout: Option<&Layout>, share: Option<&Share>, with3d: bool) {
+fn draw_screen(out: &mut Ops, machine: &Machine, layout: Option<&Layout>, share: Option<&Share>, with3d: bool, eye: (f32, f32)) {
     if share.is_some_and(|s| s.plate) {
         // SPEC §machines.ink: a picture that did not fit is a plain plate.
         out.rect(0.0, 0.0, 640.0, 480.0, [24, 24, 28, 255]);
@@ -268,7 +275,10 @@ fn draw_screen(out: &mut Ops, machine: &Machine, layout: Option<&Layout>, share:
         }
     }
     if with3d && let Some(v3) = machine.vector3().filter(|v| !v.list().is_empty()) {
-        vector3::project_scene_within(v3.list(), EYE, &SceneView::LISTED, &mut shapes, &mut Vec::new(), &mut Vec::new(), cap3);
+        if !phosphor {
+            crate::fill3d::emit_filled_faces(v3.list(), eye, &vector3::Transform::IDENTITY, &mut shapes);
+        }
+        vector3::project_scene_within(v3.list(), eye, &SceneView::LISTED, &mut shapes, &mut Vec::new(), &mut Vec::new(), cap3);
     }
     for p in &shapes {
         primitive(out, p);
@@ -386,10 +396,15 @@ fn draw_page(out: &mut Ops, page: &terse_core::Page, layout: &Layout, phosphor: 
         None => Vec::new(),
     };
     let mut nth = 0;
+    let mut layer_budget = LayerBudget::default();
+    let layers = page.layers();
     for line in &layout.lines {
         let is_figure = line.figure.is_some();
         let visible = line.y < scroll + r.h as u32 && line.y + line.height.max(1) > scroll;
         if !visible {
+            if is_figure && let Some(f) = figures.get(nth) {
+                let _ = f.groups(&mut layer_budget);
+            }
             nth += is_figure as usize;
             continue;
         }
@@ -410,8 +425,14 @@ fn draw_page(out: &mut Ops, page: &terse_core::Page, layout: &Layout, phosphor: 
             if let Some(f) = figures.get(nth) {
                 let fx = rx + b.x as f32;
                 out.clip(fx, top, b.shown as f32, b.height as f32);
-                for p in f.paths() {
-                    figure_path(out, &p, fx, top, phosphor);
+                for g in f.groups(&mut layer_budget) {
+                    let ls = g.layer.map(|id| layers[id as usize]);
+                    if ls.is_some_and(|s| !s.shown) {
+                        continue;
+                    }
+                    for p in &g.paths {
+                        figure_path(out, p, fx, top, ls, phosphor);
+                    }
                 }
                 out.op(UNCLIP);
             }
@@ -429,21 +450,29 @@ fn draw_page(out: &mut Ops, page: &terse_core::Page, layout: &Layout, phosphor: 
     out.op(UNCLIP);
 }
 
-/// A figure's path at (fx, fy); its points are in sixteenths of a unit.
+/// A figure's path at (fx, fy); its points are in sixteenths of a unit,
+/// transformed by `layer` when part of a layered group (SPEC §page.layers).
 /// In the phosphor style it is outlined (SPEC §vector.phosphor).
-fn figure_path(out: &mut Ops, p: &FigurePath, fx: f32, fy: f32, phosphor: bool) {
+fn figure_path(out: &mut Ops, p: &FigurePath, fx: f32, fy: f32, layer: Option<LayerState>, phosphor: bool) {
     let (mut fill, mut stroke) = (p.fill, p.stroke);
     if phosphor && let Some(f) = fill.take() {
         stroke.get_or_insert(([f[0], f[1], f[2], 255], 16));
     }
+    let (ox, oy, sx, sy) = match layer {
+        Some(ls) => {
+            let s = ls.scale as f32 / 256.0;
+            (fx + ls.x as f32 / 16.0, fy + ls.y as f32 / 16.0, if ls.mirrored { -s } else { s }, s)
+        }
+        None => (fx, fy, 1.0, 1.0),
+    };
     out.op(PATH);
     out.buf.push(fill.is_some() as u8);
     out.colour(fill.unwrap_or_default());
     out.buf.push(stroke.is_some() as u8);
     out.colour(stroke.map_or([0; 4], |s| s.0));
-    out.f(stroke.map_or(0.0, |s| s.1 as f32 / 16.0));
+    out.f(stroke.map_or(0.0, |s| s.1 as f32 / 16.0 * sy));
     out.buf.extend((p.segments.len().min(u16::MAX as usize) as u16).to_le_bytes());
-    let pt = |out: &mut Ops, x: i16, y: i16| out.fs(&[fx + x as f32 / 16.0, fy + y as f32 / 16.0]);
+    let pt = |out: &mut Ops, x: i16, y: i16| out.fs(&[ox + sx * (x as f32 / 16.0), oy + sy * (y as f32 / 16.0)]);
     for s in p.segments.iter().take(u16::MAX as usize) {
         match *s {
             Segment::Move(x, y) => {

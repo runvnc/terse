@@ -13,22 +13,40 @@ room landing "The Landing"
   exit up hut_outside
   spot 300 236
   art
+    layer ridge colour far
+      line 0 84 230 58 420 30
+      line 524 36 640 46
     layer bank colour stone
-      line 0 120 80 110 160 118 240 100 330 108 420 96 520 110 640 104
+      line 0 120 80 110 160 118 240 100 330 108 420 96
+      line 500 96 520 110 640 104
+      line 0 176 120 168 260 172 360 168
+      line 400 166 520 170 640 166
     layer hut colour stone
       line 420 96 420 60 460 40 500 60 500 96
-      rect 448 24 24 16
+      line 446 24 446 40 474 40 474 24 446 24 460 14 474 24
+      line 452 96 452 74 468 74 468 96
+    layer courses colour far
+      line 424 82 446 82
+      line 474 82 496 82
     layer path colour dim
       line 300 256 330 200 380 150 430 100
       line 360 256 380 200 410 150 450 100
     layer shingle colour dim
-      dots 60 220 90 234 130 214 170 240 220 226 420 236 470 220 520 242 580 228
+      dots 60 220 130 196 170 240 220 228 420 236 470 220 520 242 540 196
+      poly 560 212 570 207 580 211 570 215
+      poly 76 242 86 237 98 241 88 245
     layer skiff colour plank
       line 120 210 140 222 240 222 262 206
       line 120 210 262 206
+    layer skiff_boards colour oak
+      line 132 216 248 214
+      line 170 210 170 221
+      line 214 209 214 221
     layer water colour lake
       line 0 250 120 246
       line 520 252 640 248
+    layer wash colour lake_far
+      line 130 252 240 254
 
 on go west if in landing
   say: You push the skiff off the shingle and row out into the dark.
@@ -52,27 +70,65 @@ room hut_outside "Outside the Lamp Hut"
   exit in lamp_room if hatch_open otherwise "The door is locked. The boy from Kell has the key, and he is over the hill."
   spot 300 240
   art
+    layer hill colour far
+      line 0 150 80 120 140 120
+      line 500 120 570 112 640 104
     layer hut colour stone
-      line 140 246 140 120 500 120 500 246
-      line 120 120 520 120
+      line 140 246 140 126 500 126 500 246
+      line 120 126 520 126 512 118 128 118 120 126
+      line 334 160 334 184 344 184 344 160 334 160
+    layer courses colour far
+      line 140 150 230 150
+      line 258 150 330 150
+      line 350 150 500 150
+      line 140 176 182 176
+      line 252 176 334 176
+      line 344 176 410 176
+      line 140 202 180 202
+      line 260 202 412 202
+      line 476 202 500 202
+      line 300 126 300 150
+      line 380 150 380 176
+      line 300 176 300 202
     layer lantern_house colour stone
-      rect 240 40 160 80
+      line 226 118 226 104 414 104 414 118
+      rect 240 40 160 64
       line 240 40 320 14 400 40
-      line 280 40 280 120
-      line 360 40 360 120
-    layer door colour plank
-      rect 420 160 50 86
-      line 420 200 470 200
-    layer padlock colour stone
-      rect 440 196 10 12
+      line 320 14 320 6
+      line 280 40 280 104
+      line 360 40 360 104
+      line 240 58 280 58
+      line 360 58 400 58
     layer lens colour dim
-      circle 320 80 26
+      poly 346 80 338 98 320 106 302 98 294 80 302 62 320 54 338 62
+      poly 334 80 330 90 320 94 310 90 306 80 310 70 320 66 330 70
+      dots 320 80
     layer lens_lit colour flame flicker if far_lamp_shows
-      circle 320 80 26
+      poly 326 80 324 85 320 87 316 85 314 80 316 75 320 73 324 75
       line 346 80 400 80
       line 240 80 294 80
+    layer rays colour glow if far_lamp_shows
+      line 400 72 640 36
+      line 400 88 640 90
+      line 240 72 0 36
+      line 240 88 0 100
+    layer door colour plank
+      rect 420 160 50 86
+      line 412 160 478 160
+    layer door_planks colour oak
+      line 437 160 437 246
+      line 453 160 453 246
+    layer straps colour stone
+      line 420 176 462 176
+      line 420 228 462 228
+    layer padlock colour stone
+      rect 440 196 10 12
+      arc 445 196 4 from 0 to 180
     layer ground colour dim
       line 0 246 640 246
+      line 40 246 44 238 48 246
+      line 560 246 566 236 570 246
+      line 600 246 602 240 606 246
     layer stains colour chalk reveal hatch_seen "The beam runs low along the wall and finds dark stains on the stone, years of spilt oil, running down to a square lip set into the masonry: an oil hatch, the size of a barrel's end, where the keeper's oil was passed in." at 220 216
       line 190 180 196 210 192 232
       line 214 176 218 204 214 226
@@ -106,6 +162,11 @@ object hatch "oil hatch"
     layer hatch colour plank
       rect -22 -12 44 24
       circle 0 0 3
+    layer hatch_planks colour oak
+      line -22 -4 -4 -4
+      line 4 -4 22 -4
+      line -22 4 -4 4
+      line 4 4 22 4
 
 event hatch_found when hatch_seen
   move hatch to hut_outside
@@ -153,22 +214,34 @@ room lamp_room "The Lamp Room"
   spot 160 238
   spot 480 238
   art
+    layer stars colour star
+      dots 70 60 120 120 220 56 410 52 520 70 566 118 96 160 548 156
     layer glass colour stone
-      line 40 40 600 40
-      line 40 230 600 230
-      line 40 40 40 230
-      line 600 40 600 230
-      line 180 40 180 230
+      line 40 24 180 36 320 40 460 36 600 24
+      line 40 196 180 182 320 178 460 182 600 196
+      line 40 24 40 196
+      line 600 24 600 196
+      line 180 36 180 182
       line 320 40 320 60
-      line 460 40 460 230
+      line 460 36 460 182
+    layer floor colour oak
+      line 100 256 193 190
+      line 506 232 447 190
+      line 500 256 516 232 586 232 610 256
     layer lamp colour bronze
       rect 280 150 80 50
+      line 280 168 360 168
+      rect 340 142 8 8
       line 290 200 280 230
       line 350 200 360 230
+      line 320 200 320 224
+      line 274 230 286 230
+      line 354 230 366 230
       rect 304 120 32 30
     layer lens colour stone
-      circle 320 100 36
-      circle 320 100 20
+      poly 356 100 353 86 345 75 334 67 320 64 306 67 295 75 287 86 284 100 287 114 295 125 306 133 320 136 334 133 345 125 353 114
+      poly 347 100 343 86 334 77 320 73 306 77 297 86 293 100 297 114 306 123 320 127 334 123 343 114
+      poly 338 100 335 89 326 83 314 83 305 89 302 100 305 111 314 117 326 117 335 111
     layer cover colour sail if not cover_off
       line 284 70 356 70 362 130 278 130 284 70
       line 284 100 356 100
@@ -183,10 +256,18 @@ room lamp_room "The Lamp Room"
       line 356 100 600 120
       line 284 100 40 80
       line 284 100 40 120
+    layer beam_glow colour glow if far_lamp_shows
+      line 356 92 600 50
+      line 284 92 40 50
     layer shelf colour plank
       line 500 150 580 150
+    layer brackets colour oak
+      line 510 150 516 160
+      line 570 150 564 160
     layer log colour sail
       rect 520 138 34 12
+      line 524 138 524 150
+      line 528 143 550 143
     layer rings colour chalk reveal rings_seen "On the boards beside the lamp, rings worn into the wood one inside another, each the size of an oil can's foot." at 230 220
       circle 230 220 10
       circle 230 220 14
@@ -330,17 +411,41 @@ room hillside "The Hillside"
   exit north cairn
   spot 300 240
   art
+    layer stars colour star
+      dots 40 40 110 90 160 30 30 150 220 80 280 40 380 30 330 100 460 30
     layer slope colour stone
-      line 0 246 200 190 360 120 520 60 640 30
+      line 0 246 96 219
+      line 146 205 200 190 240 172
+      line 281 155 360 120 396 106
+      line 445 88 520 60 545 54
+      line 577 47 640 30
     layer boulders colour stone
-      circle 120 210 26
-      circle 260 170 20
-      circle 420 110 24
-      circle 560 64 16
+      poly 94 230 96 212 106 194 124 186 140 192 148 208 146 226 138 234
+      poly 238 184 240 168 250 156 266 152 278 158 282 172 278 184
+      poly 394 128 396 108 406 94 424 88 440 94 446 110 442 128
+      poly 542 74 546 58 558 50 570 52 578 64 576 76
+    layer facets colour far
+      line 140 194 142 214 136 232
+      line 250 172 246 184
+      line 404 112 400 126
+      line 436 112 438 126
+      line 558 50 556 66
+    layer lichen colour reed_far
+      dots 100 224 108 229 140 222 244 178 274 178 402 120 438 120 420 124 564 70
     layer track colour dim
-      line 300 256 260 210 340 150 460 90 560 40
+      line 300 256 262 214 330 162 372 140 460 128 500 96 590 84 620 50
+      line 340 256 300 214 362 166 398 146 470 136 512 104 600 92 626 54
+    layer tufts colour reed_far
+      line 36 254 40 244 44 254
+      line 420 206 424 196 428 206
+      line 556 158 560 148 564 158
     layer roof colour stone
-      line 40 246 80 226 140 246
+      line 150 256 186 236 222 256
+      line 186 236 186 228
+      line 164 248 208 248
+    layer roof_glow colour glow if far_lamp_shows
+      line 162 250 104 244
+      line 162 254 110 256
     layer arrows colour chalk reveal arrows_seen "Fresh chalk on the boulders, an arrow on each, pointing up the track." at 260 170
       line 104 210 132 210
       line 124 202 132 210 124 218
@@ -371,39 +476,67 @@ room cairn "The Cairn"
   spot 240 240
   spot 420 240
   art
+    layer stars colour star
+      dots 40 30 110 18 190 40 260 22 400 16 600 30 236 66
+    layer town colour far
+      line 40 98 56 97 56 93 64 89 72 93 72 97 124 96
+      line 132 96 150 95 150 91 160 87 170 91 170 96 200 98
+    layer tower colour stone
+      line 124 98 124 80 128 74 132 80 132 98
+      line 128 82 128 88
+    layer town_lights colour flame flicker
+      dots 64 96 100 96 160 94
+    layer lake colour lake_far
+      line 0 100 494 104
+      line 542 105 640 106
+      line 200 120 290 120
+    layer shore colour far
+      line 0 134 70 130 150 132
+      line 176 132 260 128 360 120 460 112 488 111
+      line 546 110 640 108
+    layer roof colour stone
+      line 136 160 148 150 154 150
+      line 170 150 176 150 188 160
+      line 154 150 154 138 170 138 170 150 154 150
+      line 152 138 162 131 172 138
+    layer roof_rays colour glow if far_lamp_shows
+      line 156 141 70 116
+      line 156 145 50 132
+    layer roof_light colour flame flicker if far_lamp_shows
+      dots 162 143
+      line 158 143 150 142
+      line 166 143 174 142
+    layer crest colour dim
+      line 0 184 160 180 300 182 456 186
+    layer table colour stone
+      line 130 238 170 194 320 194 352 238 130 238
+      line 130 238 132 248 350 248 352 238
     layer cairn colour stone
       line 440 246 470 130 500 100 540 104 570 140 600 246
-      line 470 170 590 170
-      line 456 210 598 210
+      line 446 224 474 220 534 221 594 222
+      line 452 200 500 196 548 197 586 200
+      line 460 176 490 172 524 178 554 172 579 176
+      line 478 118 510 114 548 120
+    layer joints colour far
+      line 474 220 476 200
+      line 534 221 532 200
+      line 500 196 502 176
+      line 562 197 560 176
     layer niche colour stone
       rect 494 140 30 24
+      rect 486 132 46 8
+      line 488 168 530 168
     layer soot colour dim
       line 498 142 520 142
       line 500 146 518 146
+    layer niche_glow colour glow if lantern_in_niche
+      line 492 150 440 144
+      line 492 158 444 166
     layer lit_niche colour flame flicker if lantern_in_niche
       line 509 160 506 154 509 146 512 154 509 160
-    layer stars colour white
-      dots 40 30 110 18 190 40 260 22 330 36 400 16 600 30 620 70 220 70
-    layer table colour stone
-      line 80 230 120 200 330 200 370 230 80 230
-    layer town colour stone
-      line 40 96 80 92 120 94 160 90 200 94
-      line 118 92 118 80 122 76 126 80 126 92
-    layer town_lights colour flame flicker
-      dots 60 94 100 93 150 91 180 93
-    layer lake colour lake
-      line 0 104 300 110
-      line 40 130 160 128
-      line 180 150 300 148
-    layer roof colour stone
-      line 260 150 300 140 340 150
-    layer roof_light colour flame flicker if far_lamp_shows
-      circle 300 140 3
-      line 290 140 270 138
-      line 310 140 330 138
     layer bearing colour chalk reveal bearing_seen "Chalk on the flat stone, sharp and recent: a single straight line, ruled with care, and at the end of it a small drawn tower. You sight along it. It runs over the lamp hut's roof, over the Lamp, across the black water, and finishes on the tower of Low Bell." at 220 214
-      line 340 216 148 210
-      line 140 214 140 200 144 194 148 200 148 214 140 214
+      line 217.5 236 196 200
+      line 192 200 192 190 196 186 200 190 200 200 192 200
 
 object niche "niche"
   nouns niche hollow oven hole soot
