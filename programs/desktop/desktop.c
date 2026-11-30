@@ -643,7 +643,7 @@ enum { L_FILES, L_EDITOR, L_READER, L_SOFT, L_STYLE, L_PROGRAMS, L_HELP, L_TRASH
 static const int16_t launcher_x[LAUNCHERS] = { 100, 146, 192, 404, 450, 496, 544, 590 };
 static const char *const launcher_name[LAUNCHERS] = {
     "File Manager", "Text Editor", "Reader",
-    "Soft reader", "Style Manager", "Applications", "Help", "Trash"
+    "UI Reader", "Style Manager", "Applications", "Help", "Trash"
 };
 static const char *const launcher_prog[LAUNCHERS] = {
     0, 0, "reader",
@@ -688,7 +688,7 @@ static uint8_t pressed_launcher = 0xFF;
 
 enum {
     IC_HELP, IC_NEWS, IC_BOOK, IC_SHEET, IC_BELL, IC_TOWER, IC_FOLDER, IC_PALETTE, IC_SPARKS, IC_SKETCH, IC_HOLO,
-    IC_REPORTS, IC_SHIP, IC_FISH, IC_MAIL, IC_HELLO, IC_NOTE, IC_WINDOW, IC_DISK, IC_TRASH, IC_NONE,
+    IC_REPORTS, IC_SHIP, IC_FISH, IC_MAIL, IC_HELLO, IC_NOTE, IC_WINDOW, IC_APPS, IC_DISK, IC_TRASH, IC_NONE,
 };
 
 static const uint8_t K_INK[3] = { 26, 28, 36 }, K_PAPER[3] = { 240, 238, 230 }, K_WHITE[3] = { 255, 255, 255 },
@@ -879,7 +879,7 @@ static void p_flush(const int16_t *spx, const int16_t *spy, uint8_t n, uint8_t c
             v3_face3(v0, va, vb);
             nk.f++;
         }
-        ic_z -= 2;
+        ic_z -= 3;
     }
     if (has_stroke && n >= 2) {
         colour3(stroke_c);
@@ -898,7 +898,7 @@ static void p_flush(const int16_t *spx, const int16_t *spy, uint8_t n, uint8_t c
             v3_line(a[0], a[1], a[2]);
             nk.s++;
         }
-        ic_z -= 1;
+        ic_z -= 2;
     }
 }
 
@@ -1365,21 +1365,24 @@ static void icon(uint8_t ic, int16_t x, int16_t y, uint8_t size, int16_t z)
         ic_rect(21, 32, 39, 43, K_PAPER);
         ic_fill(22, 33, 38, 38, K_RED);
         break;
-    case IC_PALETTE: /* a painter's palette with dabs of colour */
+    case IC_PALETTE: /* a painter's palette with crisp paint dabs and brush */
         if (s) {
-            ic_shape(6, P(18, 6, 46, 6, 62, 32, 46, 58, 18, 58, 2, 32), K_TAN);
-            ic_line(K_RED, 96, 24, 24, 24, 24);
-            ic_line(K_BLUE, 96, 42, 36, 42, 36);
+            ic_shape(6, P(16, 8, 46, 8, 60, 32, 46, 56, 16, 56, 4, 32), K_PAPER);
+            ic_fill(18, 18, 28, 28, K_RED);
+            ic_fill(34, 18, 44, 28, K_BLUE);
+            ic_fill(26, 34, 36, 44, K_GREEN);
             break;
         }
-        ic_shape(8, P(16, 9, 42, 5, 58, 17, 61, 36, 49, 53, 24, 57, 7, 45, 5, 24), K_TAN);
-        /* Dabs: dots of wide lines (round ends), which show in every look. */
-        ic_line(K_RED, 88, 22, 22, 22, 22);
-        ic_line(K_YELLOW, 88, 37, 16, 37, 16);
-        ic_line(K_BLUE, 88, 50, 25, 50, 25);
-        ic_line(K_GREEN, 88, 48, 41, 48, 41);
-        ic_line(K_MAGENTA, 88, 34, 45, 34, 45);
-        ic_line(K_GREY_D, 88, 19, 39, 19, 39);
+        ic_shadow_rect(8, 10, 56, 54);
+        ic_shape(8, P(16, 8, 42, 6, 58, 18, 60, 38, 48, 54, 24, 56, 8, 44, 6, 24), K_PAPER);
+        ic_fill(16, 16, 26, 25, K_RED);
+        ic_fill(30, 12, 40, 21, K_YELLOW);
+        ic_fill(44, 20, 53, 29, K_BLUE);
+        ic_fill(41, 35, 50, 44, K_GREEN);
+        ic_fill(27, 42, 36, 51, K_MAGENTA);
+        ic_rect(13, 33, 22, 42, K_SLATE);
+        ic_lines(K_BROWN, 36, 2, P(24, 52, 54, 10));
+        ic_line(K_TEAL, 44, 52, 13, 58, 5);
         break;
     case IC_SPARKS: /* a burst: two squares and a hot middle */
         ic_shape(4, P(32, 2, 62, 32, 32, 62, 2, 32), K_ORANGE);
@@ -1428,6 +1431,23 @@ static void icon(uint8_t ic, int16_t x, int16_t y, uint8_t size, int16_t z)
     case IC_WINDOW: /* a window with a title bar */
         ic_rect(4, 8, 60, 56, K_PAPER);
         ic_fill(5, 9, 59, 20, K_TEAL);
+        break;
+    case IC_APPS: /* CDE Application Manager: cabinet with 4 coloured app tiles */
+        if (s) {
+            ic_rect(6, 6, 58, 58, K_GREY_L);
+            ic_fill(12, 12, 30, 30, K_BLUE);
+            ic_fill(34, 12, 52, 30, K_TEAL);
+            ic_fill(12, 34, 30, 52, K_GOLD);
+            ic_fill(34, 34, 52, 52, K_RED);
+            break;
+        }
+        ic_shadow_rect(6, 6, 58, 58);
+        ic_rect(6, 6, 58, 58, K_GREY_L);
+        ic_fill(11, 11, 30, 30, K_BLUE);
+        ic_fill(34, 11, 53, 30, K_TEAL);
+        ic_fill(11, 34, 30, 53, K_GOLD);
+        ic_fill(34, 34, 53, 53, K_RED);
+        ic_lines(K_WHITE, 16, 3, P(9, 55, 9, 9, 55, 9));
         break;
     case IC_DISK: /* a floppy disk */
         ic_rect(8, 6, 56, 58, K_SLATE);
@@ -1550,7 +1570,7 @@ static uint8_t icon_of_title(const uint8_t *t)
     return IC_WINDOW;
 }
 
-static const uint8_t launcher_icon[LAUNCHERS] = { IC_FOLDER, IC_SKETCH, IC_NEWS, IC_BOOK, IC_PALETTE, IC_WINDOW, IC_HELP, IC_TRASH };
+static const uint8_t launcher_icon[LAUNCHERS] = { IC_FOLDER, IC_SKETCH, IC_NEWS, IC_BOOK, IC_PALETTE, IC_APPS, IC_HELP, IC_TRASH };
 
 static uint8_t clock_min = 0xFF;
 /* Where the launchers and the clock start in the panel's part of the 3D
@@ -1890,7 +1910,7 @@ static void icon_text(uint8_t h)
 
 /* --- Popups: menus, drawers, dialogs ------------------------------------- */
 
-enum { POP_NONE, POP_MENU, POP_DRAWER, POP_ROOT, POP_STYLE, POP_ASK, POP_OFFER, POP_FILES, POP_FILE_ACT, POP_CLOCK, POP_CAL };
+enum { POP_NONE, POP_MENU, POP_DRAWER, POP_ROOT, POP_STYLE, POP_ASK, POP_OFFER, POP_FILES, POP_FILE_ACT, POP_CLOCK, POP_CAL, POP_APPS };
 /* Actions of menu items. */
 enum {
     A_NONE, A_RESTORE, A_MINIMISE, A_MAXIMISE, A_LOWER, A_WS0, A_WS1, A_WS2, A_WS3, A_CLOSE, A_RESTORE_AUTO,
@@ -1910,6 +1930,26 @@ static uint32_t clock_sec;
 static int32_t cal_year, cal_month;
 
 static uint8_t pop_is_dialog(uint8_t p) { return p == POP_ASK || p == POP_OFFER || p == POP_CLOCK || p == POP_CAL; }
+static uint8_t pop_is_grid(uint8_t p) { return p == POP_FILES || p == POP_APPS; }
+static uint8_t pop_is_draggable(uint8_t p)
+{
+    return p == POP_CLOCK || p == POP_CAL || p == POP_FILES || p == POP_APPS || p == POP_STYLE || p == POP_FILE_ACT;
+}
+
+#define GRID_COLS 4
+#define GRID_CW   96
+#define GRID_CH   48
+
+static const uint8_t *prog_display_name(const uint8_t *t, uint8_t *out_len)
+{
+    uint32_t n = title_len(t);
+    if (n == 11 && !memcmp(t, "soft-reader", 11)) {
+        *out_len = 8;
+        return (const uint8_t *)"uireader";
+    }
+    *out_len = (uint8_t)n;
+    return t;
+}
 
 static void item(uint8_t act, uint8_t arg, const void *text, uint8_t len)
 {
@@ -1955,14 +1995,20 @@ static int16_t pop_x, pop_row0, pop_cols;
 static void layout_popup(int16_t x, int16_t bottom_row, int16_t top_row_hint, uint8_t cols)
 {
     uint8_t rows = pop_n + (pop_title ? 2 : 0);
-    if (pop_is_dialog(pop))
+    int16_t w = cols * 8 + 24;
+    if (pop_is_dialog(pop)) {
         rows = q_rows + 4;
+    } else if (pop_is_grid(pop)) {
+        uint8_t grows = pop_n ? (uint8_t)((pop_n + GRID_COLS - 1) / GRID_COLS) : 1;
+        rows = (uint8_t)(2 + grows * 3);
+        w = GRID_COLS * GRID_CW + 24;
+        cols = (uint8_t)((w - 24) / 8);
+    }
     int16_t row0 = bottom_row >= 0 ? bottom_row - rows + 1 : top_row_hint;
     if (row0 < 1)
         row0 = 1;
     if (row0 + rows > PANEL_ROW_V)
         row0 = PANEL_ROW_V - rows;
-    int16_t w = cols * 8 + 24;
     if (x + w > SW - 4)
         x = SW - 4 - w;
     if (x < 4)
@@ -2020,7 +2066,11 @@ static uint8_t item_icon(uint8_t i)
     case A_AUTO: case A_SAVE: return IC_DISK;
     case A_STYLE: return IC_PALETTE;
     case A_FILES:
+    case A_SH_UP:
+    case A_SH_DIR:
     case A_SESSION: return IC_FOLDER;
+    case A_SH_FILE: return IC_NEWS;
+    case A_SH_SAMPLE: return IC_SKETCH;
     case A_DISCARD: return IC_TRASH;
     }
     /* No session kept: its items, greyed, keep their pictures. */
@@ -2086,6 +2136,32 @@ static void draw_popup(void)
         }
         return;
     }
+    if (pop_is_grid(pop)) {
+        if (pop_sel < pop_n && item_act[pop_sel] != A_NONE) {
+            uint8_t gc = pop_sel % GRID_COLS, gr = pop_sel / GRID_COLS;
+            int16_t cx = popup_r.x + 12 + gc * GRID_CW;
+            int16_t cy = (pop_row0 + 2 + gr * 3) * 16;
+            rect s = { (int16_t)(cx + 2), cy, GRID_CW - 4, GRID_CH - 2 };
+            box(s, zb - 24, zb - 30, 1, p->act, 0);
+        }
+        for (uint8_t i = 0; i < pop_n; i++) {
+            if (item_act[i] == A_NONE)
+                continue;
+            if (nk.f + 6 > 250 || (uint32_t)(nk.f + 6) * (nk.s + 16) > 120000 || v3_limit - v3_ptr < 400)
+                break;
+            uint8_t gc = i % GRID_COLS, gr = i / GRID_COLS;
+            int16_t cx = popup_r.x + 12 + gc * GRID_CW;
+            int16_t cy = (pop_row0 + 2 + gr * 3) * 16;
+            if (item_act[i] == A_PROG && picon_len[item_arg[i]])
+                draw_path_icon(picon_pool + picon_off[item_arg[i]], picon_len[item_arg[i]], cx + (GRID_CW - 24) / 2, cy + 4, 24, zb - 34);
+            else {
+                uint8_t ic = item_icon(i);
+                if (ic < IC_NONE)
+                    icon(ic, cx + (GRID_CW - 20) / 2, cy + 6, 20, zb - 34);
+            }
+        }
+        return;
+    }
     if (pop_sel < pop_n && item_act[pop_sel] != A_NONE) {
         rect s = { popup_r.x + 6, pop_row_of(pop_sel) * 16, popup_r.w - 12, 16 };
         box(s, zb - 24, zb - 30, 1, p->act, 0);
@@ -2146,6 +2222,16 @@ static void popup_text(void)
         for (uint8_t i = 0; i < pop_n; i++) {
             int16_t bw = 72, gap = 12, x0 = popup_r.x + popup_r.w - (bw + gap) * (pop_n - i);
             text_centred(x0, x0 + bw, pop_row0 + q_rows + 3, item_text[i], item_len[i], i == pop_sel ? C_ACTIVE_INK : C_INK);
+        }
+        return;
+    }
+    if (pop_is_grid(pop)) {
+        for (uint8_t i = 0; i < pop_n; i++) {
+            uint8_t gc = i % GRID_COLS, gr = i / GRID_COLS;
+            int16_t cx = popup_r.x + 12 + gc * GRID_CW;
+            int16_t crow = pop_row0 + 2 + gr * 3;
+            uint8_t fg = (i == pop_sel && item_act[i] != A_NONE) ? C_ACTIVE_INK : (item_act[i] == A_NONE ? C_DIM : C_INK);
+            text_centred(cx + 2, cx + GRID_CW - 2, crow + 2, item_text[i], item_len[i], fg);
         }
         return;
     }
@@ -3003,12 +3089,18 @@ static void drawer_items(uint8_t d)
             item(A_PROG, p, "Reader", 6);
         p = prog_named("soft-reader");
         if (p < MAX_PROGS)
-            item(A_PROG, p, "Soft reader", 11);
+            item(A_PROG, p, "UI Reader", 9);
     } else if (d == D_PROGRAMS) {
         item_s(A_MANUAL, 0, "Manual");
-        for (uint8_t i = 0; i < prog_n && pop_n < MAX_ITEMS - 2; i++)
-            item(prog_known[i] ? A_PROG : A_NONE, i, prog_known[i] ? prog_title[i] : (const uint8_t *)"\xE2\x80\xA6",
-                 prog_known[i] ? title_len(prog_title[i]) : 3);
+        for (uint8_t i = 0; i < prog_n && pop_n < MAX_ITEMS - 2; i++) {
+            if (prog_known[i]) {
+                uint8_t dl;
+                const uint8_t *dn = prog_display_name(prog_title[i], &dl);
+                item(A_PROG, i, dn, dl);
+            } else {
+                item(A_NONE, i, "\xE2\x80\xA6", 3);
+            }
+        }
         for (uint8_t i = 0; i < fprog_n && pop_n < MAX_ITEMS - 1; i++)
             item(A_FEED, i, fprog[i].name, fprog[i].len > 20 ? 20 : fprog[i].len);
         for (uint8_t i = 0; i < auto_n && pop_n < MAX_ITEMS; i++) {
@@ -3035,6 +3127,38 @@ static void drawer(uint8_t d)
     rect t = tab_rect(d);
     layout_popup(t.x - 16, PANEL_ROW_V, 0, 24);
     open_popup(POP_DRAWER);
+}
+
+static void apps_window(void)
+{
+    close_popup();
+    pop_n = 0;
+    pop_title = "Applications";
+    pop_for = 0xFF;
+    item_s(A_MANUAL, 0, "Manual");
+    for (uint8_t i = 0; i < prog_n && pop_n < 18; i++) {
+        if (prog_known[i]) {
+            uint8_t dl;
+            const uint8_t *dn = prog_display_name(prog_title[i], &dl);
+            item(A_PROG, i, dn, dl);
+        } else {
+            item(A_NONE, i, "\xE2\x80\xA6", 3);
+        }
+    }
+    for (uint8_t i = 0; i < fprog_n && pop_n < 19; i++)
+        item(A_FEED, i, fprog[i].name, fprog[i].len > 11 ? 11 : fprog[i].len);
+    for (uint8_t i = 0; i < auto_n && pop_n < 20; i++) {
+        const uint8_t *t = snapshot_title(&auto_rec[auto_list[i] - MACH_AUTO_SLOT(1)]);
+        static uint8_t saved[MACH_MAX][16];
+        uint8_t n = title_len(t);
+        if (n > 11)
+            n = 11;
+        memcpy(saved[i], t, n);
+        item(A_AUTO, auto_list[i], saved[i], n);
+    }
+    pop = POP_APPS;
+    layout_popup((SW - (GRID_COLS * GRID_CW + 24)) / 2, -1, 3, 48);
+    open_popup(POP_APPS);
 }
 
 /* In a frame with nothing to draw and no popup open: one more of the
@@ -3174,13 +3298,16 @@ static void shared_files_open(const char *prefix)
     pop_n = 0;
     pop_title = "Shared Files";
     item_s(A_NONE, 0, "Loading...");
-    layout_popup(140, -1, 3, 44);
+    pop = POP_FILES;
+    layout_popup((SW - (GRID_COLS * GRID_CW + 24)) / 2, -1, 3, 48);
     open_popup(POP_FILES);
     shared_files_request();
 }
 
 static void shared_files_show(void)
 {
+    uint8_t was_files = (pop == POP_FILES);
+    int16_t keep_x = pop_x, keep_row = pop_row0;
     close_popup();
     pop_n = 0;
     uint32_t plen = slen(sh_prefix);
@@ -3199,7 +3326,7 @@ static void shared_files_show(void)
 
     uint32_t count = sh_list_req.length / SHARED_RECORD_SIZE;
     /* Pass 1: unique immediate subdirectories under sh_prefix. */
-    for (uint32_t i = 0; i < count && pop_n < MAX_ITEMS - 1; i++) {
+    for (uint32_t i = 0; i < count && pop_n < 19; i++) {
         const char *p = (const char *)(sh_list_buf + i * SHARED_RECORD_SIZE);
         uint32_t n = 0;
         while (n < SHARED_PATH_MAX && p[n])
@@ -3230,7 +3357,7 @@ static void shared_files_show(void)
         uint8_t idx = pop_n;
         memcpy(sh_row_path[idx], p, new_plen);
         sh_row_path[idx][new_plen] = 0;
-        uint32_t dn = slash > 38 ? 38 : slash;
+        uint32_t dn = slash > 10 ? 10 : slash;
         memcpy(sh_row_text[idx], rest, dn);
         sh_row_text[idx][dn] = '/';
         sh_row_text[idx][dn + 1] = 0;
@@ -3238,7 +3365,7 @@ static void shared_files_show(void)
     }
 
     /* Pass 2: files directly in sh_prefix. */
-    for (uint32_t i = 0; i < count && pop_n < MAX_ITEMS - 1; i++) {
+    for (uint32_t i = 0; i < count && pop_n < 20; i++) {
         const uint8_t *rec = sh_list_buf + i * SHARED_RECORD_SIZE;
         const char *p = (const char *)rec;
         uint32_t n = 0;
@@ -3259,21 +3386,19 @@ static void shared_files_show(void)
         memcpy(sh_row_path[idx], p, n);
         sh_row_path[idx][n] = 0;
         sh_row_size[idx] = sz;
-        uint32_t fn = rlen > 28 ? 28 : rlen;
+        uint32_t fn = rlen > 11 ? 11 : rlen;
         memcpy(sh_row_text[idx], rest, fn);
-        sh_row_text[idx][fn] = ' ';
-        sh_row_text[idx][fn + 1] = '(';
-        uint8_t d = u32_dec(sh_row_text[idx] + fn + 2, sz);
-        memcpy(sh_row_text[idx] + fn + 2 + d, " B)", 4);
-        item(A_SH_FILE, idx, sh_row_text[idx], (uint8_t)(fn + 2 + d + 3));
+        sh_row_text[idx][fn] = 0;
+        item(A_SH_FILE, idx, sh_row_text[idx], (uint8_t)fn);
     }
 
     if (pop_n == (plen ? 1 : 0)) {
         item_s(A_NONE, 0, "(empty)");
         if (!plen)
-            item_s(A_SH_SAMPLE, 0, "Create sample diagram");
+            item_s(A_SH_SAMPLE, 0, "New sample");
     }
-    layout_popup(140, -1, 3, 44);
+    pop = POP_FILES;
+    layout_popup(was_files ? keep_x : (SW - (GRID_COLS * GRID_CW + 24)) / 2, -1, was_files ? keep_row : 3, 48);
     open_popup(POP_FILES);
 }
 
@@ -3293,7 +3418,7 @@ static void shared_file_menu(uint8_t idx)
     sh_title[k] = 0;
     pop_title = sh_title;
     item_s(A_SH_OPEN, 0, "Open in Reader");
-    item_s(A_SH_OPEN_SOFT, 0, "Open in Soft Reader");
+    item_s(A_SH_OPEN_SOFT, 0, "Open in UI Reader");
     item_s(A_SH_COPY_DATA, 0, "Copy contents to clipboard");
     item_s(A_SH_COPY_PATH, 0, "Copy path to clipboard");
     item_s(A_SH_DELETE, 0, "Delete file");
@@ -3417,6 +3542,8 @@ static void calendar_popup(int32_t yr, int32_t mo)
     cal_year = yr;
     cal_month = mo;
 
+    uint8_t was_cal = (pop == POP_CAL);
+    int16_t keep_x = pop_x, keep_row = pop_row0;
     close_popup();
     q_n = 0;
     q_rows = 0;
@@ -3460,7 +3587,7 @@ static void calendar_popup(int32_t yr, int32_t mo)
     item_s(A_CAL_TODAY, 0, "Today");
     item_s(A_CAL_NEXT, 0, "Next >");
     pop = POP_CAL;
-    layout_popup(176, -1, 4, 30);
+    layout_popup(was_cal ? keep_x : 176, -1, was_cal ? keep_row : 4, 30);
     open_popup(POP_CAL);
 }
 
@@ -3619,16 +3746,24 @@ static void popup_key(uint8_t key)
             close_popup();
         return;
     }
-    uint8_t across = pop_is_dialog(pop);
+    uint8_t across = pop_is_dialog(pop) || pop_is_grid(pop);
     int8_t d = 0;
-    if (key == KEY_DOWN || (across && key == KEY_RIGHT) || key == KEY_TAB)
+    if (pop_is_grid(pop)) {
+        if (key == KEY_RIGHT || key == KEY_TAB) d = 1;
+        else if (key == KEY_LEFT) d = -1;
+        else if (key == KEY_DOWN) d = GRID_COLS;
+        else if (key == KEY_UP) d = -GRID_COLS;
+    } else if (key == KEY_DOWN || (across && key == KEY_RIGHT) || key == KEY_TAB)
         d = 1;
     else if (key == KEY_UP || (across && key == KEY_LEFT))
         d = -1;
     if (d) {
         uint8_t s = pop_sel;
         for (uint8_t k = 0; k < pop_n; k++) {
-            s = (s + pop_n + d) % pop_n;
+            int16_t ns = (int16_t)s + d;
+            while (ns < 0)
+                ns += pop_n;
+            s = (uint8_t)(ns % pop_n);
             if (item_act[s] != A_NONE)
                 break;
         }
@@ -3652,13 +3787,24 @@ static uint8_t popup_item_at(int16_t x, int16_t y)
         }
         return MAX_ITEMS;
     }
+    if (pop_is_grid(pop)) {
+        int16_t gx = x - (popup_r.x + 12);
+        int16_t gy = y - (pop_row0 + 2) * 16;
+        if (gx < 0 || gy < 0)
+            return MAX_ITEMS;
+        int16_t gc = gx / GRID_CW, gr = gy / GRID_CH;
+        if (gc >= GRID_COLS)
+            return MAX_ITEMS;
+        int16_t idx = gr * GRID_COLS + gc;
+        return idx >= 0 && idx < pop_n ? (uint8_t)idx : MAX_ITEMS;
+    }
     int16_t row = y / 16 - pop_row_of(0);
     return row >= 0 && row < pop_n && x >= popup_r.x && x < popup_r.x + popup_r.w ? row : MAX_ITEMS;
 }
 
 /* --- The pointer --------------------------------------------------------- */
 
-enum { DRAG_NONE, DRAG_MOVE, DRAG_SIZE, DRAG_ICON, DRAG_PRESS };
+enum { DRAG_NONE, DRAG_MOVE, DRAG_SIZE, DRAG_ICON, DRAG_PRESS, DRAG_POP };
 static uint8_t drag, drag_h, drag_corner, drag_moved;
 static int16_t drag_dx, drag_dy, anchor_x, anchor_y;
 static uint8_t buttons_was;
@@ -3721,6 +3867,13 @@ static void press(int16_t x, int16_t y, uint8_t b)
 {
     if (pop) {
         if (in_rect(popup_r, x, y)) {
+            rect tb = { popup_r.x + 4, pop_row0 * 16 - 2, popup_r.w - 8, 20 };
+            if (pop_title && pop_is_draggable(pop) && in_rect(tb, x, y)) {
+                drag = DRAG_POP;
+                drag_dx = x - popup_r.x;
+                drag_dy = y - popup_r.y;
+                return;
+            }
             uint8_t i = popup_item_at(x, y);
             if (i < MAX_ITEMS && item_act[i] != A_NONE) {
                 pop_sel = i;
@@ -3826,6 +3979,27 @@ static void press(int16_t x, int16_t y, uint8_t b)
 
 static void drag_to(int16_t x, int16_t y)
 {
+    if (drag == DRAG_POP) {
+        int16_t nx = (x - drag_dx) & ~7;
+        if (nx < 4)
+            nx = 4;
+        if (nx + popup_r.w > SW - 4)
+            nx = (SW - 4 - popup_r.w) & ~7;
+        int16_t rows = (popup_r.h - 16) / 16;
+        int16_t row0 = (y - drag_dy + 16) / 16;
+        if (row0 < 1)
+            row0 = 1;
+        if (row0 + rows > PANEL_ROW_V)
+            row0 = PANEL_ROW_V - rows;
+        if (nx == pop_x && row0 == pop_row0)
+            return;
+        pop_x = nx;
+        pop_row0 = row0;
+        popup_r.x = nx;
+        popup_r.y = row0 * 16 - 8;
+        geom_dirty = draw_dirty = 1;
+        return;
+    }
     window *w = &win[drag_h];
     if (drag == DRAG_MOVE) {
         int16_t nx = x - drag_dx, ny = snap_y(y - drag_dy);
@@ -3912,7 +4086,7 @@ static void release(int16_t x, int16_t y)
         else if (i == L_HELP)
             open_manual();
         else if (i == L_PROGRAMS)
-            drawer(D_PROGRAMS);
+            apps_window();
         else if (i == L_STYLE)
             style_manager();
         else if (i == L_TRASH)
