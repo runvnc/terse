@@ -2171,19 +2171,23 @@ static void draw_backdrop(void)
     vec_colour(c[0], c[1], c[2], 255);
     vec_width(16);
     switch (backdrop) {
-    case 1: /* dots */
-        for (int16_t y = 8; y < PANEL_Y; y += 16)
-            for (int16_t x = (y & 16) ? 12 : 0; x < SW; x += 24) {
+    case 1: { /* dots */
+        int16_t dy = SW > 640 ? 24 : 16, dx = SW > 640 ? 32 : 24;
+        for (int16_t y = 8; y < PANEL_Y; y += dy)
+            for (int16_t x = ((y / dy) & 1) ? dx / 2 : 0; x < SW; x += dx) {
                 vec_move(x * 16, y * 16);
                 vec_line(x * 16 + 16, y * 16);
             }
         break;
-    case 2: /* diagonal lines */
-        for (int16_t k = -PANEL_Y; k < SW; k += 24) {
+    }
+    case 2: { /* diagonal lines */
+        int16_t dk = SW > 640 ? 32 : 24;
+        for (int16_t k = -PANEL_Y; k < SW; k += dk) {
             vec_move(k * 16, PANEL_Y * 16);
             vec_line((k + PANEL_Y) * 16, 0);
         }
         break;
+    }
     case 3: /* a grid */
         for (int16_t x = 0; x < SW; x += 32) {
             vec_move(x * 16, 0);
@@ -2194,16 +2198,18 @@ static void draw_backdrop(void)
             vec_line(SW * 16, y * 16);
         }
         break;
-    case 4: /* bricks */
-        for (int16_t y = 0; y < PANEL_Y; y += 16) {
+    case 4: { /* bricks */
+        int16_t by = SW > 640 ? 24 : 16, bx = SW > 640 ? 48 : 32;
+        for (int16_t y = 0; y < PANEL_Y; y += by) {
             vec_move(0, y * 16);
             vec_line(SW * 16, y * 16);
-            for (int16_t x = (y & 16) ? 16 : 0; x < SW; x += 32) {
+            for (int16_t x = ((y / by) & 1) ? bx / 2 : 0; x < SW; x += bx) {
                 vec_move(x * 16, y * 16);
-                vec_line(x * 16, (y + 16) * 16);
+                vec_line(x * 16, (y + by) * 16);
             }
         }
         break;
+    }
     }
     vec_limit++;
     vec_end();

@@ -720,13 +720,14 @@ impl<D: Devices> System<D> {
             let list = m.list3();
             if list.is_empty() { (x, y) } else { crate::vector3::surface_pointer(&list, eye, x, y) }
         };
+        let (sw, sh) = self.shell.screen_size();
         if !self.is_system() {
             for e in events.iter().filter(|e| e.kind != Event::HOME) {
                 shell.push(match e.kind {
                     Event::POINTER => {
                         let (x, y, buttons) = e.pointer_parts();
                         let (x, y) = own(&self.shell, x, y);
-                        Event::pointer(x, y, buttons)
+                        Event::pointer_in(x, y, sw, sh, buttons)
                     }
                     _ => *e,
                 });
@@ -749,7 +750,7 @@ impl<D: Devices> System<D> {
                     // until no button is held (SPEC §machines.input).
                     if self.grab {
                         self.grab = buttons != 0;
-                        shell.push(Event::pointer(x, y, buttons));
+                        shell.push(Event::pointer_in(x, y, sw, sh, buttons));
                         continue;
                     }
                     // The topmost picture under the pointer in the stacking
@@ -781,7 +782,7 @@ impl<D: Devices> System<D> {
                                 (None, None) => own(&self.shell, x, y),
                             };
                             self.grab = pressed && buttons != 0;
-                            shell.push(Event::pointer(x, y, buttons));
+                            shell.push(Event::pointer_in(x, y, sw, sh, buttons));
                         }
                         Some((h, (cx, cy))) => {
                             if pressed {
