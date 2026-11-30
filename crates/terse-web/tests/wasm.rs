@@ -117,7 +117,7 @@ fn site_has_the_try_page() {
     let js = String::from_utf8(read("try.js")).unwrap();
     assert!(js.contains("\"terse-web.wasm\"") && js.contains("\"try-content.bin\""));
     // (The paper looks' drawing is in try-paper.js, loaded only when a look is chosen.)
-    assert!(page.len() + js.len() < 51_000, "the page is small");
+    assert!(page.len() + js.len() < 55_000, "the page is small");
     assert!(read("try-paper.js").len() < 10_000, "the paper looks are small");
     let wasm = read("terse-web.wasm");
     assert!(wasm.starts_with(b"\0asm"));

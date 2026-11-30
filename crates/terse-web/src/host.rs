@@ -280,11 +280,23 @@ pub struct Host {
     /// The look hints of the image started (SPEC §image.hints): `key=value`
     /// lines.
     pub hints: String,
+    /// Per-machine paper look hint (`0` none, `1` pencil, `2` engraving), keyed
+    /// by machine serial (`0` for the shell / alone machine).
+    looks: HashMap<u32, u8>,
 }
 
 /// An image's look hints as `key=value` lines.
 fn hints_text(image: &Image) -> String {
     image.look_hints().iter().map(|(k, v)| format!("{k}={v}\n")).collect()
+}
+
+/// Paper look code requested by an image's `look` hint (`0` none, `1` pencil, `2` engraving).
+fn look_code(image: &Image) -> u8 {
+    match image.look_hint("look").as_deref() {
+        Some("pencil") => 1,
+        Some("engraving") => 2,
+        _ => 0,
+    }
 }
 
 impl Host {
@@ -302,11 +314,12 @@ impl Host {
                 }
             }
         }
-        let (system, identity, hints) = match start {
+        let (system, identity, hints, root_look) = match start {
             Start::Shell => {
                 let image = load_image(&shell.ok_or("the bundle has no shell")?).map_err(|e| e.message)?;
                 let identity = ProgramId { publisher: [0; 32], name: image.title.clone() };
-                (System::new(&image, true, builtins), identity, hints_text(&image))
+                let look = look_code(&image);
+                (System::new(&image, true, builtins), identity, hints_text(&image), look)
             }
             Start::Alone(title) => {
                 let id = content.find_builtin(title.as_bytes(), &builtins).ok_or(format!("no built-in program {title}"))?;
@@ -318,11 +331,16 @@ impl Host {
                     system.shell_mut().set_argument(index);
                 }
                 let hints = hints_text(&image);
-                (system, identity, hints)
+                let look = look_code(&image);
+                (system, identity, hints, look)
             }
         };
         let mut system = system;
         system.set_shell_identity(Some(identity));
+        let mut looks = HashMap::new();
+        if root_look != 0 {
+            looks.insert(0, root_look);
+        }
         Ok(Host {
             system,
             content,
@@ -332,6 +350,7 @@ impl Host {
             copied: None,
             used: Vec::new(),
             hints,
+            looks,
         })
     }
 
@@ -342,6 +361,12 @@ impl Host {
             return false;
         }
         for (serial, image) in self.images.drain(..) {
+            if let Ok(ref img) = image {
+                let code = look_code(img);
+                if code != 0 {
+                    self.looks.insert(serial, code);
+                }
+            }
             self.system.deliver_image(serial, image);
         }
         let events = self.input.take(self.system.is_system());
@@ -364,6 +389,12 @@ impl Host {
     /// The layout of machine `serial`'s page as last laid out.
     pub fn layout(&self, serial: u32) -> Option<Arc<Layout>> {
         self.io.get(&serial).and_then(|io| io.shown.lock().unwrap().clone())
+    }
+
+    /// The paper look code requested by machine `serial`'s image hints
+    /// (`0` none, `1` pencil, `2` engraving).
+    pub fn look_of(&self, serial: u32) -> u8 {
+        self.looks.get(&serial).copied().unwrap_or(0)
     }
 
     /// Takes the interleaved stereo PCM samples (48 kHz, 800 pairs) from the

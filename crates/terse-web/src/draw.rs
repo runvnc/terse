@@ -180,12 +180,20 @@ pub fn frame_with_eye(host: &Host, eye: (f32, f32), last: &mut HashMap<u32, Vec<
     let mut keep = HashMap::new();
     for (key, machine, share, three) in shown {
         screen.buf.clear();
+        let hint_look = host.look_of(key);
+        let prev_paper = crate::fill3d::get_paper();
+        if hint_look != 0 && prev_paper == 0 {
+            crate::fill3d::set_paper(hint_look);
+        }
         draw_screen(&mut screen, machine, host.layout(key).as_deref(), share, three, eye);
+        if hint_look != 0 && prev_paper == 0 {
+            crate::fill3d::set_paper(prev_paper);
+        }
         let phosphor = machine.vector().is_some_and(|v| v.phosphor());
         let changed = last.get(&key) != Some(&screen.buf);
         out.op(SCREEN);
         out.u32(key);
-        out.buf.push(changed as u8 | (phosphor as u8) << 1);
+        out.buf.push(changed as u8 | (phosphor as u8) << 1 | (hint_look & 3) << 2);
         out.buf.push(machine.vector().map_or(0, |v| v.persistence()));
         if changed {
             out.buf.extend_from_slice(&screen.buf);

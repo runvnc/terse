@@ -115,7 +115,7 @@
         }
       },
     };
-    const V = "?v=20261128o";
+    const V = "?v=20261129a";
     const [inst, bundle] = await Promise.all([
       (async () => {
         const r = await fetch("terse-web.wasm" + V, { cache: "no-cache" });
@@ -151,10 +151,11 @@
 
   // Plays drawing commands ops[at..] on ctx (whose transform maps screen
   // units) up to an end command; returns the index after it.
-  function play(ctx, ops, at, phosphor) {
+  function play(ctx, ops, at, phosphor, look = paperLook) {
     const dv = new DataView(ops.buffer, ops.byteOffset, ops.byteLength);
     const f = (i) => dv.getFloat32(i, true);
     let font = null;
+    if (look && TP()) TP().look = look;
     ctx.lineCap = "round";
     ctx.lineJoin = "round";
     const stroke = (w, colour) => {
@@ -162,7 +163,7 @@
         ctx.globalCompositeOperation = "lighter";
         ctx.strokeStyle = colour.replace(/[\d.]+\)$/, (a) => (parseFloat(a) * 0.25).toFixed(3) + ")");
         ctx.lineWidth = w * 2 + 0.67;
-        if (!paperLook) ctx.stroke();
+        if (!look) ctx.stroke();
         ctx.strokeStyle = colour;
         ctx.lineWidth = w;
         ctx.stroke();
@@ -193,11 +194,11 @@
         case 0x0B: ctx.beginPath(); ctx.moveTo(f(at), f(at + 4)); ctx.lineTo(f(at + 8), f(at + 12)); stroke(f(at + 16), rgba(ops, at + 20)); at += 24; break;
         case 0x0C: ctx.beginPath(); ctx.arc(f(at), f(at + 4), f(at + 8), 0, 2 * Math.PI); stroke(f(at + 12), rgba(ops, at + 16)); at += 20; break;
         case 0x0D: ctx.beginPath(); ctx.arc(f(at), f(at + 4), f(at + 8), 0, 2 * Math.PI); ctx.fillStyle = rgba(ops, at + 12);
-          if (paperLook) TP().fill(ctx, null, ops, at + 12, [f(at), f(at + 4), f(at + 8)]); else ctx.fill(); at += 16; break;
+          if (look) TP().fill(ctx, null, ops, at + 12, [f(at), f(at + 4), f(at + 8)]); else ctx.fill(); at += 16; break;
         case 0x0E:
           ctx.beginPath(); ctx.moveTo(f(at), f(at + 4)); ctx.lineTo(f(at + 8), f(at + 12)); ctx.lineTo(f(at + 16), f(at + 20)); ctx.closePath();
           ctx.fillStyle = rgba(ops, at + 24);
-          if (paperLook) TP().fill(ctx, null, ops, at + 24, [0, 4, 8, 12, 16, 20].map((k) => f(at + k))); else ctx.fill(); at += 28; break;
+          if (look) TP().fill(ctx, null, ops, at + 24, [0, 4, 8, 12, 16, 20].map((k) => f(at + k))); else ctx.fill(); at += 28; break;
         case 0x0F: {
           const x = f(at), y = f(at + 4), w = f(at + 8), size = f(at + 12), fam = ops[at + 16], fl = ops[at + 17];
           const len = ops[at + 22] | (ops[at + 23] << 8);
@@ -224,7 +225,7 @@
             else if (kind === 3) { p.bezierCurveTo(f(at), f(at + 4), f(at + 8), f(at + 12), f(at + 16), f(at + 20)); at += 24; }
             else p.closePath();
           }
-          if (filled && paperLook) TP().fill(ctx, p, ops, at0 + 1, n * 7 + ops[at0 + 1]);
+          if (filled && look) TP().fill(ctx, p, ops, at0 + 1, n * 7 + ops[at0 + 1]);
           else if (filled) { ctx.fillStyle = fill; ctx.fill(p, "nonzero"); }
           if (stroked) { ctx.strokeStyle = sc; ctx.lineWidth = w; ctx.stroke(p); }
           break;
@@ -505,7 +506,8 @@
     function layersImage(sc, w, h) {
       if (!sc.lc) { sc.lc = document.createElement("canvas"); sc.lctx = sc.lc.getContext("2d"); }
       if (sc.lc.width !== w || sc.lc.height !== h) { sc.lc.width = w; sc.lc.height = h; sc.dirty = true; sc.fresh = true; }
-      const fade = sc.phosphor && trails && !paperLook && sc.persistence > 0 && !sc.fresh;
+      const scLook = paperLook || (TP() ? (sc.hintLook || 0) : 0);
+      const fade = sc.phosphor && trails && !scLook && sc.persistence > 0 && !sc.fresh;
       if (!(sc.dirty || fade)) return false;
       const c = sc.lctx;
       c.setTransform(1, 0, 0, 1, 0, 0);
@@ -518,11 +520,11 @@
       c.setTransform(w / 640, 0, 0, h / 480, 0, 0);
       c.save();
       c.beginPath(); c.rect(0, 0, 640, 480); c.clip();
-      textSink = sc.text = paperLook ? [] : null;
-      play(c, sc.ops, 0, sc.phosphor);
+      textSink = sc.text = scLook ? [] : null;
+      play(c, sc.ops, 0, sc.phosphor, scLook);
       textSink = null;
       c.restore();
-      sc.dirty = false; sc.fresh = false;
+      sc.dirty = false; sc.fresh = false; sc.paperDirty = true;
       return true;
     }
 
@@ -534,55 +536,71 @@
       const sc = screens.get(key);
       if (!sc) return null;
       w = Math.max(1, Math.round(w)); h = Math.max(1, Math.round(h));
+      const scLook = paperLook || (TP() ? (sc.hintLook || 0) : 0);
       let redrawn = layersImage(sc, w, h);
-      if (!sc.block) return sc.lc;
-      const b = sc.block, s = w / 640;
-      if (!sc.cc) { sc.cc = document.createElement("canvas"); sc.cctx = sc.cc.getContext("2d"); }
-      if (sc.cc.width !== w || sc.cc.height !== h) { sc.cc.width = w; sc.cc.height = h; redrawn = true; sc.gc = null; }
-      // The glass and the surfaces on `c`.
-      const glass = (c) => {
-        c.setTransform(1, 0, 0, 1, 0, 0);
-        c.drawImage(sc.lc, 0, 0);
-        c.fillStyle = "#000";
-        for (const [x, y, rw, rh] of b.rects) {
-          // On whole pixels, rounded as the rectangles of the layers are.
-          const x0 = Math.round(x * s), y0 = Math.round(y * h / 480);
-          c.fillRect(x0, y0, Math.round((x + rw) * s) - x0, Math.round((y + rh) * h / 480) - y0);
+      let raw = sc.lc;
+      if (sc.block) {
+        const b = sc.block, s = w / 640;
+        if (!sc.cc) { sc.cc = document.createElement("canvas"); sc.cctx = sc.cc.getContext("2d"); }
+        if (sc.cc.width !== w || sc.cc.height !== h) { sc.cc.width = w; sc.cc.height = h; redrawn = true; sc.gc = null; }
+        const glass = (c) => {
+          c.setTransform(1, 0, 0, 1, 0, 0);
+          c.drawImage(sc.lc, 0, 0);
+          c.fillStyle = "#000";
+          for (const [x, y, rw, rh] of b.rects) {
+            const x0 = Math.round(x * s), y0 = Math.round(y * h / 480);
+            c.fillRect(x0, y0, Math.round((x + rw) * s) - x0, Math.round((y + rh) * h / 480) - y0);
+          }
+          c.setTransform(s, 0, 0, h / 480, 0, 0);
+          c.save();
+          c.beginPath(); c.rect(0, 0, 640, 480); c.clip();
+          c.imageSmoothingQuality = "low";
+          for (const at of b.surfaces) surface(c, sc.lc, b.ops, at, s);
+          c.restore();
+        };
+        const changed = redrawn || sc.glassDirty;
+        if (changed || sc.blockDirty) {
+          const c = sc.cctx;
+          if (changed && sc.glassChanged) {
+            glass(c);
+            sc.gc = null;
+          } else {
+            if (changed || !sc.gc) {
+              if (!sc.gc) { sc.gc = document.createElement("canvas"); sc.gc.width = w; sc.gc.height = h; }
+              glass(sc.gc.getContext("2d"));
+            }
+            c.setTransform(1, 0, 0, 1, 0, 0);
+            c.drawImage(sc.gc, 0, 0);
+          }
+          sc.glassChanged = changed;
+          sc.glassDirty = false;
+          c.setTransform(s, 0, 0, h / 480, 0, 0);
+          c.save();
+          c.beginPath(); c.rect(0, 0, 640, 480); c.clip();
+          play(c, b.ops, b.lines, sc.phosphor, scLook);
+          c.restore();
+          sc.blockDirty = false;
+          sc.paperDirty = true;
         }
-        c.setTransform(s, 0, 0, h / 480, 0, 0);
-        c.save();
-        c.beginPath(); c.rect(0, 0, 640, 480); c.clip();
-        // Bilinear: a quarter of the cost of "high" here, and a Surface
-        // rarely shows its source at less than half its size.
-        c.imageSmoothingQuality = "low";
-        for (const at of b.surfaces) surface(c, sc.lc, b.ops, at, s);
-        c.restore();
-      };
-      const changed = redrawn || sc.glassDirty;
-      if (!(changed || sc.blockDirty)) return sc.cc;
-      const c = sc.cctx;
-      if (changed && sc.glassChanged) {
-        // Changing every frame: drawn straight under the lines, not kept.
-        glass(c);
-        sc.gc = null;
-      } else {
-        // Kept, for the frames in which only the lines move.
-        if (changed || !sc.gc) {
-          if (!sc.gc) { sc.gc = document.createElement("canvas"); sc.gc.width = w; sc.gc.height = h; }
-          glass(sc.gc.getContext("2d"));
-        }
-        c.setTransform(1, 0, 0, 1, 0, 0);
-        c.drawImage(sc.gc, 0, 0);
+        raw = sc.cc;
       }
-      sc.glassChanged = changed;
-      sc.glassDirty = false;
-      c.setTransform(s, 0, 0, h / 480, 0, 0);
-      c.save();
-      c.beginPath(); c.rect(0, 0, 640, 480); c.clip();
-      play(c, b.ops, b.lines, sc.phosphor);
-      c.restore();
-      sc.blockDirty = false;
-      return sc.cc;
+      // Per-machine paper look (e.g. Low Bell's look=pencil inside the CDE desktop):
+      // ink only this machine's window on paper while leaving the shell & other windows clean.
+      if (!paperLook && sc.hintLook > 0 && TP()) {
+        if (!sc.pc) { sc.pc = document.createElement("canvas"); sc.pctx = sc.pc.getContext("2d"); }
+        if (sc.pc.width !== w || sc.pc.height !== h) { sc.pc.width = w; sc.pc.height = h; sc.paperDirty = true; }
+        if (sc.paperDirty) {
+          sc.pctx.setTransform(1, 0, 0, 1, 0, 0);
+          sc.pctx.globalCompositeOperation = "copy";
+          sc.pctx.drawImage(raw, 0, 0);
+          sc.pctx.globalCompositeOperation = "source-over";
+          TP().look = sc.hintLook;
+          TP().ink(sc.pctx, [[sc.text, 0, 0]]);
+          sc.paperDirty = false;
+        }
+        return sc.pc;
+      }
+      return raw;
     }
 
     // An image drawn into the triangle (p0, p1, p2) of the main canvas,
@@ -626,6 +644,14 @@
           let sc = screens.get(key);
           if (!sc) { sc = { ops: new Uint8Array(0) }; screens.set(key, sc); }
           sc.phosphor = !!(flags & 2); sc.persistence = persistence;
+          const hintLook = (flags >> 2) & 3;
+          if (sc.hintLook !== hintLook) {
+            sc.hintLook = hintLook;
+            sc.dirty = sc.blockDirty = sc.glassDirty = sc.paperDirty = true;
+            if (hintLook > 0 && !TP()) {
+              loadPaper().then(() => { sc.dirty = sc.blockDirty = sc.glassDirty = sc.paperDirty = true; });
+            }
+          }
           if (flags & 1) {
             // The 2D layers and the surfaces are drawn again only if they changed.
             const end = skip(ops, at);
@@ -706,7 +732,7 @@
         } else throw new Error("terse-web: unknown command " + op);
       }
       for (const k of [...screens.keys()]) if (!seen.has(k)) screens.delete(k);
-      if (paperLook) TP().ink(ctx, text);
+      if (paperLook && TP()) { TP().look = paperLook; TP().ink(ctx, text); }
     }
 
     // ---- Web Audio (48 kHz stereo PCM from terse-core device 6) ----------
@@ -811,7 +837,7 @@
       lookSel.value = v;
       if (v) { await loadPaper(); TP().look = v; }
       paperLook = v; wasm.tw_set_paper(v);
-      for (const sc of screens.values()) sc.dirty = sc.blockDirty = sc.glassDirty = true;
+      for (const sc of screens.values()) sc.dirty = sc.blockDirty = sc.glassDirty = sc.paperDirty = true;
     };
     const hint = dec.decode(bytes().slice(wasm.tw_hints(), wasm.tw_hints() + wasm.tw_hints_len())).match(/^look=(\w+)/m);
     setLook({ pencil: 1, engraving: 2 }[hint && hint[1]] || 0);

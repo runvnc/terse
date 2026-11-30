@@ -25,6 +25,10 @@ pub fn set_paper(code: u8) {
     PAPER.store(code, Ordering::Relaxed);
 }
 
+pub fn get_paper() -> u8 {
+    PAPER.load(Ordering::Relaxed)
+}
+
 fn paper() -> bool {
     PAPER.load(Ordering::Relaxed) != 0
 }
