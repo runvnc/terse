@@ -331,6 +331,67 @@ uint32_t record_list(content_req *r, uint32_t first, uint32_t length, void *buf)
     return content_feed(r, CONTENT_RECORDS, first, length, buf);
 }
 
+static int shared_path(content_req *r, const char *path, int allow_empty)
+{
+    memset(r, 0, sizeof *r);
+    uint32_t n = 0;
+    if (path) {
+        while (path[n] && n <= SHARED_PATH_MAX)
+            n++;
+    }
+    if ((!allow_empty && n == 0) || n > SHARED_PATH_MAX) {
+        r->status = STATUS_BAD_REQUEST;
+        return 0;
+    }
+    uint32_t p = (uint32_t)path;
+    r->id[0] = (uint8_t)p;
+    r->id[1] = (uint8_t)(p >> 8);
+    r->id[2] = (uint8_t)(p >> 16);
+    r->id[3] = (uint8_t)(p >> 24);
+    r->id[4] = (uint8_t)n;
+    return 1;
+}
+
+uint32_t shared_save(content_req *r, const char *path, const void *data, uint32_t size)
+{
+    if (!shared_path(r, path, 0))
+        return 0;
+    r->op = CONTENT_SHARED_SAVE;
+    r->addr = (uint32_t)data;
+    r->size = size;
+    return content_submit(r);
+}
+
+uint32_t shared_load(content_req *r, const char *path, uint32_t offset, uint32_t length, void *buf)
+{
+    if (!shared_path(r, path, 0))
+        return 0;
+    r->op = CONTENT_SHARED_LOAD;
+    r->offset = offset;
+    r->length = length;
+    r->addr = (uint32_t)buf;
+    return content_submit(r);
+}
+
+uint32_t shared_delete(content_req *r, const char *path)
+{
+    if (!shared_path(r, path, 0))
+        return 0;
+    r->op = CONTENT_SHARED_DELETE;
+    return content_submit(r);
+}
+
+uint32_t shared_list(content_req *r, const char *prefix, uint32_t first, uint32_t length, void *buf)
+{
+    if (!shared_path(r, prefix, 1))
+        return 0;
+    r->op = CONTENT_SHARED_LIST;
+    r->offset = first;
+    r->length = length;
+    r->addr = (uint32_t)buf;
+    return content_submit(r);
+}
+
 /* Device 8: start_program with a record built here. */
 uint32_t mach_start_named(const uint8_t *key, const void *name, uint32_t len)
 {

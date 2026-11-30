@@ -8,7 +8,10 @@
 
 use std::collections::{BTreeMap, BTreeSet, HashMap, VecDeque};
 
-use terse_core::content::{FIND_MORE, MAX_RECORD, RequestKind};
+use terse_core::content::{
+    FIND_MORE, MAX_RECORD, MAX_SHARED_PATH, RequestKind, SHARED_LIST_RECORD,
+    shared_folder_for_path, shared_folder_for_prefix, shared_prefix_matches,
+};
 use terse_core::{Completion, Machine, Outcome, Request};
 
 use crate::net::{self, RelayMsg};
@@ -16,6 +19,29 @@ use crate::net::{self, RelayMsg};
 const MAX_RECORDS: usize = 256;
 const MAX_TOTAL: usize = 1_048_576;
 const PENDING_TIMEOUT_FRAMES: u32 = 600; // 10 seconds at 60 fps
+const SHARED_OWNER: &[u8] = &[3];
+const GRANTS_OWNER: &[u8] = &[4];
+
+fn is_builtin_shell(machine: &Machine) -> bool {
+    matches!(machine.identity(), Some(id) if id.publisher == [0; 32] && (id.name == b"desktop" || id.name == b"shell"))
+}
+
+fn shared_folder_and_write(kind: &RequestKind) -> (String, bool) {
+    match kind {
+        RequestKind::SharedSave { path, .. } | RequestKind::SharedDelete { path } => (shared_folder_for_path(path), true),
+        RequestKind::SharedLoad { path, .. } => (shared_folder_for_path(path), false),
+        RequestKind::SharedList { prefix, .. } => (shared_folder_for_prefix(prefix), false),
+        _ => unreachable!(),
+    }
+}
+
+fn grant_key(owner: &[u8], folder: &str) -> Vec<u8> {
+    let mut k = Vec::with_capacity(owner.len() + 1 + folder.len());
+    k.extend_from_slice(owner);
+    k.push(0);
+    k.extend_from_slice(folder.as_bytes());
+    k
+}
 
 /// Deterministic binary owner key for Device 4 named records (matches IndexedDB).
 fn owner_key(machine: &Machine) -> Vec<u8> {
@@ -55,6 +81,7 @@ struct ConsentItem {
     prompt: String,
     kind: RequestKind,
     unix_time: u32,
+    owner: Vec<u8>,
 }
 
 #[derive(Default)]
@@ -361,7 +388,88 @@ impl Content {
                     self.push_ready(item.serial, item.handle, Outcome::Published { seq });
                 }
             }
+            RequestKind::SharedSave { .. }
+            | RequestKind::SharedLoad { .. }
+            | RequestKind::SharedDelete { .. }
+            | RequestKind::SharedList { .. } => {
+                let (folder, write) = shared_folder_and_write(&item.kind);
+                self.add_shared_grant(&item.owner, &folder, write);
+                let outcome = self.exec_shared(item.kind);
+                self.push_ready(item.serial, item.handle, outcome);
+            }
             _ => self.push_ready(item.serial, item.handle, Outcome::Refused),
+        }
+    }
+
+    fn has_shared_grant(&self, owner: &[u8], folder: &str, write: bool) -> bool {
+        let Some(grants) = self.records.get(GRANTS_OWNER) else { return false };
+        let check = |f: &str| {
+            grants.get(&grant_key(owner, f)).is_some_and(|v| !write || v == b"w")
+        };
+        check(folder) || check("")
+    }
+
+    fn add_shared_grant(&mut self, owner: &[u8], folder: &str, write: bool) {
+        if self.has_shared_grant(owner, folder, write) {
+            return;
+        }
+        let k = grant_key(owner, folder);
+        let v = if write { b"w".to_vec() } else { b"r".to_vec() };
+        net::emit_put_record(&mut self.persist_out, GRANTS_OWNER, &k, &v);
+        self.records.entry(GRANTS_OWNER.to_vec()).or_default().insert(k, v);
+    }
+
+    fn exec_shared(&mut self, kind: RequestKind) -> Outcome {
+        match kind {
+            RequestKind::SharedSave { path, data } => {
+                let owner = SHARED_OWNER.to_vec();
+                let records = self.records.entry(owner.clone()).or_default();
+                let old = records.get(&path).map_or(0, Vec::len);
+                let count = records.len() + !records.contains_key(&path) as usize;
+                let total = records.values().map(Vec::len).sum::<usize>() - old + data.len();
+                if data.len() > MAX_RECORD || count > MAX_RECORDS || total > MAX_TOTAL {
+                    return Outcome::NoRoom;
+                }
+                net::emit_put_record(&mut self.persist_out, &owner, &path, &data);
+                records.insert(path, data);
+                Outcome::Done
+            }
+            RequestKind::SharedLoad { path, offset, length } => {
+                match self.records.get(SHARED_OWNER).and_then(|r| r.get(&path)) {
+                    Some(data) => {
+                        let start = (offset as usize).min(data.len());
+                        let end = (start + length as usize).min(data.len());
+                        Outcome::Got { size: data.len() as u32, data: data[start..end].to_vec() }
+                    }
+                    None => Outcome::NotFound,
+                }
+            }
+            RequestKind::SharedDelete { path } => {
+                if let Some(r) = self.records.get_mut(SHARED_OWNER) {
+                    if r.remove(&path).is_some() {
+                        net::emit_del_record(&mut self.persist_out, SHARED_OWNER, &path);
+                    }
+                }
+                Outcome::Done
+            }
+            RequestKind::SharedList { prefix, offset, length } => {
+                let empty = BTreeMap::new();
+                let records = self.records.get(SHARED_OWNER).unwrap_or(&empty);
+                let matched: Vec<(&Vec<u8>, &Vec<u8>)> =
+                    records.iter().filter(|(p, _)| shared_prefix_matches(p, &prefix)).collect();
+                let mut data = Vec::new();
+                for (path, value) in matched.iter().skip(offset as usize) {
+                    if data.len() + SHARED_LIST_RECORD > length as usize {
+                        break;
+                    }
+                    let mut r = [0u8; SHARED_LIST_RECORD];
+                    r[..path.len()].copy_from_slice(path);
+                    r[MAX_SHARED_PATH..].copy_from_slice(&(value.len() as u32).to_le_bytes());
+                    data.extend_from_slice(&r);
+                }
+                Outcome::Records { total: matched.len() as u32, data }
+            }
+            _ => unreachable!(),
         }
     }
 
@@ -593,7 +701,14 @@ impl Content {
                     }
                     _ => unreachable!(),
                 };
-                self.consent_queue.push_back(ConsentItem { serial, handle, prompt, kind, unix_time });
+                self.consent_queue.push_back(ConsentItem {
+                    serial,
+                    handle,
+                    prompt,
+                    kind,
+                    unix_time,
+                    owner: owner_key(machine),
+                });
                 None
             }
             RequestKind::Save { name, data } => {
@@ -644,6 +759,29 @@ impl Content {
                     data.extend_from_slice(&r);
                 }
                 Some(Outcome::Records { total: records.len() as u32, data })
+            }
+            kind @ (RequestKind::SharedSave { .. }
+            | RequestKind::SharedLoad { .. }
+            | RequestKind::SharedDelete { .. }
+            | RequestKind::SharedList { .. }) => {
+                let owner = owner_key(machine);
+                let (folder, write) = shared_folder_and_write(&kind);
+                if is_builtin_shell(machine) || self.has_shared_grant(&owner, &folder, write) {
+                    return Some(self.exec_shared(kind));
+                }
+                if !self.consent_interactive {
+                    return Some(Outcome::Refused);
+                }
+                let prog = program_title(machine);
+                let action = if write { "read and write" } else { "read" };
+                let target = if folder.is_empty() {
+                    "all shared folders".to_string()
+                } else {
+                    format!("shared folder \"{folder}/\"")
+                };
+                let prompt = format!("{prog} wants to {action} {target}");
+                self.consent_queue.push_back(ConsentItem { serial, handle, prompt, kind, unix_time, owner });
+                None
             }
         }
     }

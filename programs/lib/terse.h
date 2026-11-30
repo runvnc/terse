@@ -659,6 +659,12 @@ uint32_t content_set_nickname(content_req *r, const uint8_t *key, const void *na
 #define CONTENT_LOAD 0x0F
 #define CONTENT_DELETE 0x10
 #define CONTENT_RECORDS 0x11
+#define CONTENT_SHARED_SAVE 0x13
+#define CONTENT_SHARED_LOAD 0x14
+#define CONTENT_SHARED_DELETE 0x15
+#define CONTENT_SHARED_LIST 0x16
+#define SHARED_PATH_MAX 64
+#define SHARED_RECORD_SIZE 68
 
 /* The current version of each program of the subscribed feeds, from
  * index `first`, as many as fit in `length` bytes: timeline records (L,
@@ -680,6 +686,14 @@ uint32_t record_delete(content_req *r, const char *name);
 /* The records, from index `first`, as many as fit in `length` bytes: 36
  * bytes each, the name (zero padded to 32) and the size (4), by name. */
 uint32_t record_list(content_req *r, uint32_t first, uint32_t length, void *buf);
+
+/* Shared local records with `/` subdirectories (up to 64-byte paths) and
+ * per-top-level-folder consent. `shared_list` returns 68-byte records:
+ * 64-byte zero-padded path followed by 4-byte LE size. */
+uint32_t shared_save(content_req *r, const char *path, const void *data, uint32_t size);
+uint32_t shared_load(content_req *r, const char *path, uint32_t offset, uint32_t length, void *buf);
+uint32_t shared_delete(content_req *r, const char *path);
+uint32_t shared_list(content_req *r, const char *prefix, uint32_t first, uint32_t length, void *buf);
 
 /* Device 6, sound (SPEC §sound): 16 voices of a wavetable synthesizer,
  * 48,000 Hz stereo, 800 sample pairs a frame. A program sets the voices

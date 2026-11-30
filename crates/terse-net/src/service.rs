@@ -41,8 +41,8 @@ pub enum FeedCommand {
 enum Work {
     /// With the owner of the machine's named records (SPEC §content.records), if known.
     Content(u32, Request, Option<Owner>),
-    /// A request the user has allowed (SPEC §content.feeds).
-    Consented(u32, Request),
+    /// A request the user has allowed (SPEC §content.feeds / shared folders).
+    Consented(u32, Request, Option<Owner>),
     Feed(FeedCommand),
     /// A whole blob (an image a shell starts, SPEC §machines.calls), completed as a
     /// get with handle 0.
@@ -110,6 +110,8 @@ pub enum Asked {
     SetProfile { name: String, listed: bool },
     /// Give a feed a nickname (empty: remove it).
     SetNickname { feed: FeedKey, name: String },
+    /// Read or write a shared local folder (`""` means all shared folders).
+    SharedAccess { folder: String, write: bool },
 }
 
 /// A request waiting for the user's answer.
@@ -127,7 +129,7 @@ enum Finished {
     /// (on this thread, not when the frame loop takes it), through the
     /// relays or not (PERFORMANCE.md R20).
     Timed { tag: u32, handle: u8, at: Instant, relay: bool },
-    Ask(Prompt, Request),
+    Ask(Prompt, Request, Option<Owner>),
     /// A snapshot was stored in a slot (or not).
     Saved(u8, bool),
     /// A snapshot was deleted (so that waiting for everything waits for it).
@@ -144,7 +146,7 @@ pub struct ContentService {
     /// (nor waiting for the user's answer).
     outstanding: usize,
     /// Requests waiting for the user's answer, the first one shown.
-    prompts: VecDeque<(Prompt, Request)>,
+    prompts: VecDeque<(Prompt, Request, Option<Owner>)>,
     /// Requests the user refused, to complete with the next ones.
     refused: Vec<(u32, Completion)>,
     /// The node has a relay and subscriptions.
@@ -272,7 +274,7 @@ impl ContentService {
     /// The request the user is asked about now, if any (one at a time, the
     /// others queued in handle order).
     pub fn prompt(&self) -> Option<&Prompt> {
-        self.prompts.front().map(|(p, _)| p)
+        self.prompts.front().map(|(p, _, _)| p)
     }
 
     /// How many requests wait for an answer, the one shown included.
@@ -283,10 +285,10 @@ impl ContentService {
     /// The user's answer to the request shown by [`Self::prompt`]: carried
     /// out if allowed, completed with status Refused if not.
     pub fn answer(&mut self, allow: bool) {
-        let Some((prompt, request)) = self.prompts.pop_front() else { return };
+        let Some((prompt, request, owner)) = self.prompts.pop_front() else { return };
         if allow {
             self.outstanding += 1;
-            let _ = self.jobs.send(Work::Consented(prompt.tag, request));
+            let _ = self.jobs.send(Work::Consented(prompt.tag, request, owner));
         } else {
             self.refused.push((prompt.tag, Completion { handle: prompt.handle, outcome: Outcome::Refused }));
         }
@@ -295,7 +297,7 @@ impl ContentService {
     /// Drops the prompts of requests submitted with `tag` (a machine that
     /// ceased to exist, SPEC §machines.calls). Their requests are never completed.
     pub fn cancel(&mut self, tag: u32) {
-        self.prompts.retain(|(p, _)| p.tag != tag);
+        self.prompts.retain(|(p, _, _)| p.tag != tag);
         self.refused.retain(|(t, _)| *t != tag);
         let _ = self.jobs.send(Work::EndSearches(tag));
     }
@@ -324,7 +326,7 @@ impl ContentService {
             Finished::Saved(slot, ok) => self.saved.push((slot, ok)),
             Finished::Deleted => {}
             Finished::Restored(tag, r) => self.restored.push((tag, r)),
-            Finished::Ask(prompt, request) => {
+            Finished::Ask(prompt, request, owner) => {
                 // The user's time to answer is nobody's.
                 self.started.remove(&(prompt.tag, prompt.handle));
                 // Queued in (tag, handle) order among those not yet shown.
@@ -332,7 +334,7 @@ impl ContentService {
                 let at = (1..self.prompts.len().max(1))
                     .find(|&i| (self.prompts[i].0.tag, self.prompts[i].0.handle) > key)
                     .unwrap_or(self.prompts.len());
-                self.prompts.insert(at, (prompt, request));
+                self.prompts.insert(at, (prompt, request, owner));
             }
         }
     }
@@ -1027,6 +1029,42 @@ fn records_request(records: &crate::records::Records, owner: &Owner, kind: Reque
     result.unwrap_or(Outcome::Failed)
 }
 
+/// Carries out a shared-records request (already authorized).
+fn shared_records_request(records: &crate::records::Records, kind: RequestKind) -> Outcome {
+    let result = match kind {
+        RequestKind::SharedSave { path, data } => records.save(&Owner::Shared, &path, &data).map(|saved| match saved {
+            Saved::Done => Outcome::Done,
+            Saved::NoRoom => Outcome::NoRoom,
+        }),
+        RequestKind::SharedLoad { path, offset, length } => records.load(&Owner::Shared, &path).map(|data| match data {
+            None => Outcome::NotFound,
+            Some(data) => {
+                let start = (offset as usize).min(data.len());
+                let end = (start + length as usize).min(data.len());
+                Outcome::Got { size: data.len() as u32, data: data[start..end].to_vec() }
+            }
+        }),
+        RequestKind::SharedDelete { path } => records.delete(&Owner::Shared, &path).map(|()| Outcome::Done),
+        RequestKind::SharedList { prefix, offset, length } => records.shared_list(&prefix).map(|list| {
+            let (total, data) = crate::records::list_shared_records(&list, offset, length);
+            Outcome::Records { total, data }
+        }),
+        _ => unreachable!("only shared records requests"),
+    };
+    result.unwrap_or(Outcome::Failed)
+}
+
+fn shared_folder_and_write(kind: &RequestKind) -> (String, bool) {
+    match kind {
+        RequestKind::SharedSave { path, .. } | RequestKind::SharedDelete { path } => {
+            (terse_core::content::shared_folder_for_path(path), true)
+        }
+        RequestKind::SharedLoad { path, .. } => (terse_core::content::shared_folder_for_path(path), false),
+        RequestKind::SharedList { prefix, .. } => (terse_core::content::shared_folder_for_prefix(prefix), false),
+        _ => unreachable!(),
+    }
+}
+
 /// Carries out (or asks about) a subscribe, unsubscribe or publish; false
 /// if the service is gone.
 #[allow(clippy::too_many_arguments)]
@@ -1043,7 +1081,7 @@ fn feed_request(
     let handle = request.handle;
     match feed_step(node, consent, consented, &request, token) {
         Step::Complete(outcome) => finished.send(Finished::Done(tag, Completion { handle, outcome })).is_ok(),
-        Step::Ask(asked) => finished.send(Finished::Ask(Prompt { tag, handle, asked }, request)).is_ok(),
+        Step::Ask(asked) => finished.send(Finished::Ask(Prompt { tag, handle, asked }, request, None)).is_ok(),
         Step::Started => {
             pending.insert(token, (tag, Job::Publish { handle }));
             true
@@ -1139,6 +1177,43 @@ fn worker(mut node: Node, consent: Consent, jobs: Receiver<Work>, finished: Send
                     return;
                 }
             }
+            Some(Work::Content(
+                tag,
+                r @ Request {
+                    kind:
+                        RequestKind::SharedSave { .. }
+                        | RequestKind::SharedLoad { .. }
+                        | RequestKind::SharedDelete { .. }
+                        | RequestKind::SharedList { .. },
+                    ..
+                },
+                owner,
+            )) => {
+                let handle = r.handle;
+                let Some(records) = node.records() else {
+                    if finished.send(Finished::Done(tag, Completion { handle, outcome: Outcome::Failed })).is_err() {
+                        return;
+                    }
+                    continue;
+                };
+                let (folder, write) = shared_folder_and_write(&r.kind);
+                let allowed = owner.as_ref().is_some_and(|o| records.has_shared_grant(o, &folder, write));
+                if allowed || consent == Consent::Allow {
+                    let outcome = shared_records_request(records, r.kind);
+                    if finished.send(Finished::Done(tag, Completion { handle, outcome })).is_err() {
+                        return;
+                    }
+                } else if consent == Consent::Deny {
+                    if finished.send(Finished::Done(tag, Completion { handle, outcome: Outcome::Refused })).is_err() {
+                        return;
+                    }
+                } else {
+                    let prompt = Prompt { tag, handle, asked: Asked::SharedAccess { folder, write } };
+                    if finished.send(Finished::Ask(prompt, r, owner)).is_err() {
+                        return;
+                    }
+                }
+            }
             Some(Work::Content(tag, Request { handle, kind: RequestKind::Programs { offset, length } }, _)) => {
                 let (total, data) = node.program_records(offset, length);
                 let outcome = Outcome::Records { total, data };
@@ -1163,8 +1238,29 @@ fn worker(mut node: Node, consent: Consent, jobs: Receiver<Work>, finished: Send
                     return;
                 }
             }
-            Some(Work::Consented(tag, r)) => {
-                if !feed_request(&mut node, consent, true, tag, r, next, &mut pending, &finished) {
+            Some(Work::Consented(tag, r, owner)) => {
+                if matches!(
+                    r.kind,
+                    RequestKind::SharedSave { .. }
+                        | RequestKind::SharedLoad { .. }
+                        | RequestKind::SharedDelete { .. }
+                        | RequestKind::SharedList { .. }
+                ) {
+                    let handle = r.handle;
+                    let outcome = match node.records() {
+                        Some(records) => {
+                            if let Some(ref o) = owner {
+                                let (folder, write) = shared_folder_and_write(&r.kind);
+                                let _ = records.add_shared_grant(o, &folder, write);
+                            }
+                            shared_records_request(records, r.kind)
+                        }
+                        None => Outcome::Failed,
+                    };
+                    if finished.send(Finished::Done(tag, Completion { handle, outcome })).is_err() {
+                        return;
+                    }
+                } else if !feed_request(&mut node, consent, true, tag, r, next, &mut pending, &finished) {
                     return;
                 }
             }

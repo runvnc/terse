@@ -1506,11 +1506,12 @@ static void icon_text(uint8_t h)
 
 /* --- Popups: menus, drawers, dialogs ------------------------------------- */
 
-enum { POP_NONE, POP_MENU, POP_DRAWER, POP_ROOT, POP_STYLE, POP_ASK, POP_OFFER };
+enum { POP_NONE, POP_MENU, POP_DRAWER, POP_ROOT, POP_STYLE, POP_ASK, POP_OFFER, POP_FILES, POP_FILE_ACT };
 /* Actions of menu items. */
 enum {
     A_NONE, A_RESTORE, A_MINIMISE, A_MAXIMISE, A_LOWER, A_WS0, A_WS1, A_WS2, A_WS3, A_CLOSE, A_RESTORE_AUTO,
     A_MANUAL, A_PROG, A_FEED, A_AUTO, A_SAVE, A_SESSION, A_DISCARD, A_STYLE, A_PALETTE, A_BACKDROP, A_YES, A_NO, A_LATER,
+    A_FILES, A_SH_UP, A_SH_DIR, A_SH_FILE, A_SH_COPY_PATH, A_SH_COPY_DATA, A_SH_DELETE, A_SH_SAMPLE, A_SH_BACK,
 };
 static uint8_t pop, pop_n, pop_sel, pop_for, pop_keyboard;
 static uint8_t item_act[MAX_ITEMS], item_arg[MAX_ITEMS];
@@ -1629,6 +1630,7 @@ static uint8_t item_icon(uint8_t i)
     case A_FEED: return IC_WINDOW;
     case A_AUTO: case A_SAVE: return IC_DISK;
     case A_STYLE: return IC_PALETTE;
+    case A_FILES:
     case A_SESSION: return IC_FOLDER;
     case A_DISCARD: return IC_TRASH;
     }
@@ -2567,6 +2569,7 @@ static void drawer_items(uint8_t d)
         }
     } else {
         item_s(A_STYLE, 0, "Style Manager");
+        item_s(A_FILES, 0, "Shared Files");
         item_s(A_SAVE, 0, "Save session");
         item_s(sess_n ? A_SESSION : A_NONE, 0, "Restore session");
         item_s(sess_n ? A_DISCARD : A_NONE, 0, "Discard session");
@@ -2644,6 +2647,7 @@ static void root_menu(int16_t x, int16_t y)
     pop_n = 0;
     pop_title = "Workspace";
     item_s(A_MANUAL, 0, "Manual");
+    item_s(A_FILES, 0, "Shared Files");
     item_s(A_STYLE, 0, "Style Manager");
     item_s(A_SAVE, 0, "Save session");
     item_s(sess_n ? A_SESSION : A_NONE, 0, "Restore session");
@@ -2665,6 +2669,205 @@ static void style_manager(void)
     layout_popup(200, -1, 3, 24);
     open_popup(POP_STYLE);
     pop_sel = 1 + pal;
+}
+
+/* --- Shared local files browser (Device 4 shared records) ---------------- */
+
+#define SH_MAX_REC 64
+static content_req sh_list_req, sh_load_req, sh_del_req, sh_save_req;
+static uint8_t sh_list_h, sh_load_h, sh_del_h, sh_save_h;
+static uint8_t sh_list_buf[SHARED_RECORD_SIZE * SH_MAX_REC];
+static char sh_prefix[SHARED_PATH_MAX + 4];
+static char sh_title[SHARED_PATH_MAX + 12];
+static char sh_row_text[MAX_ITEMS][44];
+static char sh_row_path[MAX_ITEMS][SHARED_PATH_MAX + 4];
+static uint32_t sh_row_size[MAX_ITEMS];
+static char sh_cur_path[SHARED_PATH_MAX + 4];
+static uint32_t sh_cur_size;
+static uint8_t sh_file_buf[4096];
+static uint32_t sh_file_len;
+static uint8_t sh_file_ready;
+
+static uint8_t u32_dec(char *dst, uint32_t v)
+{
+    char tmp[12];
+    uint8_t n = 0;
+    do {
+        tmp[n++] = (char)('0' + (v % 10));
+        v /= 10;
+    } while (v);
+    for (uint8_t i = 0; i < n; i++)
+        dst[i] = tmp[n - 1 - i];
+    return n;
+}
+
+static void shared_files_request(void)
+{
+    if (sh_list_h)
+        return;
+    sh_list_h = (uint8_t)shared_list(&sh_list_req, sh_prefix, 0, sizeof sh_list_buf, sh_list_buf);
+}
+
+static void shared_files_open(const char *prefix)
+{
+    uint32_t n = prefix ? slen(prefix) : 0;
+    if (n > SHARED_PATH_MAX)
+        n = SHARED_PATH_MAX;
+    if (n)
+        memcpy(sh_prefix, prefix, n);
+    sh_prefix[n] = 0;
+    close_popup();
+    pop_n = 0;
+    pop_title = "Shared Files";
+    item_s(A_NONE, 0, "Loading...");
+    layout_popup(140, -1, 3, 44);
+    open_popup(POP_FILES);
+    shared_files_request();
+}
+
+static void shared_files_show(void)
+{
+    close_popup();
+    pop_n = 0;
+    uint32_t plen = slen(sh_prefix);
+    if (!plen) {
+        memcpy(sh_title, "Shared Files", 13);
+    } else {
+        memcpy(sh_title, "Shared: ", 8);
+        uint32_t k = plen > 34 ? 34 : plen;
+        memcpy(sh_title + 8, sh_prefix, k);
+        sh_title[8 + k] = 0;
+    }
+    pop_title = sh_title;
+
+    if (plen)
+        item_s(A_SH_UP, 0, ".. (Up)");
+
+    uint32_t count = sh_list_req.length / SHARED_RECORD_SIZE;
+    /* Pass 1: unique immediate subdirectories under sh_prefix. */
+    for (uint32_t i = 0; i < count && pop_n < MAX_ITEMS - 1; i++) {
+        const char *p = (const char *)(sh_list_buf + i * SHARED_RECORD_SIZE);
+        uint32_t n = 0;
+        while (n < SHARED_PATH_MAX && p[n])
+            n++;
+        if (n <= plen)
+            continue;
+        const char *rest = p + plen;
+        uint32_t rlen = n - plen;
+        uint32_t slash = 0;
+        while (slash < rlen && rest[slash] != '/')
+            slash++;
+        if (slash >= rlen || slash == 0)
+            continue;
+        /* Check if this folder prefix was already added. */
+        uint32_t new_plen = plen + slash + 1;
+        if (new_plen > SHARED_PATH_MAX)
+            continue;
+        uint8_t dup = 0;
+        for (uint8_t j = 0; j < pop_n; j++) {
+            if (item_act[j] == A_SH_DIR && slen(sh_row_path[j]) == new_plen
+                && !memcmp(sh_row_path[j], p, new_plen)) {
+                dup = 1;
+                break;
+            }
+        }
+        if (dup)
+            continue;
+        uint8_t idx = pop_n;
+        memcpy(sh_row_path[idx], p, new_plen);
+        sh_row_path[idx][new_plen] = 0;
+        uint32_t dn = slash > 38 ? 38 : slash;
+        memcpy(sh_row_text[idx], rest, dn);
+        sh_row_text[idx][dn] = '/';
+        sh_row_text[idx][dn + 1] = 0;
+        item(A_SH_DIR, idx, sh_row_text[idx], (uint8_t)(dn + 1));
+    }
+
+    /* Pass 2: files directly in sh_prefix. */
+    for (uint32_t i = 0; i < count && pop_n < MAX_ITEMS - 1; i++) {
+        const uint8_t *rec = sh_list_buf + i * SHARED_RECORD_SIZE;
+        const char *p = (const char *)rec;
+        uint32_t n = 0;
+        while (n < SHARED_PATH_MAX && p[n])
+            n++;
+        if (n <= plen)
+            continue;
+        const char *rest = p + plen;
+        uint32_t rlen = n - plen;
+        uint8_t has_slash = 0;
+        for (uint32_t k = 0; k < rlen; k++)
+            if (rest[k] == '/')
+                has_slash = 1;
+        if (has_slash)
+            continue;
+        uint32_t sz = (uint32_t)rec[64] | ((uint32_t)rec[65] << 8) | ((uint32_t)rec[66] << 16) | ((uint32_t)rec[67] << 24);
+        uint8_t idx = pop_n;
+        memcpy(sh_row_path[idx], p, n);
+        sh_row_path[idx][n] = 0;
+        sh_row_size[idx] = sz;
+        uint32_t fn = rlen > 28 ? 28 : rlen;
+        memcpy(sh_row_text[idx], rest, fn);
+        sh_row_text[idx][fn] = ' ';
+        sh_row_text[idx][fn + 1] = '(';
+        uint8_t d = u32_dec(sh_row_text[idx] + fn + 2, sz);
+        memcpy(sh_row_text[idx] + fn + 2 + d, " B)", 4);
+        item(A_SH_FILE, idx, sh_row_text[idx], (uint8_t)(fn + 2 + d + 3));
+    }
+
+    if (pop_n == (plen ? 1 : 0)) {
+        item_s(A_NONE, 0, "(empty)");
+        if (!plen)
+            item_s(A_SH_SAMPLE, 0, "Create sample diagram");
+    }
+    layout_popup(140, -1, 3, 44);
+    open_popup(POP_FILES);
+}
+
+static void shared_file_menu(uint8_t idx)
+{
+    uint32_t n = slen(sh_row_path[idx]);
+    memcpy(sh_cur_path, sh_row_path[idx], n + 1);
+    sh_cur_size = sh_row_size[idx];
+    sh_file_len = 0;
+    sh_file_ready = 0;
+    if (!sh_load_h)
+        sh_load_h = (uint8_t)shared_load(&sh_load_req, sh_cur_path, 0, sizeof sh_file_buf, sh_file_buf);
+    close_popup();
+    pop_n = 0;
+    uint32_t k = n > 40 ? 40 : n;
+    memcpy(sh_title, sh_cur_path, k);
+    sh_title[k] = 0;
+    pop_title = sh_title;
+    item_s(A_SH_COPY_DATA, 0, "Copy contents to clipboard");
+    item_s(A_SH_COPY_PATH, 0, "Copy path to clipboard");
+    item_s(A_SH_DELETE, 0, "Delete file");
+    item_s(A_SH_BACK, 0, "Back");
+    layout_popup(150, -1, 5, 42);
+    open_popup(POP_FILE_ACT);
+}
+
+static void shared_up(void)
+{
+    uint32_t n = slen(sh_prefix);
+    if (n && sh_prefix[n - 1] == '/')
+        n--;
+    while (n && sh_prefix[n - 1] != '/')
+        n--;
+    sh_prefix[n] = 0;
+    shared_files_open(sh_prefix);
+}
+
+static void shared_create_sample(void)
+{
+    static const char sample[] =
+        "```path 240 120\n"
+        "stroke fg 2\n"
+        "M 20 20 L 220 20 L 220 100 L 20 100 Z\n"
+        "fill #c43\n"
+        "M 60 40 L 180 40 L 120 85 Z\n"
+        "```\n";
+    if (!sh_save_h)
+        sh_save_h = (uint8_t)shared_save(&sh_save_req, "diagrams/sample.path", sample, (uint32_t)(sizeof sample - 1));
 }
 
 static void offer_session(void)
@@ -2725,6 +2928,28 @@ static void choose(uint8_t i)
     case A_SESSION: restore_session(); break;
     case A_DISCARD: discard_session(); break;
     case A_STYLE: style_manager(); break;
+    case A_FILES: shared_files_open(""); break;
+    case A_SH_UP: shared_up(); break;
+    case A_SH_DIR: shared_files_open(sh_row_path[arg]); break;
+    case A_SH_FILE: shared_file_menu(arg); break;
+    case A_SH_COPY_PATH:
+        terse_copy(sh_cur_path, slen(sh_cur_path));
+        bar_msg("Path copied to clipboard", 0, 0);
+        break;
+    case A_SH_COPY_DATA:
+        if (sh_file_ready) {
+            terse_copy(sh_file_buf, sh_file_len);
+            bar_msg("File contents copied to clipboard", 0, 0);
+        } else {
+            bar_msg("Still loading file, try again", 0, 0);
+        }
+        break;
+    case A_SH_DELETE:
+        if (!sh_del_h)
+            sh_del_h = (uint8_t)shared_delete(&sh_del_req, sh_cur_path);
+        break;
+    case A_SH_SAMPLE: shared_create_sample(); break;
+    case A_SH_BACK: shared_files_open(sh_prefix); break;
     case A_PALETTE:
         pal = arg;
         set_palette();
@@ -3241,6 +3466,26 @@ static void handle(void)
                 set_palette();
                 back_dirty = draw_dirty = 1;
             }
+        } else if (ev.a == sh_list_h && sh_list_req.status != STATUS_PENDING) {
+            sh_list_h = 0;
+            if (sh_list_req.status == STATUS_DONE && pop == POP_FILES)
+                shared_files_show();
+            else if (sh_list_req.status != STATUS_DONE)
+                bar_msg("Could not list shared files", 0, 0);
+        } else if (ev.a == sh_load_h && sh_load_req.status != STATUS_PENDING) {
+            sh_load_h = 0;
+            if (sh_load_req.status == STATUS_DONE) {
+                sh_file_len = sh_load_req.length;
+                sh_file_ready = 1;
+            }
+        } else if (ev.a == sh_del_h && sh_del_req.status != STATUS_PENDING) {
+            sh_del_h = 0;
+            bar_msg(sh_del_req.status == STATUS_DONE ? "Shared file deleted" : "Could not delete file", 0, 0);
+            shared_files_open(sh_prefix);
+        } else if (ev.a == sh_save_h && sh_save_req.status != STATUS_PENDING) {
+            sh_save_h = 0;
+            bar_msg(sh_save_req.status == STATUS_DONE ? "Saved diagrams/sample.path" : "Could not save sample", 0, 0);
+            shared_files_open("");
         }
         for (uint8_t h = 1; h <= MACH_MAX; h++) {
             if (mtitle_state[h] == 1 && mtitle_handle[h] == ev.a && mtitle_req[h].status != STATUS_PENDING) {

@@ -178,6 +178,11 @@ pub fn prompt(p: Option<(&Prompt, usize)>) -> Vec<u8> {
             out.extend_from_slice(feed);
             put_str(&mut out, name.as_bytes());
         }
+        Asked::SharedAccess { folder, write } => {
+            out.push(6);
+            put_str(&mut out, folder.as_bytes());
+            out.push(*write as u8);
+        }
     }
     out
 }
@@ -194,6 +199,7 @@ pub fn read_prompt(b: &[u8]) -> Option<(Prompt, usize)> {
         3 => Asked::Publish { title: r.string().ok()?, size: r.u32().ok()?, document: r.u8().ok()? != 0 },
         4 => Asked::SetProfile { name: r.string().ok()?, listed: r.u8().ok()? != 0 },
         5 => Asked::SetNickname { feed: key(&mut r)?, name: r.string().ok()? },
+        6 => Asked::SharedAccess { folder: r.string().ok()?, write: r.u8().ok()? != 0 },
         _ => return None,
     };
     Some((Prompt { tag, handle, asked }, waiting))

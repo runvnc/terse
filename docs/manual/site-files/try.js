@@ -473,7 +473,8 @@
         const sep = String(k).indexOf(":");
         if (sep > 0 && val instanceof Uint8Array) {
           const ob = fromHex(k.slice(0, sep)), nb = fromHex(k.slice(sep + 1));
-          const prog = (ob[0] === 1 && ob.length > 33) ? dec.decode(ob.slice(33)) : toHex(ob.slice(1, 5));
+          if (ob[0] === 4) continue;
+          const prog = ob[0] === 3 ? "shared" : (ob[0] === 1 && ob.length > 33) ? dec.decode(ob.slice(33)) : toHex(ob.slice(1, 5));
           lines.push(`  • ${prog} / ${dec.decode(nb)} (${val.length} B)`);
         }
       }

@@ -121,6 +121,18 @@ pub fn describe(program: &str, asked: &Asked) -> (String, String) {
                 "A nickname for you only: it stays on this computer.".into(),
             )
         }
+        Asked::SharedAccess { folder, write } => {
+            let action = if *write { "read and write" } else { "read" };
+            let target = if folder.is_empty() {
+                "all shared folders".to_string()
+            } else {
+                format!("shared folder “{folder}/”")
+            };
+            (
+                format!("“{program}” asks to {action} {target}."),
+                "Shared files stay on this computer and are accessible to allowed programs.".into(),
+            )
+        }
     }
 }
 

@@ -17,7 +17,7 @@ use std::io::{self, Write};
 use std::path::{Path, PathBuf};
 
 use terse_core::Machine;
-use terse_core::content::{MAX_RECORD, MAX_RECORD_NAME};
+use terse_core::content::{MAX_RECORD, MAX_RECORD_NAME, MAX_SHARED_PATH, SHARED_LIST_RECORD, shared_prefix_matches};
 
 use crate::blob::{parse_hex, to_hex};
 
@@ -26,11 +26,12 @@ pub const MAX_RECORDS: usize = 256;
 /// Most bytes of record data one owner keeps.
 pub const MAX_TOTAL: usize = 1_048_576;
 
-/// Whose records: a program's identity, or an image with none.
+/// Whose records: a program's identity, an image with none, or the shared local store.
 #[derive(Clone, Debug, PartialEq, Eq, Hash, PartialOrd, Ord)]
 pub enum Owner {
     Program { publisher: [u8; 32], name: Vec<u8> },
     Image([u8; 32]),
+    Shared,
 }
 
 impl Owner {
@@ -43,9 +44,17 @@ impl Owner {
         }
     }
 
-    /// Parses `program:<key hex>:<name>`, `builtin:<title>` or
-    /// `image:<id hex>` (as `terse records` takes them).
+    /// Whether this owner is a built-in shell with full access to shared folders.
+    pub fn is_builtin_shell(&self) -> bool {
+        matches!(self, Owner::Program { publisher, name } if *publisher == [0; 32] && (name == b"desktop" || name == b"shell"))
+    }
+
+    /// Parses `program:<key hex>:<name>`, `builtin:<title>`, `image:<id hex>`,
+    /// or `shared` (as `terse records` takes them).
     pub fn parse(s: &str) -> Option<Owner> {
+        if s == "shared" {
+            return Some(Owner::Shared);
+        }
         if let Some(rest) = s.strip_prefix("program:") {
             let (key, name) = rest.split_once(':')?;
             let publisher = parse_hex(key)?;
@@ -67,6 +76,7 @@ impl Owner {
             }
             Owner::Program { publisher, name } => format!("program:{}:{}", to_hex(publisher), String::from_utf8_lossy(name)),
             Owner::Image(id) => format!("image:{}", to_hex(id)),
+            Owner::Shared => "shared".to_string(),
         }
     }
 
@@ -74,6 +84,7 @@ impl Owner {
         match self {
             Owner::Program { publisher, name } => root.join("program").join(to_hex(publisher)).join(hex(name)),
             Owner::Image(id) => root.join("image").join(to_hex(id)),
+            Owner::Shared => root.join("shared"),
         }
     }
 }
@@ -128,11 +139,12 @@ impl Records {
             Err(e) if e.kind() == io::ErrorKind::NotFound => return Ok(Vec::new()),
             Err(e) => return Err(e),
         };
+        let max_len = if matches!(owner, Owner::Shared) { MAX_SHARED_PATH } else { MAX_RECORD_NAME };
         let mut out = Vec::new();
         for item in items {
             let item = item?;
             let Some(name) = item.file_name().to_str().and_then(unhex) else { continue };
-            if name.len() <= MAX_RECORD_NAME && item.file_type()?.is_file() {
+            if name.len() <= max_len && item.file_type()?.is_file() {
                 out.push((name, item.metadata()?.len() as u32));
             }
         }
@@ -213,7 +225,74 @@ impl Records {
                 kept.push(o);
             }
         }
+        if !self.list(&Owner::Shared)?.is_empty() {
+            kept.push(Owner::Shared);
+        }
         Ok(kept)
+    }
+
+    /// Shared records matching `prefix`, sorted by path.
+    pub fn shared_list(&self, prefix: &[u8]) -> io::Result<Vec<(Vec<u8>, u32)>> {
+        let all = self.list(&Owner::Shared)?;
+        Ok(all.into_iter().filter(|(p, _)| shared_prefix_matches(p, prefix)).collect())
+    }
+
+    fn grants_path(&self) -> PathBuf {
+        self.root.join("shared_grants.txt")
+    }
+
+    /// Whether `owner` has permission to read (or write, if `write`) shared
+    /// `folder` (`""` means all shared folders). Built-in shells always have access.
+    pub fn has_shared_grant(&self, owner: &Owner, folder: &str, write: bool) -> bool {
+        if owner.is_builtin_shell() {
+            return true;
+        }
+        let Ok(text) = fs::read_to_string(self.grants_path()) else { return false };
+        let desc = owner.describe();
+        for line in text.lines() {
+            let mut parts = line.split('\t');
+            let (Some(o), Some(f), Some(mode)) = (parts.next(), parts.next(), parts.next()) else { continue };
+            if o == desc && (f == folder || f.is_empty()) {
+                if !write || mode == "w" {
+                    return true;
+                }
+            }
+        }
+        false
+    }
+
+    /// Persists a read or write grant for `owner` on shared `folder`.
+    pub fn add_shared_grant(&self, owner: &Owner, folder: &str, write: bool) -> io::Result<()> {
+        if self.has_shared_grant(owner, folder, write) {
+            return Ok(());
+        }
+        fs::create_dir_all(&self.root)?;
+        let path = self.grants_path();
+        let mut lines: Vec<String> = fs::read_to_string(&path)
+            .unwrap_or_default()
+            .lines()
+            .filter(|l| !l.trim().is_empty())
+            .map(String::from)
+            .collect();
+        let desc = owner.describe();
+        let mode = if write { "w" } else { "r" };
+        // Replace existing read-only grant for the same (owner, folder) if upgrading to write.
+        lines.retain(|l| {
+            let mut parts = l.split('\t');
+            !(parts.next() == Some(desc.as_str()) && parts.next() == Some(folder))
+        });
+        lines.push(format!("{desc}\t{folder}\t{mode}"));
+        let tmp = self.root.join(".shared_grants.tmp");
+        {
+            let mut f = fs::File::create(&tmp)?;
+            for l in &lines {
+                writeln!(f, "{l}")?;
+            }
+            f.sync_all()?;
+        }
+        fs::rename(&tmp, &path)?;
+        sync_dir(&self.root)?;
+        Ok(())
     }
 }
 
@@ -253,6 +332,17 @@ pub fn list_records(list: &[(Vec<u8>, u32)], offset: u32, length: u16) -> (u32, 
         let mut r = [0u8; 36];
         r[..name.len()].copy_from_slice(name);
         r[32..].copy_from_slice(&size.to_le_bytes());
+        r.to_vec()
+    });
+    (list.len() as u32, crate::timeline::fill(records, length as usize))
+}
+
+/// Shared-list answer: `(path, size)` records of 68 bytes (64-byte zero-padded path + 4-byte LE size).
+pub fn list_shared_records(list: &[(Vec<u8>, u32)], offset: u32, length: u16) -> (u32, Vec<u8>) {
+    let records = list.iter().skip(offset as usize).map(|(path, size)| {
+        let mut r = [0u8; SHARED_LIST_RECORD];
+        r[..path.len()].copy_from_slice(path);
+        r[MAX_SHARED_PATH..].copy_from_slice(&size.to_le_bytes());
         r.to_vec()
     });
     (list.len() as u32, crate::timeline::fill(records, length as usize))

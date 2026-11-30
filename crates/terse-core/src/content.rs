@@ -35,6 +35,11 @@ pub const OP_DELETE: u8 = 0x10;
 pub const OP_RECORDS: u8 = 0x11;
 /// The next results of the machine's last find of a scope (SPEC §content.feeds).
 pub const OP_FIND_MORE: u8 = 0x12;
+/// Shared local records with `/` subdirectories (up to 64-byte paths).
+pub const OP_SHARED_SAVE: u8 = 0x13;
+pub const OP_SHARED_LOAD: u8 = 0x14;
+pub const OP_SHARED_DELETE: u8 = 0x15;
+pub const OP_SHARED_LIST: u8 = 0x16;
 
 /// Entry kinds a program may publish (SPEC §content.feeds, NETWORK 4.2).
 pub const ENTRY_ARTICLE: u8 = 1;
@@ -63,6 +68,10 @@ pub const MAX_RECORD: usize = 65_536;
 pub const MAX_RECORD_NAME: usize = 32;
 /// A records record: the name, zero padded, and the size (SPEC §content.records).
 pub const RECORDS_RECORD: usize = 36;
+/// Longest shared record path, in bytes (`/`-separated).
+pub const MAX_SHARED_PATH: usize = 64;
+/// A shared-list record: 64-byte zero-padded path and 4-byte LE size.
+pub const SHARED_LIST_RECORD: usize = 68;
 
 /// A subscriptions record: feed key and highest `seq` (SPEC §content.feeds).
 pub const SUBSCRIPTION_RECORD: usize = 36;
@@ -162,6 +171,67 @@ pub fn record_name_len(id: &[u8; 32]) -> Option<usize> {
     (len > 0 && id[len..].iter().all(|&b| b == 0) && !name.chars().any(char::is_control)).then_some(len)
 }
 
+/// Whether `b` is a valid shared record path: 1 to 64 bytes of UTF-8 without
+/// control characters or `\`, no leading or trailing `/`, no empty segments,
+/// and no `.` or `..` segments.
+pub fn valid_shared_path(b: &[u8]) -> bool {
+    let Ok(s) = std::str::from_utf8(b) else { return false };
+    if !(1..=MAX_SHARED_PATH).contains(&b.len())
+        || s.chars().any(char::is_control)
+        || s.contains('\\')
+        || s.starts_with('/')
+        || s.ends_with('/')
+    {
+        return false;
+    }
+    s.split('/').all(|seg| !seg.is_empty() && seg != "." && seg != "..")
+}
+
+/// Whether `b` is a valid shared-list prefix: empty (all folders), or a valid
+/// shared path with an optional trailing `/`.
+pub fn valid_shared_prefix(b: &[u8]) -> bool {
+    if b.is_empty() {
+        return true;
+    }
+    if b.len() > MAX_SHARED_PATH {
+        return false;
+    }
+    let trimmed = b.strip_suffix(b"/").unwrap_or(b);
+    !trimmed.is_empty() && valid_shared_path(trimmed)
+}
+
+/// The top-level folder name for a shared path (`diagrams/a.path` -> `"diagrams"`,
+/// root-level `readme.txt` -> `""`).
+pub fn shared_folder_for_path(path: &[u8]) -> String {
+    let s = std::str::from_utf8(path).unwrap_or("");
+    match s.find('/') {
+        Some(i) => s[..i].to_string(),
+        None => String::new(),
+    }
+}
+
+/// The top-level folder name for a shared-list prefix (`""` -> `""`,
+/// `"diagrams"` or `"diagrams/"` or `"diagrams/sub"` -> `"diagrams"`).
+pub fn shared_folder_for_prefix(prefix: &[u8]) -> String {
+    let s = std::str::from_utf8(prefix).unwrap_or("");
+    if s.is_empty() {
+        return String::new();
+    }
+    match s.find('/') {
+        Some(i) => s[..i].to_string(),
+        None => s.to_string(),
+    }
+}
+
+/// Whether `path` matches shared-list `prefix` (respecting `/` segment boundaries).
+pub fn shared_prefix_matches(path: &[u8], prefix: &[u8]) -> bool {
+    if prefix.is_empty() {
+        return true;
+    }
+    let p = prefix.strip_suffix(b"/").unwrap_or(prefix);
+    path == p || (path.len() > p.len() && path.starts_with(p) && path[p.len()] == b'/')
+}
+
 fn u32_at(b: &[u8], at: usize) -> u32 {
     u32::from_le_bytes(b[at..at + 4].try_into().unwrap())
 }
@@ -226,6 +296,14 @@ pub enum RequestKind {
     /// The list of named records: records from index `offset`, at most
     /// `length` bytes.
     Records { offset: u32, length: u16 },
+    /// Save a shared local record at `/`-separated `path` (1 to 64 bytes).
+    SharedSave { path: Vec<u8>, data: Vec<u8> },
+    /// Load up to `length` bytes of a shared local record from `offset`.
+    SharedLoad { path: Vec<u8>, offset: u32, length: u16 },
+    /// Delete a shared local record at `path`.
+    SharedDelete { path: Vec<u8> },
+    /// List shared local records matching `prefix` (0 to 64 bytes), 68-byte records.
+    SharedList { prefix: Vec<u8>, offset: u32, length: u16 },
 }
 
 /// The host's answer to a pending request (SPEC §content.submit), an input to the machine
@@ -342,6 +420,9 @@ pub fn records_fit(op: u8, offset: u32, length: u16, total: u32, data: &[u8]) ->
     }
     if op == OP_SUBSCRIPTIONS || op == OP_RECORDS {
         return data.len() == remaining.min(length / SUBSCRIPTION_RECORD) * SUBSCRIPTION_RECORD;
+    }
+    if op == OP_SHARED_LIST {
+        return data.len() == remaining.min(length / SHARED_LIST_RECORD) * SHARED_LIST_RECORD;
     }
     let (mut at, mut count) = (0, 0);
     while at < data.len() {
@@ -483,6 +564,42 @@ impl Content {
                 let id: [u8; 32] = b[ID..ID + 32].try_into().unwrap();
                 (Pending::Feed { op: OP_SET_NICKNAME, id, offset: 0, len: length as u8 }, RequestKind::SetNickname { feed: id, name: Vec::new() })
             }),
+            OP_SHARED_SAVE | OP_SHARED_LOAD | OP_SHARED_DELETE => {
+                let path_addr = u32_at(&b, ID);
+                let path_len = b[ID + 4] as usize;
+                let id: [u8; 32] = b[ID..ID + 32].try_into().unwrap();
+                readable(rom, ram, path_addr, path_len)
+                    .filter(|p| valid_shared_path(p))
+                    .and_then(|p| {
+                        let path = p.to_vec();
+                        let named = |offset, length: u32, addr, size| Pending::Named { op: b[OP], name: id, offset, length: length as u16, addr, size };
+                        match b[OP] {
+                            OP_SHARED_SAVE => (size as usize <= MAX_RECORD && readable(rom, ram, addr, size as usize).is_some())
+                                .then(|| (named(0, 0, 0, size), RequestKind::SharedSave { path, data: Vec::new() })),
+                            OP_SHARED_LOAD => ((1..=MAX_GET_LENGTH as u32).contains(&length) && in_ram(length as usize)).then(|| {
+                                (named(offset, length, addr, 0), RequestKind::SharedLoad { path, offset, length: length as u16 })
+                            }),
+                            _ => Some((named(0, 0, 0, 0), RequestKind::SharedDelete { path })),
+                        }
+                    })
+            }
+            OP_SHARED_LIST => {
+                let path_addr = u32_at(&b, ID);
+                let path_len = b[ID + 4] as usize;
+                let prefix_ok = if path_len == 0 {
+                    Some(Vec::new())
+                } else {
+                    readable(rom, ram, path_addr, path_len)
+                        .filter(|p| valid_shared_prefix(p))
+                        .map(|p| p.to_vec())
+                };
+                prefix_ok.and_then(|prefix| {
+                    ((1..=MAX_GET_LENGTH as u32).contains(&length) && in_ram(length as usize)).then(|| {
+                        let length = length as u16;
+                        (Pending::Records { op: OP_SHARED_LIST, offset, length, addr }, RequestKind::SharedList { prefix, offset, length })
+                    })
+                })
+            }
             _ => None,
         };
         let Some((mut pending, mut kind)) = request else {
@@ -504,7 +621,9 @@ impl Content {
                 *bytes = readable(rom, ram, addr, length as usize).unwrap().to_vec();
             }
             RequestKind::Find { query, .. } => *query = readable(rom, ram, addr, size as usize).unwrap().to_vec(),
-            RequestKind::Save { data, .. } => *data = readable(rom, ram, addr, size as usize).unwrap().to_vec(),
+            RequestKind::Save { data, .. } | RequestKind::SharedSave { data, .. } => {
+                *data = readable(rom, ram, addr, size as usize).unwrap().to_vec();
+            }
             _ => {}
         }
 
@@ -514,6 +633,9 @@ impl Content {
         self.slots[index] = Some(Slot { block: block_addr, pending });
         let taken = match &kind {
             RequestKind::Put { data } | RequestKind::Save { data, .. } => data.len(),
+            RequestKind::SharedSave { path, data } => path.len() + data.len(),
+            RequestKind::SharedLoad { path, .. } | RequestKind::SharedDelete { path } => path.len(),
+            RequestKind::SharedList { prefix, .. } => prefix.len(),
             RequestKind::Publish { title: bytes, .. }
             | RequestKind::SetProfile { name: bytes, .. }
             | RequestKind::SetNickname { name: bytes, .. }
@@ -598,7 +720,7 @@ impl Content {
                 delivered = data.len();
                 status::DONE
             }
-            (&Pending::Named { op: OP_LOAD, offset, length, addr, .. }, Outcome::Got { size, data }) => {
+            (&Pending::Named { op: OP_LOAD | OP_SHARED_LOAD, offset, length, addr, .. }, Outcome::Got { size, data }) => {
                 let (size, offset) = (*size as usize, offset as usize);
                 let expected = (length as usize).min(size.saturating_sub(offset));
                 if size > MAX_RECORD || data.len() != expected {
@@ -611,8 +733,8 @@ impl Content {
                 delivered = data.len();
                 status::DONE
             }
-            (&Pending::Named { op: OP_SAVE | OP_DELETE, .. }, Outcome::Done) => status::DONE,
-            (&Pending::Named { op: OP_SAVE, .. }, Outcome::NoRoom) => status::NO_ROOM,
+            (&Pending::Named { op: OP_SAVE | OP_DELETE | OP_SHARED_SAVE | OP_SHARED_DELETE, .. }, Outcome::Done) => status::DONE,
+            (&Pending::Named { op: OP_SAVE | OP_SHARED_SAVE, .. }, Outcome::NoRoom) => status::NO_ROOM,
             (&Pending::Feed { op: OP_PUBLISH, .. }, Outcome::BadRequest) => status::BAD_REQUEST,
             (Pending::Put { id: want, .. }, Outcome::Put { id }) => {
                 if id != want {
@@ -656,7 +778,7 @@ impl Content {
             (Pending::Find { .. }, Outcome::Refused) => status::REFUSED,
             // SPEC §profiles: operations outside the machine's reading profile,
             // which such a host may refuse without carrying them out.
-            (Pending::Put { .. } | Pending::Named { .. } | Pending::Records { op: OP_PROGRAMS | OP_RECORDS, .. }, Outcome::Refused) => {
+            (Pending::Put { .. } | Pending::Named { .. } | Pending::Records { op: OP_PROGRAMS | OP_RECORDS | OP_SHARED_LIST, .. }, Outcome::Refused) => {
                 status::REFUSED
             }
             (_, Outcome::NotFound) => status::NOT_FOUND,
@@ -721,7 +843,7 @@ impl Content {
             let pending = match op {
                 OP_GET => Pending::Get { id, offset, length: length16, addr },
                 OP_PUT => Pending::Put { id, size },
-                OP_SUBSCRIPTIONS | OP_TIMELINE | OP_NAMES | OP_PROGRAMS | OP_RECORDS => {
+                OP_SUBSCRIPTIONS | OP_TIMELINE | OP_NAMES | OP_PROGRAMS | OP_RECORDS | OP_SHARED_LIST => {
                     Pending::Records { op, offset, length: length16, addr }
                 }
                 OP_FIND => Pending::Find { scope: small(offset)?, length: length16, addr, query_len: small(size)?, more: false },
@@ -739,6 +861,9 @@ impl Content {
                     if record_name_len(&id).is_none() {
                         return Err(bad("record name"));
                     }
+                    Pending::Named { op, name: id, offset, length: length16, addr, size }
+                }
+                OP_SHARED_SAVE | OP_SHARED_LOAD | OP_SHARED_DELETE => {
                     Pending::Named { op, name: id, offset, length: length16, addr, size }
                 }
                 _ => return Err(bad("request op")),
