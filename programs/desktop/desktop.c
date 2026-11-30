@@ -497,8 +497,8 @@ static void text_centred(int16_t x0, int16_t x1, int16_t row, const uint8_t *s, 
     int16_t c0 = (x0 + 7) / 8, c1 = x1 / 8;
     if (c0 < 0)
         c0 = 0;
-    if (c1 > 80)
-        c1 = 80;
+    if (c1 > SCOLS)
+        c1 = SCOLS;
     if (c1 <= c0)
         return;
     /* Count the characters. */

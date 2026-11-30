@@ -115,7 +115,7 @@
         }
       },
     };
-    const V = "?v=20261129b";
+    const V = "?v=20261130a";
     const [inst, bundle] = await Promise.all([
       (async () => {
         const r = await fetch("terse-web.wasm" + V, { cache: "no-cache" });
@@ -848,13 +848,99 @@
     canvas.addEventListener("pointermove", (e) => { const [x, y] = unitPos(e); wasm.tw_pointer(x, y); });
     canvas.addEventListener("pointerdown", (e) => {
       unlockAudio();
-      canvas.focus();
+      if (!(e.pointerType === "touch" && kbdBar && kbdBar.classList.contains("show"))) canvas.focus();
       canvas.setPointerCapture(e.pointerId);
       const [x, y] = unitPos(e); wasm.tw_pointer(x, y); wasm.tw_buttons(buttons(e.buttons));
       e.preventDefault();
     });
     canvas.addEventListener("pointerup", (e) => { const [x, y] = unitPos(e); wasm.tw_pointer(x, y); wasm.tw_buttons(buttons(e.buttons)); });
     canvas.addEventListener("contextmenu", (e) => e.preventDefault());
+
+    // ---- Mobile soft keyboard (hidden input + special-key bar) -----------
+    const kbdSink = root.querySelector(".kbd-sink");
+    const kbdToggle = root.querySelector(".kbd-toggle");
+    const kbdBar = root.querySelector(".kbd-bar");
+    const tapKey = (code, m = 0) => {
+      withStr(code, (p, n) => wasm.tw_key(1, p, n, m));
+      withStr(code, (p, n) => wasm.tw_key(0, p, n, m));
+    };
+    const charToCode = (ch) => {
+      if (ch >= "a" && ch <= "z") return ["Key" + ch.toUpperCase(), 0];
+      if (ch >= "A" && ch <= "Z") return ["Key" + ch, 1];
+      if (ch >= "0" && ch <= "9") return ["Digit" + ch, 0];
+      if (ch === " ") return ["Space", 0];
+      return null;
+    };
+    const sendTypedText = (s) => {
+      for (const ch of s) {
+        const cp = ch.codePointAt(0);
+        if (cp === 10 || cp === 13) { tapKey("Enter"); continue; }
+        if (cp >= 0x20 && !(cp >= 0x7f && cp < 0xa0)) {
+          const kc = charToCode(ch);
+          if (kc) withStr(kc[0], (p, n) => wasm.tw_key(1, p, n, kc[1]));
+          wasm.tw_text(cp);
+          if (kc) withStr(kc[0], (p, n) => wasm.tw_key(0, p, n, kc[1]));
+        }
+      }
+    };
+    if (kbdSink && kbdToggle && kbdBar) {
+      let composing = false;
+      const resetSink = () => { kbdSink.value = " "; try { kbdSink.setSelectionRange(1, 1); } catch (_) {} };
+      const setKbd = (on) => {
+        kbdBar.classList.toggle("show", on);
+        kbdToggle.classList.toggle("on", on);
+        if (on) { resetSink(); kbdSink.focus({ preventScroll: true }); }
+        else { kbdSink.blur(); canvas.focus(); }
+      };
+      kbdToggle.addEventListener("click", () => { unlockAudio(); setKbd(!kbdBar.classList.contains("show")); });
+      const SPECIAL = {
+        Enter: "Enter", Backspace: "Backspace", Escape: "Escape", Tab: "Tab",
+        ArrowLeft: "ArrowLeft", ArrowRight: "ArrowRight", ArrowUp: "ArrowUp", ArrowDown: "ArrowDown",
+        Delete: "Delete", Home: "Home", End: "End",
+      };
+      kbdSink.addEventListener("keydown", (e) => {
+        unlockAudio();
+        const sp = SPECIAL[e.key];
+        if (sp) { tapKey(sp, mods(e)); e.preventDefault(); resetSink(); }
+      });
+      kbdSink.addEventListener("compositionstart", () => { composing = true; });
+      kbdSink.addEventListener("compositionend", () => {
+        composing = false;
+        const v = kbdSink.value;
+        const txt = v.startsWith(" ") ? v.slice(1) : v;
+        if (txt) sendTypedText(txt);
+        resetSink();
+      });
+      kbdSink.addEventListener("input", (e) => {
+        if (composing) return;
+        unlockAudio();
+        if (e.inputType === "deleteContentBackward" || kbdSink.value.length === 0) {
+          tapKey("Backspace");
+        } else if (e.inputType === "insertLineBreak" || e.inputType === "insertParagraph") {
+          tapKey("Enter");
+        } else {
+          const v = kbdSink.value;
+          const txt = v.startsWith(" ") ? v.slice(1) : v;
+          if (txt) sendTypedText(txt);
+        }
+        resetSink();
+      });
+      kbdSink.addEventListener("paste", (e) => {
+        const text = (e.clipboardData && e.clipboardData.getData("text")) || "";
+        const c = put(enc.encode("KeyV")), t = put(enc.encode(text));
+        wasm.tw_paste(c[0], c[1], 2, t[0], t[1]);
+        free(c); free(t);
+        e.preventDefault();
+        resetSink();
+      });
+      kbdBar.querySelectorAll("button[data-key]").forEach((b) => {
+        b.addEventListener("pointerdown", (e) => {
+          e.preventDefault();
+          unlockAudio();
+          tapKey(b.dataset.key);
+        });
+      });
+    }
     canvas.addEventListener("wheel", (e) => {
       // One step per line, or per terminal row of travel (as terse-host).
       const row = view.h / 30 / view.dpr;

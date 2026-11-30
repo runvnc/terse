@@ -30,6 +30,11 @@ main.try { max-width: min(1400px, 96vw); }
 .terse-demo .net-dot { display: inline-block; width: .6em; height: .6em; border-radius: 50%; background: #888; vertical-align: middle; margin-right: .3em; }
 .terse-demo .net-dot.on { background: #3fb950; }
 .terse-demo .net-dot.wait { background: #d4a72c; }
+.terse-demo .kbd-sink { position: absolute; left: 0; top: 0; width: 1px; height: 1px; opacity: 0; border: 0; padding: 0; font-size: 16px; pointer-events: none; }
+.terse-demo .kbd-bar { display: none; gap: .35em; flex-wrap: wrap; margin-top: .4em; }
+.terse-demo .kbd-bar.show { display: flex; }
+.terse-demo .kbd-bar button { padding: .3em .65em; font-size: .85em; touch-action: manipulation; }
+.terse-demo .kbd-toggle.on { border-color: var(--link); background: var(--link); color: #fff; }
 </style>
 </head>
 <body>
@@ -42,6 +47,7 @@ main.try { max-width: min(1400px, 96vw); }
 <div class="terse-demo">
 <div class="screen">
 <canvas tabindex="0" aria-label="Tersenet machine"></canvas>
+<input type="text" class="kbd-sink" aria-label="Mobile keyboard input" autocomplete="off" autocorrect="off" autocapitalize="off" spellcheck="false" enterkeyhint="send">
 <div class="cover">
 <button type="button" class="start" data-start="">Start</button>
 <div>The shell with the built-in programs and the manual. About 1 MB to load.</div>
@@ -58,12 +64,23 @@ main.try { max-width: min(1400px, 96vw); }
 </div>
 <div class="bar"><span class="status">Click Start. Then the keyboard goes to the machine: arrows and Enter in the launcher; F12 or the Home button goes back to it.</span>
 <span class="controls"><button type="button" class="home">Home (F12)</button>
+<button type="button" class="kbd-toggle" title="Open on-screen keyboard">Keyboard</button>
 <label>Look <select class="look"><option value="0">Light</option><option value="1">Pencil</option><option value="2">Engraving</option></select></label>
 <label><input type="checkbox" class="trails" checked> Afterglow</label>
 <label><input type="checkbox" class="fill3d" checked> 3D Fill</label>
 <label><input type="checkbox" class="parallax"> Parallax</label>
 <label><input type="checkbox" class="sound" checked> Sound</label>
 <button type="button" class="net-toggle"><span class="net-dot"></span>Network / Data</button></span></div>
+<div class="kbd-bar" aria-label="Special keys">
+  <button type="button" data-key="Escape">Esc</button>
+  <button type="button" data-key="Tab">Tab</button>
+  <button type="button" data-key="ArrowLeft">←</button>
+  <button type="button" data-key="ArrowUp">↑</button>
+  <button type="button" data-key="ArrowDown">↓</button>
+  <button type="button" data-key="ArrowRight">→</button>
+  <button type="button" data-key="Backspace">Bksp</button>
+  <button type="button" data-key="Enter">Enter</button>
+</div>
 <div class="consent"><span class="msg"></span><button type="button" class="allow">Allow</button><button type="button" class="refuse">Refuse</button></div>
 <div class="net-panel">
   <label>Relay: <input type="text" class="relay-url" value="wss://relay.tersenet.org" spellcheck="false"></label>
