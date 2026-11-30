@@ -40,4 +40,4 @@ for src in "$lib/crt0.S" "$here/desktop.c" "$lib/terse.c"; do
 done
 "${LLD:-ld.lld}" -T "$lib/terse.ld" --gc-sections 0.o 1.o 2.o -o desktop.elf
 "${OBJCOPY:-llvm-objcopy}" -O binary desktop.elf desktop.bin
-terse pack --rom desktop.bin --title desktop --ram-pages 16 --device 2:0 --device 3:0 --device 4:0 --device 8:0 --device 9:0 --optional 10:0 -o "$out/desktop.terse"
+terse pack --rom desktop.bin --title desktop --ram-pages 20 --device 2:0 --device 3:0 --device 4:0 --device 8:0 --device 9:0 --optional 10:0 --hint screen=1024x768 -o "$out/desktop.terse"

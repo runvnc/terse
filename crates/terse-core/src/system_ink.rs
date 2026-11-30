@@ -96,11 +96,14 @@ impl<D: Devices> System<D> {
                 shown.push((p.handle, true, n, area));
             }
         }
+        let (sw, sh) = self.shell().screen_size();
+        let screen_area = sw as u64 * sh as u64;
+        let sys_ink = screen_area + (3 * screen_area / 4) + (screen_area / 2);
         shown.sort_by_key(|s| s.0);
         let mut out = Shares::default();
         // First the pictures, in increasing handle order.
         for (handle, panel, n, area) in shown {
-            let plate = out.used + area > SYSTEM_INK;
+            let plate = out.used + area > sys_ink;
             if !plate {
                 out.used += area;
             }
@@ -110,7 +113,7 @@ impl<D: Devices> System<D> {
         for s in out.shares.iter_mut().filter(|s| !s.plate) {
             let Some(m) = self.child(s.handle).and_then(|c| c.machine.as_ref()) else { continue };
             let n = s.n as u64;
-            let room = |used: u64| (SYSTEM_INK - used) * 640 / n;
+            let room = |used: u64| (sys_ink - used) * 640 / n;
             s.cap2 = room(out.used).min(crate::vector::INK_CAP);
             let k2 = ink2(m, s.cap2);
             s.cut |= s.cap2 < crate::vector::INK_CAP && k2 < ink2(m, crate::vector::INK_CAP);
@@ -119,7 +122,7 @@ impl<D: Devices> System<D> {
             s.cap3 = (room(out.used) as f64).min(vector3::INK_CAP);
             let k3 = vector3::drawn_ink(&m.list3(), s.cap3);
             s.cut |= s.cap3 < vector3::INK_CAP && k3 < vector3::drawn_ink(&m.list3(), vector3::INK_CAP);
-            let c3 = ((k3 * n as f64 / 640.0).ceil() as u64).min(SYSTEM_INK - out.used);
+            let c3 = ((k3 * n as f64 / 640.0).ceil() as u64).min(sys_ink - out.used);
             out.used += c3;
             s.ink = c2 + c3;
         }

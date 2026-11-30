@@ -874,11 +874,16 @@ A controller that is not connected reads as all zeros. Axis values are never
 
 ## §screen Screen units
 
-The screen is 640 units wide and 480 high, with (0, 0) at the top left. A
-terminal cell is 8 units wide and 16 high, so the cell at (column, row) covers
-x from `column × 8` and y from `row × 16`. Pointer positions, the vector
-display and the page use these units. Units are square: the host shows the screen at a
-4:3 shape, so a circle is round.
+The minimum (and default) screen is 640 units wide and 480 high, with
+(0, 0) at the top left. A terminal cell is 8 units wide and 16 high, so
+the cell at (column, row) covers x from `column × 8` and y from
+`row × 16`. An image may request a larger logical screen (multiples of
+8 × 16, up to 1024 × 768) via the `screen=<W>x<H>` hint (§image.hints);
+a host that supports it grants that size and the program queries its
+actual `(width << 16) | height` with `screen_size` (`10Bh`, §system).
+Pointer positions (with bit 9 of y in bit 6 of event byte `c` when
+y ≥ 512), the vector displays, the terminal (`width/8 × height/16`
+cells) and Device 8 placement use these units. Units are square.
 
 ## §display-names Display names
 

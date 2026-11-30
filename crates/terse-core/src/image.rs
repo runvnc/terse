@@ -492,6 +492,16 @@ impl Image {
         self.look_hints().into_iter().find(|(k, _)| k == key).map(|(_, v)| v)
     }
 
+    /// Requested logical screen dimensions from `--hint screen=<W>x<H>` (SPEC §screen):
+    /// must be multiples of 8×16, at least 640×480 and at most 1024×768.
+    pub fn screen_hint(&self) -> Option<(u16, u16)> {
+        let val = self.look_hint("screen")?;
+        let (ws, hs) = val.split_once('x')?;
+        let w: u16 = ws.parse().ok()?;
+        let h: u16 = hs.parse().ok()?;
+        ((640..=1024).contains(&w) && (480..=768).contains(&h) && w % 8 == 0 && h % 16 == 0).then_some((w, h))
+    }
+
     /// The name of the experimental device on `slot`, if the image lists one
     /// there and its table is valid.
     pub fn experimental_name(&self, slot: u8) -> Option<String> {

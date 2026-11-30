@@ -157,6 +157,8 @@ pub struct Input {
     /// The paste key, held back until its text has gone (SPEC §events).
     paste_key: Option<(u8, u8, bool)>,
     home: bool,
+    pub screen_w: u16,
+    pub screen_h: u16,
 }
 
 /// Pasted characters given per frame (the queue holds 64 events).
@@ -205,13 +207,15 @@ impl Input {
     }
 
     pub fn pointer(&mut self, x: u16, y: u16) {
-        self.pointer = Some((x.min(639), y.min(479)));
+        let (sw, sh) = (self.screen_w.max(640), self.screen_h.max(480));
+        self.pointer = Some((x.min(sw - 1), y.min(sh - 1)));
     }
 
     pub fn buttons(&mut self, buttons: u8) {
         self.buttons = buttons & 7;
         if let Some((x, y)) = self.pointer {
-            self.pending.push(Event::pointer(x, y, self.buttons));
+            let (sw, sh) = (self.screen_w.max(640), self.screen_h.max(480));
+            self.pending.push(Event::pointer_in(x, y, sw, sh, self.buttons));
             self.pointer_sent = self.pointer;
         }
     }
@@ -234,7 +238,8 @@ impl Input {
         if let Some(p) = self.pointer
             && self.pointer != self.pointer_sent
         {
-            self.pending.push(Event::pointer(p.0, p.1, self.buttons));
+            let (sw, sh) = (self.screen_w.max(640), self.screen_h.max(480));
+            self.pending.push(Event::pointer_in(p.0, p.1, sw, sh, self.buttons));
             self.pointer_sent = self.pointer;
         }
         let steps = |acc: &mut f64| {
@@ -315,25 +320,27 @@ impl Host {
                 }
             }
         }
-        let (system, identity, hints, root_look) = match start {
+        let (system, identity, hints, root_look, screen) = match start {
             Start::Shell => {
                 let image = load_image(&shell.ok_or("the bundle has no shell")?).map_err(|e| e.message)?;
                 let identity = ProgramId { publisher: [0; 32], name: image.title.clone() };
                 let look = look_code(&image);
-                (System::new(&image, true, builtins), identity, hints_text(&image), look)
+                let screen = image.screen_hint().unwrap_or((terse_core::SCREEN_WIDTH, terse_core::SCREEN_HEIGHT));
+                (System::new_with_screen(&image, true, builtins, screen), identity, hints_text(&image), look, screen)
             }
             Start::Alone(title) => {
                 let id = content.find_builtin(title.as_bytes(), &builtins).ok_or(format!("no built-in program {title}"))?;
                 let image = load_image(content.get(&id).unwrap()).map_err(|e| e.message)?;
                 let identity = ProgramId { publisher: [0; 32], name: image.title.clone() };
-                let mut system = System::new(&image, false, Vec::new());
+                let screen = image.screen_hint().unwrap_or((terse_core::SCREEN_WIDTH, terse_core::SCREEN_HEIGHT));
+                let mut system = System::new_with_screen(&image, false, Vec::new(), screen);
                 // The reader alone opens the manual (as M on its timeline would).
                 if title == "reader" {
                     system.shell_mut().set_argument(index);
                 }
                 let hints = hints_text(&image);
                 let look = look_code(&image);
-                (system, identity, hints, look)
+                (system, identity, hints, look, screen)
             }
         };
         let mut system = system;
@@ -342,12 +349,15 @@ impl Host {
         if root_look != 0 {
             looks.insert(0, root_look);
         }
+        let mut input = Input::default();
+        input.screen_w = screen.0;
+        input.screen_h = screen.1;
         Ok(Host {
             system,
             content,
             io: HashMap::new(),
             images: Vec::new(),
-            input: Input::default(),
+            input,
             copied: None,
             used: Vec::new(),
             hints,

@@ -162,10 +162,20 @@ pub fn frame_with_eye(host: &Host, eye: (f32, f32), last: &mut HashMap<u32, Vec<
     let panels: Vec<&Panel> = scene.iter().flat_map(|s| s.panels.iter()).collect();
     // The shell's 3D lines and the sources of its own Surfaces, when Screens are in effect.
     let mut segments = Vec::new();
+    let (sw, sh) = system.shell().screen_size();
     let shell_rects: Vec<[u16; 4]> = match &scene {
-        Some(scene) => vector3::project_scene(&system.shell().list3(), eye, &scene.view, &mut segments, &mut Vec::new(), &mut Vec::new())
-            .surface_rects()
-            .to_vec(),
+        Some(scene) => vector3::project_scene_in(
+            &system.shell().list3(),
+            eye,
+            &scene.view,
+            (sw as f64, sh as f64),
+            &mut segments,
+            &mut Vec::new(),
+            &mut Vec::new(),
+            vector3::INK_CAP_SCREENS * sw as f64 * sh as f64,
+        )
+        .surface_rects()
+        .to_vec(),
         None => Vec::new(),
     };
     let mut shown: Vec<(u32, &Machine, Option<&Share>, Three)> =
@@ -288,25 +298,27 @@ enum Three<'a> {
 /// One machine's screen in its own units, up to and with its `02` (and its
 /// `19` surfaces, if it has any).
 fn draw_screen(out: &mut Ops, machine: &Machine, layout: Option<&Layout>, share: Option<&Share>, three: Three, eye: (f32, f32)) {
+    let (sw, sh) = machine.screen_size();
     if share.is_some_and(|s| s.plate) {
         // SPEC §machines.ink: a picture that did not fit is a plain plate.
-        out.rect(0.0, 0.0, 640.0, 480.0, [24, 24, 28, 255]);
+        out.rect(0.0, 0.0, sw as f32, sh as f32, [24, 24, 28, 255]);
         out.op(END);
         return;
     }
     let phosphor = machine.vector().is_some_and(|v| v.phosphor());
     let term = displayed_terminal(machine);
+    let (cols, rows) = (term.cols(), term.rows());
     let palette = term.palette();
-    let cells: Vec<_> = (0..ROWS).map(|r| (0..COLS).map(|c| term.cell(c, r)).collect::<Vec<_>>()).collect();
+    let cells: Vec<_> = (0..rows).map(|r| (0..cols).map(|c| term.cell(c, r)).collect::<Vec<_>>()).collect();
 
     // 1. The cell backgrounds, in runs.
     if !phosphor {
         for (r, row) in cells.iter().enumerate() {
             let mut c = 0;
-            while c < COLS {
+            while c < cols {
                 let bg = row[c].bg;
                 let start = c;
-                while c < COLS && row[c].bg == bg {
+                while c < cols && row[c].bg == bg {
                     c += 1;
                 }
                 let colour = rgb(palette[bg as usize]);
@@ -326,8 +338,9 @@ fn draw_screen(out: &mut Ops, machine: &Machine, layout: Option<&Layout>, share:
     }
 
     // 3. The vector displays.
-    let cap2 = share.map_or(terse_core::vector::INK_CAP, |s| s.cap2);
-    let cap3 = share.map_or(vector3::INK_CAP, |s| s.cap3);
+    let screen_area = sw as u64 * sh as u64;
+    let cap2 = share.map_or(3 * screen_area / 4, |s| s.cap2);
+    let cap3 = share.map_or(vector3::INK_CAP_SCREENS * screen_area as f64, |s| s.cap3);
     let mut shapes = Vec::new();
     if let Some(v) = machine.vector() {
         if phosphor || v.outlined() {
@@ -345,9 +358,18 @@ fn draw_screen(out: &mut Ops, machine: &Machine, layout: Option<&Layout>, share:
         Three::Own => {
             if let Some(v3) = machine.vector3().filter(|v| !v.list().is_empty()) {
                 if !phosphor {
-                    crate::fill3d::emit_filled_faces(v3.list(), eye, &vector3::Transform::IDENTITY, &mut shapes);
+                    crate::fill3d::emit_filled_faces_in(v3.list(), eye, (sw as f64, sh as f64), &vector3::Transform::IDENTITY, &mut shapes);
                 }
-                let p = vector3::project_scene_within(v3.list(), eye, &SceneView::LISTED, &mut lines, &mut Vec::new(), &mut own, cap3);
+                let p = vector3::project_scene_in(
+                    v3.list(),
+                    eye,
+                    &SceneView::LISTED,
+                    (sw as f64, sh as f64),
+                    &mut lines,
+                    &mut Vec::new(),
+                    &mut own,
+                    cap3,
+                );
                 rects = p.surface_rects().to_vec();
                 if rects.is_empty() {
                     shapes.append(&mut lines);
@@ -364,8 +386,8 @@ fn draw_screen(out: &mut Ops, machine: &Machine, layout: Option<&Layout>, share:
     for (r, row) in cells.iter().enumerate() {
         let baseline = r as f32 * CELL_H + 12.5;
         let mut c = 0;
-        while c < COLS {
-            let wide = c + 1 < COLS && row[c + 1].ch == terse_core::CONTINUATION;
+        while c < cols {
+            let wide = c + 1 < cols && row[c + 1].ch == terse_core::CONTINUATION;
             if wide {
                 let s = cell_char(row[c].ch).to_string();
                 out.text(c as f32 * CELL_W, baseline, 2.0 * CELL_W, 13.0, FONT_TERMINAL, 0, rgb(palette[row[c].fg as usize]), &s);
@@ -375,10 +397,10 @@ fn draw_screen(out: &mut Ops, machine: &Machine, layout: Option<&Layout>, share:
             let fg = row[c].fg;
             let start = c;
             let mut s = String::new();
-            while c < COLS
+            while c < cols
                 && row[c].fg == fg
                 && row[c].ch != terse_core::CONTINUATION
-                && !(c + 1 < COLS && row[c + 1].ch == terse_core::CONTINUATION)
+                && !(c + 1 < cols && row[c + 1].ch == terse_core::CONTINUATION)
             {
                 s.push(cell_char(row[c].ch));
                 c += 1;

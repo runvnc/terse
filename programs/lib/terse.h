@@ -24,6 +24,7 @@
 #define CALL_ARGUMENT 0x108
 #define CALL_DEVICE 0x109
 #define CALL_COPY 0x10A
+#define CALL_SCREEN_SIZE 0x10B
 #define CALL_TERM_WRITE 0x200
 #define CALL_TERM_COMMAND 0x201
 #define CALL_TERM_SET_CURSOR 0x202
@@ -192,7 +193,7 @@ typedef struct {
 } terse_event;
 
 #define EV_POINTER_X(e) ((e).a | (uint16_t)((e).c & 0x03) << 8)
-#define EV_POINTER_Y(e) ((e).b | (uint16_t)((e).c & 0x04) << 6)
+#define EV_POINTER_Y(e) ((e).b | (uint16_t)((e).c & 0x04) << 6 | (uint16_t)((e).c & 0x40) << 3)
 #define EV_POINTER_BUTTONS(e) ((e).c >> 3 & 0x07)
 /* Text: the code point (a Unicode scalar value). Wheel: the vertical and
  * horizontal steps, signed (positive: down, right). */
@@ -258,6 +259,13 @@ static inline int terse_has_device(uint32_t slot) { return terse_device(slot) !=
  * choosing Copy in the program's menu), and drops it otherwise or without
  * a clipboard; 0 either way, TERSE_ERR_BUFFER for a bad buffer. */
 static inline uint32_t terse_copy(const void *text, uint32_t n) { return terse_call(CALL_COPY, (uint32_t)text, n, 0); }
+/* Logical screen size granted by the host (SPEC §screen): `(width << 16) | height`.
+ * Always at least 640x480; returns 640x480 on hosts without CALL_SCREEN_SIZE. */
+static inline uint32_t terse_screen_size(void)
+{
+    uint32_t v = terse_call(CALL_SCREEN_SIZE, 0, 0, 0);
+    return (v == TERSE_ERR_UNKNOWN || v == 0) ? ((640u << 16) | 480u) : v;
+}
 /* Full text (SPEC §terminal.text): device 10, a capability with no calls.
  * Every host draws the basic repertoire in the terminal (ASCII, the
  * Latin-1 Supplement, dashes, quotation marks, • … −, box drawing and

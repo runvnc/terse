@@ -420,6 +420,18 @@ pub struct Machines {
     /// The shell's own frame (`stack` of handle 0): where its screen is
     /// shown over every picture.
     shell_frame: Region,
+    /// The shell's logical screen size (at least 640×480, up to 1024×768).
+    screen_w: u16,
+    screen_h: u16,
+}
+
+fn clamp_region(x: u32, y: u32, w: u32, h: u32, sw: u16, sh: u16) -> Region {
+    let (sw, sh) = (if sw == 0 { SCREEN_WIDTH } else { sw } as u32, if sh == 0 { SCREEN_HEIGHT } else { sh } as u32);
+    let x = x.min(sw);
+    let y = y.min(sh);
+    let w = w.min(sw - x);
+    let h = h.min(sh - y);
+    Region { x: x as u16, y: y as u16, w: w as u16, h: h as u16 }
 }
 
 /// What a call of device 8 may look at besides RAM and ROM: the shell's
@@ -432,7 +444,11 @@ pub struct CallContext<'a> {
 
 impl Machines {
     pub fn new(builtins: Vec<[u8; 32]>) -> Self {
-        Machines { builtins, ..Default::default() }
+        Self::with_screen(builtins, SCREEN_WIDTH, SCREEN_HEIGHT)
+    }
+
+    pub fn with_screen(builtins: Vec<[u8; 32]>, screen_w: u16, screen_h: u16) -> Self {
+        Machines { builtins, screen_w, screen_h, ..Default::default() }
     }
 
     /// Carries out call `n` (800h-8FFh); returns (result, units charged
@@ -496,9 +512,7 @@ impl Machines {
             call::PLACE => match slot(a0).filter(|&i| self.slots[i].state != state::NONE) {
                 None => (0, 0),
                 Some(i) => {
-                    let mut page = crate::page::Page::default();
-                    page.set_region(a1, a2, a3, a4);
-                    self.slots[i].rect = page.region();
+                    self.slots[i].rect = clamp_region(a1, a2, a3, a4, self.screen_w, self.screen_h);
                     (1, 0)
                 }
             },
@@ -603,9 +617,7 @@ impl Machines {
                 (1, 0)
             }
             call::FACE => {
-                let mut page = crate::page::Page::default();
-                page.set_region(a2, a3, a4, a5);
-                let rect = page.region();
+                let rect = clamp_region(a2, a3, a4, a5, self.screen_w, self.screen_h);
                 let ok = slot(a0).is_some_and(|i| self.shows_panel(i as u8 + 1, ctx.list))
                     && a1 <= MAX_VIEW_FRAMES
                     && picture(rect).is_some();
@@ -627,17 +639,13 @@ impl Machines {
                 (1, 0)
             }
             call::STACK if a0 == 0 => {
-                let mut page = crate::page::Page::default();
-                page.set_region(a1, a2, a3, a4);
-                self.shell_frame = page.region();
+                self.shell_frame = clamp_region(a1, a2, a3, a4, self.screen_w, self.screen_h);
                 (1, 0)
             }
             call::STACK => match slot(a0).filter(|&i| self.slots[i].state != state::NONE) {
                 None => (0, 0),
                 Some(i) => {
-                    let mut page = crate::page::Page::default();
-                    page.set_region(a1, a2, a3, a4);
-                    self.slots[i].frame = page.region();
+                    self.slots[i].frame = clamp_region(a1, a2, a3, a4, self.screen_w, self.screen_h);
                     self.stack.raise(a0 as u8);
                     (1, 0)
                 }

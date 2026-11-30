@@ -271,6 +271,18 @@ pub extern "C" fn tw_tz_offset(secs: i32) {
     with(|s| s.tz_offset_secs = secs);
 }
 
+/// Logical screen width/height granted to the top-level machine (default 640×480,
+/// up to 1024×768 when requested via `--hint screen=<W>x<H>`).
+#[unsafe(no_mangle)]
+pub extern "C" fn tw_screen_w() -> u32 {
+    with(|s| s.host.as_ref().map_or(terse_core::SCREEN_WIDTH as u32, |h| h.system.shell().screen_size().0 as u32))
+}
+
+#[unsafe(no_mangle)]
+pub extern "C" fn tw_screen_h() -> u32 {
+    with(|s| s.host.as_ref().map_or(terse_core::SCREEN_HEIGHT as u32, |h| h.system.shell().screen_size().1 as u32))
+}
+
 /// Runs the next frame at `unix_time` (seconds). Returns 1 while the
 /// system runs, 0 once it has stopped.
 #[unsafe(no_mangle)]

@@ -37,9 +37,9 @@ pub fn set_enabled(on: bool) {
     FLAGS.store(if on { FLAG_FILL | FLAG_SHADE | FLAG_SHADOWS } else { 0 }, Ordering::Relaxed);
 }
 
-fn eye_point(eye: (f32, f32)) -> (f64, f64) {
+fn eye_point(eye: (f32, f32), screen: (f64, f64)) -> (f64, f64) {
     let m = MAX_EYE_OFFSET;
-    (EYE_X + eye.0.clamp(-m, m) as f64, EYE_Y + eye.1.clamp(-m, m) as f64)
+    (screen.0 * 0.5 + eye.0.clamp(-m, m) as f64, screen.1 * 0.5 + eye.1.clamp(-m, m) as f64)
 }
 
 #[inline]
@@ -317,6 +317,10 @@ fn depth_cue(z: f64) -> f64 {
 }
 
 pub fn emit_filled_faces(list: &[u8], eye: (f32, f32), view: &Transform, out: &mut Vec<Primitive>) {
+    emit_filled_faces_in(list, eye, (640.0, 480.0), view, out);
+}
+
+pub fn emit_filled_faces_in(list: &[u8], eye: (f32, f32), screen: (f64, f64), view: &Transform, out: &mut Vec<Primitive>) {
     let f = FLAGS.load(Ordering::Relaxed);
     if f & FLAG_FILL == 0 || list.is_empty() {
         return;
@@ -324,7 +328,7 @@ pub fn emit_filled_faces(list: &[u8], eye: (f32, f32), view: &Transform, out: &m
     let shade = f & FLAG_SHADE != 0;
     let shadows = f & FLAG_SHADOWS != 0;
 
-    let eye_xy = eye_point(eye);
+    let eye_xy = eye_point(eye, screen);
     let eye3 = [eye_xy.0, eye_xy.1, -EYE_DISTANCE];
     let moved = *view != Transform::IDENTITY;
 

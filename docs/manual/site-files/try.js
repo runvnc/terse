@@ -517,6 +517,8 @@
 
     const ctx = canvas.getContext("2d");
     const screens = new Map(); // key -> {ops, phosphor, persistence, canvas, ctx, dirty}
+    const SW = wasm.tw_screen_w ? wasm.tw_screen_w() : 640;
+    const SH = wasm.tw_screen_h ? wasm.tw_screen_h() : 480;
     let trails = true;
     let view = { x: 0, y: 0, w: 1, h: 1, s: 1 };
 
@@ -525,14 +527,14 @@
       const r = canvas.getBoundingClientRect();
       const W = Math.max(1, Math.round(r.width * dpr)), H = Math.max(1, Math.round(r.height * dpr));
       if (canvas.width !== W || canvas.height !== H) { canvas.width = W; canvas.height = H; }
-      const s = Math.min(W / 640, H / 480);
-      const w = Math.floor(640 * s), h = Math.floor(480 * s);
-      view = { x: Math.floor((W - w) / 2), y: Math.floor((H - h) / 2), w, h, s: w / 640, dpr };
+      const s = Math.min(W / SW, H / SH);
+      const w = Math.floor(SW * s), h = Math.floor(SH * s);
+      view = { x: Math.floor((W - w) / 2), y: Math.floor((H - h) / 2), w, h, s: w / SW, dpr };
     }
 
     // The canvas of a screen's 2D layers at w x h pixels, drawn again if
     // needed (the afterglow fades it); whether it was.
-    function layersImage(sc, w, h) {
+    function layersImage(sc, w, h, sw, sh) {
       if (!sc.lc) { sc.lc = document.createElement("canvas"); sc.lctx = sc.lc.getContext("2d"); }
       if (sc.lc.width !== w || sc.lc.height !== h) { sc.lc.width = w; sc.lc.height = h; sc.dirty = true; sc.fresh = true; }
       const scLook = paperLook || (TP() ? (sc.hintLook || 0) : 0);
@@ -546,9 +548,9 @@
         c.fillStyle = `rgba(0,0,0,${(1 - k).toFixed(3)})`;
       } else c.fillStyle = "#000";
       c.fillRect(0, 0, w, h);
-      c.setTransform(w / 640, 0, 0, h / 480, 0, 0);
+      c.setTransform(w / sw, 0, 0, h / sh, 0, 0);
       c.save();
-      c.beginPath(); c.rect(0, 0, 640, 480); c.clip();
+      c.beginPath(); c.rect(0, 0, sw, sh); c.clip();
       textSink = sc.text = scLook ? [] : null;
       play(c, sc.ops, 0, sc.phosphor, scLook);
       textSink = null;
@@ -564,12 +566,13 @@
     function screenImage(key, w, h) {
       const sc = screens.get(key);
       if (!sc) return null;
+      const sw = key === 0 ? SW : 640, sh = key === 0 ? SH : 480;
       w = Math.max(1, Math.round(w)); h = Math.max(1, Math.round(h));
       const scLook = paperLook || (TP() ? (sc.hintLook || 0) : 0);
-      let redrawn = layersImage(sc, w, h);
+      let redrawn = layersImage(sc, w, h, sw, sh);
       let raw = sc.lc;
       if (sc.block) {
-        const b = sc.block, s = w / 640;
+        const b = sc.block, s = w / sw;
         if (!sc.cc) { sc.cc = document.createElement("canvas"); sc.cctx = sc.cc.getContext("2d"); }
         if (sc.cc.width !== w || sc.cc.height !== h) { sc.cc.width = w; sc.cc.height = h; redrawn = true; sc.gc = null; }
         const glass = (c) => {
@@ -577,12 +580,12 @@
           c.drawImage(sc.lc, 0, 0);
           c.fillStyle = "#000";
           for (const [x, y, rw, rh] of b.rects) {
-            const x0 = Math.round(x * s), y0 = Math.round(y * h / 480);
-            c.fillRect(x0, y0, Math.round((x + rw) * s) - x0, Math.round((y + rh) * h / 480) - y0);
+            const x0 = Math.round(x * s), y0 = Math.round(y * h / sh);
+            c.fillRect(x0, y0, Math.round((x + rw) * s) - x0, Math.round((y + rh) * h / sh) - y0);
           }
-          c.setTransform(s, 0, 0, h / 480, 0, 0);
+          c.setTransform(s, 0, 0, h / sh, 0, 0);
           c.save();
-          c.beginPath(); c.rect(0, 0, 640, 480); c.clip();
+          c.beginPath(); c.rect(0, 0, sw, sh); c.clip();
           c.imageSmoothingQuality = "low";
           for (const at of b.surfaces) surface(c, sc.lc, b.ops, at, s);
           c.restore();
@@ -603,9 +606,9 @@
           }
           sc.glassChanged = changed;
           sc.glassDirty = false;
-          c.setTransform(s, 0, 0, h / 480, 0, 0);
+          c.setTransform(s, 0, 0, h / sh, 0, 0);
           c.save();
-          c.beginPath(); c.rect(0, 0, 640, 480); c.clip();
+          c.beginPath(); c.rect(0, 0, sw, sh); c.clip();
           play(c, b.ops, b.lines, sc.phosphor, scLook);
           c.restore();
           sc.blockDirty = false;
@@ -838,8 +841,8 @@
     });
     const unitPos = (e) => {
       const r = canvas.getBoundingClientRect(), d = view.dpr;
-      const x = ((e.clientX - r.left) * d - view.x) * 640 / view.w, y = ((e.clientY - r.top) * d - view.y) * 480 / view.h;
-      return [Math.max(0, Math.min(639, Math.floor(x))), Math.max(0, Math.min(479, Math.floor(y)))];
+      const x = ((e.clientX - r.left) * d - view.x) * SW / view.w, y = ((e.clientY - r.top) * d - view.y) * SH / view.h;
+      return [Math.max(0, Math.min(SW - 1, Math.floor(x))), Math.max(0, Math.min(SH - 1, Math.floor(y)))];
     };
     const buttons = (b) => (b & 1) | (b & 2) | ((b & 4) ? 4 : 0); // DOM: 1 primary, 2 secondary, 4 middle
     canvas.addEventListener("pointermove", (e) => { const [x, y] = unitPos(e); wasm.tw_pointer(x, y); });

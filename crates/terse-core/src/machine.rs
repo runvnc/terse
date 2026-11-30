@@ -87,6 +87,7 @@ pub mod call {
     pub const ARGUMENT: u32 = 0x108;
     pub const DEVICE: u32 = 0x109;
     pub const COPY: u32 = 0x10A;
+    pub const SCREEN_SIZE: u32 = 0x10B;
 
     pub const TERM_WRITE: u32 = 0x200;
     pub const TERM_COMMAND: u32 = 0x201;
@@ -256,6 +257,9 @@ pub struct Machine<D: Devices = InProcess> {
     /// The text the last accepted `copy` offered the clipboard, for the
     /// host to take after the frame. Not machine state.
     copied: Option<Vec<u8>>,
+    /// Logical screen size granted by the host (default/min 640×480, up to 1024×768).
+    screen_w: u16,
+    screen_h: u16,
 }
 
 /// The copy keys (SPEC §system `copy`): C, X or Insert with Control held
@@ -279,9 +283,18 @@ impl Machine {
     /// image and grants only devices this implementation supports
     /// ([`Image::check_grants`]).
     pub fn with_grants(image: &Image, grants: Grants) -> Self {
+        Machine::with_screen(image, grants, (crate::SCREEN_WIDTH, crate::SCREEN_HEIGHT))
+    }
+
+    /// Like [`Machine::with_grants`], granting a logical screen of `screen` (`(w, h)`,
+    /// at least 640×480 and at most 1024×768, multiples of 8×16).
+    pub fn with_screen(image: &Image, grants: Grants, screen: (u16, u16)) -> Self {
         let memory = Memory::Owned { rom: image.rom.clone(), ram: vec![0; image.ram_pages as usize * 8192] };
-        let devices = InProcess::new(&image.device_set(&grants));
-        Machine::with_devices(image, grants, memory, devices)
+        let devices = InProcess::with_screen(&image.device_set(&grants), screen.0, screen.1);
+        let mut m = Machine::with_devices(image, grants, memory, devices);
+        m.screen_w = screen.0;
+        m.screen_h = screen.1;
+        m
     }
 
     /// The machine at reset as the shell (SPEC §machines.shell): device 8 is granted
@@ -392,6 +405,7 @@ impl<D: Devices> Machine<D> {
         let ram_end = RAM_BASE + image.ram_pages as u32 * 8192;
         let has = image.device_set(&grants);
         let experimental = image.devices.iter().filter(|d| d.experimental() && has.has(d.slot)).map(|d| (d.slot, d.version)).collect();
+        let (screen_w, screen_h) = (crate::SCREEN_WIDTH, crate::SCREEN_HEIGHT);
         Machine {
             cpu: Cpu::new(ROM_BASE, ram_end),
             code: Code::new(&image.rom),
@@ -414,14 +428,21 @@ impl<D: Devices> Machine<D> {
             read_buttons: 0,
             copied: None,
             argument: None,
+            screen_w,
+            screen_h,
         }
+    }
+
+    /// Logical screen size granted to this machine (`(640, 480)` by default).
+    pub fn screen_size(&self) -> (u16, u16) {
+        (self.screen_w, self.screen_h)
     }
 
     /// Grants device 8 (SPEC §machines.shell) if the image lists it: the machine is
     /// a shell; `builtins` are the IDs `builtin` returns.
     pub fn grant_machines(&mut self, builtins: Vec<[u8; 32]>) {
         if self.has.has(crate::machines::SLOT) {
-            self.machines = Some(Machines::new(builtins));
+            self.machines = Some(Machines::with_screen(builtins, self.screen_w, self.screen_h));
         }
     }
 
@@ -739,6 +760,7 @@ impl<D: Devices> Machine<D> {
                         0
                     }
                 },
+                call::SCREEN_SIZE => ((self.screen_w as u32) << 16) | (self.screen_h as u32),
                 call::ARGUMENT => match ram_range(ram.len(), a0, 32) {
                     None => ERR_BUFFER,
                     Some(at) => match &self.argument {

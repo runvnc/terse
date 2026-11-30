@@ -96,6 +96,18 @@ pub fn build_rom(sources: &[PathBuf], with_lib: bool) -> Vec<u8> {
 /// entry: slot, version byte, whose top bit marks an optional device).
 /// Skipped without the tools.
 pub fn check_up_to_date(image: &[u8], sources: &[&str], with_lib: bool, title: &str, ram_pages: u8, devices: &[(u8, u8)]) {
+    check_up_to_date_with_hints(image, sources, with_lib, title, ram_pages, devices, &[]);
+}
+
+pub fn check_up_to_date_with_hints(
+    image: &[u8],
+    sources: &[&str],
+    with_lib: bool,
+    title: &str,
+    ram_pages: u8,
+    devices: &[(u8, u8)],
+    hints: &[(&str, &str)],
+) {
     let image = Image::parse(image).unwrap();
     assert_eq!(image.title, title.as_bytes());
     assert_eq!(image.ram_pages, ram_pages, "{title}: RAM pages");
@@ -105,7 +117,11 @@ pub fn check_up_to_date(image: &[u8], sources: &[&str], with_lib: bool, title: &
         return;
     }
     let srcs: Vec<PathBuf> = sources.iter().map(|s| programs().join(s)).collect();
-    let rom = build_rom(&srcs, with_lib);
+    let mut rom = build_rom(&srcs, with_lib);
+    if !hints.is_empty() {
+        let h: Vec<(String, String)> = hints.iter().map(|(k, v)| ((*k).into(), (*v).into())).collect();
+        rom.extend_from_slice(&terse_core::image::look_hints_table(&h));
+    }
     assert!(rom == image.rom, "programs/{title}/{title}.terse is out of date: run programs/{title}/build.sh");
 }
 

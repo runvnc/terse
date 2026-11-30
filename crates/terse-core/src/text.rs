@@ -142,11 +142,12 @@ pub const PLACEHOLDER_CODE: u16 = CONTINUATION;
 /// §terminal.cells); without it every cell is drawn on its own, with the
 /// basic repertoire and the placeholder (SPEC §terminal.text).
 pub fn draw_cells(t: &Terminal, mut slot: impl FnMut(u16, bool) -> u32) -> Vec<(u32, u8, u8)> {
-    let mut out = vec![(0, 0, 0); COLS * ROWS];
+    let (cols, rows) = (t.cols(), t.rows());
+    let mut out = vec![(0, 0, 0); cols * rows];
     let full = t.full_text();
-    for row in 0..ROWS {
+    for row in 0..rows {
         let mut col = 0;
-        while col < COLS {
+        while col < cols {
             let cell = t.cell(col, row);
             if !full {
                 let s = match basic(cell.ch) {
@@ -154,15 +155,15 @@ pub fn draw_cells(t: &Terminal, mut slot: impl FnMut(u16, bool) -> u32) -> Vec<(
                     Basic::Blank => 0,
                     Basic::Placeholder => slot(PLACEHOLDER_CODE, false),
                 };
-                out[row * COLS + col] = (s, cell.fg, cell.bg);
+                out[row * cols + col] = (s, cell.fg, cell.bg);
                 col += 1;
                 continue;
             }
-            let wide = cell.ch != CONTINUATION && col + 1 < COLS && t.cell(col + 1, row).ch == CONTINUATION;
+            let wide = cell.ch != CONTINUATION && col + 1 < cols && t.cell(col + 1, row).ch == CONTINUATION;
             let s = if cell.ch == CONTINUATION { 0 } else { slot(cell.ch, wide) };
             for half in 0..1 + wide as usize {
                 let c = t.cell(col + half, row);
-                out[row * COLS + col + half] = (if s == 0 { 0 } else { s + half as u32 }, c.fg, c.bg);
+                out[row * cols + col + half] = (if s == 0 { 0 } else { s + half as u32 }, c.fg, c.bg);
             }
             col += 1 + wide as usize;
         }

@@ -149,6 +149,16 @@ impl System {
         let shell = if shell { Machine::new_shell(image, builtins) } else { Machine::new(image) };
         System::with_machine(shell)
     }
+
+    /// Like [`System::new`], granting the shell (or single machine) a logical
+    /// screen of `screen` (`(w, h)`).
+    pub fn new_with_screen(image: &Image, shell: bool, builtins: Vec<[u8; 32]>, screen: (u16, u16)) -> Self {
+        let mut m = Machine::with_screen(image, image.all_grants(), screen);
+        if shell {
+            m.grant_machines(builtins);
+        }
+        System::with_machine(m)
+    }
 }
 
 impl<D: Devices> System<D> {

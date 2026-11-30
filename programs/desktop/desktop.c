@@ -71,16 +71,17 @@
 #define MAX_NAMES 16
 #define MAX_ITEMS 24 /* in a menu or drawer */
 
-/* Geometry, in screen units. */
-#define PANEL_Y 410      /* the front panel: from here to the bottom */
-#define DESK_B 408       /* windows and icons stay above this */
+/* Geometry, in screen units (adapts dynamically to terse_screen_size():
+ * 640x480 minimum/default, or 1024x768 when granted by the host). */
+static int16_t SW = 640, SH = 480;
+static int16_t SCOLS = 80, SROWS = 30;
+static int16_t PANEL_Y = 410, DESK_B = 408, PANEL_X0 = 0, PANEL_ROW_V = 25;
+static int16_t MAX_PW = 492, DEF_PW = 320;
 #define BRD 4            /* a window's border */
 #define BEV 2            /* the bevel of a border */
 #define TB 20            /* its title bar */
 #define BTN 18           /* a title bar button */
 #define MIN_PW 160       /* the smallest picture (4:3) */
-#define MAX_PW 492       /* a maximised window's picture */
-#define DEF_PW 320
 #define IW 72            /* an icon */
 #define IH 70
 #define WORKSPACES 4
@@ -322,8 +323,8 @@ static void clamp_window(uint8_t h)
     w->pw &= ~3;
     int16_t fw = w->pw + 2 * BRD, fh = ph_of(w->pw) + TB + 2 * BRD;
     /* Wholly on the screen: a picture cut at its edge would be scaled. */
-    if (w->x > 640 - fw)
-        w->x = 640 - fw;
+    if (w->x > SW - fw)
+        w->x = SW - fw;
     if (w->x < 0)
         w->x = 0;
     w->y = snap_y(w->y);
@@ -373,7 +374,7 @@ static void new_window(uint8_t h)
     w->pw = DEF_PW;
     w->x = 24 + 36 * k;
     w->y = 10 + 32 * k;
-    w->ix = 640 - (IW + 8) * (1 + (h - 1) / 5);
+    w->ix = SW - (IW + 8) * (1 + (h - 1) / 5);
     w->iy = 10 + 80 * ((h - 1) % 5);
     w->known = 1;
     clamp_window(h);
@@ -402,11 +403,11 @@ static void place_all(void)
         if (!has_picture(h))
             p.w = p.h = 0; /* loading, failed, halted: words in the frame */
         /* The frame clamped to the screen as device 8 clamps it. */
-        int16_t x0 = f.x < 0 ? 0 : f.x, x1 = f.x + f.w > 640 ? 640 : f.x + f.w;
+        int16_t x0 = f.x < 0 ? 0 : f.x, x1 = f.x + f.w > SW ? SW : f.x + f.w;
         int16_t px0 = p.x < 0 ? 0 : p.x;
         int16_t pw = p.x < 0 ? p.w + p.x : p.w;
-        if (px0 + pw > 640)
-            pw = 640 - px0;
+        if (px0 + pw > SW)
+            pw = SW - px0;
         /* A picture cut at the screen's edge would be scaled: none then. */
         if (pw != p.w)
             pw = 0;
@@ -422,9 +423,9 @@ static void place_all(void)
 
 /* --- Drawing: cells ------------------------------------------------------ */
 
-static uint32_t cells[80 * 30];
+static uint32_t cells[128 * 48];
 /* The top window's text, apart (draw_all): the cells under its frame. */
-static uint32_t top_cells[80 * 30];
+static uint32_t top_cells[128 * 48];
 /* Where the text is written: cells, or top_cells for the top window. */
 static uint32_t *tgt = cells;
 static uint32_t cell(uint16_t ch, uint8_t fg) { return ch | (uint32_t)fg << 16 | (uint32_t)C_BACK << 24; }
@@ -453,13 +454,13 @@ static void clear_cells(rect r)
     int16_t c0 = r.x / 8, c1 = (r.x + r.w + 7) / 8, r0 = r.y / 16, r1 = (r.y + r.h + 15) / 16;
     if (r.x < 0)
         c0 = 0;
-    if (c1 > 80)
-        c1 = 80;
-    if (r1 > 30)
-        r1 = 30;
+    if (c1 > SCOLS)
+        c1 = SCOLS;
+    if (r1 > SROWS)
+        r1 = SROWS;
     uint32_t blank = cell(' ', C_INK);
     for (int16_t y = r0 < 0 ? 0 : r0; y < r1; y++)
-        for (uint32_t *c = tgt + y * 80 + c0, *e = tgt + y * 80 + c1; c < e; c++)
+        for (uint32_t *c = tgt + y * SCOLS + c0, *e = tgt + y * SCOLS + c1; c < e; c++)
             *c = blank;
 }
 
@@ -469,16 +470,16 @@ static uint8_t text_at(int16_t col, int16_t row, int16_t end, const uint8_t *s, 
 {
     const uint8_t *p = s, *e = s + n;
     uint8_t k = 0;
-    if (row < 0 || row >= 30)
+    if (row < 0 || row >= SROWS)
         return 0;
-    if (end > 80)
-        end = 80;
+    if (end > SCOLS)
+        end = SCOLS;
     while (p < e && *p && col < end) {
         uint16_t c = utf8_next(&p);
         if (c >= 0x1100 && term_is_wide(c))
             c = '?';
         if (col >= 0)
-            tgt[row * 80 + col] = cell(c, fg);
+            tgt[row * SCOLS + col] = cell(c, fg);
         col++;
         k++;
     }
@@ -510,7 +511,7 @@ static void text_centred(int16_t x0, int16_t x1, int16_t row, const uint8_t *s, 
     int16_t room = c1 - c0, col = c0 + (k < (uint32_t)room ? (room - (int16_t)k) / 2 : 0);
     if (k > (uint32_t)room && room > 1) {
         text_at(col, row, c1 - 1, s, n, fg);
-        tgt[row * 80 + c1 - 1] = cell(0x2026, fg);
+        tgt[row * SCOLS + c1 - 1] = cell(0x2026, fg);
         return;
     }
     text_at(col, row, c1, s, n, fg);
@@ -526,8 +527,8 @@ static uint8_t v2buf[12000];
 static void p3s(int16_t out[3], int32_t x, int32_t y, int32_t z) /* x, y in sixteenths */
 {
     int32_t s = 960 * 16 + z;
-    out[0] = 320 * 16 + (x - 320 * 16) * s / (960 * 16);
-    out[1] = 240 * 16 + (y - 240 * 16) * s / (960 * 16);
+    out[0] = (SW * 8) + (x - (SW * 8)) * s / (960 * 16);
+    out[1] = (SH * 8) + (y - (SH * 8)) * s / (960 * 16);
     out[2] = z;
 }
 static void p3(int16_t out[3], int32_t x, int32_t y, int32_t z) { p3s(out, x * 16, y * 16, z); }
@@ -655,20 +656,20 @@ static const char *const ws_name[WORKSPACES] = { "One", "Two", "Three", "Four" }
 
 static rect launcher_rect(uint8_t i)
 {
-    rect r = { launcher_x[i], 424, 44, 50 };
+    rect r = { (int16_t)(PANEL_X0 + launcher_x[i]), (int16_t)(PANEL_Y + 14), 44, 50 };
     return r;
 }
 static rect tab_rect(uint8_t d)
 {
-    rect r = { launcher_x[drawer_at[d]] + 4, 412, 36, 10 };
+    rect r = { (int16_t)(PANEL_X0 + launcher_x[drawer_at[d]] + 4), (int16_t)(PANEL_Y + 2), 36, 10 };
     return r;
 }
 static rect ws_rect(uint8_t i)
 {
-    rect r = { (int16_t)(244 + 80 * (i & 1)), (int16_t)(i < 2 ? 414 : 446), 76, 26 };
+    rect r = { (int16_t)(PANEL_X0 + 244 + 80 * (i & 1)), (int16_t)(PANEL_Y + (i < 2 ? 4 : 36)), 76, 26 };
     return r;
 }
-static const rect clock_r = { 6, 418, 44, 56 }, date_r = { 52, 418, 44, 56 }, panel_r = { 0, PANEL_Y, 640, 70 };
+static rect clock_r = { 6, 418, 44, 56 }, date_r = { 52, 418, 44, 56 }, panel_r = { 0, 410, 640, 70 };
 
 static uint8_t pressed_launcher = 0xFF;
 
@@ -733,7 +734,7 @@ static void ic_setup(int32_t x, int32_t y, int32_t k, int16_t floor)
 {
     int32_t s = 960 * 16 + floor;
     /* Made for a cache: relative to the point a copy is moved to. */
-    int32_t c = ic_local ? 0 : 320 * 16, d = ic_local ? 0 : 240 * 16;
+    int32_t c = ic_local ? 0 : SW * 8, d = ic_local ? 0 : SH * 8;
     ic_x = c + (x - c) * s / (960 * 16);
     ic_y = d + (y - d) * s / (960 * 16);
     ic_k = k * 32 * s / (960 * 16);
@@ -1670,9 +1671,9 @@ static void panel_text(void)
     int32_t yoe = (doe - doe / 1460 + doe / 36524 - doe / 146096) / 365;
     int32_t doy = doe - (365 * yoe + yoe / 4 - yoe / 100);
     int32_t mp = (5 * doy + 2) / 153, d = doy - (153 * mp + 2) / 5 + 1, mo = mp < 10 ? mp + 3 : mp - 9;
-    str_at(date_r.x / 8 + 1, 27, 80, months[mo - 1], C_INK);
+    str_at(date_r.x / 8 + 1, SROWS - 3, SCOLS, months[mo - 1], C_INK);
     char dd[3] = { (char)('0' + d / 10), (char)('0' + d % 10), 0 };
-    str_at(date_r.x / 8 + 2, 28, 80, d < 10 ? dd + 1 : dd, C_INK);
+    str_at(date_r.x / 8 + 2, SROWS - 2, SCOLS, d < 10 ? dd + 1 : dd, C_INK);
     for (uint8_t i = 0; i < WORKSPACES; i++) {
         rect r = ws_rect(i);
         text_centred(r.x, r.x + r.w, (r.y + 2) / 16, (const uint8_t *)ws_name[i], slen(ws_name[i]), C_INK);
@@ -1959,11 +1960,11 @@ static void layout_popup(int16_t x, int16_t bottom_row, int16_t top_row_hint, ui
     int16_t row0 = bottom_row >= 0 ? bottom_row - rows + 1 : top_row_hint;
     if (row0 < 1)
         row0 = 1;
-    if (row0 + rows > 25)
-        row0 = 25 - rows;
+    if (row0 + rows > PANEL_ROW_V)
+        row0 = PANEL_ROW_V - rows;
     int16_t w = cols * 8 + 24;
-    if (x + w > 636)
-        x = 636 - w;
+    if (x + w > SW - 4)
+        x = SW - 4 - w;
     if (x < 4)
         x = 4;
     pop_x = x;
@@ -2153,7 +2154,7 @@ static void popup_text(void)
         uint8_t col = pop == POP_DRAWER ? c0 + 2 : c0; /* after the item's picture */
         /* The current palette and backdrop are marked. */
         if ((item_act[i] == A_PALETTE && item_arg[i] == pal) || (item_act[i] == A_BACKDROP && item_arg[i] == backdrop))
-            cells[pop_row_of(i) * 80 + c0 - 1] = cell(full_text ? 0x2713 : '*', fg);
+            cells[pop_row_of(i) * SCOLS + c0 - 1] = cell(full_text ? 0x2713 : '*', fg);
         text_at(col, pop_row_of(i), c1, item_text[i], item_len[i], fg);
     }
 }
@@ -2172,32 +2173,32 @@ static void draw_backdrop(void)
     switch (backdrop) {
     case 1: /* dots */
         for (int16_t y = 8; y < PANEL_Y; y += 16)
-            for (int16_t x = (y & 16) ? 12 : 0; x < 640; x += 24) {
+            for (int16_t x = (y & 16) ? 12 : 0; x < SW; x += 24) {
                 vec_move(x * 16, y * 16);
                 vec_line(x * 16 + 16, y * 16);
             }
         break;
     case 2: /* diagonal lines */
-        for (int16_t k = -PANEL_Y; k < 640; k += 24) {
+        for (int16_t k = -PANEL_Y; k < SW; k += 24) {
             vec_move(k * 16, PANEL_Y * 16);
             vec_line((k + PANEL_Y) * 16, 0);
         }
         break;
     case 3: /* a grid */
-        for (int16_t x = 0; x < 640; x += 32) {
+        for (int16_t x = 0; x < SW; x += 32) {
             vec_move(x * 16, 0);
             vec_line(x * 16, PANEL_Y * 16);
         }
         for (int16_t y = 0; y < PANEL_Y; y += 32) {
             vec_move(0, y * 16);
-            vec_line(640 * 16, y * 16);
+            vec_line(SW * 16, y * 16);
         }
         break;
     case 4: /* bricks */
         for (int16_t y = 0; y < PANEL_Y; y += 16) {
             vec_move(0, y * 16);
-            vec_line(640 * 16, y * 16);
-            for (int16_t x = (y & 16) ? 16 : 0; x < 640; x += 32) {
+            vec_line(SW * 16, y * 16);
+            for (int16_t x = (y & 16) ? 16 : 0; x < SW; x += 32) {
                 vec_move(x * 16, y * 16);
                 vec_line(x * 16, (y + 16) * 16);
             }
@@ -2237,19 +2238,19 @@ static void top_text(uint8_t h)
     window_text(h);
     tgt = cells;
     int16_t c0 = f.x < 0 ? 0 : f.x / 8, c1 = (f.x + f.w + 7) / 8, r0 = f.y < 0 ? 0 : f.y / 16, r1 = (f.y + f.h + 15) / 16;
-    if (c1 > 80)
-        c1 = 80;
-    if (r1 > PANEL_ROW)
-        r1 = PANEL_ROW;
+    if (c1 > SCOLS)
+        c1 = SCOLS;
+    if (r1 > PANEL_ROW_V)
+        r1 = PANEL_ROW_V;
     for (int16_t y = r0; y < r1 && c1 > c0; y++)
-        term_cells_write(y * 80 + c0, top_cells + y * 80 + c0, c1 - c0);
+        term_cells_write(y * SCOLS + c0, top_cells + y * SCOLS + c0, c1 - c0);
 }
 
 static void draw_all(void)
 {
     uint32_t key = pal | (uint32_t)pressed_launcher << 8 | (terse_time() / 60 % 60) << 24;
     uint8_t panel = key != panel_key;
-    uint16_t rows = panel ? 30 : PANEL_ROW;
+    uint16_t rows = panel ? (uint16_t)SROWS : (uint16_t)PANEL_ROW_V;
     uint8_t top = pop ? 0 : top_here();
     if (only_top && !panel && top && top == base_top) {
         v3_begin(v3buf, sizeof v3buf - 1);
@@ -2262,7 +2263,7 @@ static void draw_all(void)
         v3_limit++;
         v3_end();
         v3_submit_list(v3buf);
-        term_cells_write(0, cells, PANEL_ROW * 80);
+        term_cells_write(0, cells, PANEL_ROW_V * SCOLS);
         top_text(top);
         draw_dirty = only_top = 0;
         return;
@@ -2270,7 +2271,7 @@ static void draw_all(void)
     only_top = 0;
     base_top = 0;
     uint32_t blank = cell(' ', C_INK);
-    for (uint32_t *c = cells, *e = cells + rows * 80; c < e; c += 4) {
+    for (uint32_t *c = cells, *e = cells + rows * SCOLS; c < e; c += 4) {
         c[0] = blank;
         c[1] = blank;
         c[2] = blank;
@@ -2319,7 +2320,7 @@ static void draw_all(void)
     v3_limit++;
     v3_end();
     v3_submit_list(v3buf);
-    term_cells_write(0, cells, rows * 80);
+    term_cells_write(0, cells, rows * SCOLS);
     if (top)
         top_text(top);
     draw_dirty = 0;
@@ -2389,7 +2390,7 @@ static void maximise(uint8_t h)
         w->spw = w->pw;
         w->pw = MAX_PW;
         /* Left of the icons' column, which it would cover. */
-        w->x = 640 - (IW + 8) - (MAX_PW + 2 * BRD) - 4;
+        w->x = SW - (IW + 8) - (MAX_PW + 2 * BRD) - 4;
         w->y = 10;
         w->max = 1;
     }
@@ -3026,7 +3027,7 @@ static void drawer(uint8_t d)
     close_popup();
     drawer_items(d);
     rect t = tab_rect(d);
-    layout_popup(t.x - 16, 25, 0, 24);
+    layout_popup(t.x - 16, PANEL_ROW_V, 0, 24);
     open_popup(POP_DRAWER);
 }
 
@@ -3859,8 +3860,8 @@ static void drag_to(int16_t x, int16_t y)
         int16_t nx = x - drag_dx, ny = ((y - drag_dy - 10 + 8) / 16) * 16 + 10;
         if (nx < 0)
             nx = 0;
-        if (nx > 640 - IW)
-            nx = 640 - IW;
+        if (nx > SW - IW)
+            nx = SW - IW;
         if (ny < 10)
             ny = 10;
         if (ny > DESK_B - IH)
@@ -4212,7 +4213,7 @@ static void show_message(void)
     pop_title = 0;
     item(A_NONE, 0, bmsg, bmsg_n);
     uint8_t cols = bmsg_n > 60 ? 60 : bmsg_n;
-    layout_popup(320 - cols * 4 - 12, -1, 1, cols);
+    layout_popup(SW / 2 - cols * 4 - 12, -1, 1, cols);
     pop = POP_MENU;
     popup_on = 1;
     pop_for = 0xFF; /* a message: in ink */
@@ -4222,6 +4223,25 @@ static void show_message(void)
 
 int main(void)
 {
+    uint32_t ss = terse_screen_size();
+    SW = (int16_t)(ss >> 16);
+    SH = (int16_t)(ss & 0xFFFF);
+    if (SW < 640 || SW > 1024) SW = 640;
+    if (SH < 480 || SH > 768) SH = 480;
+    SCOLS = SW / 8;
+    SROWS = SH / 16;
+    PANEL_Y = SH - 70;
+    DESK_B = SH - 72;
+    PANEL_X0 = (SW - 640) / 2;
+    PANEL_ROW_V = SROWS - 5;
+    DEF_PW = SW >= 960 ? 480 : 320;
+    MAX_PW = (int16_t)(((DESK_B - 10 - TB - 2 * BRD) * 4 / 3) & ~3);
+    int16_t max_w = (int16_t)((SW - (IW + 8) - 2 * BRD - 8) & ~3);
+    if (MAX_PW > max_w)
+        MAX_PW = max_w;
+    clock_r = (rect){ (int16_t)(PANEL_X0 + 6), (int16_t)(PANEL_Y + 8), 44, 56 };
+    date_r = (rect){ (int16_t)(PANEL_X0 + 52), (int16_t)(PANEL_Y + 8), 44, 56 };
+    panel_r = (rect){ 0, PANEL_Y, SW, 70 };
     full_text = terse_has_full_text();
     term_cmd(TERM_CURSOR_OFF);
     vec_style(VEC_STYLE_CLEAN);

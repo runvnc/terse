@@ -88,17 +88,19 @@ impl Utf8Decoder {
 
 #[derive(Clone, Debug)]
 pub struct Terminal {
-    /// The rows as stored: stored row `(top + r) % ROWS` is row `r`.
+    cols: usize,
+    rows: usize,
+    /// The rows as stored: stored row `(top + r) % rows` is row `r`.
     cells: Vec<u8>,
     top: usize,
     /// Per stored row: the cell every cell of it holds, if it was blanked
     /// and not written since (its bytes in `cells` are then stale).
-    blank: [Option<[u8; CELL_BYTES]>; ROWS],
+    blank: Vec<Option<[u8; CELL_BYTES]>>,
     /// Clears so far, and the cell the last one blanked every row with: a
     /// stored row whose `stamp` is below `clears` holds `clear_cell`.
     clears: u64,
     clear_cell: [u8; CELL_BYTES],
-    stamp: [u64; ROWS],
+    stamp: Vec<u64>,
     col: u8,
     row: u8,
     fg: u8,
@@ -121,32 +123,15 @@ pub struct Terminal {
 
 impl Default for Terminal {
     fn default() -> Self {
-        // SPEC §terminal.reset
-        let mut t = Terminal {
-            cells: vec![0; CELL_MEMORY],
-            top: 0,
-            blank: [None; ROWS],
-            clears: 0,
-            clear_cell: [0; CELL_BYTES],
-            stamp: [0; ROWS],
-            col: 0,
-            row: 0,
-            fg: 7,
-            bg: 0,
-            cursor_visible: true,
-            pending_wrap: false,
-            palette: xterm_palette(),
-            decoder: Utf8Decoder::default(),
-            full_text: true,
-            used: false,
-        };
-        t.fill_rows(0..ROWS);
-        t
+        Terminal::with_size(COLS, ROWS, true)
     }
 }
 
 impl PartialEq for Terminal {
     fn eq(&self, other: &Self) -> bool {
+        if self.cols != other.cols || self.rows != other.rows {
+            return false;
+        }
         let (mut a, mut b) = (Vec::new(), Vec::new());
         self.write_state(&mut a);
         other.write_state(&mut b);
@@ -156,13 +141,55 @@ impl PartialEq for Terminal {
 
 impl Eq for Terminal {}
 
-const ROW_BYTES: usize = COLS * CELL_BYTES;
-
 impl Terminal {
+    /// A terminal of `cols × rows` cells at reset.
+    pub fn with_size(cols: usize, rows: usize, full_text: bool) -> Self {
+        let mut t = Terminal {
+            cols,
+            rows,
+            cells: vec![0; cols * rows * CELL_BYTES],
+            top: 0,
+            blank: vec![None; rows],
+            clears: 0,
+            clear_cell: [0; CELL_BYTES],
+            stamp: vec![0; rows],
+            col: 0,
+            row: 0,
+            fg: 7,
+            bg: 0,
+            cursor_visible: true,
+            pending_wrap: false,
+            palette: xterm_palette(),
+            decoder: Utf8Decoder::default(),
+            full_text,
+            used: false,
+        };
+        t.fill_rows(0..rows);
+        t
+    }
+
     /// A terminal at reset, of a machine that has full text or not (SPEC
     /// §terminal.text).
     pub fn with_full_text(full_text: bool) -> Self {
-        Terminal { full_text, ..Terminal::default() }
+        Terminal::with_size(COLS, ROWS, full_text)
+    }
+
+    pub fn cols(&self) -> usize {
+        self.cols
+    }
+
+    pub fn rows(&self) -> usize {
+        self.rows
+    }
+
+    #[inline(always)]
+    fn row_bytes_len(&self) -> usize {
+        self.cols * CELL_BYTES
+    }
+
+    #[inline(always)]
+    fn cell_memory_len(&self) -> usize {
+        self.cols * self.rows * CELL_BYTES
     }
 
     /// Whether the cells are drawn with full text; without it, with the
@@ -179,7 +206,7 @@ impl Terminal {
     #[inline(always)]
     fn stored(&self, row: usize) -> usize {
         let p = self.top + row;
-        if p >= ROWS { p - ROWS } else { p }
+        if p >= self.rows { p - self.rows } else { p }
     }
 
     /// The cell all of stored row `p` holds, if it is blank.
@@ -191,9 +218,10 @@ impl Terminal {
     /// Row `row`'s bytes, or the one cell all of it holds.
     fn row_bytes(&self, row: usize) -> Result<&[u8], [u8; CELL_BYTES]> {
         let p = self.stored(row);
+        let rb = self.row_bytes_len();
         match self.blank_cell(p) {
             Some(c) => Err(c),
-            None => Ok(&self.cells[p * ROW_BYTES..(p + 1) * ROW_BYTES]),
+            None => Ok(&self.cells[p * rb..(p + 1) * rb]),
         }
     }
 
@@ -202,10 +230,11 @@ impl Terminal {
     #[inline(always)]
     fn row_mut(&mut self, row: usize) -> &mut [u8] {
         let p = self.stored(row);
+        let rb = self.row_bytes_len();
         let blank = self.blank_cell(p);
         self.blank[p] = None;
         self.stamp[p] = self.clears;
-        let r = &mut self.cells[p * ROW_BYTES..(p + 1) * ROW_BYTES];
+        let r = &mut self.cells[p * rb..(p + 1) * rb];
         if let Some(c) = blank {
             for cell in r.chunks_exact_mut(CELL_BYTES) {
                 cell.copy_from_slice(&c);
@@ -224,7 +253,7 @@ impl Terminal {
 
     /// The cell memory, 4 bytes per cell (SPEC §terminal.cells).
     pub fn cell_bytes(&self) -> Vec<u8> {
-        let mut out = vec![0; CELL_MEMORY];
+        let mut out = vec![0; self.cell_memory_len()];
         self.cells_read(0, &mut out);
         out
     }
@@ -251,7 +280,7 @@ impl Terminal {
     fn is_reset(&self) -> bool {
         let (mut a, mut b) = (Vec::new(), Vec::new());
         self.write_state(&mut a);
-        Terminal::default().write_state(&mut b);
+        Terminal::with_size(self.cols, self.rows, self.full_text).write_state(&mut b);
         a == b
     }
 
@@ -268,9 +297,9 @@ impl Terminal {
     /// takes two columns); a continuation code anywhere else shows as a space.
     pub fn text(&self) -> String {
         let mut out = String::new();
-        for row in 0..ROWS {
+        for row in 0..self.rows {
             let mut line = String::new();
-            for col in 0..COLS {
+            for col in 0..self.cols {
                 let ch = self.cell(col, row).ch;
                 if ch == CONTINUATION {
                     if !(col > 0 && self.is_pair(col - 1, row)) {
@@ -289,14 +318,14 @@ impl Terminal {
     /// Whether cells `col` and `col + 1` of `row` form a wide pair: a
     /// character followed by the continuation code.
     fn is_pair(&self, col: usize, row: usize) -> bool {
-        col + 1 < COLS && self.cell(col, row).ch != CONTINUATION && self.cell(col + 1, row).ch == CONTINUATION
+        col + 1 < self.cols && self.cell(col, row).ch != CONTINUATION && self.cell(col + 1, row).ch == CONTINUATION
     }
 
     /// Cells, cursor, colours, palette and the put-character decoder
     /// (STATE.md, terminal section).
     pub fn write_state(&self, out: &mut Vec<u8>) {
         let at = out.len();
-        out.resize(at + CELL_MEMORY, 0);
+        out.resize(at + self.cell_memory_len(), 0);
         self.cells_read(0, &mut out[at..]);
         out.extend_from_slice(&[self.col, self.row, self.fg, self.bg]);
         out.extend_from_slice(&[self.cursor_visible as u8, self.pending_wrap as u8]);
@@ -309,12 +338,13 @@ impl Terminal {
     /// incomplete sequence is decoded again from its bytes.
     pub fn restore(&mut self, r: &mut crate::snapshot::Reader) -> Result<(), crate::snapshot::RestoreError> {
         use crate::snapshot::bad;
-        self.cells.copy_from_slice(r.take(CELL_MEMORY)?);
+        let cm = self.cell_memory_len();
+        self.cells.copy_from_slice(r.take(cm)?);
         self.top = 0;
-        self.blank = [None; ROWS];
-        self.stamp = [self.clears; ROWS];
+        self.blank.fill(None);
+        self.stamp.fill(self.clears);
         let [col, row, fg, bg] = r.array()?;
-        if col as usize >= COLS || row as usize >= ROWS {
+        if col as usize >= self.cols || row as usize >= self.rows {
             return Err(bad("cursor"));
         }
         (self.col, self.row, self.fg, self.bg) = (col, row, fg, bg);
@@ -359,7 +389,7 @@ impl Terminal {
         // Printable ASCII with nothing pending: the common case.
         if (0x20..0x7F).contains(&b) && self.decoder.needed == 0 && !self.pending_wrap {
             let col = self.col as usize;
-            if col < COLS - 1 {
+            if col < self.cols - 1 {
                 let (fg, bg) = (self.fg, self.bg);
                 let r = self.row_mut(self.row as usize);
                 let i = col * CELL_BYTES;
@@ -384,8 +414,8 @@ impl Terminal {
     /// Moves the cursor, clamping to the grid (SPEC §terminal.calls); clears pending wrap.
     pub fn set_cursor(&mut self, col: u32, row: u32) {
         self.used = true;
-        self.col = col.min(COLS as u32 - 1) as u8;
-        self.row = row.min(ROWS as u32 - 1) as u8;
+        self.col = col.min(self.cols as u32 - 1) as u8;
+        self.row = row.min(self.rows as u32 - 1) as u8;
         self.pending_wrap = false;
     }
 
@@ -396,15 +426,16 @@ impl Terminal {
         self.bg = bg;
     }
 
-    /// Copies cells from cell `first` (0-2399) into `out` (4 bytes each,
+    /// Copies cells from cell `first` into `out` (4 bytes each,
     /// SPEC §terminal.cells), wrapping from the last cell to the first.
     pub fn cells_read(&self, first: usize, out: &mut [u8]) {
-        let mut at = first * CELL_BYTES % CELL_MEMORY;
+        let (cm, rb) = (self.cell_memory_len(), self.row_bytes_len());
+        let mut at = first * CELL_BYTES % cm;
         let mut done = 0;
         while done < out.len() {
             // To the end of the row at most.
-            let (row, off) = (at / ROW_BYTES, at % ROW_BYTES);
-            let n = (out.len() - done).min(ROW_BYTES - off);
+            let (row, off) = (at / rb, at % rb);
+            let n = (out.len() - done).min(rb - off);
             let dst = &mut out[done..done + n];
             match self.row_bytes(row) {
                 Ok(r) => dst.copy_from_slice(&r[off..off + n]),
@@ -420,7 +451,7 @@ impl Terminal {
                 }
             }
             done += n;
-            at = (at + n) % CELL_MEMORY;
+            at = (at + n) % cm;
         }
     }
 
@@ -428,14 +459,15 @@ impl Terminal {
     /// bytes are not checked (SPEC §terminal.calls).
     pub fn cells_write(&mut self, first: usize, data: &[u8]) {
         self.used = true;
-        let mut at = first * CELL_BYTES % CELL_MEMORY;
+        let (cm, rb) = (self.cell_memory_len(), self.row_bytes_len());
+        let mut at = first * CELL_BYTES % cm;
         let mut done = 0;
         while done < data.len() {
-            let (row, off) = (at / ROW_BYTES, at % ROW_BYTES);
-            let n = (data.len() - done).min(ROW_BYTES - off);
+            let (row, off) = (at / rb, at % rb);
+            let n = (data.len() - done).min(rb - off);
             self.row_mut(row)[off..off + n].copy_from_slice(&data[done..done + n]);
             done += n;
-            at = (at + n) % CELL_MEMORY;
+            at = (at + n) % cm;
         }
     }
 
@@ -455,7 +487,7 @@ impl Terminal {
             0x01 => self.clear(),
             0x02 => self.scroll_up(),
             0x03 => {
-                self.top = self.stored(ROWS - 1);
+                self.top = self.stored(self.rows - 1);
                 self.fill_rows(0..1);
                 1
             }
@@ -468,7 +500,7 @@ impl Terminal {
                     let i = (col - 1) * CELL_BYTES;
                     self.row_mut(row)[i..i + 2].copy_from_slice(&SPACE.to_le_bytes());
                 }
-                for c in col..COLS {
+                for c in col..self.cols {
                     self.set_cell(c, row, SPACE);
                 }
                 0
@@ -493,7 +525,7 @@ impl Terminal {
                 0
             }
             0x09 => {
-                self.col = ((self.col / 8 + 1) * 8).min(COLS as u8 - 1);
+                self.col = ((self.col / 8 + 1) * 8).min(self.cols as u8 - 1);
                 0
             }
             0x0A => {
@@ -517,12 +549,12 @@ impl Terminal {
 
     /// Prints one character (SPEC §terminal.put steps 1-4); returns the scrolls done.
     fn print(&mut self, ch: u16) -> u32 {
-        const LAST: usize = COLS - 1;
+        let last = self.cols - 1;
         let width = if is_wide(ch) { 2 } else { 1 };
         let mut charge = 0;
-        if self.pending_wrap || (width == 2 && self.col as usize == LAST) {
+        if self.pending_wrap || (width == 2 && self.col as usize == last) {
             if !self.pending_wrap {
-                self.write_cells(LAST, &[SPACE]);
+                self.write_cells(last, &[SPACE]);
             }
             self.pending_wrap = false;
             self.col = 0;
@@ -530,8 +562,8 @@ impl Terminal {
         }
         let col = self.col as usize;
         self.write_cells(col, &[ch, CONTINUATION][..width]);
-        if col + width > LAST {
-            self.col = LAST as u8;
+        if col + width > last {
+            self.col = last as u8;
             self.pending_wrap = true;
         } else {
             self.col += width as u8;
@@ -559,7 +591,7 @@ impl Terminal {
     }
 
     fn next_row(&mut self) -> u32 {
-        if self.row as usize == ROWS - 1 {
+        if self.row as usize == self.rows - 1 {
             self.scroll_up()
         } else {
             self.row += 1;
@@ -568,7 +600,7 @@ impl Terminal {
     }
 
     fn clear(&mut self) -> u32 {
-        self.fill_rows(0..ROWS);
+        self.fill_rows(0..self.rows);
         self.col = 0;
         self.row = 0;
         self.pending_wrap = false;
@@ -577,7 +609,7 @@ impl Terminal {
 
     fn scroll_up(&mut self) -> u32 {
         self.top = self.stored(1);
-        self.fill_rows(ROWS - 1..ROWS);
+        self.fill_rows(self.rows - 1..self.rows);
         1
     }
 
@@ -593,7 +625,7 @@ impl Terminal {
     fn fill_rows(&mut self, rows: std::ops::Range<usize>) {
         let [lo, hi] = SPACE.to_le_bytes();
         let cell = [lo, hi, self.fg, self.bg];
-        if rows == (0..ROWS) {
+        if rows == (0..self.rows) {
             self.clears += 1;
             self.clear_cell = cell;
             return;

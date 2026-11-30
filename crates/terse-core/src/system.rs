@@ -5,8 +5,12 @@ use std::collections::VecDeque;
 
 pub const QUEUE_CAPACITY: usize = 64;
 /// Screen size in screen units (SPEC §screen).
+/// Minimum (and default) screen size in screen units (SPEC §screen).
 pub const SCREEN_WIDTH: u16 = 640;
 pub const SCREEN_HEIGHT: u16 = 480;
+/// Maximum screen size a host may grant via `--hint screen=<W>x<H>`.
+pub const MAX_SCREEN_WIDTH: u16 = 1024;
+pub const MAX_SCREEN_HEIGHT: u16 = 768;
 /// Number of game controllers (SPEC §controllers).
 pub const CONTROLLERS: usize = 4;
 
@@ -67,15 +71,26 @@ impl Event {
     /// A pointer position in screen units (SPEC §events, §screen), clamped to 0-639 and
     /// 0-479, and the button bits (`buttons::*`).
     pub fn pointer(x: u16, y: u16, buttons: u8) -> Self {
-        let (x, y) = (x.min(SCREEN_WIDTH - 1), y.min(SCREEN_HEIGHT - 1));
-        let c = (x >> 8) as u8 & 0x03 | ((y >> 8) as u8 & 0x01) << 2 | (buttons & 0x07) << 3;
+        Self::pointer_in(x, y, SCREEN_WIDTH, SCREEN_HEIGHT, buttons)
+    }
+
+    /// A pointer position in a screen of `width × height` units (up to 1024 × 768).
+    /// Bit 6 of `c` carries bit 9 of `y` (0 for all y < 512, backwards-compatible).
+    pub fn pointer_in(x: u16, y: u16, width: u16, height: u16, buttons: u8) -> Self {
+        let w = width.clamp(1, MAX_SCREEN_WIDTH);
+        let h = height.clamp(1, MAX_SCREEN_HEIGHT);
+        let (x, y) = (x.min(w - 1), y.min(h - 1));
+        let c = (x >> 8) as u8 & 0x03
+            | ((y >> 8) as u8 & 0x01) << 2
+            | (buttons & 0x07) << 3
+            | ((y >> 9) as u8 & 0x01) << 6;
         Event { kind: Self::POINTER, a: x as u8, b: y as u8, c }
     }
 
-    /// The position and buttons of a pointer event (the inverse of `pointer`).
+    /// The position and buttons of a pointer event (the inverse of `pointer`/`pointer_in`).
     pub fn pointer_parts(&self) -> (u16, u16, u8) {
         let x = self.a as u16 | ((self.c & 0x03) as u16) << 8;
-        let y = self.b as u16 | ((self.c >> 2 & 0x01) as u16) << 8;
+        let y = self.b as u16 | ((self.c >> 2 & 0x01) as u16) << 8 | ((self.c >> 6 & 0x01) as u16) << 9;
         (x, y, self.c >> 3 & 0x07)
     }
 

@@ -908,12 +908,29 @@ pub fn project_scene_within(
     panels: &mut Vec<Panel>,
     cap: f64,
 ) -> Projection {
-    let eye = eye_at(eye);
+    project_scene_in(list, eye, scene, (640.0, 480.0), out, pieces, panels, cap)
+}
+
+/// [`project_scene_within`] for a screen of `screen` (`(w, h)`) units.
+#[allow(clippy::too_many_arguments)]
+pub fn project_scene_in(
+    list: &[u8],
+    eye: (f32, f32),
+    scene: &SceneView,
+    screen: (f64, f64),
+    out: &mut Vec<Primitive>,
+    pieces: &mut Vec<u8>,
+    panels: &mut Vec<Panel>,
+    cap: f64,
+) -> Projection {
+    let clamp = |v: f32| v.clamp(-MAX_EYE_OFFSET, MAX_EYE_OFFSET) as f64;
+    let eye = (screen.0 * 0.5 + clamp(eye.0), screen.1 * 0.5 + clamp(eye.1));
     let start = out.len();
     pieces.clear();
-    let Walk { drawn, faces, mut projection } = walk_capped(list, eye, scene, panels, cap.min(INK_CAP));
-    let mut hider = Hider::new(&faces, eye);
-    let mut s = Segments { eye, hider: &mut hider, out, room: start + SEGMENT_CAP, capped: false };
+    let max_cap = INK_CAP_SCREENS * screen.0 * screen.1;
+    let Walk { drawn, faces, mut projection } = walk_capped(list, eye, scene, panels, cap.min(max_cap));
+    let mut hider = Hider::new_in(&faces, eye, screen);
+    let mut s = Segments { eye, screen, hider: &mut hider, out, room: start + SEGMENT_CAP, capped: false };
     for (figure, width, rgba) in drawn {
         let before = s.out.len();
         match figure {
@@ -1125,6 +1142,7 @@ fn rotation(q: [f64; 4]) -> [[f64; 3]; 3] {
 /// grow.
 struct Segments<'a> {
     eye: (f64, f64),
+    screen: (f64, f64),
     hider: &'a mut Hider,
     out: &'a mut Vec<Primitive>,
     room: usize,
@@ -1138,7 +1156,7 @@ impl Segments<'_> {
         let Some((a, b)) = near_clip(a, b) else { return };
         let (p, q) = (to_glass(a, self.eye), to_glass(b, self.eye));
         let m = DRAW_MARGIN;
-        let Some((t0, t1)) = clip_rect(p, q, (-m, -m, 640.0 + m, 480.0 + m)) else { return };
+        let Some((t0, t1)) = clip_rect(p, q, (-m, -m, self.screen.0 + m, self.screen.1 + m)) else { return };
         // The cue is linear on the glass along a projected line (it is the
         // projection's own scale).
         let (f0, f1) = (depth_cue(a[2]), depth_cue(b[2]));
@@ -1219,9 +1237,13 @@ struct Hider {
 
 impl Hider {
     fn new(faces: &[Vec<[f64; 3]>], eye: (f64, f64)) -> Hider {
+        Self::new_in(faces, eye, (640.0, 480.0))
+    }
+
+    fn new_in(faces: &[Vec<[f64; 3]>], eye: (f64, f64), screen: (f64, f64)) -> Hider {
         let e = [eye.0, eye.1, -EYE_DISTANCE];
         let m = DRAW_MARGIN;
-        let area = [-m, -m, 640.0 + m, 480.0 + m];
+        let area = [-m, -m, screen.0 + m, screen.1 + m];
         let mut tris = Vec::new();
         for f in faces {
             let halves: &[[usize; 3]] = if f.len() == 4 { &[[0, 1, 2], [0, 2, 3]] } else { &[[0, 1, 2]] };
