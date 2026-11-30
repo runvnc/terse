@@ -416,3 +416,40 @@ impl Host {
         self.system.take_audio(out)
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use terse_core::Primitive;
+
+    #[test]
+    fn desktop_1024x768_backdrop_and_clicks() {
+        let desktop = include_bytes!("../../../programs/desktop/desktop.terse");
+        let bundle = crate::bundle::encode(&[(crate::bundle::SHELL, desktop.as_slice())]);
+        let mut h = Host::new(&bundle, Start::Shell).unwrap();
+        assert_eq!(h.system.shell().screen_size(), (1024, 768));
+        for _ in 0..5 {
+            assert!(h.frame(1_700_000_000, 0));
+        }
+        // Backdrop dots should reach down near PANEL_Y (698), not stop at 480.
+        let list = h.system.shell().vector().unwrap().list();
+        let mut max_y = 0i16;
+        let mut count = 0usize;
+        for p in terse_core::vector::decode(list) {
+            if let Primitive::Line { y0, y1, .. } = p {
+                max_y = max_y.max(y0 / 16).max(y1 / 16);
+                count += 1;
+            }
+        }
+        assert!(max_y >= 650, "dots stopped at y={max_y} (count={count}, list_len={})", list.len());
+
+        // Click the Clock at (192 + 28, 698 + 36) = (220, 734) and verify Clock popup opens.
+        h.input.pointer(220, 734);
+        h.input.buttons(1);
+        assert!(h.frame(1_700_000_001, 0));
+        h.input.buttons(0);
+        assert!(h.frame(1_700_000_001, 0));
+        let txt = h.system.shell().terminal().unwrap().text();
+        assert!(txt.contains("Clock"), "Clock popup did not open; terminal:\n{txt}");
+    }
+}

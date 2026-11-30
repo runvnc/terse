@@ -305,9 +305,9 @@ impl Devices for InProcess {
                         fg as u32
                     }
                     call::TERM_CELLS_READ => {
-                        // A count over 2,400 is refused before it is multiplied.
-                        let len = if a2 as usize <= CELLS { a2 as usize * CELL_BYTES } else { usize::MAX };
-                        match ram_range(ram.len(), a1, len).filter(|_| (a0 as usize) < CELLS && a2 as usize <= CELLS) {
+                        let cells = t.cols() * t.rows();
+                        let len = if a2 as usize <= cells { a2 as usize * CELL_BYTES } else { usize::MAX };
+                        match ram_range(ram.len(), a1, len).filter(|_| (a0 as usize) < cells && a2 as usize <= cells) {
                             None => ERR_BUFFER,
                             Some(at) => {
                                 t.cells_read(a0 as usize, &mut ram[at..at + len]);
@@ -317,8 +317,9 @@ impl Devices for InProcess {
                         }
                     }
                     call::TERM_CELLS_WRITE => {
-                        let len = if a2 as usize <= CELLS { a2 as usize * CELL_BYTES } else { usize::MAX };
-                        match readable(rom, ram, a1, len).filter(|_| (a0 as usize) < CELLS && a2 as usize <= CELLS) {
+                        let cells = t.cols() * t.rows();
+                        let len = if a2 as usize <= cells { a2 as usize * CELL_BYTES } else { usize::MAX };
+                        match readable(rom, ram, a1, len).filter(|_| (a0 as usize) < cells && a2 as usize <= cells) {
                             None => ERR_BUFFER,
                             Some(bytes) => {
                                 t.cells_write(a0 as usize, bytes);
@@ -339,8 +340,8 @@ impl Devices for InProcess {
                         }
                     }
                     call::TERM_SIZE => {
-                        r1 = Some(ROWS as u32);
-                        COLS as u32
+                        r1 = Some(t.rows() as u32);
+                        t.cols() as u32
                     }
                     _ => ERR_UNKNOWN,
                 }

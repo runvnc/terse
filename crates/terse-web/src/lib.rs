@@ -203,16 +203,19 @@ pub unsafe extern "C" fn tw_paste(code: *const u8, code_len: usize, mods: u32, t
 /// The pointer is at (x, y) in the shell's screen units.
 #[unsafe(no_mangle)]
 pub extern "C" fn tw_pointer(x: u32, y: u32) {
-    let ux = x.min(639);
-    let uy = y.min(479);
     let max = terse_core::vector3::MAX_EYE_OFFSET;
-    let ex = ((ux as f32 + 0.5 - 320.0) / 320.0 * max).clamp(-max, max);
-    let ey = ((uy as f32 + 0.5 - 240.0) / 240.0 * max).clamp(-max, max);
     with(|s| {
-        if s.parallax {
-            s.target_eye = (ex, ey);
-        }
         if let Some(h) = &mut s.host {
+            let (sw, sh) = h.system.shell().screen_size();
+            let ux = x.min(sw as u32 - 1);
+            let uy = y.min(sh as u32 - 1);
+            if s.parallax {
+                let hw = sw as f32 * 0.5;
+                let hh = sh as f32 * 0.5;
+                let ex = ((ux as f32 + 0.5 - hw) / hw * max).clamp(-max, max);
+                let ey = ((uy as f32 + 0.5 - hh) / hh * max).clamp(-max, max);
+                s.target_eye = (ex, ey);
+            }
             h.input.pointer(ux as u16, uy as u16);
         }
     });
