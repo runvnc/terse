@@ -147,9 +147,21 @@ static void set_palette(void)
 
 static uint8_t prog_id[MAX_PROGS][32];
 static uint8_t prog_title[MAX_PROGS][17];
+static uint32_t prog_size[MAX_PROGS];
 static uint8_t prog_n, prog_known[MAX_PROGS], prog_asked[MAX_PROGS];
 static content_req prog_req[MAX_PROGS];
 static uint8_t prog_hdr[MAX_PROGS][32];
+
+/* Custom program icons from SPEC §image.hints (`icon-blob=<n>`) + §image.blobs. */
+#define PICON_POOL 4096
+#define PICON_TAIL 3072
+#define PICON_MAX 1024
+static uint8_t picon_pool[PICON_POOL];
+static uint16_t picon_off[MAX_PROGS], picon_len[MAX_PROGS], picon_used;
+static uint8_t picon_state[MAX_PROGS]; /* 0: unchecked, 1: queued, 2: done */
+static uint8_t picon_tail[PICON_TAIL];
+static content_req picon_req;
+static uint8_t picon_h, picon_cur, picon_phase; /* phase 1: tail, phase 2: blob */
 
 typedef struct {
     uint8_t key[32];
@@ -744,6 +756,367 @@ static void ic_colour(const uint8_t c[3])
     ic_c = c;
 }
 
+/* --- Custom icon renderer for ARTICLE.md `path` blobs (64x64 grid) ------- */
+
+static int32_t ic_gxf(int32_t x16) { return ic_x + (x16 * ic_k >> 12); }
+static int32_t ic_gyf(int32_t y16) { return ic_y + (y16 * ic_k >> 12); }
+
+static uint8_t hex_nib(uint8_t c)
+{
+    if (c >= '0' && c <= '9') return (uint8_t)(c - '0');
+    if (c >= 'a' && c <= 'f') return (uint8_t)(c - 'a' + 10);
+    if (c >= 'A' && c <= 'F') return (uint8_t)(c - 'A' + 10);
+    return 0xFF;
+}
+
+static void p_skip_sep(const uint8_t *s, uint16_t len, uint16_t *at)
+{
+    while (*at < len) {
+        uint8_t c = s[*at];
+        if (c == ' ' || c == '\t' || c == '\n' || c == '\r' || c == ',')
+            (*at)++;
+        else
+            break;
+    }
+}
+
+/* Parses a decimal number into sixteenths (fixed 28.4). Returns 1 if parsed. */
+static uint8_t p_num16(const uint8_t *s, uint16_t len, uint16_t *at, int32_t *out)
+{
+    p_skip_sep(s, len, at);
+    if (*at >= len)
+        return 0;
+    uint16_t i = *at;
+    int32_t sign = 1;
+    if (s[i] == '-') { sign = -1; i++; }
+    else if (s[i] == '+') { i++; }
+    int32_t whole = 0, frac = 0, fdiv = 1;
+    uint8_t any = 0;
+    while (i < len && s[i] >= '0' && s[i] <= '9') {
+        if (whole < 100000) whole = whole * 10 + (s[i] - '0');
+        any = 1;
+        i++;
+    }
+    if (i < len && s[i] == '.') {
+        i++;
+        while (i < len && s[i] >= '0' && s[i] <= '9') {
+            if (fdiv < 10000) { frac = frac * 10 + (s[i] - '0'); fdiv *= 10; }
+            any = 1;
+            i++;
+        }
+    }
+    if (!any)
+        return 0;
+    *at = i;
+    int32_t v = whole * 16 + (frac * 16 + fdiv / 2) / fdiv;
+    *out = sign < 0 ? -v : v;
+    return 1;
+}
+
+/* Parses a colour word: `none`, `fg`, `#rgb`, `#rrggbb`, `#rrggbbaa`. */
+static uint8_t p_color(const uint8_t *s, uint16_t len, uint16_t *at, uint8_t rgb[3], uint8_t *on)
+{
+    p_skip_sep(s, len, at);
+    uint16_t i = *at;
+    if (i + 4 <= len && !memcmp(s + i, "none", 4)) {
+        *on = 0;
+        *at = i + 4;
+        return 1;
+    }
+    if (i + 2 <= len && !memcmp(s + i, "fg", 2)) {
+        rgb[0] = K_INK[0]; rgb[1] = K_INK[1]; rgb[2] = K_INK[2];
+        *on = 1;
+        *at = i + 2;
+        return 1;
+    }
+    if (i < len && s[i] == '#') {
+        i++;
+        uint16_t start = i;
+        while (i < len && hex_nib(s[i]) != 0xFF)
+            i++;
+        uint16_t d = i - start;
+        if (d == 3) {
+            rgb[0] = (uint8_t)(hex_nib(s[start]) * 17);
+            rgb[1] = (uint8_t)(hex_nib(s[start + 1]) * 17);
+            rgb[2] = (uint8_t)(hex_nib(s[start + 2]) * 17);
+            *on = 1;
+            *at = i;
+            return 1;
+        }
+        if (d == 6 || d == 8) {
+            rgb[0] = (uint8_t)((hex_nib(s[start]) << 4) | hex_nib(s[start + 1]));
+            rgb[1] = (uint8_t)((hex_nib(s[start + 2]) << 4) | hex_nib(s[start + 3]));
+            rgb[2] = (uint8_t)((hex_nib(s[start + 4]) << 4) | hex_nib(s[start + 5]));
+            *on = (d == 8 && hex_nib(s[start + 6]) == 0 && hex_nib(s[start + 7]) == 0) ? 0 : 1;
+            *at = i;
+            return 1;
+        }
+    }
+    return 0;
+}
+
+static void p_flush(const int16_t *spx, const int16_t *spy, uint8_t n, uint8_t closed,
+                    uint8_t has_fill, const uint8_t fill_c[3],
+                    uint8_t has_stroke, const uint8_t stroke_c[3], uint16_t stroke_w)
+{
+    if (!n)
+        return;
+    if (has_fill && n >= 3) {
+        int16_t v0[3], va[3], vb[3];
+        ic_at(v0, ic_gxf(spx[0]), ic_gyf(spy[0]), ic_z);
+        colour3(fill_c);
+        ic_c = 0;
+        for (uint8_t k = 1; k + 1 < n; k++) {
+            ic_at(va, ic_gxf(spx[k]), ic_gyf(spy[k]), ic_z);
+            ic_at(vb, ic_gxf(spx[k + 1]), ic_gyf(spy[k + 1]), ic_z);
+            v3_face3(v0, va, vb);
+            nk.f++;
+        }
+        ic_z -= 2;
+    }
+    if (has_stroke && n >= 2) {
+        colour3(stroke_c);
+        ic_c = 0;
+        ic_width(stroke_w);
+        int16_t a[3];
+        ic_at(a, ic_gxf(spx[0]), ic_gyf(spy[0]), ic_z);
+        v3_move(a[0], a[1], a[2]);
+        for (uint8_t k = 1; k < n; k++) {
+            ic_at(a, ic_gxf(spx[k]), ic_gyf(spy[k]), ic_z);
+            v3_line(a[0], a[1], a[2]);
+            nk.s++;
+        }
+        if (closed && n >= 3) {
+            ic_at(a, ic_gxf(spx[0]), ic_gyf(spy[0]), ic_z);
+            v3_line(a[0], a[1], a[2]);
+            nk.s++;
+        }
+        ic_z -= 1;
+    }
+}
+
+static void draw_path_icon(const uint8_t *src, uint16_t len, int16_t x, int16_t y, uint8_t size, int16_t z)
+{
+    ic_setup(x * 16, y * 16, size * 2, z);
+    ic_small = size < 24;
+    ic_z = z - (ic_small ? 3 : 8);
+
+    uint16_t at = 0;
+    int32_t vw = 64, vh = 64;
+    p_skip_sep(src, len, &at);
+    /* Optional leading ```path W H fence line. */
+    if (at + 3 <= len && !memcmp(src + at, "```", 3)) {
+        at += 3;
+        while (at < len && (src[at] == ' ' || src[at] == '\t')) at++;
+        if (at + 4 <= len && !memcmp(src + at, "path", 4)) {
+            at += 4;
+            int32_t w16, h16;
+            if (p_num16(src, len, &at, &w16) && p_num16(src, len, &at, &h16) && w16 >= 16 && h16 >= 16) {
+                vw = w16 >> 4;
+                vh = h16 >> 4;
+            }
+        }
+        while (at < len && src[at] != '\n') at++;
+    }
+
+    uint8_t has_fill = 0, has_stroke = 1;
+    uint8_t fill_c[3] = { 26, 28, 36 }, stroke_c[3] = { 26, 28, 36 };
+    uint16_t stroke_w = ic_small ? 14 : 18;
+    int16_t spx[32], spy[32];
+    uint8_t sp_n = 0;
+    int32_t cx = 0, cy = 0, sx = 0, sy = 0;
+    uint8_t cmd = 0;
+
+    while (at < len) {
+        p_skip_sep(src, len, &at);
+        if (at >= len)
+            break;
+        if (at + 3 <= len && !memcmp(src + at, "```", 3))
+            break;
+        /* Words: fill, stroke, layer. */
+        if (at + 4 <= len && !memcmp(src + at, "fill", 4) && (at + 4 == len || src[at + 4] <= ' ')) {
+            p_flush(spx, spy, sp_n, 0, has_fill, fill_c, has_stroke, stroke_c, stroke_w);
+            sp_n = 0; cmd = 0;
+            at += 4;
+            p_color(src, len, &at, fill_c, &has_fill);
+            continue;
+        }
+        if (at + 6 <= len && !memcmp(src + at, "stroke", 6) && (at + 6 == len || src[at + 6] <= ' ')) {
+            p_flush(spx, spy, sp_n, 0, has_fill, fill_c, has_stroke, stroke_c, stroke_w);
+            sp_n = 0; cmd = 0;
+            at += 6;
+            p_color(src, len, &at, stroke_c, &has_stroke);
+            uint16_t save = at;
+            int32_t w16;
+            if (p_num16(src, len, &at, &w16)) {
+                int32_t w = w16 * size / 32;
+                if (w <= 0) has_stroke = 0;
+                else stroke_w = (uint16_t)(w < 10 ? 10 : w > 64 ? 64 : w);
+            } else {
+                at = save;
+                stroke_w = ic_small ? 14 : 18;
+            }
+            continue;
+        }
+        if (at + 5 <= len && !memcmp(src + at, "layer", 5) && (at + 5 == len || src[at + 5] <= ' ')) {
+            p_flush(spx, spy, sp_n, 0, has_fill, fill_c, has_stroke, stroke_c, stroke_w);
+            sp_n = 0; cmd = 0;
+            at += 5;
+            int32_t ign;
+            p_num16(src, len, &at, &ign);
+            continue;
+        }
+
+        uint8_t c = src[at];
+        if ((c >= 'A' && c <= 'Z') || (c >= 'a' && c <= 'z')) {
+            cmd = c;
+            at++;
+        }
+        if (!cmd) {
+            at++;
+            continue;
+        }
+        uint8_t rel = (cmd >= 'a');
+        uint8_t up = rel ? (uint8_t)(cmd - 32) : cmd;
+        if (up == 'Z') {
+            p_flush(spx, spy, sp_n, 1, has_fill, fill_c, has_stroke, stroke_c, stroke_w);
+            sp_n = 0;
+            cx = sx; cy = sy;
+            cmd = 0;
+            continue;
+        }
+        int32_t a, b, c1, d1, e1, f1;
+        if (up == 'M' || up == 'L') {
+            if (!p_num16(src, len, &at, &a) || !p_num16(src, len, &at, &b)) { cmd = 0; continue; }
+            int32_t nx = rel ? cx + a : a, ny = rel ? cy + b : b;
+            if (up == 'M') {
+                p_flush(spx, spy, sp_n, 0, has_fill, fill_c, has_stroke, stroke_c, stroke_w);
+                sp_n = 0;
+                sx = nx; sy = ny;
+                cmd = rel ? 'l' : 'L';
+            }
+            cx = nx; cy = ny;
+            if (sp_n < 32) {
+                spx[sp_n] = (int16_t)(cx * 64 / vw);
+                spy[sp_n] = (int16_t)(cy * 64 / vh);
+                sp_n++;
+            }
+        } else if (up == 'H' || up == 'V') {
+            if (!p_num16(src, len, &at, &a)) { cmd = 0; continue; }
+            if (up == 'H') cx = rel ? cx + a : a;
+            else cy = rel ? cy + a : a;
+            if (sp_n < 32) {
+                spx[sp_n] = (int16_t)(cx * 64 / vw);
+                spy[sp_n] = (int16_t)(cy * 64 / vh);
+                sp_n++;
+            }
+        } else if (up == 'Q') {
+            if (!p_num16(src, len, &at, &a) || !p_num16(src, len, &at, &b)
+                || !p_num16(src, len, &at, &c1) || !p_num16(src, len, &at, &d1)) { cmd = 0; continue; }
+            int32_t x0 = cx, y0 = cy;
+            int32_t x1 = rel ? cx + a : a, y1 = rel ? cy + b : b;
+            int32_t x2 = rel ? cx + c1 : c1, y2 = rel ? cy + d1 : d1;
+            for (int32_t t = 1; t <= 4; t++) {
+                int32_t u = 4 - t;
+                int32_t px = (u * u * x0 + 2 * u * t * x1 + t * t * x2) / 16;
+                int32_t py = (u * u * y0 + 2 * u * t * y1 + t * t * y2) / 16;
+                if (sp_n < 32) {
+                    spx[sp_n] = (int16_t)(px * 64 / vw);
+                    spy[sp_n] = (int16_t)(py * 64 / vh);
+                    sp_n++;
+                }
+            }
+            cx = x2; cy = y2;
+        } else if (up == 'C') {
+            if (!p_num16(src, len, &at, &a) || !p_num16(src, len, &at, &b)
+                || !p_num16(src, len, &at, &c1) || !p_num16(src, len, &at, &d1)
+                || !p_num16(src, len, &at, &e1) || !p_num16(src, len, &at, &f1)) { cmd = 0; continue; }
+            int32_t x0 = cx, y0 = cy;
+            int32_t x1 = rel ? cx + a : a, y1 = rel ? cy + b : b;
+            int32_t x2 = rel ? cx + c1 : c1, y2 = rel ? cy + d1 : d1;
+            int32_t x3 = rel ? cx + e1 : e1, y3 = rel ? cy + f1 : f1;
+            for (int32_t t = 1; t <= 4; t++) {
+                int32_t u = 4 - t;
+                int32_t px = (u * u * u * x0 + 3 * u * u * t * x1 + 3 * u * t * t * x2 + t * t * t * x3) / 64;
+                int32_t py = (u * u * u * y0 + 3 * u * u * t * y1 + 3 * u * t * t * y2 + t * t * t * y3) / 64;
+                if (sp_n < 32) {
+                    spx[sp_n] = (int16_t)(px * 64 / vw);
+                    spy[sp_n] = (int16_t)(py * 64 / vh);
+                    sp_n++;
+                }
+            }
+            cx = x3; cy = y3;
+        } else {
+            cmd = 0;
+        }
+    }
+    p_flush(spx, spy, sp_n, 0, has_fill, fill_c, has_stroke, stroke_c, stroke_w);
+}
+
+/* Parses TBL + TLH at the end of `buf[..n]`; writes the `icon-blob` blob ID
+ * into `out_id` and returns 1 if found. */
+static uint8_t parse_icon_blob_id(const uint8_t *buf, uint32_t n, uint8_t out_id[32])
+{
+    if (n < 9)
+        return 0;
+    uint32_t end = n;
+    /* Check for TBL (SPEC §image.blobs). */
+    if (end < 4 || memcmp(buf + end - 3, "TBL", 3) != 0)
+        return 0;
+    uint8_t nb = buf[end - 4];
+    if (nb == 0 || nb > 64 || end < 4 + (uint32_t)nb * 36)
+        return 0;
+    uint32_t tbl_start = end - 4 - (uint32_t)nb * 36;
+    /* Check for TLH (SPEC §image.hints) immediately before TBL. */
+    if (tbl_start < 5 || memcmp(buf + tbl_start - 3, "TLH", 3) != 0)
+        return 0;
+    uint16_t hlen = (uint16_t)buf[tbl_start - 5] | ((uint16_t)buf[tbl_start - 4] << 8);
+    if (hlen == 0 || hlen > 256 || tbl_start < 5 + (uint32_t)hlen)
+        return 0;
+    const uint8_t *h = buf + tbl_start - 5 - hlen;
+    /* Scan lines for `icon-blob=<decimal>`. */
+    uint16_t i = 0;
+    while (i < hlen) {
+        uint16_t ls = i;
+        while (i < hlen && h[i] != '\n') i++;
+        uint16_t ll = i - ls;
+        if (i < hlen) i++;
+        if (ll > 10 && !memcmp(h + ls, "icon-blob=", 10)) {
+            uint32_t idx = 0;
+            uint8_t ok = 1;
+            for (uint16_t k = 10; k < ll; k++) {
+                if (h[ls + k] < '0' || h[ls + k] > '9') { ok = 0; break; }
+                idx = idx * 10 + (uint32_t)(h[ls + k] - '0');
+            }
+            if (ok && idx < nb) {
+                memcpy(out_id, buf + tbl_start + idx * 36, 32);
+                return 1;
+            }
+        }
+    }
+    return 0;
+}
+
+static void picon_pump(void)
+{
+    if (picon_h)
+        return;
+    for (uint8_t i = 0; i < prog_n; i++) {
+        if (picon_state[i] == 1) {
+            picon_cur = i;
+            picon_phase = 1;
+            uint32_t sz = prog_size[i];
+            uint32_t off = sz > PICON_TAIL ? sz - PICON_TAIL : 0;
+            uint32_t len = sz - off;
+            if (!len) { picon_state[i] = 2; continue; }
+            picon_h = (uint8_t)content_get(&picon_req, prog_id[i], off, len, picon_tail);
+            if (!picon_h)
+                return;
+            return;
+        }
+    }
+}
+
 /* An outline round a convex shape (v: its n corners on the glass): its
  * corners 15 sixteenths out from the shape's in each direction away from
  * the middle (20 when only one), so that they are more than a unit and a
@@ -1259,7 +1632,11 @@ static void draw_panel(uint8_t part)
             int16_t zc = down ? -9 : -6;
             if (down) /* CDE's launchers are flat: pressed, sunk */
                 box(r, -6, zc, 3, p->bg, 1);
-            icon(launcher_icon[i], r.x + 6, r.y + 9, 32, zc);
+            uint8_t p_idx = launcher_prog[i] ? prog_named(launcher_prog[i]) : MAX_PROGS;
+            if (p_idx < MAX_PROGS && picon_len[p_idx])
+                draw_path_icon(picon_pool + picon_off[p_idx], picon_len[p_idx], r.x + 6, r.y + 9, 32, zc);
+            else
+                icon(launcher_icon[i], r.x + 6, r.y + 9, 32, zc);
         }
         clock_off = v3_ptr - v3buf;
         clock_n = nk;
@@ -1676,7 +2053,10 @@ static void draw_popup(void)
             for (uint8_t i = 0; i < pop_n; i++) {
                 if (nk.f + 3 > 250 || (uint32_t)(nk.f + 3) * (nk.s + 9) > 120000 || v3_limit - v3_ptr < 400)
                     break;
-                icon_small(item_icon(i), popup_r.x + 10, pop_row_of(i) * 16 + 1);
+                if (item_act[i] == A_PROG && picon_len[item_arg[i]])
+                    draw_path_icon(picon_pool + picon_off[item_arg[i]], picon_len[item_arg[i]], popup_r.x + 10, pop_row_of(i) * 16 + 1, 14, DRAWER_ICON_Z);
+                else
+                    icon_small(item_icon(i), popup_r.x + 10, pop_row_of(i) * 16 + 1);
             }
         }
     }
@@ -2614,7 +2994,9 @@ static void idle_icons(void)
         /* The item's picture copied from the pictures made alone, moved
          * to its place in the drawer. */
         uint8_t i = b->built, ic = item_icon(i);
-        if (ic < IC_NONE && icache_len[ic]) {
+        if (item_act[i] == A_PROG && picon_len[item_arg[i]]) {
+            b->bad = 1;
+        } else if (ic < IC_NONE && icache_len[ic]) {
             uint8_t *ptr = v3_ptr, *lim = v3_limit, ov = v3_overflow;
             v3n keep = nk;
             int32_t sc = 960 * 16 + DRAWER_ICON_Z;
@@ -3486,6 +3868,36 @@ static void handle(void)
             sh_save_h = 0;
             bar_msg(sh_save_req.status == STATUS_DONE ? "Saved diagrams/sample.path" : "Could not save sample", 0, 0);
             shared_files_open("");
+        } else if (ev.a == picon_h && picon_req.status != STATUS_PENDING) {
+            picon_h = 0;
+            uint8_t i = picon_cur;
+            if (picon_phase == 1) {
+                uint8_t bid[32];
+                if (picon_req.status == STATUS_DONE && parse_icon_blob_id(picon_tail, picon_req.length, bid)) {
+                    uint32_t room = PICON_POOL - picon_used;
+                    if (room > PICON_MAX) room = PICON_MAX;
+                    if (room >= 8) {
+                        picon_phase = 2;
+                        picon_h = (uint8_t)content_get(&picon_req, bid, 0, room, picon_pool + picon_used);
+                    }
+                    if (!picon_h)
+                        picon_state[i] = 2;
+                } else {
+                    picon_state[i] = 2;
+                }
+            } else {
+                picon_state[i] = 2;
+                if (picon_req.status == STATUS_DONE && picon_req.length > 0 && picon_req.length <= PICON_MAX
+                    && picon_req.length == picon_req.size) {
+                    picon_off[i] = picon_used;
+                    picon_len[i] = (uint16_t)picon_req.length;
+                    picon_used += picon_len[i];
+                    for (uint8_t d = 0; d < DRAWERS; d++)
+                        dblk[d].n = 0xFF;
+                    back_dirty = draw_dirty = 1;
+                }
+            }
+            picon_pump();
         }
         for (uint8_t h = 1; h <= MACH_MAX; h++) {
             if (mtitle_state[h] == 1 && mtitle_handle[h] == ev.a && mtitle_req[h].status != STATUS_PENDING) {
@@ -3501,14 +3913,18 @@ static void handle(void)
         for (uint8_t i = 0; i < prog_n; i++) {
             if (prog_asked[i] == ev.a && !prog_known[i] && prog_req[i].status != STATUS_PENDING) {
                 prog_asked[i] = 0;
-                if (prog_req[i].status == STATUS_DONE)
+                if (prog_req[i].status == STATUS_DONE) {
                     memcpy(prog_title[i], prog_hdr[i] + 16, 16);
-                else
+                    prog_size[i] = prog_req[i].size;
+                    picon_state[i] = 1;
+                } else {
                     memcpy(prog_title[i], "?", 2);
+                }
                 prog_known[i] = 1;
                 draw_dirty = 1;
             }
         }
+        picon_pump();
         break;
     }
 }

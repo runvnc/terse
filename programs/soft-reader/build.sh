@@ -34,4 +34,5 @@ done
 "${OBJCOPY:-llvm-objcopy}" -O binary out.elf soft_reader.bin
 terse pack --rom soft_reader.bin --title soft-reader --ram-pages 45 \
     --device 2:0 --device 3:0 --device 4:0 --device 7:0 --device 9:0 --device 10:0 \
+    --blob "$here/icon.path" --hint icon-blob=0 \
     -o "$out/soft-reader.terse"

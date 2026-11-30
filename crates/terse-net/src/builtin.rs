@@ -43,8 +43,9 @@ pub const PROGRAMS: [&[u8]; 13] = [
 /// Other blobs a built-in program needs: the message `fetch` shows,
 /// `stillwind`'s room scenes and `lowbell`'s picture details (every blob a
 /// built-in image lists, SPEC §image.blobs: `data_has_every_listed_blob`).
-pub const DATA: [&[u8]; 22] = [
+pub const DATA: [&[u8]; 23] = [
     include_bytes!("../../../programs/fetch/message.txt"),
+    include_bytes!("../../../programs/soft-reader/icon.path"),
     include_bytes!("../../../programs/stillwind/blobs/foot-4cf47c0a8b546aa2.scene"),
     include_bytes!("../../../programs/stillwind/blobs/hall-5b010eae2ef866df.scene"),
     include_bytes!("../../../programs/stillwind/blobs/meadow-2d1630d561ebda01.scene"),
