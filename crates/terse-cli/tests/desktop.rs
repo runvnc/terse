@@ -14,9 +14,11 @@ use terse_net::{BlobStore, Consent, ContentService, HeadlessSystem, Node, builti
 const DESKTOP: &[u8] = include_bytes!("../../../programs/desktop/desktop.terse");
 
 /// Where the launchers and the workspace buttons are (desktop.c).
-const READER: (u16, u16) = (168, 448);
-const SOFT_READER: (u16, u16) = (214, 448);
-const SHEET: (u16, u16) = (426, 448);
+const READER: (u16, u16) = (214, 448);
+const SOFT_READER: (u16, u16) = (426, 448);
+const EDITOR: (u16, u16) = (168, 448);
+const STYLE: (u16, u16) = (472, 448);
+const PROG_TAB: (u16, u16) = (518, 416);
 const WS_ONE: (u16, u16) = (282, 427);
 const WS_TWO: (u16, u16) = (362, 427);
 
@@ -87,9 +89,9 @@ impl Desk {
     }
 }
 
-/// Three programs from the front panel's launchers: Reader, Sheet, Soft reader.
+/// Three programs from the front panel's launchers: Reader, Editor (Soft reader), Soft reader.
 fn three() -> String {
-    format!("2 click {} {}\n30 click {} {}\n60 click {} {}\n", READER.0, READER.1, SHEET.0, SHEET.1, SOFT_READER.0, SOFT_READER.1)
+    format!("2 click {} {}\n30 click {} {}\n60 click {} {}\n", READER.0, READER.1, EDITOR.0, EDITOR.1, SOFT_READER.0, SOFT_READER.1)
 }
 
 #[test]
@@ -139,7 +141,7 @@ fn windows_stack_and_raise() {
     let script = three() + "100 click 40 150\n";
     let mut d = Desk::new(&script, None);
     d.run(99);
-    assert_eq!((d.title(1), d.title(2), d.title(3)), ("reader".into(), "sheet".into(), "soft-reader".into()));
+    assert_eq!((d.title(1), d.title(2), d.title(3)), ("reader".into(), "soft-reader".into(), "soft-reader".into()));
     assert!((1..=3).all(|h| d.system.state(h) == state::RUNNING));
     assert_eq!(d.stack(), [1, 2, 3], "the newest on top");
     assert_eq!(d.system.focus(), 3);
@@ -147,7 +149,7 @@ fn windows_stack_and_raise() {
     assert_eq!((d.rect(2), d.frame(2)), ((64, 66, 320, 240), (60, 42, 328, 268)));
     assert_eq!((d.rect(3), d.frame(3)), ((100, 98, 320, 240), (96, 74, 328, 268)));
     // The titles on the title bars, each on its own row.
-    for (row, title) in [(1, "reader"), (3, "sheet"), (5, "soft-reader")] {
+    for (row, title) in [(1, "reader"), (3, "soft-reader"), (5, "soft-reader")] {
         assert!(d.text().lines().nth(row).unwrap().contains(title), "{}", d.text());
     }
     // A click on what shows of the reader's picture raises it.
@@ -262,13 +264,13 @@ fn maximise_menu_close() {
 fn style_manager_keeps_the_choice() {
     let data = tempfile::tempdir().unwrap();
     // Opened by its launcher: Colour, the 8 palettes, Backdrop, 5 patterns.
-    let mut d = Desk::new("2 click 612 448\n", Some(data.path()));
+    let mut d = Desk::new(&format!("2 click {} {}\n", STYLE.0, STYLE.1), Some(data.path()));
     d.run(6);
     let text = d.text();
     assert!(text.contains("Style Manager") && text.contains("Crimson") && text.contains("Bricks"), "{text}");
     let row = |name: &str| text.lines().position(|l| l.contains(name)).unwrap() as u16;
     let (crimson, bricks) = (row("Crimson"), row("Bricks"));
-    let script = format!("2 click 612 448\n10 click 260 {}\n20 click 260 {}\n30 press escape\n", crimson * 16 + 8, bricks * 16 + 8);
+    let script = format!("2 click {} {}\n10 click 260 {}\n20 click 260 {}\n30 press escape\n", STYLE.0, STYLE.1, crimson * 16 + 8, bricks * 16 + 8);
     let mut d = Desk::new(&script, Some(data.path()));
     d.run(40);
     let records = terse_net::Records::in_data_dir(data.path());
@@ -292,7 +294,7 @@ fn session_save_and_restore() {
     let mut d = Desk::new("10 press enter\n", Some(data.path()));
     d.run(60);
     assert_eq!(d.stack(), [1, 2, 3]);
-    assert_eq!((d.title(1), d.title(2), d.title(3)), ("sheet".into(), "soft-reader".into(), "reader".into()));
+    assert_eq!((d.title(1), d.title(2), d.title(3)), ("soft-reader".into(), "soft-reader".into(), "reader".into()));
     assert_eq!(d.frame(3), (74, 58, 328, 268), "the reader where it was moved");
     assert_eq!(d.system.focus(), 3);
     assert!(d.machine(3).stopped().is_none());
@@ -308,7 +310,7 @@ fn budget_per_frame() {
         drag += &format!("{} pointer {} {} 1\n", 100 + i, 120 + i, 20 + (i % 30));
     }
     let script = three() + "100 pointer 120 20 1\n" + &drag + "160 pointer 180 50 0\n"
-        + &format!("200 click {} {}\n220 click {} {}\n240 click 566 416\n260 press escape\n280 click 612 448\n300 press escape\n", WS_TWO.0, WS_TWO.1, WS_ONE.0, WS_ONE.1);
+        + &format!("200 click {} {}\n220 click {} {}\n240 click {} {}\n260 press escape\n280 click {} {}\n300 press escape\n", WS_TWO.0, WS_TWO.1, WS_ONE.0, WS_ONE.1, PROG_TAB.0, PROG_TAB.1, STYLE.0, STYLE.1);
     let mut d = Desk::new(&script, None);
     d.run(320);
     let worst = |a: usize, b: usize| *d.units[a..b].iter().max().unwrap();

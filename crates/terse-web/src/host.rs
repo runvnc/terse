@@ -88,6 +88,7 @@ struct WebDriver<'a> {
     /// Images wanted this frame (serial, image ID or failure).
     images: &'a mut Vec<(u32, Result<Image, StartFailure>)>,
     unix_time: u32,
+    local_time: u32,
     copied: &'a mut Option<Vec<u8>>,
 }
 
@@ -103,7 +104,7 @@ impl Driver for WebDriver<'_> {
         let events = io.page.events(machine.page(), &events);
         let mut completions = std::mem::take(&mut io.completions);
         completions.extend(self.content.take_ready(who.serial));
-        let input = FrameInput { events: &events, unix_time: self.unix_time, random: &io.random, completions: &completions, controllers };
+        let input = FrameInput { events: &events, unix_time: self.local_time, random: &io.random, completions: &completions, controllers };
         let result = machine.run_frame(&input);
         fill_random(&mut io.random[..result.random_used.min(RANDOM_PER_FRAME)]);
         io.page.after_frame(machine.page());
@@ -356,7 +357,7 @@ impl Host {
 
     /// Runs the system's next frame at `unix_time`; false once the system
     /// has stopped (the shell, or the machine alone, exited or faulted).
-    pub fn frame(&mut self, unix_time: u32) -> bool {
+    pub fn frame(&mut self, unix_time: u32, tz_offset_secs: i32) -> bool {
         if self.system.stopped().is_some() {
             return false;
         }
@@ -370,11 +371,13 @@ impl Host {
             self.system.deliver_image(serial, image);
         }
         let events = self.input.take(self.system.is_system());
+        let local_time = (unix_time as i64 + tz_offset_secs as i64).clamp(0, u32::MAX as i64) as u32;
         let mut driver = WebDriver {
             io: &mut self.io,
             content: &mut self.content,
             images: &mut self.images,
             unix_time,
+            local_time,
             copied: &mut self.copied,
         };
         let none = Controller { connected: false, buttons: 0, left: (0, 0), right: (0, 0) };

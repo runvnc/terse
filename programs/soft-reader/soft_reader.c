@@ -1079,11 +1079,16 @@ void main(void)
     sui_input_init(&modal_in, 120);
     rc_init(&store);
 
-    /* If started by the shell with a blob argument, open it immediately */
+    /* If started by the shell with an argument: "TERSE:COMPOSE" opens Compose,
+     * otherwise open the given blob ID as an article. */
     uint8_t arg[32];
     if (terse_argument(arg)) {
-        rc_open_blob_id(&store, arg, 0, 0, 0);
-        open_view(VIEW_ARTICLE);
+        if (!memcmp(arg, "TERSE:COMPOSE", 13)) {
+            open_modal(MODAL_COMPOSE);
+        } else {
+            rc_open_blob_id(&store, arg, 0, 0, 0);
+            open_view(VIEW_ARTICLE);
+        }
     }
 
     for (;;) {

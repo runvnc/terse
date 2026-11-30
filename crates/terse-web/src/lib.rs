@@ -48,6 +48,7 @@ struct State {
     ws_out_buf: Vec<u8>,
     consent_buf: Vec<u8>,
     feed_key_buf: [u8; 32],
+    tz_offset_secs: i32,
 }
 
 impl Default for State {
@@ -67,6 +68,7 @@ impl Default for State {
             ws_out_buf: Vec::new(),
             consent_buf: Vec::new(),
             feed_key_buf: [0; 32],
+            tz_offset_secs: 0,
         }
     }
 }
@@ -261,13 +263,21 @@ pub extern "C" fn tw_home() {
     with(|s| s.host.as_mut().map(|h| h.input.home()));
 }
 
+/// Sets the local timezone offset in seconds from UTC (e.g. `-21600` for UTC-6)
+/// so the desktop clock and calendar show local wall-clock time while network
+/// signatures remain UTC.
+#[unsafe(no_mangle)]
+pub extern "C" fn tw_tz_offset(secs: i32) {
+    with(|s| s.tz_offset_secs = secs);
+}
+
 /// Runs the next frame at `unix_time` (seconds). Returns 1 while the
 /// system runs, 0 once it has stopped.
 #[unsafe(no_mangle)]
 pub extern "C" fn tw_frame(unix_time: f64) -> u32 {
     with(|s| match s.host.as_mut() {
         Some(h) => {
-            let ok = h.frame(unix_time as u32);
+            let ok = h.frame(unix_time as u32, s.tz_offset_secs);
             s.has_audio = h.take_audio(&mut s.audio);
             ok as u32
         }

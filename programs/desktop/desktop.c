@@ -638,13 +638,19 @@ static void edges(rect r, int16_t z, uint8_t in, const uint8_t c[3], uint8_t sun
 
 /* --- The front panel ----------------------------------------------------- */
 
-enum { L_MANUAL, L_READER, L_SOFT, L_SHEET, L_LOWBELL, L_STILLWIND, L_PROGRAMS, L_STYLE, LAUNCHERS };
+enum { L_FILES, L_EDITOR, L_READER, L_SOFT, L_STYLE, L_PROGRAMS, L_HELP, L_TRASH, LAUNCHERS };
 static const int16_t launcher_x[LAUNCHERS] = { 100, 146, 192, 404, 450, 496, 544, 590 };
-static const char *const launcher_name[LAUNCHERS] = { "Manual", "Reader", "Soft reader", "Sheet", "Low Bell", "Stillwind", "Programs", "Style Manager" };
-static const char *const launcher_prog[LAUNCHERS] = { "reader", "reader", "soft-reader", "sheet", "lowbell", "stillwind", 0, 0 };
+static const char *const launcher_name[LAUNCHERS] = {
+    "File Manager", "Text Editor", "Reader",
+    "Soft reader", "Style Manager", "Applications", "Help", "Trash"
+};
+static const char *const launcher_prog[LAUNCHERS] = {
+    0, 0, "reader",
+    "soft-reader", 0, 0, "reader", 0
+};
 /* Drawers: their tabs above these launchers. */
 enum { D_READING, D_PROGRAMS, D_SESSION, DRAWERS };
-static const uint8_t drawer_at[DRAWERS] = { L_READER, L_PROGRAMS, L_STYLE };
+static const uint8_t drawer_at[DRAWERS] = { L_EDITOR, L_PROGRAMS, L_STYLE };
 static const char *const ws_name[WORKSPACES] = { "One", "Two", "Three", "Four" };
 
 static rect launcher_rect(uint8_t i)
@@ -1543,7 +1549,7 @@ static uint8_t icon_of_title(const uint8_t *t)
     return IC_WINDOW;
 }
 
-static const uint8_t launcher_icon[LAUNCHERS] = { IC_HELP, IC_NEWS, IC_BOOK, IC_SHEET, IC_BELL, IC_TOWER, IC_FOLDER, IC_PALETTE };
+static const uint8_t launcher_icon[LAUNCHERS] = { IC_FOLDER, IC_SKETCH, IC_NEWS, IC_BOOK, IC_PALETTE, IC_WINDOW, IC_HELP, IC_TRASH };
 
 static uint8_t clock_min = 0xFF;
 /* Where the launchers and the clock start in the panel's part of the 3D
@@ -1883,21 +1889,26 @@ static void icon_text(uint8_t h)
 
 /* --- Popups: menus, drawers, dialogs ------------------------------------- */
 
-enum { POP_NONE, POP_MENU, POP_DRAWER, POP_ROOT, POP_STYLE, POP_ASK, POP_OFFER, POP_FILES, POP_FILE_ACT };
+enum { POP_NONE, POP_MENU, POP_DRAWER, POP_ROOT, POP_STYLE, POP_ASK, POP_OFFER, POP_FILES, POP_FILE_ACT, POP_CLOCK, POP_CAL };
 /* Actions of menu items. */
 enum {
     A_NONE, A_RESTORE, A_MINIMISE, A_MAXIMISE, A_LOWER, A_WS0, A_WS1, A_WS2, A_WS3, A_CLOSE, A_RESTORE_AUTO,
     A_MANUAL, A_PROG, A_FEED, A_AUTO, A_SAVE, A_SESSION, A_DISCARD, A_STYLE, A_PALETTE, A_BACKDROP, A_YES, A_NO, A_LATER,
-    A_FILES, A_SH_UP, A_SH_DIR, A_SH_FILE, A_SH_COPY_PATH, A_SH_COPY_DATA, A_SH_DELETE, A_SH_SAMPLE, A_SH_BACK,
+    A_FILES, A_SH_UP, A_SH_DIR, A_SH_FILE, A_SH_OPEN, A_SH_OPEN_SOFT, A_SH_COPY_PATH, A_SH_COPY_DATA, A_SH_DELETE, A_SH_SAMPLE, A_SH_BACK,
+    A_CAL_PREV, A_CAL_TODAY, A_CAL_NEXT, A_CLOCK_CLOSE,
 };
 static uint8_t pop, pop_n, pop_sel, pop_for, pop_keyboard;
 static uint8_t item_act[MAX_ITEMS], item_arg[MAX_ITEMS];
 static const uint8_t *item_text[MAX_ITEMS];
 static uint8_t item_len[MAX_ITEMS];
 static const char *pop_title;
-static uint8_t question[300];
+static uint8_t question[420];
 static uint16_t q_n;
 static uint8_t sess_n; /* the session offered: its number of windows (0: none) */
+static uint32_t clock_sec;
+static int32_t cal_year, cal_month;
+
+static uint8_t pop_is_dialog(uint8_t p) { return p == POP_ASK || p == POP_OFFER || p == POP_CLOCK || p == POP_CAL; }
 
 static void item(uint8_t act, uint8_t arg, const void *text, uint8_t len)
 {
@@ -1911,7 +1922,7 @@ static void item(uint8_t act, uint8_t arg, const void *text, uint8_t len)
 static void item_s(uint8_t act, uint8_t arg, const char *s) { item(act, arg, s, (uint8_t)slen(s)); }
 
 /* The rows of a dialog's question (wrapped at `cols`): their starts. */
-static uint16_t q_row[8];
+static uint16_t q_row[13];
 static uint8_t q_rows;
 static void wrap_question(uint8_t cols)
 {
@@ -1943,7 +1954,7 @@ static int16_t pop_x, pop_row0, pop_cols;
 static void layout_popup(int16_t x, int16_t bottom_row, int16_t top_row_hint, uint8_t cols)
 {
     uint8_t rows = pop_n + (pop_title ? 2 : 0);
-    if (pop == POP_ASK || pop == POP_OFFER)
+    if (pop_is_dialog(pop))
         rows = q_rows + 4;
     int16_t row0 = bottom_row >= 0 ? bottom_row - rows + 1 : top_row_hint;
     if (row0 < 1)
@@ -2026,7 +2037,47 @@ static void draw_popup(void)
         rect t = { popup_r.x + 4, pop_row0 * 16 - 2, popup_r.w - 8, 20 };
         box(t, zb - 24, zb - 32, 2, p->act, 0);
     }
-    if (pop == POP_ASK || pop == POP_OFFER) {
+    if (pop_is_dialog(pop)) {
+        if (pop == POP_CLOCK) {
+            /* Enlarged octagonal analog clock dial centered in the dialog. */
+            int16_t cx = popup_r.x + popup_r.w / 2, cy = (pop_row0 + 5) * 16;
+            int16_t z = zb - 34;
+            ic_setup((cx - 48) * 16, (cy - 48) * 16, 96 * 2, zb - 28);
+            ic_small = 0;
+            ic_z = z;
+            uint8_t dial[3];
+            shade(dial, p->bg, 210);
+            ic_shape(8, P(19, 0, 45, 0, 64, 19, 64, 45, 45, 64, 19, 64, 0, 45, 0, 19), dial);
+            uint32_t t = terse_time();
+            uint32_t sc = t % 60, m = t / 60 % 60, hr = t / 3600 % 12;
+            static const int8_t sin6[16] = { 0, 7, 13, 20, 26, 32, 38, 43, 48, 52, 55, 58, 61, 63, 64, 64 };
+            /* 12 hour tick marks. */
+            colour3(K_WHITE);
+            for (uint8_t k = 0; k < 12; k++) {
+                uint8_t q = k / 3, f = k % 3 * 5;
+                int16_t sv = sin6[f], cv = sin6[15 - f];
+                int16_t ux = q == 0 ? sv : q == 1 ? cv : q == 2 ? -sv : -cv;
+                int16_t uy = q == 0 ? -cv : q == 1 ? sv : q == 2 ? cv : -sv;
+                uint8_t big = k % 3 == 0;
+                v3_width(big ? 28 : 20);
+                int16_t r0 = big ? 32 : 36;
+                line3(cx + ux * r0 / 64, cy + uy * r0 / 64, cx + ux * 42 / 64, cy + uy * 42 / 64, z - 2);
+            }
+            /* Hour, minute, and second hands. */
+            uint8_t hm = (uint8_t)((hr * 5 + m / 12) % 60);
+            const uint8_t hs[3] = { hm, (uint8_t)m, (uint8_t)sc };
+            const int16_t rl[3] = { 24, 36, 40 };
+            const uint16_t rw[3] = { 44, 28, 16 };
+            for (uint8_t hi = 0; hi < 3; hi++) {
+                uint8_t v = hs[hi], q = v / 15, f = v % 15;
+                int16_t sv = sin6[f], cv = sin6[15 - f];
+                int16_t ux = q == 0 ? sv : q == 1 ? cv : q == 2 ? -sv : -cv;
+                int16_t uy = q == 0 ? -cv : q == 1 ? sv : q == 2 ? cv : -sv;
+                colour3(hi == 2 ? K_RED : K_INK);
+                v3_width(rw[hi]);
+                line3(cx, cy, cx + ux * rl[hi] / 64, cy + uy * rl[hi] / 64, z - 4 - hi);
+            }
+        }
         for (uint8_t i = 0; i < pop_n; i++) {
             int16_t bw = 72, gap = 12, x0 = popup_r.x + popup_r.w - (bw + gap) * (pop_n - i);
             rect r = { x0, (pop_row0 + q_rows + 3) * 16 - 4, bw, 24 };
@@ -2081,9 +2132,16 @@ static void popup_text(void)
     int16_t c0 = pop_x / 8 + 2, c1 = c0 + pop_cols;
     if (pop_title)
         text_centred(popup_r.x, popup_r.x + popup_r.w, pop_row0, (const uint8_t *)pop_title, slen(pop_title), C_ACTIVE_INK);
-    if (pop == POP_ASK || pop == POP_OFFER) {
-        for (uint8_t r = 0; r < q_rows; r++)
-            text_at(c0, pop_row0 + 2 + r, c1, question + q_row[r], q_row[r + 1] - q_row[r], C_INK);
+    if (pop_is_dialog(pop)) {
+        for (uint8_t r = 0; r < q_rows; r++) {
+            uint16_t len = q_row[r + 1] - q_row[r];
+            if (len) {
+                if (pop == POP_CLOCK)
+                    text_centred(popup_r.x, popup_r.x + popup_r.w, pop_row0 + 2 + r, question + q_row[r], len, C_INK);
+                else
+                    text_at(c0, pop_row0 + 2 + r, c1, question + q_row[r], len, C_INK);
+            }
+        }
         for (uint8_t i = 0; i < pop_n; i++) {
             int16_t bw = 72, gap = 12, x0 = popup_r.x + popup_r.w - (bw + gap) * (pop_n - i);
             text_centred(x0, x0 + bw, pop_row0 + q_rows + 3, item_text[i], item_len[i], i == pop_sel ? C_ACTIVE_INK : C_INK);
@@ -2439,6 +2497,13 @@ static void open_manual(void)
 {
     static const uint8_t zero[32];
     open_start(zero, (const uint8_t *)"reader", 6, manual_index, 1);
+}
+
+static void open_compose(void)
+{
+    static const uint8_t zero[32];
+    static const uint8_t compose_arg[32] = "TERSE:COMPOSE";
+    open_start(zero, (const uint8_t *)"soft-reader", 11, compose_arg, 1);
 }
 
 static void start_prog(uint8_t p)
@@ -3056,8 +3121,8 @@ static void style_manager(void)
 /* --- Shared local files browser (Device 4 shared records) ---------------- */
 
 #define SH_MAX_REC 64
-static content_req sh_list_req, sh_load_req, sh_del_req, sh_save_req;
-static uint8_t sh_list_h, sh_load_h, sh_del_h, sh_save_h;
+static content_req sh_list_req, sh_load_req, sh_del_req, sh_save_req, sh_put_req;
+static uint8_t sh_list_h, sh_load_h, sh_del_h, sh_save_h, sh_put_h, sh_open_soft;
 static uint8_t sh_list_buf[SHARED_RECORD_SIZE * SH_MAX_REC];
 static char sh_prefix[SHARED_PATH_MAX + 4];
 static char sh_title[SHARED_PATH_MAX + 12];
@@ -3220,12 +3285,176 @@ static void shared_file_menu(uint8_t idx)
     memcpy(sh_title, sh_cur_path, k);
     sh_title[k] = 0;
     pop_title = sh_title;
+    item_s(A_SH_OPEN, 0, "Open in Reader");
+    item_s(A_SH_OPEN_SOFT, 0, "Open in Soft Reader");
     item_s(A_SH_COPY_DATA, 0, "Copy contents to clipboard");
     item_s(A_SH_COPY_PATH, 0, "Copy path to clipboard");
     item_s(A_SH_DELETE, 0, "Delete file");
     item_s(A_SH_BACK, 0, "Back");
     layout_popup(150, -1, 5, 42);
     open_popup(POP_FILE_ACT);
+}
+
+/* --- Enlarged Clock and Month Calendar popups ---------------------------- */
+
+static void civil_from_days(int32_t days, int32_t *yr, int32_t *mo, int32_t *da)
+{
+    int32_t z = days + 719468;
+    int32_t era = (z >= 0 ? z : z - 146096) / 146097;
+    uint32_t doe = (uint32_t)(z - era * 146097);
+    uint32_t yoe = (doe - doe / 1460 + doe / 36524 - doe / 146096) / 365;
+    int32_t y = (int32_t)yoe + era * 400;
+    uint32_t doy = doe - (365 * yoe + yoe / 4 - yoe / 100);
+    uint32_t mp = (5 * doy + 2) / 153;
+    *da = (int32_t)(doy - (153 * mp + 2) / 5 + 1);
+    *mo = (int32_t)(mp < 10 ? mp + 3 : mp - 9);
+    *yr = y + (*mo <= 2);
+}
+
+static int32_t days_from_civil(int32_t y, int32_t m, int32_t d)
+{
+    y -= m <= 2;
+    int32_t era = (y >= 0 ? y : y - 399) / 400;
+    uint32_t yoe = (uint32_t)(y - era * 400);
+    uint32_t doy = (153 * (uint32_t)(m > 2 ? m - 3 : m + 9) + 2) / 5 + (uint32_t)d - 1;
+    uint32_t doe = yoe * 365 + yoe / 4 - yoe / 100 + doy;
+    return era * 146097 + (int32_t)doe - 719468;
+}
+
+static uint8_t days_in_month(int32_t y, int32_t m)
+{
+    static const uint8_t dim[12] = { 31, 28, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31 };
+    uint8_t d = dim[m - 1];
+    if (m == 2 && ((y % 4 == 0 && y % 100 != 0) || y % 400 == 0))
+        d = 29;
+    return d;
+}
+
+static void q_put_row(const char *s, uint16_t len)
+{
+    if (q_rows >= 12)
+        return;
+    q_row[q_rows] = q_n;
+    if (q_n + len > sizeof question)
+        len = (uint16_t)(sizeof question - q_n);
+    if (len)
+        memcpy(question + q_n, s, len);
+    q_n += len;
+    q_rows++;
+    q_row[q_rows] = q_n;
+}
+
+static void clock_popup_fill(void)
+{
+    static const char *const wdays[7] = { "Thu", "Fri", "Sat", "Sun", "Mon", "Tue", "Wed" };
+    static const char *const mons[12] = { "Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec" };
+    uint32_t t = terse_time();
+    clock_sec = t;
+    uint32_t hr = t / 3600 % 24, mn = t / 60 % 60, sc = t % 60;
+    int32_t days = (int32_t)(t / 86400);
+    int32_t y, m, d;
+    civil_from_days(days, &y, &m, &d);
+    uint8_t wd = (uint8_t)(((days % 7) + 7) % 7);
+
+    q_n = 0;
+    q_rows = 0;
+    q_row[0] = 0;
+    /* 7 blank rows for the enlarged analog dial. */
+    for (uint8_t i = 0; i < 7; i++)
+        q_put_row("", 0);
+    char line1[16];
+    line1[0] = (char)('0' + hr / 10);
+    line1[1] = (char)('0' + hr % 10);
+    line1[2] = ':';
+    line1[3] = (char)('0' + mn / 10);
+    line1[4] = (char)('0' + mn % 10);
+    line1[5] = ':';
+    line1[6] = (char)('0' + sc / 10);
+    line1[7] = (char)('0' + sc % 10);
+    q_put_row(line1, 8);
+
+    char line2[24];
+    uint8_t k = 0;
+    memcpy(line2 + k, wdays[wd], 3); k += 3;
+    line2[k++] = ','; line2[k++] = ' ';
+    memcpy(line2 + k, mons[m - 1], 3); k += 3;
+    line2[k++] = ' ';
+    if (d >= 10) line2[k++] = (char)('0' + d / 10);
+    line2[k++] = (char)('0' + d % 10);
+    line2[k++] = ' ';
+    k += u32_dec(line2 + k, (uint32_t)y);
+    q_put_row(line2, k);
+}
+
+static void clock_popup(void)
+{
+    close_popup();
+    clock_popup_fill();
+    pop_n = 0;
+    pop_title = "Clock";
+    item_s(A_CLOCK_CLOSE, 0, "Close");
+    pop = POP_CLOCK;
+    layout_popup(210, -1, 4, 24);
+    open_popup(POP_CLOCK);
+}
+
+static void calendar_popup(int32_t yr, int32_t mo)
+{
+    static const char *const mons[12] = {
+        "January", "February", "March", "April", "May", "June",
+        "July", "August", "September", "October", "November", "December"
+    };
+    int32_t ty, tm, td;
+    civil_from_days((int32_t)(terse_time() / 86400), &ty, &tm, &td);
+    if (!yr || !mo) { yr = ty; mo = tm; }
+    cal_year = yr;
+    cal_month = mo;
+
+    close_popup();
+    q_n = 0;
+    q_rows = 0;
+    q_row[0] = 0;
+
+    char hdr[32];
+    uint32_t mn = slen(mons[mo - 1]);
+    memcpy(hdr, mons[mo - 1], mn);
+    hdr[mn] = ' ';
+    uint8_t yn = u32_dec(hdr + mn + 1, (uint32_t)yr);
+    q_put_row(hdr, (uint16_t)(mn + 1 + yn));
+    q_put_row(" Su  Mo  Tu  We  Th  Fr  Sa", 27);
+
+    int32_t first_days = days_from_civil(yr, mo, 1);
+    /* 1970-01-01 was Thursday (4); Sunday = 0 .. Saturday = 6. */
+    uint8_t wd0 = (uint8_t)((((first_days + 4) % 7) + 7) % 7);
+    uint8_t dim = days_in_month(yr, mo);
+    uint8_t day = 1;
+    for (uint8_t row = 0; row < 6; row++) {
+        char buf[32];
+        memset(buf, ' ', 28);
+        uint8_t any = 0;
+        for (uint8_t col = 0; col < 7; col++) {
+            if ((row == 0 && col < wd0) || day > dim)
+                continue;
+            any = 1;
+            uint8_t is_today = (yr == ty && mo == tm && day == td);
+            uint8_t pos = (uint8_t)(col * 4);
+            if (is_today) buf[pos] = '[';
+            buf[pos + 1] = day >= 10 ? (char)('0' + day / 10) : ' ';
+            buf[pos + 2] = (char)('0' + day % 10);
+            if (is_today) buf[pos + 3] = ']';
+            day++;
+        }
+        q_put_row(buf, any ? 28 : 0);
+    }
+
+    pop_n = 0;
+    pop_title = "Calendar";
+    item_s(A_CAL_PREV, 0, "< Prev");
+    item_s(A_CAL_TODAY, 0, "Today");
+    item_s(A_CAL_NEXT, 0, "Next >");
+    pop = POP_CAL;
+    layout_popup(176, -1, 4, 30);
+    open_popup(POP_CAL);
 }
 
 static void shared_up(void)
@@ -3314,6 +3543,15 @@ static void choose(uint8_t i)
     case A_SH_UP: shared_up(); break;
     case A_SH_DIR: shared_files_open(sh_row_path[arg]); break;
     case A_SH_FILE: shared_file_menu(arg); break;
+    case A_SH_OPEN:
+    case A_SH_OPEN_SOFT:
+        if (!sh_file_ready || !sh_file_len) {
+            bar_msg("File not loaded yet, try again", 0, 0);
+        } else if (!sh_put_h) {
+            sh_open_soft = (a == A_SH_OPEN_SOFT);
+            sh_put_h = (uint8_t)content_put(&sh_put_req, sh_file_buf, sh_file_len);
+        }
+        break;
     case A_SH_COPY_PATH:
         terse_copy(sh_cur_path, slen(sh_cur_path));
         bar_msg("Path copied to clipboard", 0, 0);
@@ -3332,6 +3570,18 @@ static void choose(uint8_t i)
         break;
     case A_SH_SAMPLE: shared_create_sample(); break;
     case A_SH_BACK: shared_files_open(sh_prefix); break;
+    case A_CLOCK_CLOSE: break;
+    case A_CAL_PREV:
+        if (cal_month <= 1) calendar_popup(cal_year - 1, 12);
+        else calendar_popup(cal_year, cal_month - 1);
+        break;
+    case A_CAL_TODAY:
+        calendar_popup(0, 0);
+        break;
+    case A_CAL_NEXT:
+        if (cal_month >= 12) calendar_popup(cal_year + 1, 1);
+        else calendar_popup(cal_year, cal_month + 1);
+        break;
     case A_PALETTE:
         pal = arg;
         set_palette();
@@ -3362,7 +3612,7 @@ static void popup_key(uint8_t key)
             close_popup();
         return;
     }
-    uint8_t across = pop == POP_ASK || pop == POP_OFFER;
+    uint8_t across = pop_is_dialog(pop);
     int8_t d = 0;
     if (key == KEY_DOWN || (across && key == KEY_RIGHT) || key == KEY_TAB)
         d = 1;
@@ -3386,7 +3636,7 @@ static void popup_key(uint8_t key)
 /* The item at (x, y), or MAX_ITEMS. */
 static uint8_t popup_item_at(int16_t x, int16_t y)
 {
-    if (pop == POP_ASK || pop == POP_OFFER) {
+    if (pop_is_dialog(pop)) {
         for (uint8_t i = 0; i < pop_n; i++) {
             int16_t bw = 72, gap = 12, x0 = popup_r.x + popup_r.w - (bw + gap) * (pop_n - i);
             rect r = { x0, (pop_row0 + q_rows + 3) * 16 - 4, bw, 24 };
@@ -3529,6 +3779,14 @@ static void press(int16_t x, int16_t y, uint8_t b)
         return;
     }
     if (y >= PANEL_Y) {
+        if (in_rect(clock_r, x, y)) {
+            clock_popup();
+            return;
+        }
+        if (in_rect(date_r, x, y)) {
+            calendar_popup(0, 0);
+            return;
+        }
         for (uint8_t i = 0; i < WORKSPACES; i++)
             if (in_rect(ws_rect(i), x, y)) {
                 switch_ws(i);
@@ -3640,12 +3898,18 @@ static void release(int16_t x, int16_t y)
         draw_dirty = 1;
         if (!in_rect(launcher_rect(i), x, y))
             return;
-        if (i == L_MANUAL)
+        if (i == L_FILES)
+            shared_files_open("");
+        else if (i == L_EDITOR)
+            open_compose();
+        else if (i == L_HELP)
             open_manual();
         else if (i == L_PROGRAMS)
             drawer(D_PROGRAMS);
         else if (i == L_STYLE)
             style_manager();
+        else if (i == L_TRASH)
+            shared_files_open("trash/");
         else
             start_builtin(launcher_prog[i]);
         return;
@@ -3868,6 +4132,15 @@ static void handle(void)
             sh_save_h = 0;
             bar_msg(sh_save_req.status == STATUS_DONE ? "Saved diagrams/sample.path" : "Could not save sample", 0, 0);
             shared_files_open("");
+        } else if (ev.a == sh_put_h && sh_put_req.status != STATUS_PENDING) {
+            sh_put_h = 0;
+            if (sh_put_req.status == STATUS_DONE) {
+                static const uint8_t zero[32];
+                open_start(zero, sh_open_soft ? (const uint8_t *)"soft-reader" : (const uint8_t *)"reader",
+                           sh_open_soft ? 11 : 6, sh_put_req.id, 1);
+            } else {
+                bar_msg("Could not open shared file", 0, 0);
+            }
         } else if (ev.a == picon_h && picon_req.status != STATUS_PENDING) {
             picon_h = 0;
             uint8_t i = picon_cur;
@@ -4005,9 +4278,13 @@ int main(void)
         }
         if (terse_frame() % 15 == 0)
             refresh_auto();
-        /* The clock's minute. */
+        /* The clock's minute (or second when the enlarged Clock is open). */
         if (terse_time() / 60 % 60 != clock_min)
             draw_dirty = 1;
+        if (pop == POP_CLOCK && terse_time() != clock_sec) {
+            clock_popup_fill();
+            draw_dirty = 1;
+        }
         /* The message: shown while it lasts. */
         if (bmsg_n && (int32_t)(terse_frame() - msg_until) >= 0) {
             bmsg_n = 0;

@@ -898,6 +898,7 @@
     // ---- The frame loop: one machine frame per 1/60 s, never catching up
     // (SPEC §frames: a host that falls behind lets virtual time lag).
     let next = performance.now(), frames = 0, stopped = false;
+    if (wasm.tw_tz_offset) wasm.tw_tz_offset(-new Date().getTimezoneOffset() * 60);
     let stat = { run: 0, draw: 0, n: 0, used: 0 };
     function tick(now) {
       if (now >= next && !stopped) {
