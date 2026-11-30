@@ -314,6 +314,7 @@ impl Content {
                     self.push_ready(item.serial, item.handle, Outcome::Failed);
                     return;
                 };
+                self.store_verified_entry(entry.clone());
                 if self.ws_connected {
                     let put_req = self.alloc_req();
                     self.ws_out.push_back(net::encode_put(put_req, &data));
@@ -327,7 +328,6 @@ impl Content {
                         age: 0,
                     });
                 } else {
-                    self.store_verified_entry(entry);
                     self.push_ready(item.serial, item.handle, Outcome::Published { seq });
                 }
             }
@@ -344,6 +344,7 @@ impl Content {
                     self.push_ready(item.serial, item.handle, Outcome::Failed);
                     return;
                 };
+                self.store_verified_entry(entry.clone());
                 if self.ws_connected {
                     let put_req = self.alloc_req();
                     self.ws_out.push_back(net::encode_put(put_req, &body));
@@ -357,7 +358,6 @@ impl Content {
                         age: 0,
                     });
                 } else {
-                    self.store_verified_entry(entry);
                     self.push_ready(item.serial, item.handle, Outcome::Published { seq });
                 }
             }
@@ -464,7 +464,12 @@ impl Content {
                 Some(Outcome::Records { total: feeds.len() as u32, data: net::fill_records(recs, length as usize) })
             }
             RequestKind::Names { offset, length } => {
-                let feeds: BTreeSet<[u8; 32]> = self.subscriptions.iter().copied().chain(self.nicknames.keys().copied()).collect();
+                let mut feeds: BTreeSet<[u8; 32]> = self.subscriptions.iter().copied().chain(self.nicknames.keys().copied()).collect();
+                if let Some(pk) = self.feed_public_key() {
+                    if self.latest_profile_name(&pk).is_some() {
+                        feeds.insert(pk);
+                    }
+                }
                 let recs = feeds.iter().skip(offset as usize).map(|feed| {
                     let declared = self.latest_profile_name(feed);
                     let nick = self.nicknames.get(feed);

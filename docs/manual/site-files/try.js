@@ -115,7 +115,7 @@
         }
       },
     };
-    const V = "?v=20261129a";
+    const V = "?v=20261129b";
     const [inst, bundle] = await Promise.all([
       (async () => {
         const r = await fetch("terse-web.wasm" + V, { cache: "no-cache" });
@@ -454,7 +454,35 @@
 
     const netToggle = root.querySelector(".net-toggle");
     const netPanel = root.querySelector(".net-panel");
-    if (netToggle && netPanel) netToggle.addEventListener("click", () => { netPanel.classList.toggle("show"); });
+    const savedEl = root.querySelector(".saved-list");
+    async function refreshSavedList() {
+      if (!savedEl || !db) return;
+      const [recs, blobs, subs, entries] = await Promise.all([
+        idbGetAll(db, "records"), idbGetAll(db, "blobs"), idbGetAll(db, "subs"), idbGetAll(db, "entries"),
+      ]);
+      const lines = [];
+      let prof = "";
+      for (const [, raw] of entries) {
+        if (raw instanceof Uint8Array && raw.length >= 173 && raw[40] === 2 && toHex(raw.slice(0, 32)) === feedKeyHex) {
+          prof = dec.decode(raw.slice(109, 109 + raw[108]));
+        }
+      }
+      if (prof) lines.push("Profile: " + prof);
+      lines.push(`IndexedDB: ${recs.length} local save(s), ${subs.length} subscription(s), ${entries.length} feed entry/entries, ${blobs.length} cached blob(s)`);
+      for (const [k, val] of recs) {
+        const sep = String(k).indexOf(":");
+        if (sep > 0 && val instanceof Uint8Array) {
+          const ob = fromHex(k.slice(0, sep)), nb = fromHex(k.slice(sep + 1));
+          const prog = (ob[0] === 1 && ob.length > 33) ? dec.decode(ob.slice(33)) : toHex(ob.slice(1, 5));
+          lines.push(`  • ${prog} / ${dec.decode(nb)} (${val.length} B)`);
+        }
+      }
+      savedEl.textContent = lines.join("\n");
+    }
+    if (netToggle && netPanel) netToggle.addEventListener("click", () => {
+      netPanel.classList.toggle("show");
+      if (netPanel.classList.contains("show")) refreshSavedList();
+    });
     const relayApply = root.querySelector(".relay-apply");
     if (relayApply && relayInput) {
       relayApply.addEventListener("click", () => {
@@ -878,7 +906,10 @@
         playAudio();
         if (wasm.tw_persist_take) {
           const pn = wasm.tw_persist_take();
-          if (pn > 0) applyPersistOps(db, bytes().slice(wasm.tw_persist_ptr(), wasm.tw_persist_ptr() + pn));
+          if (pn > 0) {
+            applyPersistOps(db, bytes().slice(wasm.tw_persist_ptr(), wasm.tw_persist_ptr() + pn));
+            if (netPanel && netPanel.classList.contains("show")) setTimeout(refreshSavedList, 60);
+          }
         }
         if (ws && ws.readyState === 1 && wasm.tw_ws_poll) {
           let wn;

@@ -61,9 +61,9 @@ main.try { max-width: 60em; }
 <label>Look <select class="look"><option value="0">Light</option><option value="1">Pencil</option><option value="2">Engraving</option></select></label>
 <label><input type="checkbox" class="trails" checked> Afterglow</label>
 <label><input type="checkbox" class="fill3d" checked> 3D Fill</label>
-<label><input type="checkbox" class="parallax" checked> Parallax</label>
+<label><input type="checkbox" class="parallax"> Parallax</label>
 <label><input type="checkbox" class="sound" checked> Sound</label>
-<button type="button" class="net-toggle"><span class="net-dot"></span>Network</button></span></div>
+<button type="button" class="net-toggle"><span class="net-dot"></span>Network / Data</button></span></div>
 <div class="consent"><span class="msg"></span><button type="button" class="allow">Allow</button><button type="button" class="refuse">Refuse</button></div>
 <div class="net-panel">
   <label>Relay: <input type="text" class="relay-url" value="wss://relay.tersenet.org" spellcheck="false"></label>
@@ -71,6 +71,7 @@ main.try { max-width: 60em; }
   <span class="net-state">Offline</span>
   <span class="feed-id" title="Your browser Ed25519 feed key (saved in IndexedDB)"></span>
   <button type="button" class="clear-idb">Clear Saved Data</button>
+  <div class="saved-list" style="flex-basis:100%;font-family:monospace;font-size:.85em;white-space:pre-wrap;opacity:.9"></div>
 </div>
 </div>
 

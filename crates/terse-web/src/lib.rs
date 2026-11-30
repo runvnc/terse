@@ -60,7 +60,7 @@ impl Default for State {
             copied: String::new(),
             eye: (0.0, 0.0),
             target_eye: (0.0, 0.0),
-            parallax: true,
+            parallax: false,
             audio: [0; 2 * terse_core::sound::FRAME_SAMPLES],
             has_audio: false,
             persist_buf: Vec::new(),
