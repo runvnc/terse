@@ -119,9 +119,24 @@ field, a colon, one space, the value). Fields in v0:
   with a short `text/plain` page that says it is a Tersenet relay and
   gives its contact, if it has one, as the place to report abuse.
 
-**The WebSocket itself** (RFC 6455):
+**The WebSocket itself** (RFC 9220 over HTTP/3, with RFC 6455 over HTTP/1.1 fallback):
 
-- A relay URL is `wss://` (encrypted: WebSocket over TLS) or `ws://`
+- **Transport (HTTP/3 required unless blocked).** For encrypted relays
+  (`wss://`), WebSockets over HTTP/3 (RFC 9220: Extended `CONNECT` with
+  `:protocol = websocket` and `SETTINGS_ENABLE_CONNECT_PROTOCOL = 1`
+  over QUIC) is the required transport for lower handshake and message
+  latency. A `wss://` relay must support RFC 9220 on its UDP port (and
+  advertise `Alt-Svc: h3=":<port>"` on HTTP/1.1 responses), and must
+  also accept RFC 6455 WebSocket over HTTP/1.1 + TLS on TCP for networks
+  where UDP/QUIC is blocked. A `wss://` client must use HTTP/3
+  (RFC 9220) unless the network blocks UDP/QUIC (or the relay does not
+  yet support it), in which case it falls back to HTTP/1.1 (RFC 6455)
+  over TLS (a Happy Eyeballs race or fast fallback is recommended).
+  Plain `ws://` relays (local machine and private networks) use
+  HTTP/1.1 (RFC 6455). *(Implementation note: the reference
+  `terse-relay` and `terse-net` currently implement the HTTP/1.1
+  fallback; native RFC 9220 support is planned.)*
+- A relay URL is `wss://` (encrypted: WebSocket over TLS/QUIC) or `ws://`
   (plain), a host, an optional port (the scheme's default when left
   out, as for any WebSocket URL) and an optional path. The client opens
   the WebSocket with the URL's path and query as written, or `/` when it
