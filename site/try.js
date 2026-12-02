@@ -848,7 +848,7 @@
     canvas.addEventListener("pointermove", (e) => { const [x, y] = unitPos(e); wasm.tw_pointer(x, y); });
     canvas.addEventListener("pointerdown", (e) => {
       unlockAudio();
-      if (!(e.pointerType === "touch" && kbdBar && kbdBar.classList.contains("show"))) canvas.focus();
+      if (!(e.pointerType === "touch" && kbdOn)) canvas.focus();
       canvas.setPointerCapture(e.pointerId);
       const [x, y] = unitPos(e); wasm.tw_pointer(x, y); wasm.tw_buttons(buttons(e.buttons));
       e.preventDefault();
@@ -858,16 +858,15 @@
 
     // ---- Mobile soft keyboard: try-kbd.js, loaded at the first Keyboard ---
     const kbdToggle = root.querySelector(".kbd-toggle");
-    const kbdBar = root.querySelector(".kbd-bar");
-    let setKbd = null;
-    if (kbdToggle && kbdBar && root.querySelector(".kbd-sink")) kbdToggle.addEventListener("click", async () => {
+    let setKbd = null, kbdOn = false;
+    if (kbdToggle && root.querySelector(".kbd-sink")) kbdToggle.addEventListener("click", async () => {
       unlockAudio();
       if (!setKbd) {
         root.querySelector(".kbd-sink").focus(); // in the tap itself, so a phone shows its keyboard
         await new Promise((ok, no) => { const el = document.createElement("script"); el.src = "try-kbd.js"; el.onload = ok; el.onerror = no; document.head.appendChild(el); });
         setKbd = setKbd || window.TerseKbd.attach({ root, canvas, wasm, withStr, mods, unlockAudio, put, free, enc });
       }
-      setKbd(!kbdBar.classList.contains("show"));
+      setKbd(kbdOn = !kbdOn);
     });
     canvas.addEventListener("wheel", (e) => {
       // One step per line, or per terminal row of travel (as terse-host).

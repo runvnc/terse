@@ -31,10 +31,6 @@ main.try { max-width: min(1400px, 96vw); }
 .terse-demo .net-dot.on { background: #3fb950; }
 .terse-demo .net-dot.wait { background: #d4a72c; }
 .terse-demo .kbd-sink { position: absolute; left: 0; top: 0; width: 1px; height: 1px; opacity: 0; border: 0; padding: 0; font-size: 16px; pointer-events: none; }
-.terse-demo .kbd-bar { display: none; gap: .35em; flex-wrap: wrap; margin-top: .4em; }
-.terse-demo .kbd-bar.show { display: flex; }
-.terse-demo .kbd-bar button { padding: .3em .65em; font-size: .85em; touch-action: manipulation; }
-.terse-demo .kbd-toggle.on { border-color: var(--link); background: var(--link); color: #fff; }
 </style>
 </head>
 <body>
@@ -71,16 +67,6 @@ main.try { max-width: min(1400px, 96vw); }
 <label><input type="checkbox" class="parallax"> Parallax</label>
 <label><input type="checkbox" class="sound" checked> Sound</label>
 <button type="button" class="net-toggle"><span class="net-dot"></span>Network / Data</button></span></div>
-<div class="kbd-bar" aria-label="Special keys">
-  <button type="button" data-key="Escape">Esc</button>
-  <button type="button" data-key="Tab">Tab</button>
-  <button type="button" data-key="ArrowLeft">←</button>
-  <button type="button" data-key="ArrowUp">↑</button>
-  <button type="button" data-key="ArrowDown">↓</button>
-  <button type="button" data-key="ArrowRight">→</button>
-  <button type="button" data-key="Backspace">Bksp</button>
-  <button type="button" data-key="Enter">Enter</button>
-</div>
 <div class="consent"><span class="msg"></span><button type="button" class="allow">Allow</button><button type="button" class="refuse">Refuse</button></div>
 <div class="net-panel">
   <label>Relay: <input type="text" class="relay-url" value="wss://relay.tersenet.org" spellcheck="false"></label>

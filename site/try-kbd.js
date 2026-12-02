@@ -7,7 +7,23 @@
   window.TerseKbd = { attach(k) {
     const { root, canvas, wasm, withStr, mods, unlockAudio, put, free, enc } = k;
     const kbdSink = root.querySelector(".kbd-sink");
-    const kbdBar = root.querySelector(".kbd-bar");
+    // The bar of special keys, and its look, made here so the page stays small.
+    const st = document.createElement("style");
+    st.textContent = ".terse-demo .kbd-bar { display: none; gap: .35em; flex-wrap: wrap; margin-top: .4em; }" +
+      ".terse-demo .kbd-bar.show { display: flex; }" +
+      ".terse-demo .kbd-bar button { padding: .3em .65em; font-size: .85em; touch-action: manipulation; }" +
+      ".terse-demo .kbd-toggle.on { border-color: var(--link); background: var(--link); color: #fff; }";
+    document.head.appendChild(st);
+    const kbdBar = document.createElement("div");
+    kbdBar.className = "kbd-bar";
+    kbdBar.setAttribute("aria-label", "Special keys");
+    for (const [key, label] of [["Escape", "Esc"], ["Tab", "Tab"], ["ArrowLeft", "\u2190"], ["ArrowUp", "\u2191"],
+      ["ArrowDown", "\u2193"], ["ArrowRight", "\u2192"], ["Backspace", "Bksp"], ["Enter", "Enter"]]) {
+      const b = document.createElement("button");
+      b.type = "button"; b.dataset.key = key; b.textContent = label;
+      kbdBar.appendChild(b);
+    }
+    root.querySelector(".bar").after(kbdBar);
     const kbdToggle = root.querySelector(".kbd-toggle");
     const tapKey = (code, m = 0) => {
       withStr(code, (p, n) => wasm.tw_key(1, p, n, m));
