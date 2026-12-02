@@ -25,6 +25,10 @@
  * rectangle, so its title bar and borders stay over the windows below and
  * presses there come to the shell. Menus, drawers and dialogs are drawn in
  * the shell's own frame (`stack` of handle 0), over every picture.
+ * Applications and Shared Files are windows of the desktop's own (Shell
+ * windows): the same frames and title bars, stacked among the programs'
+ * windows as device 8's shell windows; any size, their content (a grid
+ * of pictures with names) laid out for it.
  *
  * Mouse: a press on a picture raises and focuses its window; drag a title
  * bar to move, a border or corner to resize (4:3), double-click a title
@@ -86,6 +90,11 @@ static int16_t MAX_PW = 492, DEF_PW = 320;
 #define IH 70
 #define WORKSPACES 4
 #define LEVEL 24         /* sixteenths of depth between stacked windows */
+/* The desktop's own windows (Shell windows): device 8's shell windows. */
+#define W_APPS MACH_SHELL_WINDOW(1)
+#define W_FILES MACH_SHELL_WINDOW(2)
+#define NWIN (MACH_MAX + 2)
+static uint8_t is_sw(uint8_t h) { return h > MACH_MAX; }
 
 #define KEY_D 0x07
 #define KEY_N 0x11
@@ -237,6 +246,8 @@ static uint8_t prog_named(const char *t)
 static const uint8_t *title_of(uint8_t h)
 {
     static const uint8_t unknown[] = "?";
+    if (is_sw(h))
+        return (const uint8_t *)(h == W_APPS ? "Applications" : "Shared Files");
     uint8_t p = prog_ix[h];
     if (p < MAX_PROGS && prog_known[p])
         return prog_title[p];
@@ -250,12 +261,19 @@ static const uint8_t *title_of(uint8_t h)
 typedef struct {
     uint8_t ws, min, max, known;
     int16_t x, y;       /* the frame's top left */
-    int16_t pw;         /* the picture's width; its height is 3/4 of it */
-    int16_t sx, sy, spw; /* before maximising */
+    int16_t pw, ph;     /* the picture's size (a machine's: 4:3) */
+    int16_t sx, sy, spw, sph; /* before maximising */
     int16_t ix, iy;     /* the icon */
 } window;
-static window win[MACH_MAX + 1];
-static uint8_t zord[MACH_MAX], zn; /* handles in use, from the bottom */
+/* The shell windows (SPEC §machines.shell): Applications and Shared Files
+ * are windows of the desktop's own, drawn in its screen and stacked among
+ * the machines' windows as device 8's shell windows 9 and 10, so that
+ * they have the same frames, title bars and buttons, move, resize,
+ * minimise, raise and go round with Alt+Tab as any program's window.
+ * Their content is laid out for their size: resizing one reflows it. */
+static window win[NWIN + 1];
+static uint8_t zord[NWIN], zn; /* windows open, from the bottom */
+static uint8_t sw_open[NWIN - MACH_MAX];
 static uint8_t focus;               /* 0: the desktop has the keyboard */
 static uint8_t cur_ws;
 static uint8_t cascade;
@@ -263,16 +281,21 @@ static uint8_t cascade;
 enum { OJ_IDLE, OJ_GET, OJ_LOAD, OJ_ASK };
 static uint8_t oj, oj_from, oj_h;
 
-static uint8_t in_use(uint8_t h) { return info[h].state != MACH_NONE; }
+static uint8_t in_use(uint8_t h) { return is_sw(h) ? sw_open[h - W_APPS] : info[h].state != MACH_NONE; }
 /* A machine waiting for the user's answer is in use but not shown. */
 static uint8_t shown(uint8_t h) { return in_use(h) && !(h == oj_h && (oj == OJ_LOAD || oj == OJ_ASK)); }
 static uint8_t live(uint8_t h)
 {
+    if (is_sw(h))
+        return 0;
     uint8_t s = info[h].state;
     return s == MACH_LOADING || s == MACH_RUNNING || s == MACH_PAUSED;
 }
+/* A shell window's content counts as its picture. */
 static uint8_t has_picture(uint8_t h)
 {
+    if (is_sw(h))
+        return 1;
     uint8_t s = info[h].state;
     return s >= MACH_RUNNING && s <= MACH_FAULTED;
 }
@@ -284,13 +307,13 @@ static int16_t ph_of(int16_t pw) { return pw * 3 / 4; }
 static rect frame_of(uint8_t h)
 {
     window *w = &win[h];
-    rect r = { w->x, w->y, w->pw + 2 * BRD, ph_of(w->pw) + TB + 2 * BRD };
+    rect r = { w->x, w->y, w->pw + 2 * BRD, w->ph + TB + 2 * BRD };
     return r;
 }
 static rect picture_of(uint8_t h)
 {
     window *w = &win[h];
-    rect r = { w->x + BRD, w->y + BRD + TB, w->pw, ph_of(w->pw) };
+    rect r = { w->x + BRD, w->y + BRD + TB, w->pw, w->ph };
     return r;
 }
 static rect icon_of(uint8_t h)
@@ -313,15 +336,34 @@ static int16_t snap_y(int16_t y)
     return r * 16 - 6;
 }
 
+/* A shell window's content: at least two grid cells across and one down,
+ * at most the desktop above the panel. */
+#define SW_MIN_W 200
+#define SW_MIN_H 72
+static int16_t sw_max_w(void) { return SW - 2 * BRD; }
+static int16_t sw_max_h(void) { return DESK_B - 10 - TB - 2 * BRD; }
+
 static void clamp_window(uint8_t h)
 {
     window *w = &win[h];
-    if (w->pw < MIN_PW)
-        w->pw = MIN_PW;
-    if (w->pw > MAX_PW)
-        w->pw = MAX_PW;
-    w->pw &= ~3;
-    int16_t fw = w->pw + 2 * BRD, fh = ph_of(w->pw) + TB + 2 * BRD;
+    if (is_sw(h)) {
+        if (w->pw > sw_max_w())
+            w->pw = sw_max_w();
+        if (w->pw < SW_MIN_W)
+            w->pw = SW_MIN_W;
+        if (w->ph > sw_max_h())
+            w->ph = sw_max_h();
+        if (w->ph < SW_MIN_H)
+            w->ph = SW_MIN_H;
+    } else {
+        if (w->pw < MIN_PW)
+            w->pw = MIN_PW;
+        if (w->pw > MAX_PW)
+            w->pw = MAX_PW;
+        w->pw &= ~3;
+        w->ph = ph_of(w->pw);
+    }
+    int16_t fw = w->pw + 2 * BRD, fh = w->ph + TB + 2 * BRD;
     /* Wholly on the screen: a picture cut at its edge would be scaled. */
     if (w->x > SW - fw)
         w->x = SW - fw;
@@ -361,19 +403,35 @@ static uint8_t geom_dirty = 1; /* places and frames */
 static uint8_t draw_dirty = 1; /* the 3D list and the text */
 static uint8_t back_dirty = 1; /* the backdrop's pattern */
 
+/* The grid of a shell window's content (Applications, Shared Files):
+ * cells GRID_CW wide and GRID_CH high, as many across as fit. */
+#define GRID_COLS 4
+#define GRID_CW   96
+#define GRID_CH   48
+
 /* The window `h` is new: its place on the current workspace. */
 static void new_window(uint8_t h)
 {
     window *w = &win[h];
     if (w->known)
         return;
-    /* Cascaded two rows apart: each title stays on a row of its own. */
-    uint8_t k = cascade++ % 5;
     w->ws = cur_ws;
     w->min = w->max = 0;
-    w->pw = DEF_PW;
-    w->x = 24 + 36 * k;
-    w->y = 10 + 32 * k;
+    if (is_sw(h)) {
+        /* Four cells across, Applications five rows down, Shared Files
+         * three; near the top, a little apart. */
+        w->pw = GRID_COLS * GRID_CW + 20; /* and the scroll bar */
+        w->ph = (h == W_APPS ? 5 : 3) * GRID_CH + 22;
+        w->x = (SW - w->pw - 2 * BRD) / 2 + (h == W_FILES ? 24 : -24);
+        w->y = h == W_FILES ? 58 : 26;
+    } else {
+        /* Cascaded two rows apart: each title stays on a row of its own. */
+        uint8_t k = cascade++ % 5;
+        w->pw = DEF_PW;
+        w->x = 24 + 36 * k;
+        w->y = 10 + 32 * k;
+    }
+    /* The icons: a column of five at the right, then another. */
     w->ix = SW - (IW + 8) * (1 + (h - 1) / 5);
     w->iy = 10 + 80 * ((h - 1) % 5);
     w->known = 1;
@@ -386,12 +444,15 @@ static void new_window(uint8_t h)
 static uint8_t popup_on;
 static rect popup_r;
 
-/* Every window's place and frame (device 8), in the stacking order. */
+/* Every window's place and frame (device 8), in the stacking order: a
+ * shell window's frame is its whole window (or icon), where the
+ * desktop's screen shows its content. */
 static void place_all(void)
 {
-    for (uint8_t h = 1; h <= MACH_MAX; h++)
-        if (in_use(h) && (!shown(h) || win[h].ws != cur_ws)) {
-            mach_place(h, 0, 0, 0, 0);
+    for (uint8_t h = 1; h <= NWIN; h++)
+        if (is_sw(h) ? !shown(h) || win[h].ws != cur_ws : in_use(h) && (!shown(h) || win[h].ws != cur_ws)) {
+            if (!is_sw(h))
+                mach_place(h, 0, 0, 0, 0);
             mach_stack(h, 0, 0, 0, 0);
         }
     for (uint8_t i = 0; i < zn; i++) {
@@ -399,6 +460,10 @@ static void place_all(void)
         if (!shown(h) || win[h].ws != cur_ws)
             continue;
         rect f = win[h].min ? icon_of(h) : frame_of(h);
+        if (is_sw(h)) {
+            mach_stack(h, f.x, f.y, f.w, f.h);
+            continue;
+        }
         rect p = win[h].min ? thumb_of(h) : picture_of(h);
         if (!has_picture(h))
             p.w = p.h = 0; /* loading, failed, halted: words in the frame */
@@ -1468,7 +1533,7 @@ static void icon(uint8_t ic, int16_t x, int16_t y, uint8_t size, int16_t z)
  * drawer's pictures together, in their places relative to its top left,
  * one more item an idle frame. Both are kept in words, so that copies
  * copy words. */
-#define POPUP_Z (-300) /* menus, drawers and dialogs (level_z) */
+#define POPUP_Z (-420) /* menus, drawers and dialogs (level_z) */
 #define DRAWER_ICON_Z (POPUP_Z - 32)
 #define ICACHE 4096
 static uint32_t icache[ICACHE / 4];
@@ -1720,6 +1785,8 @@ static const char *device_name(uint8_t slot)
 
 static uint8_t auto_of(uint8_t h)
 {
+    if (is_sw(h))
+        return 0;
     mach_snapshot_record *r = &auto_rec[h - 1];
     return r->present && !memcmp(r->image, info[h].image, 32);
 }
@@ -1741,6 +1808,15 @@ static rect tb_button(uint8_t h, uint8_t b)
  * that its faces hide the lower one's; shallow, so that drop shadows
  * stay short. Menus and dialogs above every window. */
 static int16_t level_z(uint8_t level) { return -(int16_t)(96 + LEVEL * level); }
+/* The levels a window takes: a shell window's content (its pictures)
+ * comes nearer than a window's own depth, so it takes two. */
+static uint8_t levels_of(uint8_t h) { return is_sw(h) ? 2 : 1; }
+
+/* A shell window's content (Shell windows, below): its faces at depth z
+ * and its text. */
+static void sw_draw(uint8_t h, int16_t z);
+static void sw_text(uint8_t h);
+static const char *sw_title(uint8_t h);
 
 static void draw_window(uint8_t h, uint8_t level)
 {
@@ -1794,7 +1870,9 @@ static void draw_window(uint8_t h, uint8_t level)
     line3(x1 - BRD, y0 + g, x1, y0 + g, zf);
     line3(x0, y1 - g, x0 + BRD, y1 - g, zf);
     line3(x1 - BRD, y1 - g, x1, y1 - g, zf);
-    if (!has_picture(h)) {
+    if (is_sw(h)) {
+        sw_draw(h, zf);
+    } else if (!has_picture(h)) {
         /* No picture (loading, failed, halted): a well for the words. */
         uint8_t well[3];
         shade(well, p->bg, 200);
@@ -1808,7 +1886,7 @@ static void draw_window(uint8_t h, uint8_t level)
  * can be read. */
 static void title_span(uint8_t h, int16_t row, int16_t *x0, int16_t *x1)
 {
-    int16_t a[MACH_MAX + 2], b[MACH_MAX + 2];
+    int16_t a[NWIN + 2], b[NWIN + 2];
     uint8_t n = 1, i = 0;
     a[0] = *x0;
     b[0] = *x1;
@@ -1826,7 +1904,7 @@ static void title_span(uint8_t h, int16_t row, int16_t *x0, int16_t *x1)
         for (uint8_t k = 0; k < m; k++) {
             if (c1 <= a[k] || c0 >= b[k])
                 continue;
-            if (c0 > a[k] && c1 < b[k] && n < MACH_MAX + 2) {
+            if (c0 > a[k] && c1 < b[k] && n < NWIN + 2) {
                 a[n] = c1; /* split: the right part goes at the end */
                 b[n++] = b[k];
                 b[k] = c0;
@@ -1854,8 +1932,19 @@ static void window_text(uint8_t h)
     clear_cells(f);
     uint8_t fg = h == focus ? C_ACTIVE_INK : C_INK;
     rect tb = { f.x + BRD + BTN + 2, f.y + BRD, f.w - 2 * BRD - (BTN + 1) * 4 - 2, TB };
-    uint8_t t[40];
+    uint8_t t[80];
     uint32_t n = 0;
+    if (is_sw(h)) {
+        const char *st = sw_title(h);
+        while (*st && n < sizeof t)
+            t[n++] = (uint8_t)*st++;
+        int16_t x0 = tb.x, x1 = tb.x + tb.w;
+        title_span(h, (tb.y + 2) / 16, &x0, &x1);
+        if (x1 - x0 >= 24)
+            text_centred(x0, x1, (tb.y + 2) / 16, t, n, fg);
+        sw_text(h);
+        return;
+    }
     if (xp[h]) {
         const char *m = full_text ? "\xE2\x9A\x97 " : "\xC2\xA4 ";
         while (*m)
@@ -1899,6 +1988,9 @@ static void draw_icon(uint8_t h)
     uint8_t well[3];
     shade(well, p->bg, 160);
     box((rect){ th.x - 1, th.y - 1, th.w + 2, th.h + 2 }, -15, -12, 1, well, 1);
+    /* A shell window has no live picture: its launcher's in the well. */
+    if (is_sw(h))
+        icon(h == W_APPS ? IC_APPS : IC_FOLDER, th.x + 16, th.y + 2, 32, -16);
 }
 
 static void icon_text(uint8_t h)
@@ -1910,7 +2002,7 @@ static void icon_text(uint8_t h)
 
 /* --- Popups: menus, drawers, dialogs ------------------------------------- */
 
-enum { POP_NONE, POP_MENU, POP_DRAWER, POP_ROOT, POP_STYLE, POP_ASK, POP_OFFER, POP_FILES, POP_FILE_ACT, POP_CLOCK, POP_CAL, POP_APPS };
+enum { POP_NONE, POP_MENU, POP_DRAWER, POP_ROOT, POP_STYLE, POP_ASK, POP_OFFER, POP_FILE_ACT, POP_CLOCK, POP_CAL };
 /* Actions of menu items. */
 enum {
     A_NONE, A_RESTORE, A_MINIMISE, A_MAXIMISE, A_LOWER, A_WS0, A_WS1, A_WS2, A_WS3, A_CLOSE, A_RESTORE_AUTO,
@@ -1930,15 +2022,10 @@ static uint32_t clock_sec;
 static int32_t cal_year, cal_month;
 
 static uint8_t pop_is_dialog(uint8_t p) { return p == POP_ASK || p == POP_OFFER || p == POP_CLOCK || p == POP_CAL; }
-static uint8_t pop_is_grid(uint8_t p) { return p == POP_FILES || p == POP_APPS; }
 static uint8_t pop_is_draggable(uint8_t p)
 {
-    return p == POP_CLOCK || p == POP_CAL || p == POP_FILES || p == POP_APPS || p == POP_STYLE || p == POP_FILE_ACT;
+    return p == POP_CLOCK || p == POP_CAL || p == POP_STYLE || p == POP_FILE_ACT;
 }
-
-#define GRID_COLS 4
-#define GRID_CW   96
-#define GRID_CH   48
 
 static const uint8_t *prog_display_name(const uint8_t *t, uint8_t *out_len)
 {
@@ -1996,14 +2083,8 @@ static void layout_popup(int16_t x, int16_t bottom_row, int16_t top_row_hint, ui
 {
     uint8_t rows = pop_n + (pop_title ? 2 : 0);
     int16_t w = cols * 8 + 24;
-    if (pop_is_dialog(pop)) {
+    if (pop_is_dialog(pop))
         rows = q_rows + 4;
-    } else if (pop_is_grid(pop)) {
-        uint8_t grows = pop_n ? (uint8_t)((pop_n + GRID_COLS - 1) / GRID_COLS) : 1;
-        rows = (uint8_t)(2 + grows * 3);
-        w = GRID_COLS * GRID_CW + 24;
-        cols = (uint8_t)((w - 24) / 8);
-    }
     int16_t row0 = bottom_row >= 0 ? bottom_row - rows + 1 : top_row_hint;
     if (row0 < 1)
         row0 = 1;
@@ -2056,12 +2137,12 @@ static uint16_t items_sig(uint8_t n)
     return h;
 }
 
-/* The picture beside a drawer's item. */
-static uint8_t item_icon(uint8_t i)
+/* The picture of an item with action `act` and argument `arg`. */
+static uint8_t act_icon(uint8_t act, uint8_t arg)
 {
-    switch (item_act[i]) {
+    switch (act) {
     case A_MANUAL: return IC_HELP;
-    case A_PROG: return icon_of_title(prog_title[item_arg[i]]);
+    case A_PROG: return icon_of_title(prog_title[arg]);
     case A_FEED: return IC_WINDOW;
     case A_AUTO: case A_SAVE: return IC_DISK;
     case A_STYLE: return IC_PALETTE;
@@ -2073,6 +2154,15 @@ static uint8_t item_icon(uint8_t i)
     case A_SH_SAMPLE: return IC_SKETCH;
     case A_DISCARD: return IC_TRASH;
     }
+    return IC_NONE;
+}
+
+/* The picture beside a drawer's item. */
+static uint8_t item_icon(uint8_t i)
+{
+    uint8_t ic = act_icon(item_act[i], item_arg[i]);
+    if (ic != IC_NONE)
+        return ic;
     /* No session kept: its items, greyed, keep their pictures. */
     if (pop_for == D_SESSION && item_len[i])
         return item_text[i][0] == 'R' ? IC_FOLDER : item_text[i][0] == 'D' ? IC_TRASH : IC_NONE;
@@ -2136,32 +2226,6 @@ static void draw_popup(void)
         }
         return;
     }
-    if (pop_is_grid(pop)) {
-        if (pop_sel < pop_n && item_act[pop_sel] != A_NONE) {
-            uint8_t gc = pop_sel % GRID_COLS, gr = pop_sel / GRID_COLS;
-            int16_t cx = popup_r.x + 12 + gc * GRID_CW;
-            int16_t cy = (pop_row0 + 2 + gr * 3) * 16;
-            rect s = { (int16_t)(cx + 2), cy, GRID_CW - 4, GRID_CH - 2 };
-            box(s, zb - 24, zb - 30, 1, p->act, 0);
-        }
-        for (uint8_t i = 0; i < pop_n; i++) {
-            if (item_act[i] == A_NONE)
-                continue;
-            if (nk.f + 6 > 250 || (uint32_t)(nk.f + 6) * (nk.s + 16) > 120000 || v3_limit - v3_ptr < 400)
-                break;
-            uint8_t gc = i % GRID_COLS, gr = i / GRID_COLS;
-            int16_t cx = popup_r.x + 12 + gc * GRID_CW;
-            int16_t cy = (pop_row0 + 2 + gr * 3) * 16;
-            if (item_act[i] == A_PROG && picon_len[item_arg[i]])
-                draw_path_icon(picon_pool + picon_off[item_arg[i]], picon_len[item_arg[i]], cx + (GRID_CW - 24) / 2, cy + 4, 24, zb - 34);
-            else {
-                uint8_t ic = item_icon(i);
-                if (ic < IC_NONE)
-                    icon(ic, cx + (GRID_CW - 20) / 2, cy + 6, 20, zb - 34);
-            }
-        }
-        return;
-    }
     if (pop_sel < pop_n && item_act[pop_sel] != A_NONE) {
         rect s = { popup_r.x + 6, pop_row_of(pop_sel) * 16, popup_r.w - 12, 16 };
         box(s, zb - 24, zb - 30, 1, p->act, 0);
@@ -2222,16 +2286,6 @@ static void popup_text(void)
         for (uint8_t i = 0; i < pop_n; i++) {
             int16_t bw = 72, gap = 12, x0 = popup_r.x + popup_r.w - (bw + gap) * (pop_n - i);
             text_centred(x0, x0 + bw, pop_row0 + q_rows + 3, item_text[i], item_len[i], i == pop_sel ? C_ACTIVE_INK : C_INK);
-        }
-        return;
-    }
-    if (pop_is_grid(pop)) {
-        for (uint8_t i = 0; i < pop_n; i++) {
-            uint8_t gc = i % GRID_COLS, gr = i / GRID_COLS;
-            int16_t cx = popup_r.x + 12 + gc * GRID_CW;
-            int16_t crow = pop_row0 + 2 + gr * 3;
-            uint8_t fg = (i == pop_sel && item_act[i] != A_NONE) ? C_ACTIVE_INK : (item_act[i] == A_NONE ? C_DIM : C_INK);
-            text_centred(cx + 2, cx + GRID_CW - 2, crow + 2, item_text[i], item_len[i], fg);
         }
         return;
     }
@@ -2338,8 +2392,12 @@ static void top_text(uint8_t h)
         term_cells_write(y * SCOLS + c0, top_cells + y * SCOLS + c0, c1 - c0);
 }
 
+static void apps_items(void);
+
 static void draw_all(void)
 {
+    if (sw_open[W_APPS - W_APPS])
+        apps_items();
     uint32_t key = pal | (uint32_t)pressed_launcher << 8 | (terse_time() / 60 % 60) << 24;
     uint8_t panel = key != panel_key;
     uint16_t rows = panel ? (uint16_t)SROWS : (uint16_t)PANEL_ROW_V;
@@ -2350,7 +2408,8 @@ static void draw_all(void)
         nk = base_n;
         uint8_t level = 0;
         for (uint8_t i = 0; i < zn; i++)
-            level += open_here(zord[i]) && zord[i] != top;
+            if (open_here(zord[i]) && zord[i] != top)
+                level += levels_of(zord[i]);
         draw_window(top, level);
         v3_limit++;
         v3_end();
@@ -2385,7 +2444,7 @@ static void draw_all(void)
     }
     draw_ws();
     /* Then the icons, the windows in the stacking order and any popup. */
-    for (uint8_t h = 1; h <= MACH_MAX; h++)
+    for (uint8_t h = 1; h <= NWIN; h++)
         if (icon_here(h)) {
             draw_icon(h);
             icon_text(h);
@@ -2401,7 +2460,8 @@ static void draw_all(void)
             base_n = nk;
             base_top = top;
         }
-        draw_window(h, level++);
+        draw_window(h, level);
+        level += levels_of(h);
         if (h != top)
             window_text(h);
     }
@@ -2430,10 +2490,11 @@ static void focus_window(uint8_t h)
         cur_ws = win[h].ws;
         win[h].min = 0;
         z_top(h);
-        if (live(h) && mach_focus(h))
+        /* A shell window's keys are the desktop's own. */
+        if (is_sw(h) || (live(h) && mach_focus(h)))
             focus = h;
     }
-    if (!focus)
+    if (!focus || is_sw(focus))
         mach_focus(0);
     geom_dirty = draw_dirty = 1;
 }
@@ -2475,14 +2536,22 @@ static void maximise(uint8_t h)
         w->x = w->sx;
         w->y = w->sy;
         w->pw = w->spw;
+        w->ph = w->sph;
         w->max = 0;
     } else {
         w->sx = w->x;
         w->sy = w->y;
         w->spw = w->pw;
-        w->pw = MAX_PW;
+        w->sph = w->ph;
         /* Left of the icons' column, which it would cover. */
-        w->x = SW - (IW + 8) - (MAX_PW + 2 * BRD) - 4;
+        if (is_sw(h)) {
+            w->pw = SW - (IW + 8) - 2 * BRD - 8;
+            w->ph = sw_max_h();
+            w->x = 4;
+        } else {
+            w->pw = MAX_PW;
+            w->x = SW - (IW + 8) - (MAX_PW + 2 * BRD) - 4;
+        }
         w->y = 10;
         w->max = 1;
     }
@@ -2494,8 +2563,12 @@ static void close_window(uint8_t h)
 {
     if (!in_use(h))
         return;
-    mach_stop(h);
-    info[h].state = MACH_NONE;
+    if (is_sw(h)) {
+        sw_open[h - W_APPS] = 0;
+    } else {
+        mach_stop(h);
+        info[h].state = MACH_NONE;
+    }
     win[h].known = 0;
     z_remove(h);
     if (focus == h)
@@ -2517,7 +2590,7 @@ static void lower_window(uint8_t h)
  * too, in the stacking order. */
 static void cycle(int8_t d)
 {
-    uint8_t list[MACH_MAX], n = 0;
+    uint8_t list[NWIN], n = 0;
     for (uint8_t i = 0; i < zn; i++)
         if (shown(zord[i]) && win[zord[i]].ws == cur_ws)
             list[n++] = zord[i];
@@ -2857,126 +2930,6 @@ static void save_style(void)
     record_save(&style_save_req, "style", style_buf, 2);
 }
 
-#define SESS_HEAD 3
-#define SESS_WIN 14
-static content_req sess_req, sess_save_req, sess_del_req;
-static uint8_t sess_buf[SESS_HEAD + SESS_WIN * MACH_MAX], sess_handle, sess_save_handle;
-static uint8_t save_left, save_bad, save_n;
-
-static void put16(uint8_t *p, int16_t v)
-{
-    p[0] = (uint8_t)v;
-    p[1] = (uint8_t)((uint16_t)v >> 8);
-}
-static int16_t get16(const uint8_t *p) { return (int16_t)(p[0] | p[1] << 8); }
-
-/* Every running or paused window into slots 0, 1, ... in the stacking
- * order; the record follows once all are stored. */
-static void save_session(void)
-{
-    uint8_t n = 0;
-    if (save_left)
-        return;
-    for (uint8_t i = 0; i < zn; i++) {
-        uint8_t h = zord[i], s = info[h].state;
-        if (shown(h) && (s == MACH_RUNNING || s == MACH_PAUSED) && mach_snapshot(h, n)) {
-            uint8_t *b = sess_buf + SESS_HEAD + SESS_WIN * n;
-            window *w = &win[h];
-            b[0] = w->ws;
-            b[1] = w->min | w->max << 1 | (h == focus) << 2;
-            put16(b + 2, w->x);
-            put16(b + 4, w->y);
-            put16(b + 6, w->pw);
-            put16(b + 8, w->ix);
-            put16(b + 10, w->iy);
-            put16(b + 12, w->max ? w->spw : 0);
-            n++;
-        }
-    }
-    if (!n) {
-        bar_msg("No programs to save", 0, 0);
-        return;
-    }
-    sess_buf[0] = 1;
-    sess_buf[1] = n;
-    sess_buf[2] = cur_ws;
-    save_left = save_n = n;
-    save_bad = 0;
-    sess_n = 0;
-}
-
-static void snapshot_done(uint8_t status)
-{
-    if (!save_left)
-        return;
-    save_bad |= status != 1;
-    if (--save_left)
-        return;
-    if (save_bad) {
-        bar_msg("Could not save the session", 0, 0);
-        return;
-    }
-    for (uint8_t k = save_n; k < MACH_MAX; k++)
-        mach_snapshot_delete(k);
-    sess_save_handle = record_save(&sess_save_req, "session", sess_buf, SESS_HEAD + SESS_WIN * save_n);
-}
-
-static void restore_session(void)
-{
-    uint8_t n = sess_n, fh = 0;
-    mach_snapshot_record si;
-    sess_n = 0;
-    for (uint8_t k = 0; k < n; k++) {
-        uint32_t h = mach_restore(k);
-        if (!h) {
-            bar_msg("No room for another program: close a window first", 0, 0);
-            break;
-        }
-        info[h].state = MACH_LOADING;
-        memset(info[h].image, 0, 32);
-        uint8_t len = mach_snapshot_info(k, &si) && si.name_len ? si.name_len : 0;
-        if (len > 16)
-            len = 16;
-        memcpy(mname[h], si.name, len);
-        mname[h][len] = 0;
-        mtitle_state[h] = 0;
-        prog_ix[h] = MAX_PROGS;
-        const uint8_t *b = sess_buf + SESS_HEAD + SESS_WIN * k;
-        window *w = &win[h];
-        w->ws = b[0] < WORKSPACES ? b[0] : 0;
-        w->min = b[1] & 1;
-        w->max = b[1] >> 1 & 1;
-        w->x = get16(b + 2);
-        w->y = get16(b + 4);
-        w->pw = get16(b + 6);
-        w->ix = get16(b + 8);
-        w->iy = get16(b + 10);
-        w->spw = get16(b + 12);
-        w->sx = 24;
-        w->sy = 10;
-        w->known = 1;
-        clamp_window(h);
-        z_top(h);
-        if (b[1] & 4)
-            fh = h;
-    }
-    cur_ws = sess_buf[2] < WORKSPACES ? sess_buf[2] : 0;
-    if (fh)
-        focus_window(fh);
-    else
-        focus_top();
-    geom_dirty = draw_dirty = 1;
-}
-
-static void discard_session(void)
-{
-    for (uint8_t k = 0; k < sess_n; k++)
-        mach_snapshot_delete(k);
-    record_delete(&sess_del_req, "session");
-    sess_n = 0;
-    bar_msg("Session discarded", 0, 0);
-}
-
 /* --- Automatic snapshots ------------------------------------------------- */
 
 static void refresh_auto(void)
@@ -3064,7 +3017,7 @@ static void window_menu(uint8_t h, uint8_t keyboard)
         static const char *const to[WORKSPACES] = { "To workspace One", "To workspace Two", "To workspace Three", "To workspace Four" };
         item_s(win[h].ws == i ? A_NONE : A_WS0 + i, 0, to[i]);
     }
-    if (info[h].state == MACH_HALTED && auto_of(h))
+    if (!is_sw(h) && info[h].state == MACH_HALTED && auto_of(h))
         item_s(A_RESTORE_AUTO, 0, "Restore saved state");
     item_s(A_CLOSE, 0, "Close            Alt+F4");
     rect r = win[h].min ? icon_of(h) : tb_button(h, TB_MENU);
@@ -3129,36 +3082,289 @@ static void drawer(uint8_t d)
     open_popup(POP_DRAWER);
 }
 
-static void apps_window(void)
+/* --- Shell windows: Applications and Shared Files ------------------------ */
+
+/* A shell window's content: a grid of items (a picture over a name), as
+ * many across as its width holds, scrolled by rows when they do not all
+ * fit (the wheel, the keys, or a press in the bar at the right). */
+typedef struct {
+    uint8_t n, sel, top; /* the items, the one selected (n: none), the first row shown */
+    uint8_t act[MAX_ITEMS], arg[MAX_ITEMS], len[MAX_ITEMS];
+    const uint8_t *text[MAX_ITEMS];
+} grid;
+static grid grids[NWIN - MACH_MAX];
+static grid *grid_of(uint8_t h) { return &grids[h - W_APPS]; }
+
+static void g_item(grid *g, uint8_t act, uint8_t arg, const void *text, uint8_t len)
+{
+    if (g->n >= MAX_ITEMS)
+        return;
+    g->act[g->n] = act;
+    g->arg[g->n] = arg;
+    g->text[g->n] = text;
+    g->len[g->n++] = len;
+}
+static void g_item_s(grid *g, uint8_t act, uint8_t arg, const char *s) { g_item(g, act, arg, s, (uint8_t)slen(s)); }
+
+static void do_action(uint8_t a, uint8_t arg, uint8_t h, uint8_t i);
+
+/* The grid's place in window h: its top left cell's x, the text row of
+ * its first row, the cells across, the rows shown (at least one). */
+#define BAR_W 12
+static int16_t grid_x(uint8_t h, uint8_t cols)
+{
+    rect c = picture_of(h);
+    return c.x + (c.w - BAR_W - cols * GRID_CW) / 2;
+}
+static int16_t grid_row0(uint8_t h) { return (picture_of(h).y + 14) / 16; }
+static uint8_t grid_cols(uint8_t h)
+{
+    int16_t n = (picture_of(h).w - BAR_W - 8) / GRID_CW;
+    return n < 1 ? 1 : n > MAX_ITEMS ? MAX_ITEMS : (uint8_t)n;
+}
+static uint8_t grid_shown(uint8_t h)
+{
+    rect c = picture_of(h);
+    int16_t n = ((c.y + c.h) / 16 - grid_row0(h)) / 3;
+    return n < 1 ? 1 : (uint8_t)n;
+}
+static uint8_t grid_rows(uint8_t h)
+{
+    grid *g = grid_of(h);
+    uint8_t cols = grid_cols(h);
+    return g->n ? (uint8_t)((g->n + cols - 1) / cols) : 1;
+}
+
+/* The first row shown kept in range, with the selected item in sight. */
+static void grid_scroll(uint8_t h, uint8_t follow)
+{
+    grid *g = grid_of(h);
+    uint8_t cols = grid_cols(h), shown = grid_shown(h), rows = grid_rows(h);
+    if (follow && g->sel < g->n) {
+        uint8_t r = g->sel / cols;
+        if (r < g->top)
+            g->top = r;
+        if (r >= g->top + shown)
+            g->top = r - shown + 1;
+    }
+    if (g->top + shown > rows)
+        g->top = rows > shown ? rows - shown : 0;
+}
+
+/* The scroll bar: the groove at the right of the content, and its thumb. */
+static rect bar_of(uint8_t h)
+{
+    rect c = picture_of(h);
+    rect r = { c.x + c.w - BAR_W + 2, c.y + 4, BAR_W - 6, c.h - 8 };
+    return r;
+}
+static rect thumb_in(uint8_t h)
+{
+    rect b = bar_of(h);
+    uint8_t shown = grid_shown(h), rows = grid_rows(h);
+    if (rows <= shown)
+        return b;
+    int16_t th = b.h * shown / rows, ty = b.y + b.h * grid_of(h)->top / rows;
+    if (th < 12)
+        th = 12;
+    if (ty + th > b.y + b.h)
+        ty = b.y + b.h - th;
+    rect t = { b.x, ty, b.w, th };
+    return t;
+}
+
+/* The faces of window h's content at depth z (the window's face): the
+ * selected item's plate, the items' pictures, the scroll bar. */
+static void sw_draw(uint8_t h, int16_t z)
+{
+    const palette *p = &palettes[pal];
+    grid *g = grid_of(h);
+    grid_scroll(h, 0);
+    uint8_t cols = grid_cols(h), shown = grid_shown(h);
+    int16_t x0 = grid_x(h, cols), row0 = grid_row0(h);
+    uint8_t first = g->top * cols, end = (uint8_t)((g->top + shown) * cols);
+    if (end > g->n)
+        end = g->n;
+    if (grid_rows(h) > shown) {
+        uint8_t well[3];
+        shade(well, p->bg, 200);
+        box(bar_of(h), z, z + 4, 1, well, 1);
+        box(thumb_in(h), z, z - 4, 1, p->bg, 0);
+    }
+    if (g->sel >= first && g->sel < end && g->act[g->sel] != A_NONE) {
+        uint8_t k = g->sel - first;
+        int16_t cx = x0 + k % cols * GRID_CW, cy = (row0 + k / cols * 3) * 16;
+        rect s = { (int16_t)(cx + 2), cy, GRID_CW - 4, GRID_CH - 2 };
+        box(s, z, z - 6, 1, h == focus ? p->act : p->bg, 0);
+    }
+    for (uint8_t i = first; i < end; i++) {
+        if (g->act[i] == A_NONE)
+            continue;
+        /* While the list's caps leave room for a picture. */
+        if (nk.f + 6 > 250 || (uint32_t)(nk.f + 6) * (nk.s + 16) > 120000 || v3_limit - v3_ptr < 400)
+            break;
+        uint8_t k = i - first;
+        int16_t cx = x0 + k % cols * GRID_CW, cy = (row0 + k / cols * 3) * 16;
+        if (g->act[i] == A_PROG && picon_len[g->arg[i]])
+            draw_path_icon(picon_pool + picon_off[g->arg[i]], picon_len[g->arg[i]], cx + (GRID_CW - 24) / 2, cy + 4, 24, z - 10);
+        else {
+            uint8_t ic = act_icon(g->act[i], g->arg[i]);
+            if (ic < IC_NONE)
+                icon(ic, cx + (GRID_CW - 20) / 2, cy + 6, 20, z - 10);
+        }
+    }
+}
+
+/* The names under the pictures. */
+static void sw_text(uint8_t h)
+{
+    grid *g = grid_of(h);
+    uint8_t cols = grid_cols(h), shown = grid_shown(h);
+    int16_t x0 = grid_x(h, cols), row0 = grid_row0(h);
+    uint8_t first = g->top * cols, end = (uint8_t)((g->top + shown) * cols);
+    if (end > g->n)
+        end = g->n;
+    for (uint8_t i = first; i < end; i++) {
+        uint8_t k = i - first;
+        int16_t cx = x0 + k % cols * GRID_CW;
+        uint8_t fg = g->act[i] == A_NONE ? C_DIM : i == g->sel && h == focus ? C_ACTIVE_INK : C_INK;
+        text_centred(cx + 2, cx + GRID_CW - 2, row0 + k / cols * 3 + 2, g->text[i], g->len[i], fg);
+    }
+}
+
+/* The item of window h at (x, y): its index, MAX_ITEMS if none; 0xF0 the
+ * scroll bar above its thumb, 0xF1 below. */
+static uint8_t sw_item_at(uint8_t h, int16_t x, int16_t y)
+{
+    grid *g = grid_of(h);
+    if (grid_rows(h) > grid_shown(h) && in_rect(bar_of(h), x, y)) {
+        rect t = thumb_in(h);
+        return y < t.y ? 0xF0 : y >= t.y + t.h ? 0xF1 : MAX_ITEMS;
+    }
+    uint8_t cols = grid_cols(h);
+    int16_t gx = x - grid_x(h, cols), gy = y - grid_row0(h) * 16;
+    if (gx < 0 || gy < 0 || !in_rect(picture_of(h), x, y))
+        return MAX_ITEMS;
+    int16_t gc = gx / GRID_CW, gr = gy / GRID_CH;
+    if (gc >= cols || gr >= grid_shown(h))
+        return MAX_ITEMS;
+    int16_t i = (g->top + gr) * cols + gc;
+    return i < g->n ? (uint8_t)i : MAX_ITEMS;
+}
+
+/* Scrolls window h by d rows. */
+static void sw_scroll(uint8_t h, int8_t d)
+{
+    grid *g = grid_of(h);
+    int16_t t = g->top + d;
+    g->top = t < 0 ? 0 : (uint8_t)t;
+    grid_scroll(h, 0);
+    draw_dirty = 1;
+}
+
+/* Carries out item i of window h. */
+static void sw_choose(uint8_t h, uint8_t i)
+{
+    grid *g = grid_of(h);
+    if (i >= g->n || g->act[i] == A_NONE)
+        return;
+    g->sel = i;
+    draw_dirty = 1;
+    do_action(g->act[i], g->arg[i], h, i);
+}
+
+/* A key for the shell window with the focus: the arrows choose an item,
+ * Enter or Space carries it out, Page Up and Down scroll, Backspace goes
+ * up a folder. */
+static void sw_key(uint8_t h, uint8_t k)
+{
+    grid *g = grid_of(h);
+    uint8_t cols = grid_cols(h);
+    int8_t d = 0;
+    if (k == KEY_RIGHT || k == KEY_TAB) d = 1;
+    else if (k == KEY_LEFT) d = -1;
+    else if (k == KEY_DOWN) d = (int8_t)cols;
+    else if (k == KEY_UP) d = -(int8_t)cols;
+    else if (k == KEY_PAGE_DOWN || k == KEY_PAGE_UP) {
+        sw_scroll(h, (int8_t)(k == KEY_PAGE_DOWN ? grid_shown(h) : -grid_shown(h)));
+        return;
+    } else if (k == KEY_ENTER || k == KEY_SPACE) {
+        sw_choose(h, g->sel);
+        return;
+    } else if (k == KEY_BACKSPACE && h == W_FILES) {
+        if (g->n && g->act[0] == A_SH_UP)
+            sw_choose(h, 0);
+        return;
+    }
+    if (!d || !g->n)
+        return;
+    int16_t s = g->sel < g->n ? g->sel : 0;
+    for (uint8_t n = 0; n < g->n; n++) {
+        int16_t t = s + d;
+        if (t < 0 || t >= g->n) {
+            /* Across an end: round for Left and Right, stop for Up and Down. */
+            if (d != 1 && d != -1)
+                break;
+            t = d == 1 ? 0 : g->n - 1;
+        }
+        s = t;
+        if (g->act[s] != A_NONE)
+            break;
+    }
+    if (g->act[s] != A_NONE)
+        g->sel = (uint8_t)s;
+    grid_scroll(h, 1);
+    draw_dirty = 1;
+}
+
+/* Opens shell window h (on the current workspace if it is new) and gives
+ * it the keyboard. */
+static void sw_show(uint8_t h)
 {
     close_popup();
-    pop_n = 0;
-    pop_title = "Applications";
-    pop_for = 0xFF;
-    item_s(A_MANUAL, 0, "Manual");
-    for (uint8_t i = 0; i < prog_n && pop_n < 18; i++) {
+    if (!sw_open[h - W_APPS]) {
+        sw_open[h - W_APPS] = 1;
+        win[h].known = 0;
+        grid_of(h)->top = 0;
+        new_window(h);
+    }
+    focus_window(h);
+}
+
+/* Applications: the manual, the built-in programs, the programs of the
+ * feeds followed and the states Tersenet saved; made again before each
+ * drawing, as titles and pictures arrive. */
+static void apps_items(void)
+{
+    grid *g = grid_of(W_APPS);
+    g->n = 0;
+    g_item_s(g, A_MANUAL, 0, "Manual");
+    for (uint8_t i = 0; i < prog_n && g->n < 18; i++) {
         if (prog_known[i]) {
             uint8_t dl;
             const uint8_t *dn = prog_display_name(prog_title[i], &dl);
-            item(A_PROG, i, dn, dl);
+            g_item(g, A_PROG, i, dn, dl);
         } else {
-            item(A_NONE, i, "\xE2\x80\xA6", 3);
+            g_item(g, A_NONE, i, "\xE2\x80\xA6", 3);
         }
     }
-    for (uint8_t i = 0; i < fprog_n && pop_n < 19; i++)
-        item(A_FEED, i, fprog[i].name, fprog[i].len > 11 ? 11 : fprog[i].len);
-    for (uint8_t i = 0; i < auto_n && pop_n < 20; i++) {
+    for (uint8_t i = 0; i < fprog_n && g->n < 19; i++)
+        g_item(g, A_FEED, i, fprog[i].name, fprog[i].len > 11 ? 11 : fprog[i].len);
+    for (uint8_t i = 0; i < auto_n && g->n < 20; i++) {
         const uint8_t *t = snapshot_title(&auto_rec[auto_list[i] - MACH_AUTO_SLOT(1)]);
         static uint8_t saved[MACH_MAX][16];
         uint8_t n = title_len(t);
         if (n > 11)
             n = 11;
         memcpy(saved[i], t, n);
-        item(A_AUTO, auto_list[i], saved[i], n);
+        g_item(g, A_AUTO, auto_list[i], saved[i], n);
     }
-    pop = POP_APPS;
-    layout_popup((SW - (GRID_COLS * GRID_CW + 24)) / 2, -1, 3, 48);
-    open_popup(POP_APPS);
+}
+
+static void apps_window(void)
+{
+    apps_items();
+    sw_show(W_APPS);
 }
 
 /* In a frame with nothing to draw and no popup open: one more of the
@@ -3253,10 +3459,11 @@ static void style_manager(void)
 
 #define SH_MAX_REC 64
 static content_req sh_list_req, sh_load_req, sh_del_req, sh_save_req, sh_put_req;
-static uint8_t sh_list_h, sh_load_h, sh_del_h, sh_save_h, sh_put_h, sh_open_soft;
+static uint8_t sh_list_h, sh_load_h, sh_del_h, sh_save_h, sh_put_h, sh_open_soft, sh_list_again;
 static uint8_t sh_list_buf[SHARED_RECORD_SIZE * SH_MAX_REC];
 static char sh_prefix[SHARED_PATH_MAX + 4];
-static char sh_title[SHARED_PATH_MAX + 12];
+static char sh_title[SHARED_PATH_MAX + 12] = "Shared Files";
+static char sh_file_title[SHARED_PATH_MAX + 4];
 static char sh_row_text[MAX_ITEMS][44];
 static char sh_row_path[MAX_ITEMS][SHARED_PATH_MAX + 4];
 static uint32_t sh_row_size[MAX_ITEMS];
@@ -3281,35 +3488,17 @@ static uint8_t u32_dec(char *dst, uint32_t v)
 
 static void shared_files_request(void)
 {
-    if (sh_list_h)
+    if (sh_list_h) {
+        sh_list_again = 1; /* asked again once the listing in hand comes */
         return;
+    }
+    sh_list_again = 0;
     sh_list_h = (uint8_t)shared_list(&sh_list_req, sh_prefix, 0, sizeof sh_list_buf, sh_list_buf);
 }
 
-static void shared_files_open(const char *prefix)
+/* The Shared Files window's title: the folder it shows. */
+static void shared_title(void)
 {
-    uint32_t n = prefix ? slen(prefix) : 0;
-    if (n > SHARED_PATH_MAX)
-        n = SHARED_PATH_MAX;
-    if (n)
-        memcpy(sh_prefix, prefix, n);
-    sh_prefix[n] = 0;
-    close_popup();
-    pop_n = 0;
-    pop_title = "Shared Files";
-    item_s(A_NONE, 0, "Loading...");
-    pop = POP_FILES;
-    layout_popup((SW - (GRID_COLS * GRID_CW + 24)) / 2, -1, 3, 48);
-    open_popup(POP_FILES);
-    shared_files_request();
-}
-
-static void shared_files_show(void)
-{
-    uint8_t was_files = (pop == POP_FILES);
-    int16_t keep_x = pop_x, keep_row = pop_row0;
-    close_popup();
-    pop_n = 0;
     uint32_t plen = slen(sh_prefix);
     if (!plen) {
         memcpy(sh_title, "Shared Files", 13);
@@ -3319,14 +3508,46 @@ static void shared_files_show(void)
         memcpy(sh_title + 8, sh_prefix, k);
         sh_title[8 + k] = 0;
     }
-    pop_title = sh_title;
+}
+
+static const char *sw_title(uint8_t h) { return h == W_APPS ? "Applications" : sh_title; }
+
+/* Shows the folder `prefix` in the Shared Files window (opened and given
+ * the keyboard if `show`), its items once the listing comes. */
+static void shared_files_go(const char *prefix, uint8_t show)
+{
+    uint32_t n = prefix ? slen(prefix) : 0;
+    if (n > SHARED_PATH_MAX)
+        n = SHARED_PATH_MAX;
+    if (prefix != sh_prefix && n)
+        memcpy(sh_prefix, prefix, n);
+    sh_prefix[n] = 0;
+    shared_title();
+    grid *g = grid_of(W_FILES);
+    g->n = 0;
+    g->sel = g->top = 0;
+    g_item_s(g, A_NONE, 0, "Loading...");
+    if (show)
+        sw_show(W_FILES);
+    draw_dirty = 1;
+    shared_files_request();
+}
+
+static void shared_files_open(const char *prefix) { shared_files_go(prefix, 1); }
+
+static void shared_files_show(void)
+{
+    grid *g = grid_of(W_FILES);
+    g->n = 0;
+    uint32_t plen = slen(sh_prefix);
+    shared_title();
 
     if (plen)
-        item_s(A_SH_UP, 0, ".. (Up)");
+        g_item_s(g, A_SH_UP, 0, ".. (Up)");
 
     uint32_t count = sh_list_req.length / SHARED_RECORD_SIZE;
     /* Pass 1: unique immediate subdirectories under sh_prefix. */
-    for (uint32_t i = 0; i < count && pop_n < 19; i++) {
+    for (uint32_t i = 0; i < count && g->n < 19; i++) {
         const char *p = (const char *)(sh_list_buf + i * SHARED_RECORD_SIZE);
         uint32_t n = 0;
         while (n < SHARED_PATH_MAX && p[n])
@@ -3345,8 +3566,8 @@ static void shared_files_show(void)
         if (new_plen > SHARED_PATH_MAX)
             continue;
         uint8_t dup = 0;
-        for (uint8_t j = 0; j < pop_n; j++) {
-            if (item_act[j] == A_SH_DIR && slen(sh_row_path[j]) == new_plen
+        for (uint8_t j = 0; j < g->n; j++) {
+            if (g->act[j] == A_SH_DIR && slen(sh_row_path[j]) == new_plen
                 && !memcmp(sh_row_path[j], p, new_plen)) {
                 dup = 1;
                 break;
@@ -3354,18 +3575,18 @@ static void shared_files_show(void)
         }
         if (dup)
             continue;
-        uint8_t idx = pop_n;
+        uint8_t idx = g->n;
         memcpy(sh_row_path[idx], p, new_plen);
         sh_row_path[idx][new_plen] = 0;
         uint32_t dn = slash > 10 ? 10 : slash;
         memcpy(sh_row_text[idx], rest, dn);
         sh_row_text[idx][dn] = '/';
         sh_row_text[idx][dn + 1] = 0;
-        item(A_SH_DIR, idx, sh_row_text[idx], (uint8_t)(dn + 1));
+        g_item(g, A_SH_DIR, idx, sh_row_text[idx], (uint8_t)(dn + 1));
     }
 
     /* Pass 2: files directly in sh_prefix. */
-    for (uint32_t i = 0; i < count && pop_n < 20; i++) {
+    for (uint32_t i = 0; i < count && g->n < 20; i++) {
         const uint8_t *rec = sh_list_buf + i * SHARED_RECORD_SIZE;
         const char *p = (const char *)rec;
         uint32_t n = 0;
@@ -3382,26 +3603,28 @@ static void shared_files_show(void)
         if (has_slash)
             continue;
         uint32_t sz = (uint32_t)rec[64] | ((uint32_t)rec[65] << 8) | ((uint32_t)rec[66] << 16) | ((uint32_t)rec[67] << 24);
-        uint8_t idx = pop_n;
+        uint8_t idx = g->n;
         memcpy(sh_row_path[idx], p, n);
         sh_row_path[idx][n] = 0;
         sh_row_size[idx] = sz;
         uint32_t fn = rlen > 11 ? 11 : rlen;
         memcpy(sh_row_text[idx], rest, fn);
         sh_row_text[idx][fn] = 0;
-        item(A_SH_FILE, idx, sh_row_text[idx], (uint8_t)fn);
+        g_item(g, A_SH_FILE, idx, sh_row_text[idx], (uint8_t)fn);
     }
 
-    if (pop_n == (plen ? 1 : 0)) {
-        item_s(A_NONE, 0, "(empty)");
+    if (g->n == (plen ? 1 : 0)) {
+        g_item_s(g, A_NONE, 0, "(empty)");
         if (!plen)
-            item_s(A_SH_SAMPLE, 0, "New sample");
+            g_item_s(g, A_SH_SAMPLE, 0, "New sample");
     }
-    pop = POP_FILES;
-    layout_popup(was_files ? keep_x : (SW - (GRID_COLS * GRID_CW + 24)) / 2, -1, was_files ? keep_row : 3, 48);
-    open_popup(POP_FILES);
+    if (g->sel >= g->n)
+        g->sel = 0;
+    grid_scroll(W_FILES, 1);
+    draw_dirty = 1;
 }
 
+/* A file's menu, under its item in the Shared Files window. */
 static void shared_file_menu(uint8_t idx)
 {
     uint32_t n = slen(sh_row_path[idx]);
@@ -3414,17 +3637,234 @@ static void shared_file_menu(uint8_t idx)
     close_popup();
     pop_n = 0;
     uint32_t k = n > 40 ? 40 : n;
-    memcpy(sh_title, sh_cur_path, k);
-    sh_title[k] = 0;
-    pop_title = sh_title;
+    memcpy(sh_file_title, sh_cur_path, k);
+    sh_file_title[k] = 0;
+    pop_title = sh_file_title;
     item_s(A_SH_OPEN, 0, "Open in Reader");
     item_s(A_SH_OPEN_SOFT, 0, "Open in UI Reader");
     item_s(A_SH_COPY_DATA, 0, "Copy contents to clipboard");
     item_s(A_SH_COPY_PATH, 0, "Copy path to clipboard");
     item_s(A_SH_DELETE, 0, "Delete file");
     item_s(A_SH_BACK, 0, "Back");
-    layout_popup(150, -1, 5, 42);
+    /* Below the file's picture. */
+    grid *g = grid_of(W_FILES);
+    uint8_t cols = grid_cols(W_FILES), k2 = idx >= g->top * cols ? idx - g->top * cols : 0;
+    int16_t x = grid_x(W_FILES, cols) + k2 % cols * GRID_CW;
+    int16_t row = grid_row0(W_FILES) + k2 / cols * 3 + 3;
+    layout_popup(x, -1, row, 32);
     open_popup(POP_FILE_ACT);
+}
+
+/* --- The session ---------------------------------------------------------- */
+
+/* The record "session" (version 2): 2, the number of windows n, the
+ * workspace, the number of machines m among them; then each window in
+ * the stacking order from the bottom, SESS_WIN bytes: what it is (0: a
+ * machine, in the next snapshot slot from 0; W_APPS or W_FILES: the
+ * desktop's own), its workspace, flags (1 minimised, 2 maximised, 4 the
+ * focus), and as u16 its x, y, picture width and height, icon x and y,
+ * and picture width and height before maximising; last the folder the
+ * Shared Files window shows: its length and its path. Version 1 (from
+ * before the desktop had windows of its own: 1, m, the workspace, then
+ * 14 bytes a machine) is read too. */
+#define SESS_HEAD 4
+#define SESS_WIN 19
+#define SESS_MAX (SESS_HEAD + SESS_WIN * NWIN + 1 + SHARED_PATH_MAX)
+static content_req sess_req, sess_save_req, sess_del_req;
+static uint8_t sess_buf[SESS_MAX], sess_handle, sess_save_handle;
+static uint16_t sess_len;
+static uint8_t save_left, save_bad, save_n;
+
+static void put16(uint8_t *p, int16_t v)
+{
+    p[0] = (uint8_t)v;
+    p[1] = (uint8_t)((uint16_t)v >> 8);
+}
+static int16_t get16(const uint8_t *p) { return (int16_t)(p[0] | p[1] << 8); }
+
+/* The record read (sess_req.length bytes in sess_buf), as version 2:
+ * its number of windows, 0 if it is not a session. */
+static uint8_t take_session(void)
+{
+    uint8_t *b = sess_buf;
+    uint32_t len = sess_req.length;
+    if (len >= SESS_HEAD + 1 && b[0] == 2 && b[1] && b[1] <= NWIN && b[3] <= b[1] && b[3] <= MACH_MAX) {
+        uint32_t end = SESS_HEAD + SESS_WIN * b[1];
+        if (len > end && b[end] <= SHARED_PATH_MAX && len == end + 1 + b[end])
+            return b[1];
+        return 0;
+    }
+    if (len >= 3 && b[0] == 1 && b[1] && b[1] <= MACH_MAX && len == 3 + 14 * b[1]) {
+        /* Version 1: made over into version 2, from the last window. */
+        uint8_t n = b[1];
+        for (int8_t k = n - 1; k >= 0; k--) {
+            uint8_t old[14], *e = b + SESS_HEAD + SESS_WIN * k;
+            memcpy(old, b + 3 + 14 * k, 14);
+            e[0] = 0;
+            e[1] = old[0];
+            e[2] = old[1];
+            memcpy(e + 3, old + 2, 4);              /* x, y */
+            memcpy(e + 7, old + 6, 2);              /* the width */
+            put16(e + 9, ph_of(get16(old + 6)));    /* the height */
+            memcpy(e + 11, old + 8, 4);             /* the icon */
+            memcpy(e + 15, old + 12, 2);            /* the width before */
+            put16(e + 17, ph_of(get16(old + 12)));
+        }
+        b[3] = n;
+        b[0] = 2;
+        b[SESS_HEAD + SESS_WIN * n] = 0;
+        return n;
+    }
+    return 0;
+}
+
+/* Every running or paused window into slots 0, 1, ... in the stacking
+ * order, and the desktop's own windows; the record follows once all are
+ * stored. */
+static void save_session(void)
+{
+    uint8_t n = 0, m = 0;
+    if (save_left)
+        return;
+    for (uint8_t i = 0; i < zn; i++) {
+        uint8_t h = zord[i];
+        if (!shown(h))
+            continue;
+        if (!is_sw(h)) {
+            uint8_t s = info[h].state;
+            if (!(s == MACH_RUNNING || s == MACH_PAUSED) || !mach_snapshot(h, m))
+                continue;
+            m++;
+        }
+        uint8_t *b = sess_buf + SESS_HEAD + SESS_WIN * n;
+        window *w = &win[h];
+        b[0] = is_sw(h) ? h : 0;
+        b[1] = w->ws;
+        b[2] = w->min | w->max << 1 | (h == focus) << 2;
+        put16(b + 3, w->x);
+        put16(b + 5, w->y);
+        put16(b + 7, w->pw);
+        put16(b + 9, w->ph);
+        put16(b + 11, w->ix);
+        put16(b + 13, w->iy);
+        put16(b + 15, w->max ? w->spw : 0);
+        put16(b + 17, w->max ? w->sph : 0);
+        n++;
+    }
+    if (!n) {
+        bar_msg("No programs to save", 0, 0);
+        return;
+    }
+    uint8_t *e = sess_buf + SESS_HEAD + SESS_WIN * n;
+    uint8_t plen = (uint8_t)slen(sh_prefix);
+    e[0] = plen;
+    memcpy(e + 1, sh_prefix, plen);
+    sess_len = (uint16_t)(SESS_HEAD + SESS_WIN * n + 1 + plen);
+    sess_buf[0] = 2;
+    sess_buf[1] = n;
+    sess_buf[2] = cur_ws;
+    sess_buf[3] = m;
+    save_left = save_n = m;
+    save_bad = 0;
+    sess_n = 0;
+    if (!m) {
+        /* No machines: no snapshots to wait for (and none kept). */
+        for (uint8_t k = 0; k < MACH_MAX; k++)
+            mach_snapshot_delete(k);
+        sess_save_handle = record_save(&sess_save_req, "session", sess_buf, sess_len);
+    }
+}
+
+static void snapshot_done(uint8_t status)
+{
+    if (!save_left)
+        return;
+    save_bad |= status != 1;
+    if (--save_left)
+        return;
+    if (save_bad) {
+        bar_msg("Could not save the session", 0, 0);
+        return;
+    }
+    for (uint8_t k = save_n; k < MACH_MAX; k++)
+        mach_snapshot_delete(k);
+    sess_save_handle = record_save(&sess_save_req, "session", sess_buf, sess_len);
+}
+
+static void restore_session(void)
+{
+    uint8_t n = sess_n, fh = 0, slot = 0;
+    mach_snapshot_record si;
+    sess_n = 0;
+    for (uint8_t k = 0; k < n; k++) {
+        const uint8_t *b = sess_buf + SESS_HEAD + SESS_WIN * k;
+        uint8_t h = b[0];
+        if (is_sw(h) && h <= NWIN) {
+            sw_open[h - W_APPS] = 1;
+            grid_of(h)->top = 0;
+            if (h == W_APPS) {
+                apps_items();
+            } else {
+                const uint8_t *e = sess_buf + SESS_HEAD + SESS_WIN * n;
+                char folder[SHARED_PATH_MAX + 1];
+                memcpy(folder, e + 1, e[0]);
+                folder[e[0]] = 0;
+                shared_files_go(folder, 0);
+            }
+        } else if (h) {
+            continue;
+        } else {
+            uint32_t r = mach_restore(slot++);
+            if (!r) {
+                bar_msg("No room for another program: close a window first", 0, 0);
+                break;
+            }
+            h = (uint8_t)r;
+            info[h].state = MACH_LOADING;
+            memset(info[h].image, 0, 32);
+            uint8_t len = mach_snapshot_info(slot - 1, &si) && si.name_len ? si.name_len : 0;
+            if (len > 16)
+                len = 16;
+            memcpy(mname[h], si.name, len);
+            mname[h][len] = 0;
+            mtitle_state[h] = 0;
+            prog_ix[h] = MAX_PROGS;
+        }
+        window *w = &win[h];
+        w->ws = b[1] < WORKSPACES ? b[1] : 0;
+        w->min = b[2] & 1;
+        w->max = b[2] >> 1 & 1;
+        w->x = get16(b + 3);
+        w->y = get16(b + 5);
+        w->pw = get16(b + 7);
+        w->ph = get16(b + 9);
+        w->ix = get16(b + 11);
+        w->iy = get16(b + 13);
+        w->spw = get16(b + 15);
+        w->sph = get16(b + 17);
+        w->sx = 24;
+        w->sy = 10;
+        w->known = 1;
+        clamp_window(h);
+        z_top(h);
+        if (b[2] & 4)
+            fh = h;
+    }
+    cur_ws = sess_buf[2] < WORKSPACES ? sess_buf[2] : 0;
+    if (fh)
+        focus_window(fh);
+    else
+        focus_top();
+    geom_dirty = draw_dirty = 1;
+}
+
+static void discard_session(void)
+{
+    for (uint8_t k = 0; k < sess_n; k++)
+        mach_snapshot_delete(k);
+    record_delete(&sess_del_req, "session");
+    sess_n = 0;
+    bar_msg("Session discarded", 0, 0);
 }
 
 /* --- Enlarged Clock and Month Calendar popups ---------------------------- */
@@ -3620,9 +4060,15 @@ static void offer_session(void)
     close_popup();
     q_n = 0;
     q_str("Restore your last session (");
-    char d[2] = { (char)('0' + sess_n), 0 };
+    char d[3] = { (char)('0' + sess_n % 10), 0, 0 };
+    if (sess_n >= 10) {
+        d[0] = (char)('0' + sess_n / 10);
+        d[1] = (char)('0' + sess_n % 10);
+    }
     q_str(d);
-    q_str(sess_n == 1 ? " program)?" : " programs)?");
+    /* Programs, or windows when the desktop's own are among them. */
+    uint8_t progs = sess_buf[3] == sess_n;
+    q_str(sess_n == 1 ? (progs ? " program)?" : " window)?") : progs ? " programs)?" : " windows)?");
     pop_n = 0;
     pop_title = "Session";
     item_s(A_SESSION, 0, "Restore");
@@ -3647,6 +4093,13 @@ static void choose(uint8_t i)
     }
     if (kind != POP_STYLE || a == A_STYLE)
         close_popup();
+    do_action(a, arg, h, i);
+}
+
+/* Carries out action a with argument arg: of item i of a popup (h: the
+ * window its menu is for) or of a shell window's item (h: the window). */
+static void do_action(uint8_t a, uint8_t arg, uint8_t h, uint8_t i)
+{
     switch (a) {
     case A_RESTORE:
         if (win[h].min)
@@ -3703,7 +4156,7 @@ static void choose(uint8_t i)
             sh_del_h = (uint8_t)shared_delete(&sh_del_req, sh_cur_path);
         break;
     case A_SH_SAMPLE: shared_create_sample(); break;
-    case A_SH_BACK: shared_files_open(sh_prefix); break;
+    case A_SH_BACK: break;
     case A_CLOCK_CLOSE: break;
     case A_CAL_PREV:
         if (cal_month <= 1) calendar_popup(cal_year - 1, 12);
@@ -3746,14 +4199,9 @@ static void popup_key(uint8_t key)
             close_popup();
         return;
     }
-    uint8_t across = pop_is_dialog(pop) || pop_is_grid(pop);
+    uint8_t across = pop_is_dialog(pop);
     int8_t d = 0;
-    if (pop_is_grid(pop)) {
-        if (key == KEY_RIGHT || key == KEY_TAB) d = 1;
-        else if (key == KEY_LEFT) d = -1;
-        else if (key == KEY_DOWN) d = GRID_COLS;
-        else if (key == KEY_UP) d = -GRID_COLS;
-    } else if (key == KEY_DOWN || (across && key == KEY_RIGHT) || key == KEY_TAB)
+    if (key == KEY_DOWN || (across && key == KEY_RIGHT) || key == KEY_TAB)
         d = 1;
     else if (key == KEY_UP || (across && key == KEY_LEFT))
         d = -1;
@@ -3787,26 +4235,16 @@ static uint8_t popup_item_at(int16_t x, int16_t y)
         }
         return MAX_ITEMS;
     }
-    if (pop_is_grid(pop)) {
-        int16_t gx = x - (popup_r.x + 12);
-        int16_t gy = y - (pop_row0 + 2) * 16;
-        if (gx < 0 || gy < 0)
-            return MAX_ITEMS;
-        int16_t gc = gx / GRID_CW, gr = gy / GRID_CH;
-        if (gc >= GRID_COLS)
-            return MAX_ITEMS;
-        int16_t idx = gr * GRID_COLS + gc;
-        return idx >= 0 && idx < pop_n ? (uint8_t)idx : MAX_ITEMS;
-    }
     int16_t row = y / 16 - pop_row_of(0);
     return row >= 0 && row < pop_n && x >= popup_r.x && x < popup_r.x + popup_r.w ? row : MAX_ITEMS;
 }
 
 /* --- The pointer --------------------------------------------------------- */
 
-enum { DRAG_NONE, DRAG_MOVE, DRAG_SIZE, DRAG_ICON, DRAG_PRESS, DRAG_POP };
+enum { DRAG_NONE, DRAG_MOVE, DRAG_SIZE, DRAG_ICON, DRAG_PRESS, DRAG_POP, DRAG_ITEM };
 static uint8_t drag, drag_h, drag_corner, drag_moved;
 static int16_t drag_dx, drag_dy, anchor_x, anchor_y;
+static int16_t ptr_x, ptr_y; /* where the pointer was last (the wheel scrolls there) */
 static uint8_t buttons_was;
 static uint32_t last_click_frame;
 static uint8_t last_click_h;
@@ -3926,6 +4364,19 @@ static void press(int16_t x, int16_t y, uint8_t b)
             drag_corner = part - 3;
             if (part - 3 == TB_MENU)
                 window_menu(h, 0);
+        } else if (is_sw(h)) {
+            /* A shell window's item: chosen at the release over it. */
+            uint8_t i = sw_item_at(h, x, y);
+            if (i == 0xF0 || i == 0xF1) {
+                int8_t page = (int8_t)grid_shown(h);
+                sw_scroll(h, i == 0xF0 ? -page : page);
+            } else if (i < MAX_ITEMS && grid_of(h)->act[i] != A_NONE) {
+                grid_of(h)->sel = i;
+                draw_dirty = 1;
+                drag = DRAG_ITEM;
+                drag_h = h;
+                drag_corner = i;
+            }
         }
         return;
     }
@@ -4014,6 +4465,36 @@ static void drag_to(int16_t x, int16_t y)
         return;
     } else if (drag == DRAG_SIZE) {
         int16_t dx = x > anchor_x ? x - anchor_x : anchor_x - x, dy = y > anchor_y ? y - anchor_y : anchor_y - y;
+        if (is_sw(drag_h)) {
+            /* Any size: each border moves on its own, the content reflows. */
+            int16_t pw = drag_corner & 5 ? dx - 2 * BRD : w->pw, ph = drag_corner & 10 ? dy - TB - 2 * BRD : w->ph;
+            if (pw > sw_max_w())
+                pw = sw_max_w();
+            if (pw < SW_MIN_W)
+                pw = SW_MIN_W;
+            if (ph > sw_max_h())
+                ph = sw_max_h();
+            if (ph < SW_MIN_H)
+                ph = SW_MIN_H;
+            int16_t nx = drag_corner & 1 ? anchor_x - pw - 2 * BRD : anchor_x;
+            int16_t ny = anchor_y;
+            if (drag_corner & 2) {
+                /* The top on a row; the bottom stays. */
+                ny = snap_y(anchor_y - ph - TB - 2 * BRD);
+                ph = anchor_y - ny - TB - 2 * BRD;
+            }
+            if (pw == w->pw && ph == w->ph && nx == w->x && ny == w->y)
+                return;
+            w->pw = pw;
+            w->ph = ph;
+            w->x = nx;
+            w->y = ny;
+            w->max = 0;
+            clamp_window(drag_h);
+            only_top = !draw_dirty;
+            geom_dirty = draw_dirty = 1;
+            return;
+        }
         int16_t pw_x = dx - 2 * BRD, pw_y = (dy - TB - 2 * BRD) * 4 / 3;
         int16_t pw = drag_corner & 5 ? pw_x : pw_y;
         if ((drag_corner & 5) && (drag_corner & 10) && pw_y > pw)
@@ -4061,6 +4542,11 @@ static void release(int16_t x, int16_t y)
 {
     uint8_t d = drag, h = drag_h;
     drag = DRAG_NONE;
+    if (d == DRAG_ITEM) {
+        if (shown(h) && sw_item_at(h, x, y) == drag_corner)
+            sw_choose(h, drag_corner);
+        return;
+    }
     if (d == DRAG_ICON && !drag_moved) {
         focus_window(h);
         return;
@@ -4109,6 +4595,8 @@ static void pointer(int16_t x, int16_t y, uint8_t b)
 {
     uint8_t pressed = b & ~buttons_was;
     buttons_was = b;
+    ptr_x = x;
+    ptr_y = y;
     if (pressed) {
         press(x, y, b);
         return;
@@ -4127,6 +4615,15 @@ static void pointer(int16_t x, int16_t y, uint8_t b)
             draw_dirty = 1;
         }
     }
+    /* Over the shell window with the keyboard: so is its item. */
+    if (!pop && !b && is_sw(focus) && window_at(x, y) == focus) {
+        uint8_t i = sw_item_at(focus, x, y);
+        grid *g = grid_of(focus);
+        if (i < MAX_ITEMS && g->act[i] != A_NONE && i != g->sel) {
+            g->sel = i;
+            draw_dirty = 1;
+        }
+    }
 }
 
 /* --- Keys (the desktop has the keyboard) --------------------------------- */
@@ -4135,6 +4632,10 @@ static void key(uint8_t k, uint8_t mods)
 {
     if (pop) {
         popup_key(k);
+        return;
+    }
+    if (is_sw(focus)) {
+        sw_key(focus, k);
         return;
     }
     uint8_t alt = mods & MOD_ALT, ctrl = mods & MOD_CONTROL;
@@ -4187,6 +4688,7 @@ static void take_programs(void)
         f->local = r[1] & TIMELINE_LOCAL;
         at += 1 + r[0];
     }
+    draw_dirty = 1; /* Applications lists them */
 }
 
 static void take_names(void)
@@ -4252,6 +4754,12 @@ static void handle(void)
     case EV_KEY_DOWN:
         key(ev.a, ev.b);
         break;
+    case EV_WHEEL: {
+        uint8_t h = pop ? 0 : window_at(ptr_x, ptr_y);
+        if (is_sw(h) && EV_WHEEL_Y(ev))
+            sw_scroll(h, EV_WHEEL_Y(ev) > 0 ? 1 : -1);
+        break;
+    }
     case EV_POINTER:
         pointer(EV_POINTER_X(ev), EV_POINTER_Y(ev), EV_POINTER_BUTTONS(ev));
         break;
@@ -4275,10 +4783,9 @@ static void handle(void)
                 take_names();
         } else if (ev.a == sess_handle && sess_req.status != STATUS_PENDING) {
             sess_handle = 0;
-            uint8_t *b = sess_buf;
-            if (sess_req.status == STATUS_DONE && b[0] == 1 && b[1] && b[1] <= MACH_MAX
-                && sess_req.length == SESS_HEAD + SESS_WIN * b[1]) {
-                sess_n = b[1];
+            uint8_t n = sess_req.status == STATUS_DONE ? take_session() : 0;
+            if (n) {
+                sess_n = n;
                 if (!pop && !oj)
                     offer_session();
             }
@@ -4295,7 +4802,9 @@ static void handle(void)
             }
         } else if (ev.a == sh_list_h && sh_list_req.status != STATUS_PENDING) {
             sh_list_h = 0;
-            if (sh_list_req.status == STATUS_DONE && pop == POP_FILES)
+            if (sh_list_again)
+                shared_files_request(); /* another folder since */
+            else if (sh_list_req.status == STATUS_DONE && sw_open[W_FILES - W_APPS])
                 shared_files_show();
             else if (sh_list_req.status != STATUS_DONE)
                 bar_msg("Could not list shared files", 0, 0);
@@ -4308,11 +4817,13 @@ static void handle(void)
         } else if (ev.a == sh_del_h && sh_del_req.status != STATUS_PENDING) {
             sh_del_h = 0;
             bar_msg(sh_del_req.status == STATUS_DONE ? "Shared file deleted" : "Could not delete file", 0, 0);
-            shared_files_open(sh_prefix);
+            if (sw_open[W_FILES - W_APPS])
+                shared_files_go(sh_prefix, 0);
         } else if (ev.a == sh_save_h && sh_save_req.status != STATUS_PENDING) {
             sh_save_h = 0;
             bar_msg(sh_save_req.status == STATUS_DONE ? "Saved diagrams/sample.path" : "Could not save sample", 0, 0);
-            shared_files_open("");
+            if (sw_open[W_FILES - W_APPS])
+                shared_files_go(sh_prefix, 0);
         } else if (ev.a == sh_put_h && sh_put_req.status != STATUS_PENDING) {
             sh_put_h = 0;
             if (sh_put_req.status == STATUS_DONE) {

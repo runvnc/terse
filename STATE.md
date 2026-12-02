@@ -204,7 +204,7 @@ which are in the queue and RAM like any other input.
 
 Let `M` be the offset after this section.
 
-### 1.10 Machines (0, 1 or 1,206 + 32b + 83r bytes)
+### 1.10 Machines (0, 1 or 1,278 + 32b + 83r bytes)
 
 This section is there only if the image lists device 8; for any other image
 it is empty (0 bytes), so the hashes of images without device 8 are as they
@@ -220,8 +220,8 @@ were before device 8 existed.
 | M + 1,107 + 32b | 1 | r: the number of open requests the shell has been told of and has not read (SPEC §machines.calls `request`), 0–8 |
 | M + 1,108 + 32b | 83 × r | Each: the handle (1), then the 82 bytes `request` would write; in increasing handle order |
 | M + 1,108 + 32b + 83r | 18 | The view (SPEC §machines.calls `face`), below |
-| M + 1,126 + 32b + 83r | 8 | The stacking order (SPEC §machines.calls `stack`): the handles 1–8, each once, from the bottom |
-| M + 1,134 + 32b + 83r | 72 | The frames (SPEC §machines.calls `stack`): the shell's own, then those of handles 1, 2, …, 8; each x, y, width, height (u16 each), as clamped by `stack`; all zero for none |
+| M + 1,126 + 32b + 83r | 16 | The stacking order (SPEC §machines.calls `stack`): the handles 1–8 and the shell windows 9–16, each once, from the bottom |
+| M + 1,142 + 32b + 83r | 136 | The frames (SPEC §machines.calls `stack`): the shell's own, then those of handles 1, 2, …, 8, then those of shell windows 9, 10, …, 16; each x, y, width, height (u16 each), as clamped by `stack`; all zero for none |
 
 Each handle's record is 138 bytes:
 

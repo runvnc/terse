@@ -1050,7 +1050,14 @@ static inline uint32_t mach_unface(uint32_t frames) { return terse_call(CALL_MAC
  * the pointer goes to the shell, so a window manager's title bars and
  * borders stay over the windows below. 1, or 0 for a handle not in use.
  * h = 0 sets the shell's own frame: its screen shows there over every
- * picture (a menu, a dialog); the order does not change. */
+ * picture (a menu, a dialog); the order does not change. h = 9 to 16
+ * (MACH_SHELL_WINDOW(1) to (8)) is one of the shell's own windows: it
+ * goes to the top of the stacking order with that frame (0 x 0: not
+ * shown), where the shell's screen covers the pictures below it and is
+ * covered by those above, so a window manager stacks windows of its own
+ * among its machines'; 1. */
+#define MACH_SHELL_WINDOWS 8
+#define MACH_SHELL_WINDOW(n) (MACH_MAX + (n))
 static inline uint32_t mach_stack(uint32_t h, uint32_t x, uint32_t y, uint32_t w, uint32_t ht)
 {
     return terse_call5(CALL_MACH_STACK, h, x, y, w, ht);

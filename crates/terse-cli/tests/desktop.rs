@@ -2,8 +2,9 @@
 //! as `terse run --shell desktop` runs it, with the built-in programs in a
 //! temporary store: windows on device 8 (places, frames, the stacking order
 //! of `stack`), focus and raising, moving, minimising to icons,
-//! maximising, workspaces, the window keys, menus, the style manager and
-//! sessions.
+//! maximising, workspaces, the window keys, menus, the style manager,
+//! the desktop's own windows (Applications and Shared Files, device 8's
+//! shell windows) and sessions.
 
 mod common;
 
@@ -21,6 +22,11 @@ const STYLE: (u16, u16) = (472, 448);
 const PROG_TAB: (u16, u16) = (518, 416);
 const WS_ONE: (u16, u16) = (282, 427);
 const WS_TWO: (u16, u16) = (362, 427);
+const APPS: (u16, u16) = (518, 448);
+const FILES: (u16, u16) = (122, 448);
+/* The shell windows (desktop.c W_APPS, W_FILES). */
+const W_APPS: u8 = 9;
+const W_FILES: u8 = 10;
 
 struct Desk {
     system: System,
@@ -72,7 +78,24 @@ impl Desk {
 
     /// The handles in use, in the stacking order from the bottom.
     fn stack(&self) -> Vec<u8> {
-        self.dev().stack().iter().copied().filter(|&h| self.dev().slot(h).state != state::NONE).collect()
+        self.dev().stack().iter().copied().filter(|&h| h <= 8 && self.dev().slot(h).state != state::NONE).collect()
+    }
+
+    /// The handles in use and the shell windows shown (with a frame), in
+    /// the stacking order from the bottom.
+    fn order(&self) -> Vec<u8> {
+        self.dev().stack().iter().copied().filter(|&h| if h > 8 { self.win(h) != (0, 0, 0, 0) } else { self.dev().slot(h).state != state::NONE }).collect()
+    }
+
+    /// Shell window w's frame.
+    fn win(&self, w: u8) -> (u16, u16, u16, u16) {
+        let r = self.dev().window_frame(w);
+        (r.x, r.y, r.w, r.h)
+    }
+
+    /// Row `n` of the desktop's text.
+    fn line(&self, n: usize) -> String {
+        self.text().lines().nth(n).unwrap_or("").to_string()
     }
 
     fn title(&self, h: u8) -> String {
@@ -327,4 +350,131 @@ fn budget_per_frame() {
         assert!(u < 100_000, "{what}: {u} units");
     }
     assert!(worst(80, 100) < 6_000, "idle");
+}
+
+/// Applications is a window of the desktop's own (device 8's shell window
+/// 9): framed and stacked among the programs' windows. Its items start
+/// programs above it; a press on its title bar raises it over them; it
+/// moves by its title bar, resizes by a border to any size with its grid
+/// reflowed to the width, minimises to an icon and back, and closes.
+#[test]
+fn applications_is_a_window() {
+    let script = format!(
+        "2 click {} {}\n10 click 146 80\n50 click 400 38\n\
+         80 pointer 400 38 1\n81 pointer 420 70 1\n82 pointer 420 70 0\n\
+         90 pointer 520 200 1\n91 pointer 400 200 1\n92 pointer 400 200 0\n\
+         100 click 347 72\n110 click 516 285\n120 click 385 72\n",
+        APPS.0, APPS.1
+    );
+    let mut d = Desk::new(&script, None);
+    d.run(8);
+    assert_eq!(d.win(W_APPS), (90, 26, 412, 290), "a window near the top");
+    assert_eq!(d.order(), [W_APPS]);
+    assert_eq!(d.system.focus(), 0, "its keys are the desktop's");
+    assert!(d.line(2).contains("Applications"), "{}", d.text());
+    // Four across: the manual and the first three built-in programs.
+    let row = d.line(6);
+    assert!(row.contains("Manual") && row.contains("reader") && row.contains("sparks") && row.contains("fetch"), "{}", d.text());
+    // Its first item, the manual: the reader on top of it, with the keyboard.
+    d.run(42);
+    assert_eq!(d.title(1), "reader");
+    assert_eq!(d.order(), [W_APPS, 1]);
+    assert_eq!(d.system.focus(), 1);
+    // A press on its title bar where it shows raises it over the reader.
+    d.run(10);
+    assert_eq!(d.order(), [1, W_APPS]);
+    assert_eq!(d.system.focus(), 0);
+    // Moved by its title bar (the top on a row; later than a double click).
+    d.run(30);
+    assert_eq!(d.win(W_APPS), (110, 58, 412, 290));
+    // Its right border dragged in: narrower, the same height; two across.
+    d.run(10);
+    assert_eq!(d.win(W_APPS), (110, 58, 290, 290), "any size");
+    let (a, b) = (d.line(8), d.line(11));
+    assert!(a.contains("Manual") && a.contains("reader") && !a.contains("sparks"), "{}", d.text());
+    assert!(b.contains("sparks") && b.contains("fetch"), "{}", d.text());
+    // Minimise: an icon at the right; the reader gets the keyboard.
+    d.run(10);
+    assert_eq!(d.win(W_APPS), (480, 250, 72, 70), "an icon");
+    assert_eq!(d.system.focus(), 1);
+    // A click on the icon brings it back, on top.
+    d.run(10);
+    assert_eq!(d.win(W_APPS), (110, 58, 290, 290));
+    assert_eq!(d.order(), [1, W_APPS]);
+    // Close.
+    d.run(10);
+    assert_eq!(d.win(W_APPS), (0, 0, 0, 0));
+    assert_eq!(d.order(), [1]);
+    assert_eq!(d.system.focus(), 1);
+}
+
+/// Shared Files is a window too (shell window 10): a sample made from it
+/// shows as a folder, a click goes into the folder (its title says
+/// which); a double click on its title bar maximises it, Alt+Tab goes
+/// round it and the programs' windows, Alt+F4 closes it.
+#[test]
+fn shared_files_is_a_window() {
+    let data = tempfile::tempdir().unwrap();
+    let script = format!(
+        "2 click {} {}\n10 click 290 110\n30 click 194 110\n\
+         40 click 400 70\n41 click 400 70\n50 click {} {}\n\
+         200 home tab alt\n210 home tab alt\n220 home f4 alt\n",
+        FILES.0, FILES.1, READER.0, READER.1
+    );
+    let mut d = Desk::new(&script, Some(data.path()));
+    d.run(8);
+    assert_eq!(d.win(W_FILES), (138, 58, 412, 194));
+    assert!(d.line(4).contains("Shared Files"), "{}", d.text());
+    assert!(d.text().contains("New sample"), "{}", d.text());
+    d.run(20);
+    assert!(d.text().contains("diagrams/"), "{}", d.text());
+    d.run(10);
+    assert!(d.line(4).contains("Shared: diagrams/"), "{}", d.text());
+    assert!(d.text().contains("sample.path") && d.text().contains(".. (Up)"), "{}", d.text());
+    // Maximised: the desktop left of the icons.
+    d.run(10);
+    assert_eq!(d.win(W_FILES), (4, 10, 552, 398));
+    // The reader above it; Alt+Tab to Shared Files, again to the reader.
+    d.run(10);
+    assert_eq!(d.order(), [W_FILES, 1]);
+    // (After the message about the sample: keys go to it while it shows.)
+    d.run(150);
+    assert_eq!(d.order().last(), Some(&W_FILES));
+    assert_eq!(d.system.focus(), 0);
+    d.run(10);
+    assert_eq!(d.order().last(), Some(&1));
+    assert_eq!(d.system.focus(), 1);
+    d.run(10);
+    assert_eq!(d.system.state(1), state::NONE, "Alt+F4: the reader closed");
+    assert_eq!(d.order(), [W_FILES]);
+}
+
+/// Sessions keep the desktop's own windows with the programs': their
+/// places, sizes and stacking among the programs' windows, the focus and
+/// the folder Shared Files shows.
+#[test]
+fn session_keeps_the_desktops_windows() {
+    let data = tempfile::tempdir().unwrap();
+    let script = format!(
+        "2 click {} {}\n10 click 146 80\n50 click {} {}\n60 click 290 110\n80 click 194 110\n\
+         90 pointer 548 200 1\n91 pointer 505 200 1\n92 pointer 505 200 0\n250 home\n251 press s\n",
+        APPS.0, APPS.1, FILES.0, FILES.1
+    );
+    let mut d = Desk::new(&script, Some(data.path()));
+    d.run(280);
+    assert!(d.text().contains("Session saved"), "{}", d.text());
+    let (apps, files) = (d.win(W_APPS), d.win(W_FILES));
+    assert_eq!(files, (138, 58, 367, 194), "resized by its right border");
+    assert_eq!(d.order(), [W_APPS, 1, W_FILES]);
+    let mut d = Desk::new("", Some(data.path()));
+    d.run(10);
+    assert!(d.text().contains("Restore your last session (3 windows)?"), "{}", d.text());
+    let mut d = Desk::new("10 press enter\n", Some(data.path()));
+    d.run(60);
+    assert_eq!(d.order(), [W_APPS, 1, W_FILES]);
+    assert_eq!((d.win(W_APPS), d.win(W_FILES)), (apps, files));
+    assert_eq!(d.title(1), "reader");
+    assert_eq!(d.system.focus(), 0, "Shared Files has the keyboard");
+    assert!(d.line(4).contains("Shared: diagrams/"), "{}", d.text());
+    assert!(d.text().contains("sample.path"), "{}", d.text());
 }

@@ -116,7 +116,9 @@ pub struct System<D: Devices = InProcess> {
 }
 
 /// A handle as it is stacked over the shell's screen (SPEC §machines.screens):
-/// its frame and its picture shown flat, in the shell's units.
+/// its frame and its picture shown flat, in the shell's units. Handle 0 is
+/// a frame of the shell's own with no picture: one of its shell windows
+/// (9 to 16) at its place in the stacking order, or, last, its own frame.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Stacked {
     pub handle: u8,
@@ -288,16 +290,24 @@ impl<D: Devices> System<D> {
     /// What the host shows flat over the shell's screen (SPEC
     /// §machines.screens), in the stacking order from the bottom: for each
     /// handle in use, its frame (where the shell's screen covers what is
-    /// below) and its picture shown flat, if it has them; last, the shell's
-    /// own frame (handle 0) if it has one.
+    /// below) and its picture shown flat, if it has them; for each shell
+    /// window with a frame, that frame (handle 0); last, the shell's own
+    /// frame (handle 0) if it has one.
     pub fn stacked(&self) -> Vec<Stacked> {
         let Some(dev) = self.shell.machines() else { return Vec::new() };
         let faced = self.faced();
         dev.stack()
             .iter()
-            .filter(|&&h| dev.slot(h).state != state::NONE)
             .filter_map(|&h| {
+                if h as usize > MAX_MACHINES {
+                    // A shell window: the shell's screen in its frame.
+                    let f = dev.window_frame(h);
+                    return (f.w > 0 && f.h > 0).then_some(Stacked { handle: 0, frame: Some(f), picture: None });
+                }
                 let s = dev.slot(h);
+                if s.state == state::NONE {
+                    return None;
+                }
                 let frame = (s.frame.w > 0 && s.frame.h > 0).then_some(s.frame);
                 let shown = self.child(h).is_some_and(|c| c.machine.is_some()) && s.has_picture();
                 let rect = if h == faced { dev.view().rect } else { s.rect };

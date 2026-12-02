@@ -9,8 +9,10 @@
 //! while a window is dragged (`expect budget 50`; the programs' own starts
 //! take more). Late frames depend on the computer's load and the host's
 //! compose time: they are checked by hand with a release build (README,
-//! The shell), as for Low Bell. `TERSE_DESKTOP_SHOTS=<dir>` keeps the
-//! pictures.
+//! The shell), as for Low Bell. Then the desktop's own windows,
+//! Applications and Shared Files, beside a program's: resized, minimised,
+//! maximised, Alt+Tab, Alt+F4, at 1024 × 768 and 1600 × 1200.
+//! `TERSE_DESKTOP_SHOTS=<dir>` keeps the pictures.
 
 #![cfg(target_os = "linux")]
 
@@ -107,11 +109,80 @@ budget
 quit
 ";
 
+/// The desktop's own windows (device 8's shell windows): Applications
+/// and Shared Files made smaller by a corner and moved by their title bars
+/// to the right of a reader started from the front panel, a sample made
+/// in Shared Files; Applications caught while its left border is dragged;
+/// Shared Files minimised to an icon; Applications maximised by a double
+/// click on its title bar; Alt+Tab to Shared Files (back from its icon),
+/// again to the reader, and Alt+F4 closing the reader.
+const SHELL_WINDOWS: &str = "\
+time 1800000000
+settle max 300
+click 518 448
+settle max 300
+drag 500 314 360 190
+settle max 300
+drag 200 38 470 38
+settle max 300
+click 122 448
+settle max 300
+drag 548 250 408 250
+settle max 300
+drag 200 70 420 220
+settle max 300
+click 535 260
+settle max 300
+click 214 448
+settle max 300
+wait 200
+settle max 300
+expect idle 120
+shot 1-beside.png
+pointer 361 100 1
+wait 2
+pointer 340 100 1
+wait 2
+pointer 300 100 1
+settle max 300
+shot 2-resizing.png
+pointer 300 100 0
+settle max 300
+expect idle 60
+shot 3-resized.png
+click 575 216
+settle max 300
+expect idle 60
+shot 4-icon.png
+click 450 38
+click 450 38
+settle max 300
+expect idle 60
+shot 5-maximised.png
+press tab alt
+settle max 300
+expect idle 60
+shot 6-alt-tab.png
+press tab alt
+settle max 300
+press f4 alt
+settle max 300
+expect idle 60
+shot 7-closed.png
+quit
+";
+
+const SHELL_SHOTS: [&str; 7] = ["1-beside", "2-resizing", "3-resized", "4-icon", "5-maximised", "6-alt-tab", "7-closed"];
+
 fn run(renderer: &str, size: &str) {
+    run_script(SCRIPT, "", &["1-empty", "2-three", "3-moved", "4-icon", "5-drawer", "6-style", "7-alt-tab", "8-two"], renderer, size);
+}
+
+fn run_script(script: &str, name: &str, shots: &[&str], renderer: &str, size: &str) {
     let dir = tempfile::tempdir().unwrap();
-    let o = drive(dir.path(), SCRIPT, renderer, size);
+    let o = drive(dir.path(), script, renderer, size);
     if let Some(keep) = std::env::var_os("TERSE_DESKTOP_SHOTS") {
-        let keep = Path::new(&keep).join(format!("{renderer}-{size}"));
+        let keep = Path::new(&keep).join(format!("{name}{renderer}-{size}"));
         std::fs::create_dir_all(&keep).unwrap();
         for e in std::fs::read_dir(dir.path()).unwrap().flatten() {
             if e.path().extension().is_some_and(|x| x == "png") {
@@ -125,7 +196,7 @@ fn run(renderer: &str, size: &str) {
         return;
     }
     assert!(o.status.success(), "{}", text(&o));
-    for n in ["1-empty", "2-three", "3-moved", "4-icon", "5-drawer", "6-style", "7-alt-tab", "8-two"] {
+    for n in shots {
         assert!(dir.path().join(format!("{n}.png")).exists(), "{n}: {}", text(&o));
     }
 }
@@ -148,6 +219,26 @@ fn desktop_in_the_window_gpu() {
     }
     run("gpu", "1900x1000");
     run("gpu", "1280x960");
+}
+
+#[test]
+fn desktop_shell_windows_software() {
+    let _one = ONE_AT_A_TIME.lock().unwrap_or_else(|e| e.into_inner());
+    if !have_weston() {
+        return;
+    }
+    run_script(SHELL_WINDOWS, "shell-windows-", &SHELL_SHOTS, "software", "1024x768");
+    run_script(SHELL_WINDOWS, "shell-windows-", &SHELL_SHOTS, "software", "1600x1200");
+}
+
+#[test]
+fn desktop_shell_windows_gpu() {
+    let _one = ONE_AT_A_TIME.lock().unwrap_or_else(|e| e.into_inner());
+    if !have_weston() {
+        return;
+    }
+    run_script(SHELL_WINDOWS, "shell-windows-", &SHELL_SHOTS, "gpu", "1024x768");
+    run_script(SHELL_WINDOWS, "shell-windows-", &SHELL_SHOTS, "gpu", "1600x1200");
 }
 
 /// The built-in desktop gets the 3D fill and shadows unless the options
