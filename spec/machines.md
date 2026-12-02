@@ -51,9 +51,20 @@ height in the shell's screen units), a **frame** (a rectangle too, `stack`
 below; none, 0 × 0, until the shell sets one) and possibly an
 **identity**. The system has a **focus**: a handle, or 0 for the shell; it
 is 0 at reset; a **view** of the shell's 3D scene (`face`, below): none at
-reset; and a **stacking order**: the handles 1 to 8, each once, from the
-bottom, in which flat pictures are drawn (§machines.screens); 1, 2, …, 8
-at reset; and a **frame** of its own (none at reset).
+reset; and a **stacking order**: the handles 1 to 8 and the shell windows
+9 to 16 (below), each once, from the bottom, in which frames and flat
+pictures are drawn (§machines.screens); 1, 2, …, 16 at reset; and a
+**frame** of its own (none at reset).
+
+The shell also has 8 **shell windows**, numbered 9 to 16: windows of its
+own that it shows among its machines' windows (a list of programs, a
+file browser). A shell window is a frame (a rectangle, none at reset,
+set by `stack`) and its place in the stacking order, nothing else: it
+has no machine, no picture and no state of its own, and no call but
+`stack` takes its number. Within its frame the shell's screen covers the
+pictures below it in the stacking order, and the pictures above it cover
+it, so a window manager can draw its own windows, their title bars and
+borders included, in its screen and stack them with its machines'.
 
 A program's **identity** is its publisher's feed key and its name: the
 (feed key, title) of a program entry (`NETWORK.md` section 4.2). The
@@ -86,7 +97,7 @@ starts as its own built-in shell has the identity of a built-in. §content.recor
 | `80Fh` | `face` | `a0` = handle, `a1` = frames, `a2` = x, `a3` = y, `a4` = width, `a5` = height | 1, or 0 if refused | core |
 | `810h` | `unface` | `a0` = frames | 1, or 0 if refused | core |
 | `811h` | `experimental` | `a0` = handle, `a1` = index, `a2` = buffer (32 bytes, written) | 2 granted, 1 not granted, or 0 if there is no such entry | core |
-| `812h` | `stack` | `a0` = handle or 0, `a1` = x, `a2` = y, `a3` = width, `a4` = height | 1, or 0 if the handle is not in use | core |
+| `812h` | `stack` | `a0` = handle, 0, or a shell window 9–16, `a1` = x, `a2` = y, `a3` = width, `a4` = height | 1, or 0 if the handle is not in use | core |
 
 - **`start`** reads the 32-byte image ID at `a0`, which must lie wholly in
   ROM or wholly in RAM (else `FFFF_FFFEh`). If every handle is in use it
@@ -135,11 +146,17 @@ starts as its own built-in shell has the identity of a built-in. §content.recor
   pictures below the machine (§machines.screens) and where the pointer
   goes to the shell (§machines.input): a window manager gives it the
   window's whole rectangle, its title bar and borders, so they stay over
-  the windows below. With `a0` = 0 the call sets the shell's own frame
-  (none at reset) and returns 1: there the shell's screen is shown over
-  every picture (a menu or dialog of the shell's), and the stacking order
-  does not change. A shell that never calls `stack` has its pictures drawn
-  in handle order, with no frames.
+  the windows below. With `a0` a shell window, 9 to 16 (§machines.shell),
+  the call does the same for it and returns 1: the shell window moves to
+  the top of the stacking order and its frame becomes the rectangle,
+  clamped as `place` clamps (a width or height of 0: no frame, and
+  nothing of it is shown); a window manager gives it the whole rectangle
+  of a window of its own. With `a0` = 0 the call sets the shell's own
+  frame (none at reset) and returns 1: there the shell's screen is shown
+  over every picture (a menu or dialog of the shell's), and the stacking
+  order does not change. Any other `a0` returns 0 and changes nothing. A
+  shell that never calls `stack` has its pictures drawn in handle order,
+  with no frames.
 - **`run`** with a handle that is loading, running or paused: `a1` = 1 sets
   the run flag, 0 clears it; a running handle becomes paused, a paused one
   running, at once; a loading one keeps its state. Returns 1; returns 0 and
@@ -306,14 +323,15 @@ bottom:
 
 1. the shell's screen, over the whole of the host's screen as a single
    machine's would be, combined as §vector.layers says;
-2. each handle in use, in the stacking order from the bottom: first, if it
-   has a frame, the shell's screen as step 1 draws it, within the frame,
-   covering what is below it there; then, if the machine is shown flat, its
-   picture, a complete screen (its own layers, style, any afterglow and
-   page, §vector.layers, §vector.phosphor, §page) scaled into its picture
-   and covering what is below it; outside the picture, the rest of the
-   rectangle shows what is below; last, if the shell has a frame of its
-   own, the shell's screen within it, covering every picture;
+2. each handle in use and each shell window, in the stacking order from
+   the bottom: first, if it has a frame, the shell's screen as step 1
+   draws it, within the frame, covering what is below it there; then, for
+   a handle whose machine is shown flat, its picture, a complete screen
+   (its own layers, style, any afterglow and page, §vector.layers,
+   §vector.phosphor, §page) scaled into its picture and covering what is
+   below it; outside the picture, the rest of the rectangle shows what is
+   below; last, if the shell has a frame of its own, the shell's screen
+   within it, covering every picture;
 3. the host's own prompts (§content.feeds), over everything; a consent prompt
    names the image title of the machine whose request it is.
 
@@ -436,7 +454,7 @@ from):
 |---|---|
 | Key down, key up, text, wheel | the machine with the focus if it is running; the shell if the focus is 0; otherwise nobody |
 | Pointer, over a flat picture | the machine whose picture it is (the highest in the stacking order where pictures overlap), mapped into its screen units, if it is running; otherwise nobody |
-| Pointer, over a frame and over no picture above it in the stacking order (the shell's own frame is above every picture) | the shell, unchanged |
+| Pointer, over a frame (a handle's or a shell window's) and over no picture above it in the stacking order (the shell's own frame is above every picture) | the shell, unchanged |
 | Pointer, over the front of a panel and no flat picture | while the view moves (§machines.calls), nobody; otherwise the machine whose panel it is, mapped into its screen units, if it is running; otherwise nobody |
 | Pointer, over nothing else | the shell, unchanged (but for the shell's own Surfaces, below) |
 | Controllers (§controllers) | the machine with the focus (the shell if the focus is 0); every other machine reads every controller as not connected, so nobody reads them while the machine with the focus does not run |
@@ -573,7 +591,7 @@ delivers, the built-in programs and what `snapshot_info` tells, and the entries
 is the shell's own state, and the eye the host routes the pointer by is
 part of the input. For a machine
 the shell started, what `open` returns (whether a request of it still
-waits for the shell) is an input like a completion. The identities the shell gave, the stacking order and the frames are its own state. Device 8's state is part of the shell's state (`STATE.md`
+waits for the shell) is an input like a completion. The identities the shell gave, the stacking order and the frames (its shell windows' included) are its own state. Device 8's state is part of the shell's state (`STATE.md`
 1.10); a started machine's state is its own and holds nothing of the
 system.
 
@@ -626,8 +644,8 @@ Every call is the machine's own (**core**), with the base charge of 4
 
 Provisional values (§provisional):
 
-- the number of machines a shell can start, 8, and of its snapshot slots,
-  16 (§machines.shell, §machines.snapshots); program names of 48 bytes (§machines.calls); the
+- the number of machines a shell can start, 8, of its shell windows, 8,
+  and of its snapshot slots, 16 (§machines.shell, §machines.snapshots); program names of 48 bytes (§machines.calls); the
   longest view motion, 600 frames, and the view's progress steps, 4,096
   (§machines.calls `face`);
 - the system ink, 691,200 square units, and how it is counted: pictures'

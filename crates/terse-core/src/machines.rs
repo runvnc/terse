@@ -15,6 +15,11 @@ pub const SLOT: u8 = 8;
 pub const VERSION: u8 = 0;
 /// Handles 1 to 8 (SPEC §machines, provisional).
 pub const MAX_MACHINES: usize = 8;
+/// The shell's own windows, numbered 9 to 16 for `stack` (SPEC
+/// §machines.shell, provisional).
+pub const SHELL_WINDOWS: usize = 8;
+/// Entries of the stacking order: the handles, then the shell windows.
+pub const STACKED: usize = MAX_MACHINES + SHELL_WINDOWS;
 /// The record `info` writes.
 pub const INFO_BYTES: usize = 48;
 /// The record `identity` writes: feed key, name length, name (48, zero
@@ -358,13 +363,14 @@ pub fn map_into(picture: Region, x: u16, y: u16) -> Option<(u16, u16)> {
 }
 
 /// The bytes of the stacking order and the frames (the shell's, then each
-/// handle's) in the state (STATE.md 1.10).
-pub const STACK_BYTES: usize = MAX_MACHINES + 8 * (MAX_MACHINES + 1);
+/// handle's, then each shell window's) in the state (STATE.md 1.10).
+pub const STACK_BYTES: usize = STACKED + 8 * (STACKED + 1);
 
-/// The stacking order of the handles (SPEC §machines.calls `stack`): each
-/// of 1 to 8 once, from the bottom; handle order at reset.
+/// The stacking order (SPEC §machines.calls `stack`): each of the handles
+/// 1 to 8 and the shell windows 9 to 16 once, from the bottom; in order at
+/// reset.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub struct Stack(pub [u8; MAX_MACHINES]);
+pub struct Stack(pub [u8; STACKED]);
 
 impl Default for Stack {
     fn default() -> Self {
@@ -375,7 +381,7 @@ impl Default for Stack {
 impl Stack {
     /// Puts handle `h` at the top.
     pub fn raise(&mut self, h: u8) {
-        let at = self.0.iter().position(|&x| x == h).expect("a handle 1-8");
+        let at = self.0.iter().position(|&x| x == h).expect("a handle 1-8 or a shell window 9-16");
         self.0[at..].rotate_left(1);
     }
 }
@@ -420,6 +426,9 @@ pub struct Machines {
     /// The shell's own frame (`stack` of handle 0): where its screen is
     /// shown over every picture.
     shell_frame: Region,
+    /// The frames of the shell windows 9 to 16 (`stack`): where its screen
+    /// is shown at their places in the stacking order.
+    window_frames: [Region; SHELL_WINDOWS],
     /// The shell's logical screen size (at least 640×480, up to 1024×768).
     screen_w: u16,
     screen_h: u16,
@@ -642,6 +651,11 @@ impl Machines {
                 self.shell_frame = clamp_region(a1, a2, a3, a4, self.screen_w, self.screen_h);
                 (1, 0)
             }
+            call::STACK if (MAX_MACHINES as u32 + 1..=STACKED as u32).contains(&a0) => {
+                self.window_frames[a0 as usize - MAX_MACHINES - 1] = clamp_region(a1, a2, a3, a4, self.screen_w, self.screen_h);
+                self.stack.raise(a0 as u8);
+                (1, 0)
+            }
             call::STACK => match slot(a0).filter(|&i| self.slots[i].state != state::NONE) {
                 None => (0, 0),
                 Some(i) => {
@@ -695,9 +709,15 @@ impl Machines {
             .fold(0, |m, h| m | 1 << (h - 1))
     }
 
-    /// The stacking order, from the bottom (SPEC §machines.calls `stack`).
-    pub fn stack(&self) -> &[u8; MAX_MACHINES] {
+    /// The stacking order, from the bottom (SPEC §machines.calls `stack`):
+    /// handles 1 to 8 and shell windows 9 to 16.
+    pub fn stack(&self) -> &[u8; STACKED] {
         &self.stack.0
+    }
+
+    /// The frame of shell window `w` (9 to 16); empty: none.
+    pub fn window_frame(&self, w: u8) -> Region {
+        self.window_frames[w as usize - MAX_MACHINES - 1]
     }
 
     /// The shell's own frame (`stack` of handle 0); empty: none.
@@ -799,7 +819,7 @@ impl Machines {
         }
         out.extend_from_slice(&self.view.bytes());
         out.extend_from_slice(&self.stack.0);
-        for f in std::iter::once(&self.shell_frame).chain(self.slots.iter().map(|s| &s.frame)) {
+        for f in std::iter::once(&self.shell_frame).chain(self.slots.iter().map(|s| &s.frame)).chain(&self.window_frames) {
             for v in [f.x, f.y, f.w, f.h] {
                 out.extend_from_slice(&v.to_le_bytes());
             }
@@ -977,34 +997,47 @@ mod tests {
 
     /// `stack` (SPEC §machines.calls): a handle in use goes to the top with its
     /// frame clamped; others keep their order; refused for a handle not in
-    /// use; `stop` clears the frame and keeps the order; the state's bytes.
+    /// use; a shell window 9-16 goes to the top with its frame too; `stop`
+    /// clears the frame and keeps the order; the state's bytes.
     #[test]
     fn stack_orders_and_frames() {
         let mut ram = vec![0u8; 64];
         let mut m = Machines::new(Vec::new());
-        assert_eq!(*m.stack(), [1, 2, 3, 4, 5, 6, 7, 8], "handle order at reset");
+        let reset: [u8; STACKED] = std::array::from_fn(|i| i as u8 + 1);
+        assert_eq!(*m.stack(), reset, "in order at reset");
         let mut call = |m: &mut Machines, n, a: [u32; 6]| m.call(n, a, &[], &mut ram, CallContext::default());
         assert_eq!(call(&mut m, call::STACK, [2, 0, 0, 10, 10, 0]), (0, 0), "not in use");
-        assert_eq!(call(&mut m, call::STACK, [9, 0, 0, 10, 10, 0]), (0, 0));
+        assert_eq!(call(&mut m, call::STACK, [17, 0, 0, 10, 10, 0]), (0, 0), "no shell window 17");
         assert_eq!(call(&mut m, call::STACK, [0, 630, 0, 30, 10, 0]), (1, 0), "the shell's own frame");
-        assert_eq!((m.shell_frame(), *m.stack()), (Region { x: 630, y: 0, w: 10, h: 10 }, [1, 2, 3, 4, 5, 6, 7, 8]));
+        assert_eq!((m.shell_frame(), *m.stack()), (Region { x: 630, y: 0, w: 10, h: 10 }, reset));
         m.slot_mut(2).state = state::RUNNING;
         m.slot_mut(5).state = state::LOADING;
         assert_eq!(call(&mut m, call::STACK, [2, 600, 470, 100, 100, 0]), (1, 0));
-        assert_eq!(*m.stack(), [1, 3, 4, 5, 6, 7, 8, 2]);
+        assert_eq!(*m.stack(), [1, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 2]);
         assert_eq!(m.slot(2).frame, Region { x: 600, y: 470, w: 40, h: 10 }, "clamped as place clamps");
         assert_eq!(call(&mut m, call::STACK, [5, 1, 2, 3, 4, 0]), (1, 0));
         assert_eq!(call(&mut m, call::STACK, [2, 0, 0, 0, 0, 0]), (1, 0), "no frame");
-        assert_eq!(*m.stack(), [1, 3, 4, 6, 7, 8, 5, 2]);
+        assert_eq!(*m.stack(), [1, 3, 4, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 5, 2]);
         assert_eq!(m.slot(2).frame, Region::default());
+        // A shell window: no machine, a frame and a place in the order.
+        assert_eq!(call(&mut m, call::STACK, [10, 20, 30, 700, 40, 0]), (1, 0), "shell window 10");
+        assert_eq!(call(&mut m, call::STACK, [16, 5, 6, 7, 8, 0]), (1, 0), "shell window 16");
+        assert_eq!(call(&mut m, call::STACK, [2, 0, 0, 0, 0, 0]), (1, 0));
+        assert_eq!(*m.stack(), [1, 3, 4, 6, 7, 8, 9, 11, 12, 13, 14, 15, 5, 10, 16, 2]);
+        assert_eq!(m.window_frame(10), Region { x: 20, y: 30, w: 620, h: 40 }, "clamped as place clamps");
+        assert_eq!(m.window_frame(9), Region::default());
         let mut out = Vec::new();
         m.write_state(&mut out);
         let tail = &out[out.len() - STACK_BYTES..];
-        assert_eq!(tail[..8], [1, 3, 4, 6, 7, 8, 5, 2]);
-        assert_eq!(tail[8..16], [118, 2, 0, 0, 10, 0, 10, 0], "the shell's frame");
-        assert_eq!(tail[8 + 5 * 8..8 + 6 * 8], [1, 0, 2, 0, 3, 0, 4, 0], "handle 5's frame");
+        assert_eq!(tail[..STACKED], [1, 3, 4, 6, 7, 8, 9, 11, 12, 13, 14, 15, 5, 10, 16, 2]);
+        let frames = &tail[STACKED..];
+        assert_eq!(frames[..8], [118, 2, 0, 0, 10, 0, 10, 0], "the shell's frame");
+        assert_eq!(frames[5 * 8..6 * 8], [1, 0, 2, 0, 3, 0, 4, 0], "handle 5's frame");
+        assert_eq!(frames[10 * 8..11 * 8], [20, 0, 30, 0, 108, 2, 40, 0], "shell window 10's frame");
+        assert_eq!(frames[16 * 8..17 * 8], [5, 0, 6, 0, 7, 0, 8, 0], "shell window 16's frame");
         assert_eq!(call(&mut m, call::STOP, [5, 0, 0, 0, 0, 0]), (1, 0));
-        assert_eq!((m.slot(5).frame, *m.stack()), (Region::default(), [1, 3, 4, 6, 7, 8, 5, 2]));
+        assert_eq!((m.slot(5).frame, *m.stack()), (Region::default(), [1, 3, 4, 6, 7, 8, 9, 11, 12, 13, 14, 15, 5, 10, 16, 2]));
+        assert_eq!(call(&mut m, call::STOP, [10, 0, 0, 0, 0, 0]), (0, 0), "a shell window is no handle");
     }
 
     #[test]

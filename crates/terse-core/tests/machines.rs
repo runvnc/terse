@@ -396,7 +396,7 @@ fn calls() {
     // lists device 8, and differs with the grant.
     let granted = Machine::new_shell(&image, builtins).state();
     let absent = Machine::new(&image).state();
-    assert_eq!(granted.len(), absent.len() + 1 + 8 * (57 + 81) + 1 + 2 * 32 + 1 + 18 + 8 + 9 * 8, "no request waits; the stacking order and the frames");
+    assert_eq!(granted.len(), absent.len() + 1 + 8 * (57 + 81) + 1 + 2 * 32 + 1 + 18 + 16 + 17 * 8, "no request waits; the stacking order and the frames (shell windows 9-16 included)");
     assert_eq!(absent.last(), Some(&0));
 }
 
