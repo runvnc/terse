@@ -44,7 +44,7 @@ impl Run {
 
     fn frames(&mut self, n: usize) {
         for _ in 0..n {
-            assert!(self.host.frame(0), "the system stopped");
+            assert!(self.host.frame(0, 0), "the system stopped");
         }
     }
 

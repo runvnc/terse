@@ -119,6 +119,9 @@ fn site_has_the_try_page() {
     // (The paper looks' drawing is in try-paper.js, loaded only when a look is chosen.)
     assert!(page.len() + js.len() < 55_000, "the page is small");
     assert!(read("try-paper.js").len() < 10_000, "the paper looks are small");
+    // (The phone keyboard is in try-kbd.js, loaded only when Keyboard is pressed.)
+    assert!(js.contains("\"try-kbd.js\"") && !page.contains("try-kbd.js"));
+    assert!(read("try-kbd.js").len() < 10_000, "the phone keyboard is small");
     let wasm = read("terse-web.wasm");
     assert!(wasm.starts_with(b"\0asm"));
     let content = read("try-content.bin");
