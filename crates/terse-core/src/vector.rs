@@ -21,9 +21,9 @@ pub const DEFAULT_PERSISTENCE: u8 = 160;
 /// Most ink, in square screen units, that one list may draw (SPEC
 /// §vector.ink-cap): three quarters of the screen. Provisional.
 pub const INK_CAP: u64 = 3 * 640 * 480 / 4;
-/// The screen in sixteenths of a screen unit (SPEC §vector.coordinates).
-const SCREEN_W16: i32 = 640 * 16;
-const SCREEN_H16: i32 = 480 * 16;
+/// The 640 × 480 screen (SPEC §screen), in screen units: the one every
+/// function here without `_in` counts ink on.
+const SCREEN: (u16, u16) = (640, 480);
 
 /// Display-list opcodes (SPEC §vector.list).
 pub mod op {
@@ -266,7 +266,14 @@ pub fn decode(list: &[u8]) -> Decoder<'_> {
 /// [`decode`] with the ink cap lowered to `cap` (at most [`INK_CAP`]): a
 /// machine's share of a system's ink (SPEC §machines.ink).
 pub fn decode_within(list: &[u8], cap: u64) -> Decoder<'_> {
-    let ink = Ink { off: false, total: 0, cap: cap.min(INK_CAP) };
+    decode_in(list, cap, SCREEN)
+}
+
+/// [`decode_within`] on a machine's screen of `screen` (`(w, h)` in
+/// screen units, SPEC §screen): ink is counted on that screen; the cap is
+/// the same on every screen.
+pub fn decode_in(list: &[u8], cap: u64, screen: (u16, u16)) -> Decoder<'_> {
+    let ink = Ink { off: false, total: 0, cap: cap.min(INK_CAP), screen };
     Decoder { list, at: 0, rgba: [255; 4], width: 16, origin: (0, 0), point: (0, 0), ink }
 }
 
@@ -277,7 +284,7 @@ fn decode_uncapped(list: &[u8]) -> Decoder<'_> {
 }
 
 /// The ink cap's running count (SPEC §vector.ink-cap).
-#[derive(Clone, Copy, Debug, Default)]
+#[derive(Clone, Copy, Debug)]
 struct Ink {
     /// The cap does not apply (it is applied elsewhere).
     off: bool,
@@ -285,17 +292,19 @@ struct Ink {
     total: u64,
     /// The cap: [`INK_CAP`], or less in a system (SPEC §machines.ink).
     cap: u64,
+    /// The machine's screen, in screen units, that ink is counted on.
+    screen: (u16, u16),
 }
 
 impl Ink {
-    const OFF: Ink = Ink { off: true, total: 0, cap: INK_CAP };
+    const OFF: Ink = Ink { off: true, total: 0, cap: INK_CAP, screen: SCREEN };
 
     /// Whether `p` is drawn, counting it if so.
     fn admit(&mut self, p: &Primitive) -> bool {
         if self.off {
             return true;
         }
-        let ink = ink(p);
+        let ink = ink_in(p, self.screen);
         if self.total + ink > self.cap {
             return false;
         }
@@ -308,7 +317,12 @@ impl Ink {
 /// square screen units: [`fill_ink`] for a filled shape, [`stroke_ink`]
 /// for a line or circle outline.
 pub fn ink(p: &Primitive) -> u64 {
-    fill_ink(p) + stroke_ink(p)
+    ink_in(p, SCREEN)
+}
+
+/// [`ink`] on a screen of `screen` (`(w, h)` in screen units, SPEC §screen).
+pub fn ink_in(p: &Primitive, screen: (u16, u16)) -> u64 {
+    fill_ink_in(p, screen) + stroke_ink_in(p, screen)
 }
 
 /// The ink of a filled shape (SPEC §vector.ink-cap): half its bounding box
@@ -316,6 +330,12 @@ pub fn ink(p: &Primitive) -> u64 {
 /// squared, divided by 512 and rounded up. Lines and circle outlines count
 /// 0 here.
 pub fn fill_ink(p: &Primitive) -> u64 {
+    fill_ink_in(p, SCREEN)
+}
+
+/// [`fill_ink`] on a screen of `screen` (`(w, h)` in screen units).
+pub fn fill_ink_in(p: &Primitive, screen: (u16, u16)) -> u64 {
+    let (sw, sh) = (screen.0 as i32 * 16, screen.1 as i32 * 16);
     let (x0, y0, x1, y1) = match *p {
         Primitive::Disc { x, y, radius, .. } => {
             let (x, y, r) = (x as i32, y as i32, radius as i32);
@@ -332,8 +352,8 @@ pub fn fill_ink(p: &Primitive) -> u64 {
         }
         Primitive::Line { .. } | Primitive::Circle { .. } | Primitive::Beam { .. } => return 0,
     };
-    let w = (x1.min(SCREEN_W16) - x0.max(0)).max(0) as u64;
-    let h = (y1.min(SCREEN_H16) - y0.max(0)).max(0) as u64;
+    let w = (x1.min(sw) - x0.max(0)).max(0) as u64;
+    let h = (y1.min(sh) - y0.max(0)).max(0) as u64;
     (w * h).div_ceil(512)
 }
 
@@ -345,6 +365,11 @@ pub fn fill_ink(p: &Primitive) -> u64 {
 /// glass ([`Primitive::Beam`]) counts as a line (for hosts that shed work
 /// by it; the 3D display's own cap is SPEC §vector3d.caps).
 pub fn stroke_ink(p: &Primitive) -> u64 {
+    stroke_ink_in(p, SCREEN)
+}
+
+/// [`stroke_ink`] on a screen of `screen` (`(w, h)` in screen units).
+pub fn stroke_ink_in(p: &Primitive, screen: (u16, u16)) -> u64 {
     let (lo, hi, length, w) = match *p {
         Primitive::Line { x0, y0, x1, y1, width, .. } | Primitive::Beam { x0, y0, x1, y1, width, .. } => {
             let (x0, y0, x1, y1) = (x0 as i64, y0 as i64, x1 as i64, y1 as i64);
@@ -356,17 +381,17 @@ pub fn stroke_ink(p: &Primitive) -> u64 {
         }
         _ => return 0,
     };
-    stroke_area(lo, hi, length, w).div_ceil(256)
+    stroke_area(lo, hi, length, w, screen).div_ceil(256)
 }
 
 /// min((length + w) × (w + 48), the box lo–hi grown by (w + 48) / 2 and
 /// clipped to the screen), all in sixteenths: SPEC §vector.ink-cap's
 /// count before the division.
-fn stroke_area(lo: (i64, i64), hi: (i64, i64), length: i64, w: i64) -> u64 {
+fn stroke_area(lo: (i64, i64), hi: (i64, i64), length: i64, w: i64, screen: (u16, u16)) -> u64 {
     let stroke = (length + w) * (w + 48);
     let g = (w + 48) / 2;
-    let bw = ((hi.0 + g).min(SCREEN_W16 as i64) - (lo.0 - g).max(0)).max(0);
-    let bh = ((hi.1 + g).min(SCREEN_H16 as i64) - (lo.1 - g).max(0)).max(0);
+    let bw = ((hi.0 + g).min(screen.0 as i64 * 16) - (lo.0 - g).max(0)).max(0);
+    let bh = ((hi.1 + g).min(screen.1 as i64 * 16) - (lo.1 - g).max(0)).max(0);
     stroke.min(bw * bh) as u64
 }
 
@@ -480,7 +505,13 @@ pub fn decode_outlines(list: &[u8]) -> Outlines<'_> {
 /// [`decode_outlines`] with the ink cap lowered to `cap` (at most
 /// [`INK_CAP`]).
 pub fn decode_outlines_within(list: &[u8], cap: u64) -> Outlines<'_> {
-    let ink = Ink { off: false, total: 0, cap: cap.min(INK_CAP) };
+    decode_outlines_in(list, cap, SCREEN)
+}
+
+/// [`decode_outlines_within`] on a machine's screen of `screen` (as
+/// [`decode_in`]).
+pub fn decode_outlines_in(list: &[u8], cap: u64, screen: (u16, u16)) -> Outlines<'_> {
+    let ink = Ink { off: false, total: 0, cap: cap.min(INK_CAP), screen };
     Outlines { decoder: decode_uncapped(list), queued: [None; 4], next: 4, ink, done: false }
 }
 
@@ -771,6 +802,27 @@ mod tests {
         let circle = Primitive::Circle { x: 5120, y: 3840, radius: 1600, width: 32, rgba: c };
         assert_eq!(stroke_ink(&circle), ((8 * 1600 + 32) * 80u64).div_ceil(256));
         assert_eq!(stroke_ink(&Primitive::Rect { x0: 0, y0: 0, x1: 99, y1: 99, rgba: c }), 0);
+    }
+
+    #[test]
+    fn a_larger_screen_counts_ink_on_all_of_it_with_the_same_cap() {
+        // SPEC §screen, §vector.ink-cap: beyond 640 × 480 a shape counts
+        // its ink on a larger screen, and the cap does not grow.
+        let c = WHITE;
+        let right = Primitive::Rect { x0: 10240, y0: 0, x1: 16384, y1: 7680, rgba: c };
+        assert_eq!(fill_ink(&right), 0);
+        assert_eq!(fill_ink_in(&right, (1024, 768)), 384 * 480 / 2);
+        let low = Primitive::Line { x0: 0, y0: 10000, x1: 16000, y1: 10000, width: 16, rgba: c };
+        assert_eq!(stroke_ink(&low), 0);
+        assert_eq!(stroke_ink_in(&low, (1024, 768)), ((16000 + 16) * 64u64).div_ceil(256));
+        // A 1024 × 768 rectangle counts 393,216: over the cap, not drawn.
+        let full = [cmd(op::MOVE, &xy(0, 0)), cmd(op::RECT, &xy(16384, 12288))].concat();
+        assert_eq!(decode_in(&full, u64::MAX, (1024, 768)).count(), 0, "the cap never grows");
+        // 640 × 480 at the bottom right counts 153,600; a second passes the cap.
+        let corner = [cmd(op::MOVE, &xy(6144, 4608)), cmd(op::RECT, &xy(16384, 12288))].concat();
+        let list = [corner.clone(), corner].concat();
+        assert_eq!(decode_in(&list, INK_CAP, (1024, 768)).count(), 1);
+        assert_eq!(decode(&list).count(), 2, "on 640 × 480 only their part on it counts");
     }
 
     #[test]

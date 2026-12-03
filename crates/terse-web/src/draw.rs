@@ -56,9 +56,9 @@ use std::collections::HashMap;
 
 use terse_core::page::{FigurePath, LayerBudget, LayerState, Layout, Segment, face};
 use terse_core::system_ink::Share;
-use terse_core::vector::{decode_outlines_within, decode_within};
+use terse_core::vector::{decode_in, decode_outlines_in};
 use terse_core::vector3::{self, Panel, SceneView};
-use terse_core::{COLS, Machine, Primitive, ROWS, Terminal};
+use terse_core::{Machine, Primitive, Terminal};
 
 use crate::host::Host;
 
@@ -172,7 +172,7 @@ pub fn frame_with_eye(host: &Host, eye: (f32, f32), last: &mut HashMap<u32, Vec<
             &mut segments,
             &mut Vec::new(),
             &mut Vec::new(),
-            vector3::INK_CAP_SCREENS * sw as f64 * sh as f64,
+            vector3::INK_CAP,
         )
         .surface_rects()
         .to_vec(),
@@ -273,7 +273,8 @@ fn displayed_terminal(machine: &Machine) -> Cow<'_, Terminal> {
     let Some(fault) = machine.fault() else { return t };
     let mut t = t.into_owned();
     t.set_colours(15, 1);
-    t.set_cursor(0, ROWS as u32 - 1);
+    let last = t.rows() as u32 - 1;
+    t.set_cursor(0, last);
     t.command(0x04);
     t.write(format!(" fault: {fault}").as_bytes());
     t.command(0x06);
@@ -338,15 +339,16 @@ fn draw_screen(out: &mut Ops, machine: &Machine, layout: Option<&Layout>, share:
     }
 
     // 3. The vector displays.
-    let screen_area = sw as u64 * sh as u64;
-    let cap2 = share.map_or(3 * screen_area / 4, |s| s.cap2);
-    let cap3 = share.map_or(vector3::INK_CAP_SCREENS * screen_area as f64, |s| s.cap3);
+    // The caps are the same on every screen; ink is counted on this one
+    // (SPEC §vector.ink-cap, §vector3d.caps).
+    let cap2 = share.map_or(terse_core::vector::INK_CAP, |s| s.cap2);
+    let cap3 = share.map_or(vector3::INK_CAP, |s| s.cap3);
     let mut shapes = Vec::new();
     if let Some(v) = machine.vector() {
         if phosphor || v.outlined() {
-            shapes.extend(decode_outlines_within(v.list(), cap2));
+            shapes.extend(decode_outlines_in(v.list(), cap2, (sw, sh)));
         } else {
-            shapes.extend(decode_within(v.list(), cap2));
+            shapes.extend(decode_in(v.list(), cap2, (sw, sh)));
         }
     }
     // The 3D lines, and the Surfaces they are drawn over if any are in

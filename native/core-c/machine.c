@@ -136,6 +136,7 @@ static uint32_t sys(M *m, int fn, int64_t *ch)
         if (a1 > 65536 || (a1 && !readable(m, a0, a1))) return 0xFFFFFFFE;
         *ch += (a1 + 3) / 4;
         return 0;
+    case 11: return 640u << 16 | 480u; /* screen_size: this core grants no larger screen (SPEC §screen) */
     default: return 0xFFFFFFFF;
     }
 }

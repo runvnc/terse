@@ -3,7 +3,7 @@
 //! is shown with every character. None of this is machine state: the
 //! terminal holds and moves the same cells on every host.
 
-use crate::terminal::{COLS, CONTINUATION, ROWS, Terminal};
+use crate::terminal::{CONTINUATION, Terminal};
 
 /// Device 10, Full text: a capability with no calls, events or state.
 pub const FULL_TEXT: u8 = 10;

@@ -564,16 +564,28 @@ pub fn clip_rect(a: (f64, f64), b: (f64, f64), r: (f64, f64, f64, f64)) -> Optio
     (t0 <= t1).then_some((t0, t1))
 }
 
-/// The screen (SPEC §screen), in screen units.
-const SCREEN: (f64, f64, f64, f64) = (0.0, 0.0, 640.0, 480.0);
+/// The 640 × 480 screen (SPEC §screen), in screen units: the one every
+/// function here without `_in` counts on.
+const SCREEN: (f64, f64) = (640.0, 480.0);
+
+/// The reference eye of a screen of `screen` units (SPEC §vector3d.space):
+/// over its centre.
+fn reference_eye(screen: (f64, f64)) -> (f64, f64) {
+    (screen.0 / 2.0, screen.1 / 2.0)
+}
 
 /// The length on the glass, seen from the reference eye, of the part of
 /// a–b in front of the near plane and on the screen (SPEC §vector3d.caps).
 pub fn counted_length(a: [f64; 3], b: [f64; 3]) -> f64 {
+    counted_length_in(a, b, SCREEN)
+}
+
+/// [`counted_length`] on a screen of `screen` (`(w, h)` in screen units).
+pub fn counted_length_in(a: [f64; 3], b: [f64; 3], screen: (f64, f64)) -> f64 {
     let Some((a, b)) = near_clip(a, b) else { return 0.0 };
-    let reference = (EYE_X, EYE_Y);
+    let reference = reference_eye(screen);
     let (p, q) = (to_glass(a, reference), to_glass(b, reference));
-    match clip_rect(p, q, SCREEN) {
+    match clip_rect(p, q, (0.0, 0.0, screen.0, screen.1)) {
         Some((t0, t1)) => (t1 - t0) * ((q.0 - p.0).powi(2) + (q.1 - p.1).powi(2)).sqrt(),
         None => 0.0,
     }
@@ -586,14 +598,19 @@ pub fn counted_length(a: [f64; 3], b: [f64; 3]) -> f64 {
 /// width in screen units, or the box it can reach on the screen if that
 /// is smaller. A point is a segment of length 0.
 pub fn segment_ink(a: [f64; 3], b: [f64; 3], width: u16) -> f64 {
+    segment_ink_in(a, b, width, SCREEN)
+}
+
+/// [`segment_ink`] on a screen of `screen` (`(w, h)` in screen units).
+pub fn segment_ink_in(a: [f64; 3], b: [f64; 3], width: u16, screen: (f64, f64)) -> f64 {
     let Some((a, b)) = near_clip(a, b) else { return 0.0 };
-    let reference = (EYE_X, EYE_Y);
+    let reference = reference_eye(screen);
     let (p, q) = (to_glass(a, reference), to_glass(b, reference));
     let w = width.clamp(1, MAX_WIDTH) as f64 / 16.0;
     let stroke = ((q.0 - p.0).abs() + (q.1 - p.1).abs() + w) * (w + 3.0);
     let g = (w + 3.0) / 2.0;
-    let bw = (p.0.max(q.0) + g).min(SCREEN.2) - (p.0.min(q.0) - g).max(SCREEN.0);
-    let bh = (p.1.max(q.1) + g).min(SCREEN.3) - (p.1.min(q.1) - g).max(SCREEN.1);
+    let bw = (p.0.max(q.0) + g).min(screen.0) - (p.0.min(q.0) - g).max(0.0);
+    let bh = (p.1.max(q.1) + g).min(screen.1) - (p.1.min(q.1) - g).max(0.0);
     stroke.min(bw.max(0.0) * bh.max(0.0))
 }
 
@@ -602,14 +619,19 @@ pub fn segment_ink(a: [f64; 3], b: [f64; 3], width: u16) -> f64 {
 /// glass, seen from the reference eye, clipped to the screen; the whole
 /// screen if a corner is not in front of the near plane.
 pub fn panel_ink(corners: &[[f64; 3]; 4]) -> f64 {
+    panel_ink_in(corners, SCREEN)
+}
+
+/// [`panel_ink`] on a screen of `screen` (`(w, h)` in screen units).
+pub fn panel_ink_in(corners: &[[f64; 3]; 4], screen: (f64, f64)) -> f64 {
     if corners.iter().any(|c| c[2] <= NEAR_Z) {
-        return SCREEN.2 * SCREEN.3;
+        return screen.0 * screen.1;
     }
-    let glass = corners.map(|c| to_glass(c, (EYE_X, EYE_Y)));
+    let glass = corners.map(|c| to_glass(c, reference_eye(screen)));
     let (x0, x1) = glass.iter().fold((f64::INFINITY, f64::NEG_INFINITY), |(a, b), p| (a.min(p.0), b.max(p.0)));
     let (y0, y1) = glass.iter().fold((f64::INFINITY, f64::NEG_INFINITY), |(a, b), p| (a.min(p.1), b.max(p.1)));
-    let w = (x1.min(SCREEN.2) - x0.max(SCREEN.0)).max(0.0);
-    let h = (y1.min(SCREEN.3) - y0.max(SCREEN.1)).max(0.0);
+    let w = (x1.min(screen.0) - x0.max(0.0)).max(0.0);
+    let h = (y1.min(screen.1) - y0.max(0.0)).max(0.0);
     w * h
 }
 
@@ -746,7 +768,7 @@ struct Walk {
 /// what the caps let through, and the panels into `panels` (cleared), far
 /// to near.
 fn walk(list: &[u8], eye: (f64, f64), scene: &SceneView, panels: &mut Vec<Panel>) -> Walk {
-    walk_capped(list, eye, scene, panels, INK_CAP)
+    walk_capped(list, eye, SCREEN, scene, panels, INK_CAP)
 }
 
 /// What a list's caps count (SPEC §vector3d.caps) with the ink cap left
@@ -755,10 +777,11 @@ fn walk(list: &[u8], eye: (f64, f64), scene: &SceneView, panels: &mut Vec<Panel>
 /// [`SceneView`]).
 pub fn counts(list: &[u8], screens: u8) -> Projection {
     let scene = SceneView { screens, view: Transform::IDENTITY };
-    walk_capped(list, eye_at((0.0, 0.0)), &scene, &mut Vec::new(), f64::INFINITY).projection
+    walk_capped(list, eye_at((0.0, 0.0)), SCREEN, &scene, &mut Vec::new(), f64::INFINITY).projection
 }
 
-fn walk_capped(list: &[u8], eye: (f64, f64), scene: &SceneView, panels: &mut Vec<Panel>, ink_cap: f64) -> Walk {
+/// The caps are counted on a screen of `screen` units, from its reference eye.
+fn walk_capped(list: &[u8], eye: (f64, f64), screen: (f64, f64), scene: &SceneView, panels: &mut Vec<Panel>, ink_cap: f64) -> Walk {
     panels.clear();
     let mut state = State::default();
     let (mut length, mut count, mut ink) = (0.0f64, 0usize, 0.0f64);
@@ -785,15 +808,15 @@ fn walk_capped(list: &[u8], eye: (f64, f64), scene: &SceneView, panels: &mut Vec
         }
         let w = state.width;
         let (n, len, f, k) = match &figure {
-            Figure::Line(a, b) => (1, counted_length(*a, *b), 0, segment_ink(*a, *b, w)),
-            Figure::Point(p) => (1, 0.0, 0, segment_ink(*p, *p, w)),
+            Figure::Line(a, b) => (1, counted_length_in(*a, *b, screen), 0, segment_ink_in(*a, *b, w, screen)),
+            Figure::Point(p) => (1, 0.0, 0, segment_ink_in(*p, *p, w, screen)),
             Figure::Circle(ring) => {
                 let chord = |k: usize| (ring[k], ring[(k + 1) % ring.len()]);
-                let len = (0..ring.len()).map(|k| counted_length(chord(k).0, chord(k).1)).sum();
-                (CIRCLE_CHORDS, len, 0, (0..ring.len()).map(|k| segment_ink(chord(k).0, chord(k).1, w)).sum())
+                let len = (0..ring.len()).map(|k| counted_length_in(chord(k).0, chord(k).1, screen)).sum();
+                (CIRCLE_CHORDS, len, 0, (0..ring.len()).map(|k| segment_ink_in(chord(k).0, chord(k).1, w, screen)).sum())
             }
             Figure::Face(_) | Figure::Screen(..) => (0, 0.0, 1, 0.0),
-            Figure::Surface(_, _, corners) => (0, 0.0, 1, panel_ink(corners)),
+            Figure::Surface(_, _, corners) => (0, 0.0, 1, panel_ink_in(corners, screen)),
         };
         let nf = faces.len() + f;
         if length + len > LENGTH_CAP
@@ -894,7 +917,7 @@ pub fn project_scene(
 /// The ink a 3D list's commands that are drawn within `cap` count (SPEC
 /// §vector3d.caps), from the reference eye, its Screens not in effect.
 pub fn drawn_ink(list: &[u8], cap: f64) -> f64 {
-    walk_capped(list, eye_at((0.0, 0.0)), &SceneView::LISTED, &mut Vec::new(), cap.min(INK_CAP)).projection.ink
+    walk_capped(list, eye_at((0.0, 0.0)), SCREEN, &SceneView::LISTED, &mut Vec::new(), cap.min(INK_CAP)).projection.ink
 }
 
 /// [`project_scene`] with the ink cap lowered to `cap` (at most
@@ -911,7 +934,9 @@ pub fn project_scene_within(
     project_scene_in(list, eye, scene, (640.0, 480.0), out, pieces, panels, cap)
 }
 
-/// [`project_scene_within`] for a screen of `screen` (`(w, h)`) units.
+/// [`project_scene_within`] for a screen of `screen` (`(w, h)`) units
+/// (SPEC §screen): the reference eye is over its centre and the caps are
+/// counted on it, the ink cap the same on every screen.
 #[allow(clippy::too_many_arguments)]
 pub fn project_scene_in(
     list: &[u8],
@@ -927,8 +952,7 @@ pub fn project_scene_in(
     let eye = (screen.0 * 0.5 + clamp(eye.0), screen.1 * 0.5 + clamp(eye.1));
     let start = out.len();
     pieces.clear();
-    let max_cap = INK_CAP_SCREENS * screen.0 * screen.1;
-    let Walk { drawn, faces, mut projection } = walk_capped(list, eye, scene, panels, cap.min(max_cap));
+    let Walk { drawn, faces, mut projection } = walk_capped(list, eye, screen, scene, panels, cap.min(INK_CAP));
     let mut hider = Hider::new_in(&faces, eye, screen);
     let mut s = Segments { eye, screen, hider: &mut hider, out, room: start + SEGMENT_CAP, capped: false };
     for (figure, width, rgba) in drawn {
@@ -1236,10 +1260,6 @@ struct Hider {
 }
 
 impl Hider {
-    fn new(faces: &[Vec<[f64; 3]>], eye: (f64, f64)) -> Hider {
-        Self::new_in(faces, eye, (640.0, 480.0))
-    }
-
     fn new_in(faces: &[Vec<[f64; 3]>], eye: (f64, f64), screen: (f64, f64)) -> Hider {
         let e = [eye.0, eye.1, -EYE_DISTANCE];
         let m = DRAW_MARGIN;
@@ -1659,6 +1679,25 @@ mod tests {
     /// A triangle on the glass: (300, 200), (400, 200), (300, 300). At
     /// y = 240 it covers x from 300 to 360.
     const TRIANGLE: [[f64; 3]; 3] = [[300.0, 200.0, 0.0], [400.0, 200.0, 0.0], [300.0, 300.0, 0.0]];
+
+    #[test]
+    fn a_larger_screen_counts_on_all_of_it_with_the_same_cap() {
+        // SPEC §screen, §vector3d.caps: a line beyond 640 × 480 counts its
+        // length and ink on a 1024 × 768 screen, from the eye over its centre.
+        let (a, b) = ([700.0, 600.0, 0.0], [1000.0, 600.0, 0.0]);
+        assert_eq!(counted_length(a, b), 0.0);
+        assert_eq!(segment_ink(a, b, 16), 0.0);
+        assert_eq!(counted_length_in(a, b, (1024.0, 768.0)), 300.0);
+        assert_eq!(segment_ink_in(a, b, 16, (1024.0, 768.0)), (300.0 + 1.0) * 4.0);
+        // A deep point is seen from (512, 384), not (320, 240).
+        let deep = [[0.0, 384.0, 960.0], [1024.0, 384.0, 960.0]];
+        assert_eq!(counted_length_in(deep[0], deep[1], (1024.0, 768.0)), 512.0);
+        // The ink cap is 153,600 on every screen.
+        let many: Vec<u8> = (0..200).flat_map(|k| line([0.0, 500.0 + k as f64, 0.0], [1020.0, 500.0 + k as f64, 0.0])).collect();
+        let mut out = Vec::new();
+        let p = project_scene_in(&many, (0.0, 0.0), &SceneView::LISTED, (1024.0, 768.0), &mut out, &mut Vec::new(), &mut Vec::new(), f64::INFINITY);
+        assert!(p.capped && p.ink <= INK_CAP && p.ink > INK_CAP - 5000.0, "{p:?}");
+    }
 
     #[test]
     fn face_command() {

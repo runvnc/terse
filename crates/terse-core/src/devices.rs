@@ -14,7 +14,7 @@ use crate::snapshot::{Reader, RestoreError, bad};
 use crate::machine::{ERR_BUFFER, ERR_UNKNOWN, FrameInput, call, charge, copy_charge};
 use crate::page::Page;
 use crate::system::{Event, System};
-use crate::terminal::{CELL_BYTES, CELLS, COLS, ROWS, Terminal};
+use crate::terminal::{CELL_BYTES, Terminal};
 use crate::vector::Vector;
 use crate::sound::Sound;
 use crate::vector3::Vector3;

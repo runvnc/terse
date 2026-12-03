@@ -4,7 +4,7 @@
 use std::sync::atomic::{AtomicU8, Ordering};
 
 use terse_core::vector3::{
-    EYE_DISTANCE, EYE_X, EYE_Y, Figure, MAX_EYE_OFFSET, NEAR_Z, State, Transform, decode, to_glass,
+    EYE_DISTANCE, Figure, MAX_EYE_OFFSET, NEAR_Z, State, Transform, decode, to_glass,
 };
 use terse_core::Primitive;
 

@@ -13,7 +13,14 @@ use crate::vector3;
 /// The system ink (SPEC §machines.ink), in square units of the shell's
 /// screen: what one machine shown over the whole screen may count, its
 /// picture (640 × 480) and both lists at their caps. Provisional.
-pub const SYSTEM_INK: u64 = 640 * 480 + crate::vector::INK_CAP + vector3::INK_CAP as u64;
+pub const SYSTEM_INK: u64 = system_ink(640, 480);
+
+/// The system ink of a shell whose screen is `w` × `h` units (SPEC
+/// §screen): a picture over that whole screen and both lists at their
+/// caps, which are the same on every screen.
+pub const fn system_ink(w: u16, h: u16) -> u64 {
+    w as u64 * h as u64 + crate::vector::INK_CAP + vector3::INK_CAP as u64
+}
 
 /// How a machine the shell shows is drawn (SPEC §machines.ink).
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -59,18 +66,19 @@ impl Shares {
     }
 }
 
-/// The box of `corners` on the glass seen from the reference eye: its
-/// width and height before clipping, and its area clipped to the screen;
-/// `None` if a corner is not in front of the near plane.
-fn panel_box(corners: &[[f64; 3]; 4]) -> Option<(f64, f64, f64)> {
+/// The box of `corners` on the glass of the shell's screen (`sw` × `sh`
+/// units) seen from its reference eye: its width and height before
+/// clipping, and its area clipped to the screen; `None` if a corner is not
+/// in front of the near plane.
+fn panel_box(corners: &[[f64; 3]; 4], sw: f64, sh: f64) -> Option<(f64, f64, f64)> {
     if corners.iter().any(|c| c[2] <= vector3::NEAR_Z) {
         return None;
     }
-    let g = corners.map(|c| vector3::to_glass(c, (vector3::EYE_X, vector3::EYE_Y)));
+    let g = corners.map(|c| vector3::to_glass(c, (sw / 2.0, sh / 2.0)));
     let (x0, x1) = g.iter().fold((f64::INFINITY, f64::NEG_INFINITY), |(a, b), p| (a.min(p.0), b.max(p.0)));
     let (y0, y1) = g.iter().fold((f64::INFINITY, f64::NEG_INFINITY), |(a, b), p| (a.min(p.1), b.max(p.1)));
-    let w = (x1.min(640.0) - x0.max(0.0)).max(0.0);
-    let h = (y1.min(480.0) - y0.max(0.0)).max(0.0);
+    let w = (x1.min(sw) - x0.max(0.0)).max(0.0);
+    let h = (y1.min(sh) - y0.max(0.0)).max(0.0);
     Some((x1 - x0, y1 - y0, w * h))
 }
 
@@ -82,6 +90,7 @@ impl<D: Devices> System<D> {
     pub fn shares_with(&self, ink2: &dyn Fn(&Machine<D>, u64) -> u64) -> Shares {
         // The pictures: flat ones, and panels seen from the reference eye
         // with the view's transform where it is.
+        let (sw, sh) = self.shell().screen_size();
         let mut shown: Vec<(u8, bool, u32, u64)> = self
             .pictures()
             .into_iter()
@@ -89,16 +98,14 @@ impl<D: Devices> System<D> {
             .collect();
         if let Some(scene) = self.scene((0.0, 0.0)) {
             for p in scene.panels.iter().filter(|p| !p.is_surface()) {
-                let (n, area) = match panel_box(&p.corners) {
-                    None => (640, 640 * 480),
+                let (n, area) = match panel_box(&p.corners, sw as f64, sh as f64) {
+                    None => (640, sw as u64 * sh as u64),
                     Some((w, h, area)) => ((w.max(h * 4.0 / 3.0).ceil() as u32).clamp(1, 640), area.ceil() as u64),
                 };
                 shown.push((p.handle, true, n, area));
             }
         }
-        let (sw, sh) = self.shell().screen_size();
-        let screen_area = sw as u64 * sh as u64;
-        let sys_ink = screen_area + (3 * screen_area / 4) + (screen_area / 2);
+        let sys_ink = system_ink(sw, sh);
         shown.sort_by_key(|s| s.0);
         let mut out = Shares::default();
         // First the pictures, in increasing handle order.
