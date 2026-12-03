@@ -518,7 +518,7 @@ mod tests {
         assert_eq!(decode_request(&encode_get(5, &id)[..36]), Err(Malformed::Refuse { reply: GET_REPLY, req: 5 }));
         assert_eq!(decode_request(&[GET, 1, 2, 3]), Err(Malformed::Close));
         assert_eq!(decode_request(&[0x7F, 1, 2, 3, 4]), Err(Malformed::Unknown));
-        assert_eq!(decode_request(&[0x0A]), Err(Malformed::Unknown));
+        assert_eq!(decode_request(&[0x0B]), Err(Malformed::Unknown));
         assert_eq!(decode_request(&[0x86, 1, 2, 3, 4, 1, 0]), Err(Malformed::Unknown));
         assert_eq!(decode_request(&[]), Err(Malformed::Close));
         assert_eq!(decode_request(&[PEER]), Ok(Request::Peer));
@@ -658,7 +658,7 @@ mod tests {
         assert_eq!(decode_request(&next), Ok(Request::Replies { req, target, cursor: b"xyz" }));
         assert_eq!(decode_request(&next[..40]), Err(Malformed::Refuse { reply: REPLIES_REPLY, req }), "cursor cut short");
         assert_eq!(decode_request(&first[..37]), Err(Malformed::Refuse { reply: REPLIES_REPLY, req }), "no c");
-        assert_eq!(decode_request(&[0x09, 1, 2, 3, 4]), Err(Malformed::Unknown), "09h is not a request");
+        assert_eq!(decode_request(&[0x0B, 1, 2, 3, 4]), Err(Malformed::Unknown), "0Bh is not a request");
         let reply = encode_replies_reply(7, status::DONE, &[b"ab".to_vec()], b"next");
         assert_eq!(reply, [REPLIES_REPLY, 7, 0, 0, 0, 1, 1, 2, 0, b'a', b'b', 4, b'n', b'e', b'x', b't']);
         assert_eq!(decode_reply(&reply), Some(Reply::Found { req: 7, status: 1, entries: vec![b"ab".to_vec()], cursor: b"next".to_vec() }));

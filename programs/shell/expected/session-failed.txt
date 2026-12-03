@@ -58,6 +58,6 @@
 
 
 
- 55%                     Tab link  Enter follow  ↑↓ PgUp PgDn  Esc/← back
+ 48%            R reply  Tab link  Enter follow  ↑↓ PgUp PgDn  Esc/← back
 -- machine 2 failed 331 23 298 224  --
 -- machine 3 failed 331 253 298 224  --

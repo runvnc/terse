@@ -357,7 +357,9 @@ impl<D: Devices> System<D> {
             None => {}
         }
         let Some(scene) = self.scene(self.eye) else { return own };
-        if let Some((h, Some(_))) = crate::vector3::panel_hit(&scene.panels, self.eye, x as f64 + 0.5, y as f64 + 0.5) {
+        let (sw, sh) = self.shell.screen_size();
+        let screen = (sw as f64, sh as f64);
+        if let Some((h, Some(_))) = crate::vector3::panel_hit_in(&scene.panels, self.eye, screen, x as f64 + 0.5, y as f64 + 0.5) {
             return h == 0 || !lists(h);
         }
         true
@@ -414,7 +416,9 @@ impl<D: Devices> System<D> {
                 scene.faced = v.handle;
             }
         }
-        crate::vector3::project_scene(list, eye, &scene.view, &mut Vec::new(), &mut Vec::new(), &mut scene.panels);
+        let (sw, sh) = self.shell.screen_size();
+        let screen = (sw as f64, sh as f64);
+        crate::vector3::project_scene_in(list, eye, &scene.view, screen, &mut Vec::new(), &mut Vec::new(), &mut scene.panels, crate::vector3::INK_CAP);
         let faced = scene.faced;
         scene.panels.retain(|p| faced == 0 || p.handle != faced);
         Some(scene)
@@ -728,7 +732,8 @@ impl<D: Devices> System<D> {
         // source rectangle (SPEC §vector3d.list Surface), the list as shown now.
         let own = |m: &Machine<D>, x: u16, y: u16| {
             let list = m.list3();
-            if list.is_empty() { (x, y) } else { crate::vector3::surface_pointer(&list, eye, x, y) }
+            let (sw, sh) = m.screen_size();
+            if list.is_empty() { (x, y) } else { crate::vector3::surface_pointer_in(&list, eye, (sw as f64, sh as f64), x, y) }
         };
         let (sw, sh) = self.shell.screen_size();
         if !self.is_system() {
@@ -773,7 +778,7 @@ impl<D: Devices> System<D> {
                     let mut on_shell = None;
                     if flat.is_none()
                         && let Some(scene) = &scene
-                        && let Some((h, at)) = crate::vector3::panel_hit(&scene.panels, eye, x as f64 + 0.5, y as f64 + 0.5)
+                        && let Some((h, at)) = crate::vector3::panel_hit_in(&scene.panels, eye, (sw as f64, sh as f64), x as f64 + 0.5, y as f64 + 0.5)
                     {
                         match at {
                             // Seen from behind: as if over no picture.

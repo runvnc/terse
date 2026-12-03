@@ -865,8 +865,13 @@ fn walk_capped(list: &[u8], eye: (f64, f64), screen: (f64, f64), scene: &SceneVi
 /// eye moved `eye` from the reference eye sees them, far to near, and what
 /// the caps let through (no segments are cut: `segments` is 0).
 pub fn surfaces(list: &[u8], eye: (f32, f32)) -> (Vec<Panel>, Projection) {
+    surfaces_in(list, eye, SCREEN)
+}
+
+/// [`surfaces`] on a screen of `screen` (`(w, h)` in screen units).
+pub fn surfaces_in(list: &[u8], eye: (f32, f32), screen: (f64, f64)) -> (Vec<Panel>, Projection) {
     let mut panels = Vec::new();
-    let w = walk(list, eye_at(eye), &SceneView::LISTED, &mut panels);
+    let w = walk_capped(list, eye_in(eye, screen), screen, &SceneView::LISTED, &mut panels, INK_CAP);
     (panels, w.projection)
 }
 
@@ -880,11 +885,16 @@ pub fn has_surface(list: &[u8]) -> bool {
 /// nearest one the ray from the eye meets), the point of its source
 /// rectangle; otherwise (x, y) itself.
 pub fn surface_pointer(list: &[u8], eye: (f32, f32), x: u16, y: u16) -> (u16, u16) {
+    surface_pointer_in(list, eye, SCREEN, x, y)
+}
+
+/// [`surface_pointer`] on a screen of `screen` (`(w, h)` in screen units).
+pub fn surface_pointer_in(list: &[u8], eye: (f32, f32), screen: (f64, f64), x: u16, y: u16) -> (u16, u16) {
     if !has_surface(list) {
         return (x, y);
     }
-    let (panels, _) = surfaces(list, eye);
-    match panel_hit(&panels, eye, x as f64 + 0.5, y as f64 + 0.5) {
+    let (panels, _) = surfaces_in(list, eye, screen);
+    match panel_hit_in(&panels, eye, screen, x as f64 + 0.5, y as f64 + 0.5) {
         Some((_, Some(at))) => at,
         _ => (x, y),
     }
@@ -893,8 +903,14 @@ pub fn surface_pointer(list: &[u8], eye: (f32, f32), x: u16, y: u16) -> (u16, u1
 /// The eye moved `eye` (each at most [`MAX_EYE_OFFSET`]) from the reference
 /// eye, in screen units.
 fn eye_at(eye: (f32, f32)) -> (f64, f64) {
+    eye_in(eye, SCREEN)
+}
+
+/// [`eye_at`] on a screen of `screen` units: moved from its reference eye.
+fn eye_in(eye: (f32, f32), screen: (f64, f64)) -> (f64, f64) {
     let clamp = |v: f32| v.clamp(-MAX_EYE_OFFSET, MAX_EYE_OFFSET) as f64;
-    (EYE_X + clamp(eye.0), EYE_Y + clamp(eye.1))
+    let r = reference_eye(screen);
+    (r.0 + clamp(eye.0), r.1 + clamp(eye.1))
 }
 
 /// [`project_pieces`] for a list with panels (SPEC §vector3d.list Screen, Surface):
@@ -948,8 +964,7 @@ pub fn project_scene_in(
     panels: &mut Vec<Panel>,
     cap: f64,
 ) -> Projection {
-    let clamp = |v: f32| v.clamp(-MAX_EYE_OFFSET, MAX_EYE_OFFSET) as f64;
-    let eye = (screen.0 * 0.5 + clamp(eye.0), screen.1 * 0.5 + clamp(eye.1));
+    let eye = eye_in(eye, screen);
     let start = out.len();
     pieces.clear();
     let Walk { drawn, faces, mut projection } = walk_capped(list, eye, screen, scene, panels, cap.min(INK_CAP));
@@ -1039,7 +1054,13 @@ pub fn screen_corners(list: &[u8], h: u8) -> Option<[[f64; 3]; 4]> {
 /// rectangle; 0-639, 0-479 for a Screen), or `None` there if it is seen
 /// from behind.
 pub fn panel_hit(panels: &[Panel], eye: (f32, f32), x: f64, y: f64) -> Option<(u8, Option<(u16, u16)>)> {
-    let eye = eye_at(eye);
+    panel_hit_in(panels, eye, SCREEN, x, y)
+}
+
+/// [`panel_hit`] on a screen of `screen` (`(w, h)` in screen units), seen
+/// from its own eye.
+pub fn panel_hit_in(panels: &[Panel], eye: (f32, f32), screen: (f64, f64), x: f64, y: f64) -> Option<(u8, Option<(u16, u16)>)> {
+    let eye = eye_in(eye, screen);
     let e = [eye.0, eye.1, -EYE_DISTANCE];
     let d = sub([x, y, 0.0], e);
     let mut best: Option<(f64, u8, Option<(u16, u16)>)> = None;
