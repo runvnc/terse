@@ -6,7 +6,7 @@ Class sets the base charge: 4 for a deferred call (its result and charge
 follow from its arguments), 64 for an answered one (they depend on the
 device's state). System and Machines calls cost 4.
 
-[The system device](terse:d82fda279d5dea1e077e192dfe84c922dcdfa3b8f38710ec16965a0aa6e7be0e), slot 1, always present:
+[The system device](terse:9e5719e788743635e8a4b8655f1644baad7cdfda780d7caa0ff4eb4c79307ac5), slot 1, always present:
 
 | `a7` | Call | Arguments | Result |
 |---|---|---|---|
@@ -21,8 +21,9 @@ device's state). System and Machines calls cost 4.
 | `108h` | `argument` | `a0` = buffer (32 bytes, written) | 1, or 0 if the machine has none |
 | `109h` | `device` | `a0` = device slot | its version, or `FFFF_FFFFh` if absent |
 | `10Ah` | `copy` | `a0` = text (read), `a1` = length, at most 65,536 | 0 (the host takes it only for the user's copy key, Enter or press) |
+| `10Bh` | `screen_size` | none | the screen's width (bits 16 to 31) and height (bits 0 to 15): `0280_01E0h` for 640 × 480 |
 
-[The terminal](terse:b8d5b4cfaf07752716d849aab6f67cc92b8182e616a32a448b13bbfe10c7adf6), slot 2:
+[The terminal](terse:d9ed1fbdf8f898532f0c272f1dedf216d8dabfc444578af9c16cf5313ac26fa2), slot 2:
 
 | `a7` | Call | Arguments | Result | Class |
 |---|---|---|---|---|
@@ -35,9 +36,9 @@ device's state). System and Machines calls cost 4.
 | `206h` | `cells_read` | `a0` = first cell, `a1` = buffer (written), `a2` = count | the count | answered |
 | `207h` | `cells_write` | `a0` = first cell, `a1` = buffer (read), `a2` = count | the count | deferred |
 | `208h` | `palette_set` | `a0` = first entry, `a1` = buffer (read), `a2` = count | the count | deferred |
-| `209h` | `size` | none | `a0` = 80 columns, `a1` = 30 rows | deferred |
+| `209h` | `size` | none | `a0` = columns, `a1` = rows (80 and 30 on 640 × 480) | deferred |
 
-[The 2D vector display](terse:7f3a6e15239d8bda9b08a40abebd80e0a01c886b1fa7d7cbca70afeac2d6d9b5), slot 3:
+[The 2D vector display](terse:03f27242475c829681e567bb843d0fd42cf67232de62d38adb29dd9df813046d), slot 3:
 
 | `a7` | Call | Arguments | Result | Class |
 |---|---|---|---|---|
@@ -47,7 +48,7 @@ device's state). System and Machines calls cost 4.
 | `303h` | `persistence` | `a0` = persistence | 0 done, 1 rejected | deferred |
 | `304h` | `fill` | `a0` = fill mode | 0 done, 1 rejected | deferred |
 
-The content device, slot 4 (see [blobs](terse:d3f299f0f6fcdeea3772bfa80b1c7a75c1e1103479713839713a2adb6127888a), [feeds](terse:66b259c83023e0d371a87896a41eed7619b24afe997703d738f6158bce5d7a0d) and [named records](terse:17ef0cde4df79b0102831e466325ece82035b15dbec4316b3e3d0681b3dd5910)):
+The content device, slot 4 (see [blobs](terse:4d173178c9be51856f2923d9c75c856bdd0a5799e9e4e097f2b5ca3be36359df), [feeds](terse:4c166fdc516b251c005cb62e1466d0f153c7ea83b2d65dbed9a80652b66dfce3) and [named records](terse:aebc16d1366641463e42d3c117f85020411ce55d536901930fe6328d5f40ce92)):
 
 | `a7` | Call | Arguments | Result | Class |
 |---|---|---|---|---|
@@ -65,7 +66,7 @@ The content device, slot 4 (see [blobs](terse:d3f299f0f6fcdeea3772bfa80b1c7a75c1
 | `705h` | `locate` | `a0` = anchor id | 0 done, 1 rejected | answered |
 | `706h` | `layer` | `a0` = layer, `a1` = flags, `a2` = x, `a3` = y, `a4` = scale | 0 done, 1 rejected | deferred |
 
-[Machines](terse:3848f2fac9ab1d49e33626c0d02013838516e02bcd650017c1062f87e7dd4f25), slot 8, the shell only (buffer sizes in bytes):
+[Machines](terse:90978eeb966b3681b9f5a9f1a95880ac159bd77477349276344d04c1a161d5a8), slot 8, the shell only (buffer sizes in bytes):
 
 | `a7` | Call | Arguments | Result |
 |---|---|---|---|
@@ -89,7 +90,7 @@ The content device, slot 4 (see [blobs](terse:d3f299f0f6fcdeea3772bfa80b1c7a75c1
 | `811h` | `experimental` | `a0` = handle, `a1` = index, `a2` = buffer (32, written) | 2 granted, 1 not, 0 none |
 | `812h` | `stack` | `a0` = handle or 0, `a1` = x, `a2` = y, `a3` = width, `a4` = height | 1, or 0 if not in use |
 
-[The 3D vector display](terse:f3a4e12d3395f7fe9e3bcbbf0f45b2d8c3cf35737a23b128c681370f67bd0454), slot 9:
+[The 3D vector display](terse:23703994af8381f1f48116da6dc4a077f3428576d27858456a6fc349481ca4c7), slot 9:
 
 | `a7` | Call | Arguments | Result | Class |
 |---|---|---|---|---|

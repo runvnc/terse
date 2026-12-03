@@ -1,0 +1,77 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Content: replies - the Tersenet manual</title>
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<header class="site"><nav><a href="index.html" class="home">Tersenet</a> <a href="index.html#download">Download</a> <a href="manual.html" aria-current="page">Manual</a> <a href="try.html">Try in browser</a> <a href="https://github.com/runvnc/terse">Source on GitHub</a></nav></header>
+<main>
+<article>
+<h1 id="content-replies">Content: replies</h1>
+<p>A reply is an article entry whose reply-to names the blob ID of the article it answers (<a href="replies.html">Replies</a>). Three operations of the content device (device 4) and one form of publish let a program show and write them: replies asks the relays for the replies to an article, article tells which entry published an article the host holds, write a reply hands the user the host&#39;s own screen for publishing one, and publish in reply publishes one itself. They use the same request block, <code>submit</code> call, handles, completion rules and statuses as the other operations; &quot;Content: blobs, requests and statuses&quot; and &quot;Content: feeds, names, search and publishing&quot; come before this article.</p>
+<div class="table"><table>
+<thead><tr><th><code>op</code></th><th>Operation</th><th>C helper</th><th>Consent</th></tr></thead>
+<tbody>
+<tr><td><code>17h</code></td><td>Replies</td><td><code>content_replies</code>, <code>content_replies_has_more</code></td><td>no</td></tr>
+<tr><td><code>18h</code></td><td>Article</td><td><code>content_article</code></td><td>no</td></tr>
+<tr><td><code>19h</code></td><td>Write a reply</td><td><code>content_write_reply</code></td><td>no</td></tr>
+<tr><td><code>07h</code></td><td>Publish, in reply (<code>offset</code> 100h or 101h)</td><td><code>content_publish_reply</code></td><td>yes</td></tr>
+</tbody></table></div>
+<p>A host with only the machine&#39;s reading profile may complete all four with <code>05h</code> without carrying them out.</p>
+<h2 id="replies-17h">Replies (17h)</h2>
+<p><code>content_replies(r, article, buf, len)</code>. <code>id</code> is the blob ID of the article (all zeros: a bad request). <code>offset</code> is 0 for the first page, 1 for the next (any other value: a bad request); <code>length</code> is the size of the buffer at <code>addr</code>, 1 to 16,384, in RAM. <code>size</code> is not read.</p>
+<p>On completion the buffer holds the replies as timeline records (&quot;Content: feeds, names, search and publishing&quot;, Timeline; only flag bit 0 may be set): article entries whose reply-to is <code>id</code>, as many whole records as fit. They are merged from all the host&#39;s relays, verified, one per feed and <code>seq</code>, in the order the relays give them, ranked as for a find of articles. <code>length</code> is the bytes delivered, <code>size</code> the number of replies (at most 16), and <code>offset</code> 1 if the host has more to give, else 0 (<code>content_replies_has_more(r)</code>).</p>
+<p>So the next page is the completed block submitted again, <code>content_submit(r)</code>, with <code>length</code> set back to the buffer&#39;s size (completion wrote the bytes delivered there). <code>offset</code> 1 gives up to 16 replies to that <code>id</code> that the machine&#39;s replies requests since its last <code>offset</code> 0 did not deliver.</p>
+<div class="table"><table>
+<thead><tr><th>Case</th><th>Status</th></tr></thead>
+<tbody>
+<tr><td>replies merged (possibly none)</td><td><code>01h</code></td></tr>
+<tr><td><code>offset</code> 1 and the host holds no such request with more to give (none was made, the last had no more, or the host no longer holds it)</td><td><code>02h</code></td></tr>
+<tr><td>no relay answered and at least one refused (asked too often)</td><td><code>05h</code></td></tr>
+<tr><td>otherwise, no relay could be asked or none answered</td><td><code>03h</code></td></tr>
+</tbody></table></div>
+<p>A host keeps at least the machine&#39;s last replies request. It does not store the replies&#39; entries: a program that shows one gets its blob with get, by the record&#39;s blob ID. Which replies to show is the program&#39;s choice; anyone can reply to anything. The reference reader shows those of the feeds the user follows (the subscriptions, <code>03h</code>) and keeps the others folded away.</p>
+<h2 id="article-18h">Article (18h)</h2>
+<p><code>content_article(r, blob, buf, len)</code>: which entry published an article the host holds, to show what a reply answers. <code>id</code> is a blob ID (all zeros: a bad request); <code>length</code> and <code>addr</code> are a buffer, 1 to 16,384 bytes, in RAM; <code>offset</code> and <code>size</code> are not read. It completes from the host&#39;s own state, without the network, with one timeline record: that of an article entry (kind 1) of a subscribed feed whose blob is <code>id</code> (of several, the one the host stored first), <code>size</code> 1 and <code>length</code> the bytes delivered. With none, status <code>02h</code>: show the article by its link, <code>terse:</code> and the ID.</p>
+<h2 id="write-a-reply-19h">Write a reply (19h)</h2>
+<p><code>content_write_reply(r, article)</code>: asks the host to let the user write a reply to the article whose blob ID is <code>id</code> (all zeros: a bad request). <code>offset</code>, <code>length</code>, <code>addr</code> and <code>size</code> are not read.</p>
+<p>A host with a screen of its own for publishing, which no program can see (the reference host&#39;s F10 Publish page), opens it with that article as the one replied to and completes with <code>01h</code> once it is shown. The user then chooses a file, previews and publishes it, or leaves, as on that screen at any time; the program is told nothing more, and a published reply reaches it like any entry. A host without such a screen, or a headless one, completes with <code>05h</code>: say how else to reply, for example <code>terse feed publish &lt;file&gt; --title &lt;t&gt; --reply-to terse:&lt;id&gt;</code>. It needs no consent, since it publishes nothing.</p>
+<p>This is how a program that cannot hold the user&#39;s text (a reader is a sandboxed program) lets them reply.</p>
+<h2 id="publish-in-reply-07h">Publish in reply (07h)</h2>
+<p><code>content_publish_reply(r, blob, buf, len)</code>: a publish whose <code>offset</code> is the kind plus 100h, 100h or 101h, an article in reply. <code>buf</code> holds the title, <code>len</code> bytes (0 to 120), then at once the 32-byte blob ID of the article replied to, in the same memory (wholly in ROM or wholly in RAM), copied at submit; <code>length</code> is the title&#39;s length. An all-zero reply-to, or one not in the same memory, is a bad request. <code>CONTENT_PUBLISH_REPLY</code> (100h) is the value added to the kind.</p>
+<p>Otherwise it is a publish: the blob must be in the host&#39;s store (else <code>02h</code>), the host asks the user and the prompt says what the reply answers (the article&#39;s title and feed, if the host holds its entry, else the short form of its ID), and on success <code>size</code> is the new entry&#39;s <code>seq</code>. The 32 bytes are charged with the title, 1 unit per 4 bytes.</p>
+<h2 id="example-count-the-replies">Example: count the replies</h2>
+<pre><span class=m>#include</span> <span class=s>&quot;terse.h&quot;</span>
+
+<span class=k>static</span> content_req req;
+<span class=k>static</span> <span class=t>uint8_t</span> buf[<span class=n>4096</span>];
+<span class=k>static</span> <span class=t>uint32_t</span> total;
+
+<span class=c>/* article: the 32-byte blob ID of an article. */</span>
+<span class=t>void</span> ask(<span class=k>const</span> <span class=t>uint8_t</span> *article)
+{
+    total = <span class=n>0</span>;
+    content_replies(&amp;req, article, buf, <span class=k>sizeof</span> buf);
+}
+
+<span class=c>/* Called after a content-done event for this request. */</span>
+<span class=t>void</span> on_done(<span class=t>void</span>)
+{
+    <span class=k>if</span> (req.status != STATUS_DONE)
+        <span class=k>return</span>;
+    total += req.size;
+    <span class=k>if</span> (content_replies_has_more(&amp;req)) {
+        req.length = <span class=k>sizeof</span> buf; <span class=c>/* the next page */</span>
+        content_submit(&amp;req);
+    }
+}</pre>
+<p>Each record in <code>buf</code> is a timeline record; its byte 2 + 44 on is the reply&#39;s blob ID, to get and show it.</p>
+</article>
+<nav class="pn"><a rel="prev" href="content-feeds.html">← Content: feeds, names, search and publishing</a><a rel="next" href="content-records.html">Content: named records →</a></nav>
+</main>
+<footer class="site"><p>Tersenet is free software under the <a href="https://github.com/runvnc/terse/blob/main/LICENSE">Apache License 2.0</a>. <a href="https://github.com/runvnc/terse">Source on GitHub</a>. Public relay: <code>relay.tersenet.org</code>. No cookies, no tracking.</p></footer>
+</body>
+</html>

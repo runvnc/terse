@@ -23,7 +23,7 @@ The shell starts machines under handles 1 to 8. Each is a complete, separate mac
 
 Each handle also has a run flag, a rectangle (x, y, width, height in the shell's screen units) and possibly an identity. The focus is a handle, or 0 for the shell. The system also has a view of the shell's 3D scene, set by `face` (see Screens and the view, below).
 
-A program's identity is (publisher's feed key, name), as in a program entry of a feed. Built-in programs have 32 zero bytes and their image title. A machine started with `start_program` keeps that identity for life; one started with `start` has none; a restored one has its snapshot's. Identity decides whose named records a machine reads ([named records](terse:17ef0cde4df79b0102831e466325ece82035b15dbec4316b3e3d0681b3dd5910)).
+A program's identity is (publisher's feed key, name), as in a program entry of a feed. Built-in programs have 32 zero bytes and their image title. A machine started with `start_program` keeps that identity for life; one started with `start` has none; a restored one has its snapshot's. Identity decides whose named records a machine reads ([named records](terse:aebc16d1366641463e42d3c117f85020411ce55d536901930fe6328d5f40ce92)).
 
 ## Calls
 
@@ -120,15 +120,15 @@ The `snapshot_info` record (122 bytes, `mach_snapshot_record`):
 | `0Fh` | Open requested | handle | 0 |
 | `10h` | Snapshot done | slot | 1 stored, 3 failed |
 
-`c` is 0. Machine changed is sent for each change the shell did not make by a call: loading to running, paused or failed; running to exited or faulted. If the focused machine exits, faults or fails, the focus becomes 0 (no home event). Open requested comes once per request. Snapshot done comes once per accepted `snapshot`, in call order; failed means the machine was stopped in the same frame or the host could not store it. See [events](terse:34db407b7cf827ce0fa41da61d30ebc89c429c0c39462448a57de7325c23c221).
+`c` is 0. Machine changed is sent for each change the shell did not make by a call: loading to running, paused or failed; running to exited or faulted. If the focused machine exits, faults or fails, the focus becomes 0 (no home event). Open requested comes once per request. Snapshot done comes once per accepted `snapshot`, in call order; failed means the machine was stopped in the same frame or the host could not store it. See [events](terse:16404311dfb34118805880c7e71a51d3e899e2eac3946b719b9bd80c64fad5a5).
 
 ## Screens and input
 
-A machine's picture is its screen scaled into its rectangle. In the shell's 3D list a Screen shows a machine as a panel in space instead, and `face` flies a panel flat onto the glass. How pictures, panels and the view are drawn, how input is routed to them and the home key are in [screens, panels and input](terse:c185e80545ac84fe0fddf3c361434c65438429d7c38b2679e81e8feed9f43c4a).
+A machine's picture is its screen scaled into its rectangle. In the shell's 3D list a Screen shows a machine as a panel in space instead, and `face` flies a panel flat onto the glass. How pictures, panels and the view are drawn, how input is routed to them and the home key are in [screens, panels and input](terse:dea5becb7c694a174e81c10b1f1616c710d35126e9f1279a77acb4e76abe249c).
 
 ## The system frame, snapshots and state
 
-The order in which a system runs its machines each frame, what a snapshot holds and how it is restored, what each machine's determinism rests on and what device 8's calls cost are in [the system frame, snapshots and state](terse:de050563c7cdec4c634b93de207f714698792cc0fc34be8d97a50d143973a773).
+The order in which a system runs its machines each frame, what a snapshot holds and how it is restored, what each machine's determinism rests on and what device 8's calls cost are in [the system frame, snapshots and state](terse:99c0760c5391b2607cf6da5c9a33393a52901f40655a74a07fe2fb1b867566cf).
 
 ## Example: a minimal shell
 

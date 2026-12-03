@@ -35,12 +35,13 @@ It is slot 1, version 0. Every machine has it: an image need not list it
 | `108h` | `argument` | `a0` = buffer (32 bytes, written) | 1, or 0 if the machine has none | 4, plus 8 when written |
 | `109h` | `device` | `a0` = device slot | the device's version, or `FFFF_FFFFh` if the machine does not have it | 4 |
 | `10Ah` | `copy` | `a0` = text (read), `a1` = length, at most 65,536 | 0 | 4, plus 1 per 4 bytes |
+| `10Bh` | `screen_size` | none | the screen's width (bits 16 to 31) and height (bits 0 to 15) | 4 |
 
 The charge is in budget units on top of the `ecall` instruction itself (1
 from ROM, 4 from RAM). A call that fails is charged 4 and copies nothing.
 Every buffer a call writes must lie wholly in RAM; one it reads (only
 `open`'s) wholly in ROM or wholly in RAM. A bad buffer gives `FFFF_FFFEh`
-and nothing else happens. A call number from `10Ah` to `1FFh` is unknown
+and nothing else happens. A call number from `10Ch` to `1FFh` is unknown
 and returns `FFFF_FFFFh`.
 
 ## wait_frame
@@ -273,3 +274,19 @@ fill the clipboard on its own. The call returns 0 either
 way, and the machine never reads the clipboard: what the user pastes
 comes as text events between the paste key's down and up. A spreadsheet
 copies its cells as tab-separated lines; in C, `terse_copy(text, n)`.
+
+## screen_size: the screen the machine has
+
+`screen_size` returns the machine's screen, its width in screen units in
+the upper 16 bits and its height in the lower: `0280_01E0h`, 640 × 480,
+unless the image asked for a larger one with the `screen` hint (for
+example `--hint screen=1024x768`; w a multiple of 8 up to 1024, h a
+multiple of 16 up to 768) and the host granted it. A host may grant it
+to a program run on its own or to a shell, never to a program a shell
+starts, and may always refuse. The answer is fixed at reset, so a
+program asks once at start and lays itself out for what it got. The
+pointer, the vector displays and the terminal (w / 8 by h / 16 cells)
+then use the whole screen; the page's rectangle stays within the
+640 × 480 at its top left, and the ink caps are the same on every
+screen. In C, `terse_screen_size()`, which gives 640 × 480 on a host
+older than the call.

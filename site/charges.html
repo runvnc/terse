@@ -91,7 +91,7 @@
 <thead><tr><th>Limit</th><th>Value</th></tr></thead>
 <tbody>
 <tr><td>Event queue</td><td>64 events; one that arrives when it is full is dropped</td></tr>
-<tr><td>Pointer position</td><td>x 0 to 639, y 0 to 479; movement at most once a frame</td></tr>
+<tr><td>Pointer position</td><td>x 0 to 639, y 0 to 479 (on a larger screen, up to its size less 1); movement at most once a frame</td></tr>
 <tr><td>Wheel</td><td>at most one event a frame, each value -127 to 127</td></tr>
 <tr><td>Feeds updated, page laid out</td><td>at most one of each a frame</td></tr>
 <tr><td>Controllers</td><td>4, numbered 0 to 3; axes -127 to 127</td></tr>
@@ -102,8 +102,8 @@
 <div class="table"><table>
 <thead><tr><th>Limit</th><th>Value</th></tr></thead>
 <tbody>
-<tr><td>Grid</td><td>80 columns by 30 rows</td></tr>
-<tr><td>Cells</td><td>2,400 of 4 bytes (9,600 bytes)</td></tr>
+<tr><td>Grid</td><td>80 columns by 30 rows; on a larger screen of w × h, w / 8 by h / 16, at most 128 by 48</td></tr>
+<tr><td>Cells</td><td>2,400 of 4 bytes (9,600 bytes); at most 6,144</td></tr>
 <tr><td>Character codes</td><td><code>0000h</code> to <code>FFFFh</code>; <code>FFFFh</code> marks a wide character&#39;s right half</td></tr>
 <tr><td>Palette</td><td>256 entries of red, green, blue</td></tr>
 <tr><td>A cell on the screen</td><td>8 by 16 screen units, on a screen of 640 by 480</td></tr>
@@ -159,10 +159,11 @@
 <tr><td>Blob</td><td>1 to 1,048,576 bytes</td></tr>
 <tr><td>Request block</td><td>52 bytes, in RAM</td></tr>
 <tr><td>Pending requests</td><td>8 (handles 1 to 8)</td></tr>
-<tr><td><code>length</code> of get, load, records, find, find more</td><td>1 to 16,384</td></tr>
+<tr><td><code>length</code> of get, load, records, find, find more, replies, article</td><td>1 to 16,384</td></tr>
 <tr><td>Publish title</td><td>0 to 120 bytes</td></tr>
 <tr><td>Display name, nickname, find query</td><td>1 to 48 bytes (a nickname may be 0: removes it)</td></tr>
 <tr><td>Find results</td><td>at most 16 a page (find more for the next)</td></tr>
+<tr><td>Replies results</td><td>at most 16 a page (the block submitted again for the next)</td></tr>
 <tr><td>Named records per owner</td><td>256 records, 1,048,576 bytes in all</td></tr>
 <tr><td>One named record</td><td>0 to 65,536 bytes</td></tr>
 <tr><td>Record name</td><td>1 to 32 bytes</td></tr>

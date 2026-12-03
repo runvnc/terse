@@ -40,7 +40,7 @@ while (terse_event_pop(&e) != EV_NONE)
 | `01h` | Key down | key code | modifiers | 0 |
 | `02h` | Key up | key code | modifiers | 0 |
 | `03h` | Text | code point bits 0-7 | bits 8-15 | bits 16-20 |
-| `04h` | Pointer | x bits 0-7 | y bits 0-7 | bits 0-1 x bits 8-9, bit 2 y bit 8, bits 3-5 buttons, bits 6-7 zero |
+| `04h` | Pointer | x bits 0-7 | y bits 0-7 | bits 0-1 x bits 8-9, bit 2 y bit 8, bits 3-5 buttons, bit 6 y bit 9, bit 7 zero |
 | `05h` | Content done | request handle | status | 0 |
 | `06h` | Wheel | vertical steps, signed | horizontal steps, signed | 0 |
 | `07h` | Feeds updated | 0 | 0 | 0 |
@@ -128,7 +128,8 @@ sends its key down and key up.
 ## Pointer
 
 Positions are in screen units: x from 0 to 639, y from 0 to 479, (0, 0)
-at the top left. A pointer event is sent when the position or a button
+at the top left, or up to the width and height less 1 of a larger screen
+(`screen_size`, see the system device). A pointer event is sent when the position or a button
 changes, at most once per frame for movement; a button change is sent at
 once, with the current position. Positions outside the screen are clamped
 to it, and nothing is sent when the pointer leaves the host's window.
@@ -142,7 +143,8 @@ to it, and nothing is sent when the pointer leaves the host's window.
 | `c` | 3 | primary button |
 | `c` | 4 | secondary button |
 | `c` | 5 | middle button |
-| `c` | 6-7 | zero |
+| `c` | 6 | y bit 9 (only on a screen more than 512 high) |
+| `c` | 7 | zero |
 
 The macros of `terse.h` decode it:
 

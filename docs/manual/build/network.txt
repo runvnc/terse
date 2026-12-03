@@ -33,15 +33,17 @@ Relay URLs are `wss://` (TLS) or `ws://` (plain): [Relays: encryption and trust]
 | Peer | relay to relay | `07h`, no body, no reply |
 | Lookup | client to relay | `08h`, `req`, feed key (32), kind (1), `n` (1), name (`n`) |
 | Lookup reply | relay to client | `88h`, `req`, status, then the entry if status is 1 |
+| Replies | client to relay | `0Ah`, `req`, target (32), `c` (1), cursor |
+| Replies reply | relay to client | `8Ah`, `req`, status, `count` (1), then per result: length (2), entry; `c`, cursor |
 | Entry | relay to client | `90h`, entry |
 
 | Status | Meaning |
 |---|---|
 | 1 | done |
 | 2 | not found (get, lookup) |
-| 3 | refused (a put: too large, empty, store full or malformed; find, lookup: a bad request or asked too often) |
+| 3 | refused (a put: too large, empty, store full or malformed; find, lookup, replies: a bad request or asked too often) |
 
-A find the relay carries out is answered with status 1 and its results, none if nothing matches.
+A find or replies the relay carries out is answered with status 1 and its results, none if nothing matches. Replies asks for the replies to an article: [Replies](terse:b0953b872c49572ecd72052bfe6d45ad2efa89cf871abc16cc00504f54c5fdaf).
 
 The relay computes a put's ID itself. It must refuse blobs over 1,048,576 bytes and may limit its store. It closes the connection on a text message or an unparsable message of a known type, and ignores unknown types and replies or pushed entries from a non-peer.
 
@@ -76,6 +78,8 @@ An entry is valid if: `n` is at most 120 and the entry's length matches it; the 
 | 4 | document | any title | a document (starts with `TDOC`) |
 
 Program and document entries are valid whatever their blob holds; that is found out on use. A feed's current version of a program is its valid program entry with that name and the highest `seq` the client or relay holds. A program's identity is (feed key, name).
+
+An article entry whose reply-to is not all zeros is a *reply* to the article with that blob ID: a comment in the replier's own feed. Relays index replies and find them for clients ([Replies](terse:b0953b872c49572ecd72052bfe6d45ad2efa89cf871abc16cc00504f54c5fdaf)); readers that do not know replies show one as an ordinary article.
 
 An *attachment* (kind 5) keeps a part of an earlier entry of the same feed, something its article links to: its blob is the part, its reply-to that entry's blob. Relays keep it like any entry; readers do not list it, and reach its blob by the link.
 
@@ -113,7 +117,7 @@ A feed's profile (a kind 2 entry) gives it a display name and the relays it publ
 
 A client's relays are those it is configured with (at most eight) and, for each subscribed feed whose profile in force has `relay` lines, up to two of those not already among its own (else up to two hints of its address, above): the feed relays, which may be turned off. A client keeps at most 16 relay connections. It ignores a `relay` line that names `localhost` (or a name under it) or a loopback, unspecified, private or link-local address (NETWORK.md 5.1 lists the ranges), does not connect if a name resolves to one, and connects only to the addresses it checked. A failed or dropped connection is retried after 1 s, doubling up to 30 s. Requests go to the connected relays and wait only while none is connected.
 
-Put and publish go to every connected relay and succeed when one accepts (an article's entry once a relay has its blob). The `terse` commands wait for every relay's answer, say on stderr which took it and warn about each that did not; subscribe goes to every connected relay that serves the feed (the client's own and the feed's relays); find and lookup go to all. A get asks the feed's relays first, then the rest two at a time, and is not found only when every connected relay said so or failed.
+Put and publish go to every connected relay and succeed when one accepts (an article's entry once a relay has its blob). The `terse` commands wait for every relay's answer, say on stderr which took it and warn about each that did not; subscribe goes to every connected relay that serves the feed (the client's own and the feed's relays); find, lookup and replies go to all. A get asks the feed's relays first, then the rest two at a time, and is not found only when every connected relay said so or failed.
 
 ## Relays that mirror each other
 
@@ -129,4 +133,4 @@ Entries of kinds it does not handle (programs and documents, for a client withou
 
 ## For machine hosts
 
-Programs never see this protocol, nor any secret key: they use the content device, and the host speaks the protocol for them. A program may ask to subscribe, unsubscribe, publish, set the profile or a nickname, and the host asks the user first; the timeline above is what the timeline operation reads. A host may start a program by image ID, checking that the blob is a valid image. Completions arrive as events ([events](terse:34db407b7cf827ce0fa41da61d30ebc89c429c0c39462448a57de7325c23c221)) and cost budget ([charges](terse:09634702ff9ba8ea7156b40fce12e8c7c6f0f698b1a99ce270ca765adb740ccc)).
+Programs never see this protocol, nor any secret key: they use the content device, and the host speaks the protocol for them. A program may ask to subscribe, unsubscribe, publish, set the profile or a nickname, and the host asks the user first; the timeline above is what the timeline operation reads. A host may start a program by image ID, checking that the blob is a valid image. Completions arrive as events ([events](terse:16404311dfb34118805880c7e71a51d3e899e2eac3946b719b9bd80c64fad5a5)) and cost budget ([charges](terse:25a50b1b1476f6033488115ef6190ca099729f5d577a38d2e53318532bba2484)).

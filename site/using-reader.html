@@ -61,10 +61,23 @@
 <tr><td>wheel</td><td>60 units a step</td></tr>
 <tr><td>Tab, Shift+Tab</td><td>the next or previous link</td></tr>
 <tr><td>Enter, click</td><td>follow the current link</td></tr>
+<tr><td>R</td><td>write a reply (below)</td></tr>
+<tr><td>O</td><td>show or hide the replies from others (below)</td></tr>
 <tr><td>Esc, Backspace, Left</td><td>back</td></tr>
 </tbody></table></div>
 <p>The current link is amber, its target is on the status row and the page scrolls just enough to show it. After you scroll, Tab starts again from the first link in view (Shift+Tab from the last). Following a link opens an article (<code>terse:</code> and a blob ID) or a feed&#39;s page (<code>terse:feed/</code>); a link to a program, a program image or a document is passed to the shell, which asks you first unless it is a built-in program (see &quot;Open requests&quot; in Using the shell). Articles have no links to web pages: an address such as <code>http&#58;//example.org</code> is ordinary text. Esc goes back through the articles you followed, up to 8, each at the place it was scrolled to, then to where you started. The reader shows at most 48 KiB of an article: one opened from the timeline that is longer ends with a note saying how much is shown; one opened by a link that is longer is not shown, and a page says so, as it does for an article that is missing or cannot be fetched.</p>
 <p>The reader also gets the first 8 article links of an article as you open it, so they open at once when you follow them.</p>
+<h2 id="replies">Replies</h2>
+<p>A reply is an article that answers another (<a href="replies.html">Replies</a>). The key hints of an article include &quot;R reply&quot;.</p>
+<p>At the top of an article that is a reply, under the grey line: &quot;In reply to “title” by name (short key)&quot; when the host holds the answered article&#39;s entry, else &quot;In reply to terse:&quot; and the short ID. It is a link: Tab reaches it, Enter or a click opens the article it answers, Esc comes back.</p>
+<p>Under the article, &quot;Replies (n)&quot;: the replies your relays hold, asked for when the article opens, &quot;n+&quot; when they have more. Then:</p>
+<ul>
+<li>the replies from the feeds you follow and your own, each a title (a link: Enter or a click opens it, Esc comes back) and a line with the feed&#39;s name, short key and date; with none, &quot;None from the feeds you follow.&quot;;</li>
+<li>&quot;From others (m)&quot;, a link: the replies from feeds you do not follow, folded. O, or Enter or a click on it, shows them in the same form; O again hides them. Anyone can reply to anything, so these are not shown unasked;</li>
+<li>&quot;More replies&quot;, a link, when the relays have more: Enter adds the next page;</li>
+<li>&quot;R: write a reply&quot;, a note: R opens the window&#39;s own Publish page (F10) with &quot;In reply to&quot; filled in with this article&#39;s link. Choose the text file of your reply there, preview it and publish it. The reader cannot write text itself; publishing always goes through the window&#39;s screen and your Y.</li>
+</ul>
+<p>On a host without those screens (headless <code>terse run</code>, or a host that only reads) R does not open anything, and the status row says to use <code>terse feed publish &lt;file&gt; --title &lt;t&gt; --reply-to terse:&lt;id&gt;</code> instead.</p>
 <h2 id="where-to-go-next">Where to go next</h2>
 <p>How articles are written: <a href="writing-articles.html">Writing an article</a>. How the shell&#39;s devices work: <a href="device-machines.html">The machines device</a>. Feeds and consent from a program&#39;s side: <a href="content-feeds.html">Feeds</a>.</p>
 </article>

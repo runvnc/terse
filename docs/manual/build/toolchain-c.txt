@@ -67,4 +67,4 @@ int main(void)
 }
 ```
 
-Next: [Rust programs](terse:b39c98e6bf0ff26e3c7c8c3eb4d13955f35c86e97335ab02f8378c1dcf12b10c).
+Next: [Rust programs](terse:d6d90d339b5ff946787f831d01fa5164939c0db94f6d3ee3d61ccdcf6c66397b).

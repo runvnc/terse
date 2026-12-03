@@ -1,0 +1,64 @@
+# Reply to an article
+
+A reply is an ordinary article in your own feed that says which article it answers. Anyone who reads that article can see it under it, and anyone can reply to a reply, so replies make threads. Nothing is posted on the other person's feed: you publish the reply, they publish theirs.
+
+## Read the replies
+
+Open an article in the reader. Under its text the reader lists the replies your relays hold, asked for as the article opens:
+
+```text
+Replies (2)
+Re: Welcome
+0b513a…e39f2d  ·  2026-11-17 18:20
+From others (1)  ·  feeds you do not follow: O shows them
+R: write a reply, on the host's Publish page
+```
+
+First come the replies from the feeds you follow, and your own, each with its title and a line with the feed's name, short key and date. Tab reaches each title; Enter or a click opens it, and Esc comes back. When none of those has replied, the line says "None from the feeds you follow."
+
+"From others" counts the replies from feeds you do not follow. Anyone can reply to anything, and nothing but a signature vouches for a reply, so the reader keeps these folded away: O, or Enter on that line, shows them, and O again hides them. "More replies" appears when your relays hold more than one page.
+
+An article that is itself a reply starts with a line saying what it answers, such as "In reply to “Hello, Tersenet” by Sam (710522…7e084c)". It is a link: Tab and Enter open the article it answers.
+
+## Write one from the reader
+
+- Write your reply as a text file, as for any article, and save it in your documents folder.
+- In the article you answer, press R. The window's own Publish page opens (F10), with "In reply to" already filled in with that article's link.
+- "Choose a file…", Enter on your file. The preview starts with "In reply to" and the article's title and feed.
+- P, then Y: the window asks "Publish the reply …?", and it is published, signed with your key.
+
+The reader cannot write text or publish by itself: it is a program in a box, and what goes out in your name always goes through the window's own screen and your Y. On a computer without those screens the reader's status row gives the command instead.
+
+## Write one in a terminal
+
+`--reply-to` names the article you answer: its link, its blob ID, or a feed's address, a slash and the entry's number.
+
+```sh
+terse feed publish sunday.txt --title "Re: Choir on Sunday" \
+    --reply-to 73670a…a9ee5f/4
+```
+
+```text
+terse: in reply to “Choir on Sunday” (#4 of 73670a…a9ee5f)
+seq 3 blob 9c1d40e2…f21b77a0
+```
+
+Type the address in full: it is shortened here, as are the IDs. An entry you do not hold is fetched from your relays first; a blob ID alone (or `terse:` and the ID) needs nothing fetched. `terse feed list` marks your reply with the short form of what it answers, `[reply to c3e1a9…07b2f4]`.
+
+To list the replies the relays hold to an article, 16 at a time, give it to `terse replies` in any of the same three forms:
+
+```sh
+terse replies 73670a…a9ee5f/4
+```
+
+Each reply is a line as `terse feed list` prints it, after a note naming the article; `--pages 2` or `--all` lists more.
+
+## Older readers
+
+A reader that does not know replies shows yours as an ordinary article of your feed. So write it to make sense on its own: a line saying what you answer helps.
+
+## What you have now
+
+A reply to someone's article, and the replies to yours. Next, the optional side of Tersenet: [Find and play a game](terse:f9cd17d000c75fafbcec648aed69dff85417f1370c0d4d07b569c83c559ed72f).
+
+The reader's keys are in [Using the reader](terse:e035d83551570a766704db4f001bee14007c3e95c474e221f45fe21c3c3a041c); how relays keep and find replies is in [Replies](terse:b0953b872c49572ecd72052bfe6d45ad2efa89cf871abc16cc00504f54c5fdaf).

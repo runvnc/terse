@@ -14,7 +14,7 @@ A program file (`.terse`) is a 32-byte header, two bytes for each device the pro
 | 10 | 1 | the number of devices, at most 16 |
 | 32 | 2 each | each device: its slot and version (`80h`: optional) |
 
-Bytes 11 to 31 hold a title, which a host does not need. The rest is in [The Terse32 machine](terse:020de88c9e0d0f65438a7e74a52413eac90f861804e5b0e6d5dd3fb6a4020cc6), "The image format".
+Bytes 11 to 31 hold a title, which a host does not need. The rest is in [The Terse32 machine](terse:587b6911d7340acbdfc1b043410d1d5218e25fa0d4a5ba3d3c60ee3bad70a1d0), "The image format".
 
 ```go from examples/host/go/machine/image.go
 package machine
@@ -357,8 +357,8 @@ prints `186`. The reference gives the same: `terse run exit.terse --frames 1`, t
 
 ## What you have now
 
-A Terse32 processor that runs a program to its end: `cpu.go` (283 lines), `decode.go` (122), `image.go` (51) and `step1/main.go` (36). Next, make it keep time: [Make a host in Go, step 2: frames and the budget](terse:4546be0905e554854f81095d524375d26cc77fdc5eac3b5af8148661cbc01908).
+A Terse32 processor that runs a program to its end: `cpu.go` (283 lines), `decode.go` (122), `image.go` (51) and `step1/main.go` (36). Next, make it keep time: [Make a host in Go, step 2: frames and the budget](terse:9369a1f447ff2b44c934c3c6020142ca07d860a8e2c21528bf4bc2201beb29d2).
 
-- The same step in Rust: [Make a host in Rust, step 1: run a program to its end](terse:b0b408d4cebfa4af81500ef7429d48c15ae017cc7bd092b23ec580732bedce24).
+- The same step in Rust: [Make a host in Rust, step 1: run a program to its end](terse:3746a0ccea2c379924add341c938baaf2f173f46cb13f70403bdee5bcf9013bc).
 - Full implementations: `native/core-c/cpu.c` (C) and `crates/terse-core/src/cpu.rs` (the reference).
-- The rules: [The Terse32 machine](terse:020de88c9e0d0f65438a7e74a52413eac90f861804e5b0e6d5dd3fb6a4020cc6), sections "CPU", "Memory map", "Reset state", "Stopping and faults", "The image format" and "Calls".
+- The rules: [The Terse32 machine](terse:587b6911d7340acbdfc1b043410d1d5218e25fa0d4a5ba3d3c60ee3bad70a1d0), sections "CPU", "Memory map", "Reset state", "Stopping and faults", "The image format" and "Calls".

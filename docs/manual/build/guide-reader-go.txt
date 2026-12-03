@@ -171,11 +171,11 @@ be the lines written.
 
 Everything else in the article format is shown as plain text: a list item, a table row, a preformatted line or a fence becomes part of a paragraph as written, and links and code spans appear as the text they are made of.
 
-For an article of headings and paragraphs it is correct: the test `crates/terse-cli/tests/reader_examples.rs` runs it on every article of `vectors/articles` made only of those, and compares with what the reference reader finds in each. The rest of the format is in [Writing an article](terse:87bd751d6273567612397413ee860c8ce618e7b6e4b3d8d75973761d0eddfacc). tersereader, the complete Go reader in `native/reader-go`, does all of it: `internal/article/parse.go` and `inline.go` read every construct, and `internal/render/render.go` lays them out for a terminal.
+For an article of headings and paragraphs it is correct: the test `crates/terse-cli/tests/reader_examples.rs` runs it on every article of `vectors/articles` made only of those, and compares with what the reference reader finds in each. The rest of the format is in [Writing an article](terse:ad604c76925b06905339e394abf53f8bc81da849bac271d6f2a3a750bbee5743). tersereader, the complete Go reader in `native/reader-go`, does all of it: `internal/article/parse.go` and `inline.go` read every construct, and `internal/render/render.go` lays them out for a terminal.
 
 ## What you have now
 
 A Go program of 94 lines that shows the headings and paragraphs of any Tersenet article file.
 
-- Next: [Make a reader in Go, step 2: fetch an article](terse:1aec857c32d8dd75d33079b04081a97552da91c00292b1481d50bdfe1caf0f00).
-- The same step in Rust: [Make a reader in Rust, step 1: show an article](terse:bc60cb2b1f7b0bc0ae68133206bc18b119832ae4a2661c738cc86f9d11967a76).
+- Next: [Make a reader in Go, step 2: fetch an article](terse:97cb6bd1d7201ffd1df6e888cbe093379af23a31d8b4e2fb5c626ffc5c5bcdde).
+- The same step in Rust: [Make a reader in Rust, step 1: show an article](terse:0bf6bd1134acfa593b0e16b1a3990fdef0e7f7148bcb5465f19722eb61cde40f).

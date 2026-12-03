@@ -37,6 +37,8 @@
 <tr><td>Peer</td><td>relay to relay</td><td><code>07h</code>, no body, no reply</td></tr>
 <tr><td>Lookup</td><td>client to relay</td><td><code>08h</code>, <code>req</code>, feed key (32), kind (1), <code>n</code> (1), name (<code>n</code>)</td></tr>
 <tr><td>Lookup reply</td><td>relay to client</td><td><code>88h</code>, <code>req</code>, status, then the entry if status is 1</td></tr>
+<tr><td>Replies</td><td>client to relay</td><td><code>0Ah</code>, <code>req</code>, target (32), <code>c</code> (1), cursor</td></tr>
+<tr><td>Replies reply</td><td>relay to client</td><td><code>8Ah</code>, <code>req</code>, status, <code>count</code> (1), then per result: length (2), entry; <code>c</code>, cursor</td></tr>
 <tr><td>Entry</td><td>relay to client</td><td><code>90h</code>, entry</td></tr>
 </tbody></table></div>
 <div class="table"><table>
@@ -44,9 +46,9 @@
 <tbody>
 <tr><td>1</td><td>done</td></tr>
 <tr><td>2</td><td>not found (get, lookup)</td></tr>
-<tr><td>3</td><td>refused (a put: too large, empty, store full or malformed; find, lookup: a bad request or asked too often)</td></tr>
+<tr><td>3</td><td>refused (a put: too large, empty, store full or malformed; find, lookup, replies: a bad request or asked too often)</td></tr>
 </tbody></table></div>
-<p>A find the relay carries out is answered with status 1 and its results, none if nothing matches.</p>
+<p>A find or replies the relay carries out is answered with status 1 and its results, none if nothing matches. Replies asks for the replies to an article: <a href="replies.html">Replies</a>.</p>
 <p>The relay computes a put&#39;s ID itself. It must refuse blobs over 1,048,576 bytes and may limit its store. It closes the connection on a text message or an unparsable message of a known type, and ignores unknown types and replies or pushed entries from a non-peer.</p>
 <h2 id="feeds">Feeds</h2>
 <p>A feed is a numbered series of small signed entries from one author, each pointing to a blob. A feed is identified by an Ed25519 public key (32 bytes, 64 lowercase hex digits); a valid key is the canonical encoding of a curve point that is not of small order. Only the author&#39;s client holds the secret key.</p>
@@ -76,6 +78,7 @@
 <tr><td>4</td><td>document</td><td>any title</td><td>a document (starts with <code>TDOC</code>)</td></tr>
 </tbody></table></div>
 <p>Program and document entries are valid whatever their blob holds; that is found out on use. A feed&#39;s current version of a program is its valid program entry with that name and the highest <code>seq</code> the client or relay holds. A program&#39;s identity is (feed key, name).</p>
+<p>An article entry whose reply-to is not all zeros is a *reply* to the article with that blob ID: a comment in the replier&#39;s own feed. Relays index replies and find them for clients (<a href="replies.html">Replies</a>); readers that do not know replies show one as an ordinary article.</p>
 <p>An *attachment* (kind 5) keeps a part of an earlier entry of the same feed, something its article links to: its blob is the part, its reply-to that entry&#39;s blob. Relays keep it like any entry; readers do not list it, and reach its blob by the link.</p>
 <p>An entry of a kind not listed here (6 to 254) is valid if it meets the rules above (the kind-specific ones apply only to their kinds). Relays pass it on like any other, so that kinds a later revision adds reach clients that know them; a client keeps or skips it without error, and neither downloads, lists in the timeline nor opens it (<code>terse feed list</code> shows <code>[kind 9: title]</code>).</p>
 <h2 id="relay-feed-messages">Relay feed messages</h2>
@@ -103,7 +106,7 @@
 <p>A feed&#39;s profile (a kind 2 entry) gives it a display name and the relays it publishes on; a user may give a feed a nickname; search finds feeds by name, articles and documents by title and programs by name, and lookup finds a feed&#39;s program by its name. All of it is in <a href="network-names.html">profiles, names and search</a>.</p>
 <h2 id="several-relays">Several relays</h2>
 <p>A client&#39;s relays are those it is configured with (at most eight) and, for each subscribed feed whose profile in force has <code>relay</code> lines, up to two of those not already among its own (else up to two hints of its address, above): the feed relays, which may be turned off. A client keeps at most 16 relay connections. It ignores a <code>relay</code> line that names <code>localhost</code> (or a name under it) or a loopback, unspecified, private or link-local address (NETWORK.md 5.1 lists the ranges), does not connect if a name resolves to one, and connects only to the addresses it checked. A failed or dropped connection is retried after 1 s, doubling up to 30 s. Requests go to the connected relays and wait only while none is connected.</p>
-<p>Put and publish go to every connected relay and succeed when one accepts (an article&#39;s entry once a relay has its blob). The <code>terse</code> commands wait for every relay&#39;s answer, say on stderr which took it and warn about each that did not; subscribe goes to every connected relay that serves the feed (the client&#39;s own and the feed&#39;s relays); find and lookup go to all. A get asks the feed&#39;s relays first, then the rest two at a time, and is not found only when every connected relay said so or failed.</p>
+<p>Put and publish go to every connected relay and succeed when one accepts (an article&#39;s entry once a relay has its blob). The <code>terse</code> commands wait for every relay&#39;s answer, say on stderr which took it and warn about each that did not; subscribe goes to every connected relay that serves the feed (the client&#39;s own and the feed&#39;s relays); find, lookup and replies go to all. A get asks the feed&#39;s relays first, then the rest two at a time, and is not found only when every connected relay said so or failed.</p>
 <h2 id="relays-that-mirror-each-other">Relays that mirror each other</h2>
 <p>A relay may be given other relays as peers: it connects to each and sends Peer (<code>07h</code>). It passes every entry, and every blob up to 16,384 bytes, that it newly stores to its other peers, subscribes on them to the feeds its clients follow and asks them for blobs it lacks. NETWORK.md 5.2 has the details.</p>
 <h2 id="what-a-reading-client-must-and-may-do">What a reading client must and may do</h2>

@@ -11,7 +11,7 @@
 <main>
 <article>
 <h1 id="content-feeds-names-search-and-publishing">Content: feeds, names, search and publishing</h1>
-<p>Eleven operations of the content device (device 4) work with feeds: numbered series of signed entries, one series per author, each entry pointing at a blob. Four read what the host holds about the feeds it follows, one searches the relays, five change the user&#39;s subscriptions, feed, profile or nicknames (only with the user&#39;s consent), and one tells the program the host&#39;s own feed key. They use the same request block, <code>submit</code> call, handles, completion rules and statuses as get and put; that article, &quot;Content: blobs, requests and statuses&quot;, comes before this one. How feeds travel is in <a href="network.html">the network</a>.</p>
+<p>Eleven operations of the content device (device 4) work with feeds: numbered series of signed entries, one series per author, each entry pointing at a blob. Four read what the host holds about the feeds it follows, one searches the relays, five change the user&#39;s subscriptions, feed, profile or nicknames (only with the user&#39;s consent), and one tells the program the host&#39;s own feed key. They use the same request block, <code>submit</code> call, handles, completion rules and statuses as get and put; that article, &quot;Content: blobs, requests and statuses&quot;, comes before this one. How feeds travel is in <a href="network.html">the network</a>. Three more operations, replies (<code>17h</code>), article (<code>18h</code>) and write a reply (<code>19h</code>), and publishing an article in reply, are in <a href="content-replies.html">Content: replies</a>.</p>
 <div class="table"><table>
 <thead><tr><th><code>op</code></th><th>Operation</th><th>C helper</th><th>Consent</th></tr></thead>
 <tbody>
@@ -69,7 +69,7 @@
 <p>A subscribe may carry the hints of the feed&#39;s address (<a href="network.html">the network</a>, &quot;Feed addresses&quot;): <code>length</code> bytes at <code>addr</code>, in ROM or RAM, copied at submit, the text after the <code>@</code> exactly, such as <code>relay.example:9000</code> or <code>a.example,[2001:db8::7]</code>: one or two hints, at most 161 bytes. <code>length</code> 0 gives none (<code>content_follow</code> sets it so; <code>content_subscribe</code> gives hints). Malformed hints are a bad request (<code>04h</code> at submit). The host keeps them with the subscription and, if its own relays do not hold the feed, follows it on the relays they name. Unsubscribe does not use <code>length</code> and <code>addr</code>.</p>
 <p>With the user&#39;s consent the request completes with <code>01h</code> once the list has changed; the feed&#39;s entries arrive later, each batch announced by a feeds-updated event. Without asking, it completes with <code>01h</code> at once if the list already is as asked (subscribing to a feed already subscribed, whose hints are then left as they were, unsubscribing from one that is not), and with <code>05h</code> if <code>id</code> is not a valid feed key (an Ed25519 public key). An unsubscribe from an invalid key meets both rules; the reference host completes it with <code>01h</code>, since such a feed cannot be subscribed.</p>
 <h2 id="publish-07h">Publish (07h)</h2>
-<p>Publishes the blob <code>id</code> as the next entry of the host&#39;s own feed. <code>offset</code> is the kind: 0 or 1 for an article, 4 for a document; any other value is a bad request (<code>04h</code> at submit). The title is the <code>length</code> bytes (0 to 120, valid UTF-8, in ROM or RAM) at <code>addr</code>, copied at submit. The entry gets the blob&#39;s size, no reply-to, the title and the time from the host&#39;s clock.</p>
+<p>Publishes the blob <code>id</code> as the next entry of the host&#39;s own feed. <code>offset</code> is the kind: 0 or 1 for an article, 4 for a document; any other value is a bad request (<code>04h</code> at submit). The title is the <code>length</code> bytes (0 to 120, valid UTF-8, in ROM or RAM) at <code>addr</code>, copied at submit. The entry gets the blob&#39;s size, no reply-to, the title and the time from the host&#39;s clock. A kind plus 100h (100h or 101h) publishes an article in reply, with the 32-byte reply-to after the title (<a href="content-replies.html">Content: replies</a>).</p>
 <div class="table"><table>
 <thead><tr><th>Case</th><th>Status</th></tr></thead>
 <tbody>
@@ -144,13 +144,13 @@
 <p>Subscribe, unsubscribe, publish, set profile and set nickname change what the user follows, speak in the user&#39;s name or change what the user sees. The host asks the user before it carries one out; the request stays pending until the answer.</p>
 <ul>
 <li>The host draws its own prompt over the bottom of the screen, on top of everything the program shows. The program cannot draw it, read it or answer it.</li>
-<li>The prompt names the image&#39;s title (in a system of machines, that of the machine asking) and what is asked: the feed key, for example as <code>3fa9c2…c21e07</code>, and for a subscribe with hints the relays they name, which the host may connect to; for a publish, whether an article or a document, its title and size; for a profile, the display name and whether it will be searchable; for a nickname, the feed key and the nickname.</li>
+<li>The prompt names the image&#39;s title (in a system of machines, that of the machine asking) and what is asked: the feed key, for example as <code>3fa9c2…c21e07</code>, and for a subscribe with hints the relays they name, which the host may connect to; for a publish, whether an article or a document, its title and size, and for a reply what it answers; for a profile, the display name and whether it will be searchable; for a nickname, the feed key and the nickname.</li>
 <li>While it is shown the keyboard goes to the host. Y allows; N or Escape refuses; other keys, Enter included, do nothing.</li>
 <li>One request is asked about at a time; others wait, in increasing handle order.</li>
 <li>A refusal completes the request with <code>05h</code>.</li>
 <li>Where nobody can answer (a headless run) the host answers as configured: <code>--consent allow</code> or <code>deny</code>, by default <code>deny</code>, so <code>05h</code>.</li>
 </ul>
-<p>Identity, names, programs, subscriptions, timeline and find need no consent. The program is not told that a request is waiting for the user.</p>
+<p>Identity, names, programs, subscriptions, timeline and find need no consent, nor do replies, article and write a reply. The program is not told that a request is waiting for the user.</p>
 <h2 id="example-list-the-timeline-s-titles">Example: list the timeline&#39;s titles</h2>
 <pre><span class=m>#include</span> <span class=s>&quot;terse.h&quot;</span>
 
@@ -182,7 +182,7 @@
 }</pre>
 <p>Call <code>ask</code> at start and again on each <code>EV_FEEDS_UPDATED</code>; <code>req.size</code> says how many entries exist in all.</p>
 </article>
-<nav class="pn"><a rel="prev" href="content-blobs.html">← Content: blobs, requests and statuses (device 4)</a><a rel="next" href="content-records.html">Content: named records →</a></nav>
+<nav class="pn"><a rel="prev" href="content-blobs.html">← Content: blobs, requests and statuses (device 4)</a><a rel="next" href="content-replies.html">Content: replies →</a></nav>
 </main>
 <footer class="site"><p>Tersenet is free software under the <a href="https://github.com/runvnc/terse/blob/main/LICENSE">Apache License 2.0</a>. <a href="https://github.com/runvnc/terse">Source on GitHub</a>. Public relay: <code>relay.tersenet.org</code>. No cookies, no tracking.</p></footer>
 </body>

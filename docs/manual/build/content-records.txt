@@ -73,7 +73,7 @@ No consent is asked for any of the four. A host that offers only the machine's r
 
 ## Charges
 
-Each `submit` costs 4 units. An accepted save also costs 1 unit per 4 bytes of its data (rounded up), at submit. The bytes a load or a records list writes to `addr` cost 1 unit per 4 bytes, rounded up, taken from the budget of the frame they arrive in. See [charges](terse:09634702ff9ba8ea7156b40fce12e8c7c6f0f698b1a99ce270ca765adb740ccc); completions are announced by a content-done event, see [events](terse:34db407b7cf827ce0fa41da61d30ebc89c429c0c39462448a57de7325c23c221).
+Each `submit` costs 4 units. An accepted save also costs 1 unit per 4 bytes of its data (rounded up), at submit. The bytes a load or a records list writes to `addr` cost 1 unit per 4 bytes, rounded up, taken from the budget of the frame they arrive in. See [charges](terse:25a50b1b1476f6033488115ef6190ca099729f5d577a38d2e53318532bba2484); completions are announced by a content-done event, see [events](terse:16404311dfb34118805880c7e71a51d3e899e2eac3946b719b9bd80c64fad5a5).
 
 ## Replay
 
@@ -90,6 +90,21 @@ Hosts keep records under `<data>/records`, where `<data>` is the `--data` option
 | `terse records delete <owner> <name>` | deletes the record |
 
 An owner is written `builtin:<title>`, `program:<feed key>:<name>` or `image:<image id>`.
+
+## Shared records
+
+Named records belong to one program. **Shared records** are one store per host that every program the user allows can reach: a drawing saved by one program and opened by another, the files of the desktop's Shared Files window. Four more operations work on them, with the same block and statuses:
+
+| `op` | Operation | C helper |
+|---|---|---|
+| `13h` | Shared save | `shared_save(r, path, data, size)` |
+| `14h` | Shared load | `shared_load(r, path, offset, length, buf)` |
+| `15h` | Shared delete | `shared_delete(r, path)` |
+| `16h` | Shared list | `shared_list(r, prefix, first, length, buf)` |
+
+A shared record is named by a path such as `diagrams/house.path`: 1 to 64 bytes of UTF-8, segments separated by `/`, no control characters, no `\`, no leading or trailing `/`, and no empty, `.` or `..` segment. The block's `id` does not hold the path: its bytes 0 to 3 are the path's address and byte 4 its length (the helpers fill them in from a zero-terminated string). A list takes a prefix instead (empty for every record, or a path with an optional trailing `/`) and gives records of 68 bytes: the path padded with `00h` to 64 bytes, then the size (4), in order of path. Saves, loads and deletes are as for named records, and the whole shared store has the limits of one owner.
+
+The first segment of a path is its folder. The host asks the user before a program reads (load, list) or reads and writes (save, delete) a folder it was not allowed before; a path with no folder, or the empty prefix, asks for every shared record. A refusal completes the request with `05h`. The reference hosts remember an answer for the program, and let the built-in desktop through without asking. `terse records list shared` lists the store.
 
 ## Example: a high score
 

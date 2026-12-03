@@ -82,6 +82,13 @@
 <tr><td><code>10h</code></td><td>Delete</td><td><a href="content-records.html">named records</a></td></tr>
 <tr><td><code>11h</code></td><td>Records</td><td><a href="content-records.html">named records</a></td></tr>
 <tr><td><code>12h</code></td><td>Find more</td><td><a href="content-feeds.html">feeds</a></td></tr>
+<tr><td><code>13h</code></td><td>Shared save</td><td><a href="content-records.html">shared records</a></td></tr>
+<tr><td><code>14h</code></td><td>Shared load</td><td><a href="content-records.html">shared records</a></td></tr>
+<tr><td><code>15h</code></td><td>Shared delete</td><td><a href="content-records.html">shared records</a></td></tr>
+<tr><td><code>16h</code></td><td>Shared list</td><td><a href="content-records.html">shared records</a></td></tr>
+<tr><td><code>17h</code></td><td>Replies</td><td><a href="content-replies.html">replies</a></td></tr>
+<tr><td><code>18h</code></td><td>Article</td><td><a href="content-replies.html">replies</a></td></tr>
+<tr><td><code>19h</code></td><td>Write a reply</td><td><a href="content-replies.html">replies</a></td></tr>
 </tbody></table></div>
 <p>Get (<code>01h</code>) asks for up to <code>length</code> bytes of blob <code>id</code> starting at <code>offset</code>, delivered to <code>addr</code>. On success <code>length</code> is the number of bytes delivered (fewer if the blob ends first) and <code>size</code> is the blob&#39;s size. A get whose <code>offset</code> is at or beyond the end of the blob completes with <code>01h</code>, <code>length</code> 0 and <code>size</code> the blob&#39;s size.</p>
 <p>Put (<code>02h</code>) stores the <code>size</code> bytes at <code>addr</code> as a blob, on this host and on its relays. The bytes are copied at submit, so the program may reuse the memory at once. On success <code>id</code> is the blob&#39;s ID.</p>
@@ -126,7 +133,7 @@
 <tr><td><code>02h</code></td><td><code>STATUS_NOT_FOUND</code></td><td>not found</td></tr>
 <tr><td><code>03h</code></td><td><code>STATUS_FAILED</code></td><td>failed: network error or timeout (the host decides when to give up), a host that cannot keep records, a restored request</td></tr>
 <tr><td><code>04h</code></td><td><code>STATUS_BAD_REQUEST</code></td><td>bad request</td></tr>
-<tr><td><code>05h</code></td><td><code>STATUS_REFUSED</code></td><td>refused: the user said no, the host does not permit it, the host does not provide the operation (reading profile), or the relays refused a find</td></tr>
+<tr><td><code>05h</code></td><td><code>STATUS_REFUSED</code></td><td>refused: the user said no, the host does not permit it, the host does not provide the operation (reading profile), the relays refused a find or replies, or the host has no screen for writing a reply</td></tr>
 <tr><td><code>06h</code></td><td><code>STATUS_NO_ROOM</code></td><td>no room: a save would exceed the owner&#39;s limits</td></tr>
 </tbody></table></div>
 <h2 id="determinism">Determinism</h2>

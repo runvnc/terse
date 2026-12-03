@@ -152,10 +152,10 @@ be the lines written.
 
 Everything else in the article format is shown as plain text: a list item, a table row, a preformatted line or a fence becomes part of a paragraph as written, and links and code spans appear as the text they are made of.
 
-For an article of headings and paragraphs it is correct: the test `crates/terse-cli/tests/reader_examples.rs` runs it on every article of `vectors/articles` made only of those, and compares with what the reference reader finds in each. The rest of the format is in [Writing an article](terse:87bd751d6273567612397413ee860c8ce618e7b6e4b3d8d75973761d0eddfacc). In the reference implementation, `crates/terse-net/src/article_parse.rs` reads every construct, and the reference reader, `programs/reader`, shows them all.
+For an article of headings and paragraphs it is correct: the test `crates/terse-cli/tests/reader_examples.rs` runs it on every article of `vectors/articles` made only of those, and compares with what the reference reader finds in each. The rest of the format is in [Writing an article](terse:ad604c76925b06905339e394abf53f8bc81da849bac271d6f2a3a750bbee5743). In the reference implementation, `crates/terse-net/src/article_parse.rs` reads every construct, and the reference reader, `programs/reader`, shows them all.
 
 ## What you have now
 
 A Rust program of 70 lines that shows the headings and paragraphs of any Tersenet article file.
 
-Next: [Make a reader in Rust, step 2: fetch an article](terse:d2e3c19a5f1c8eb392ccb13c29bb5ccbada8d74df515b5674ff0ebf1401f05c3).
+Next: [Make a reader in Rust, step 2: fetch an article](terse:991fd2a5787dbf9f2458daa8fe4feefacd3d1e4e3e237b165558c4a45865ef05).

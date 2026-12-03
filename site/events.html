@@ -31,7 +31,7 @@
 <tr><td><code>01h</code></td><td>Key down</td><td>key code</td><td>modifiers</td><td>0</td></tr>
 <tr><td><code>02h</code></td><td>Key up</td><td>key code</td><td>modifiers</td><td>0</td></tr>
 <tr><td><code>03h</code></td><td>Text</td><td>code point bits 0-7</td><td>bits 8-15</td><td>bits 16-20</td></tr>
-<tr><td><code>04h</code></td><td>Pointer</td><td>x bits 0-7</td><td>y bits 0-7</td><td>bits 0-1 x bits 8-9, bit 2 y bit 8, bits 3-5 buttons, bits 6-7 zero</td></tr>
+<tr><td><code>04h</code></td><td>Pointer</td><td>x bits 0-7</td><td>y bits 0-7</td><td>bits 0-1 x bits 8-9, bit 2 y bit 8, bits 3-5 buttons, bit 6 y bit 9, bit 7 zero</td></tr>
 <tr><td><code>05h</code></td><td>Content done</td><td>request handle</td><td>status</td><td>0</td></tr>
 <tr><td><code>06h</code></td><td>Wheel</td><td>vertical steps, signed</td><td>horizontal steps, signed</td><td>0</td></tr>
 <tr><td><code>07h</code></td><td>Feeds updated</td><td>0</td><td>0</td><td>0</td></tr>
@@ -75,7 +75,7 @@
 <pre><span class=t>uint32_t</span> cp = e.a | (<span class=t>uint32_t</span>)e.b &lt;&lt; <span class=n>8</span> | (<span class=t>uint32_t</span>)e.c &lt;&lt; <span class=n>16</span>;</pre>
 <p>Text the user pastes arrives the same way, one event per character, no faster than the queue has room for, to whichever machine has the focus as it is sent. A CR LF pair or a lone CR becomes U+000A; tabs (U+0009) and U+000A are kept, other control characters dropped. The paste key itself (<code>terse-host</code>: Ctrl+V or Shift+Insert) arrives as a key and brackets the paste: its key down before the text, its key up after the last of it, even if the user let go sooner. So a program can tell a paste from typing: a spreadsheet pastes its own copied cells instead, or splits the text at tabs and line breaks into cells. A paste key with nothing to paste still sends its key down and key up.</p>
 <h2 id="pointer">Pointer</h2>
-<p>Positions are in screen units: x from 0 to 639, y from 0 to 479, (0, 0) at the top left. A pointer event is sent when the position or a button changes, at most once per frame for movement; a button change is sent at once, with the current position. Positions outside the screen are clamped to it, and nothing is sent when the pointer leaves the host&#39;s window.</p>
+<p>Positions are in screen units: x from 0 to 639, y from 0 to 479, (0, 0) at the top left, or up to the width and height less 1 of a larger screen (<code>screen_size</code>, see the system device). A pointer event is sent when the position or a button changes, at most once per frame for movement; a button change is sent at once, with the current position. Positions outside the screen are clamped to it, and nothing is sent when the pointer leaves the host&#39;s window.</p>
 <div class="table"><table>
 <thead><tr><th>Byte</th><th>Bits</th><th>Contents</th></tr></thead>
 <tbody>
@@ -86,7 +86,8 @@
 <tr><td><code>c</code></td><td>3</td><td>primary button</td></tr>
 <tr><td><code>c</code></td><td>4</td><td>secondary button</td></tr>
 <tr><td><code>c</code></td><td>5</td><td>middle button</td></tr>
-<tr><td><code>c</code></td><td>6-7</td><td>zero</td></tr>
+<tr><td><code>c</code></td><td>6</td><td>y bit 9 (only on a screen more than 512 high)</td></tr>
+<tr><td><code>c</code></td><td>7</td><td>zero</td></tr>
 </tbody></table></div>
 <p>The macros of <code>terse.h</code> decode it:</p>
 <pre><span class=k>if</span> (e.type == EV_POINTER) {

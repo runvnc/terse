@@ -26,7 +26,7 @@ fn main() {
 }
 ```
 
-The runtime has three calls of device 8, the ones a first shell needs, with the C library's names: `mach_start_named` (the key, 32 zero bytes, `BUILT_IN`, for a built-in program, and the name), `mach_place` and `mach_focus`. The other calls of the device (listing the built-in programs, a machine's state, snapshots) are not wrapped; a program reaches them with the runtime's `call`, which takes the call's number, `(8 << 8) | function`, and its arguments, as [The Machines device](terse:3848f2fac9ab1d49e33626c0d02013838516e02bcd650017c1062f87e7dd4f25) lists them.
+The runtime has three calls of device 8, the ones a first shell needs, with the C library's names: `mach_start_named` (the key, 32 zero bytes, `BUILT_IN`, for a built-in program, and the name), `mach_place` and `mach_focus`. The other calls of the device (listing the built-in programs, a machine's state, snapshots) are not wrapped; a program reaches them with the runtime's `call`, which takes the call's number, `(8 << 8) | function`, and its arguments, as [The Machines device](terse:90978eeb966b3681b9f5a9f1a95880ac159bd77477349276344d04c1a161d5a8) lists them.
 
 ## Build it and run it
 
@@ -40,6 +40,6 @@ The headless run prints what the C shell's does: `-- machine 1 running 0 0 640 4
 
 ## What you have now
 
-A shell in Rust. It is `examples/program/rust/myshell.rs` in the Tersenet sources; the full shell, `programs/shell/shell.c`, is in C. Next, a device of your own: [Invent a device](terse:4ba8c24bd97eca787d153bb8238e0136a0b38bb41c5ba14235263bb98476a1f7).
+A shell in Rust. It is `examples/program/rust/myshell.rs` in the Tersenet sources; the full shell, `programs/shell/shell.c`, is in C. Next, a device of your own: [Invent a device](terse:100b015c2766d9b15db2190a34475590e2cdbc487db3b31f921f4dfaa2f5aed5).
 
-Panels, the 3D view and input routing are in [Screens, panels and input](terse:c185e80545ac84fe0fddf3c361434c65438429d7c38b2679e81e8feed9f43c4a).
+Panels, the 3D view and input routing are in [Screens, panels and input](terse:dea5becb7c694a174e81c10b1f1616c710d35126e9f1279a77acb4e76abe249c).

@@ -91,7 +91,7 @@ The event queue's 64 and the 256 random bytes a call are provisional.
 | Limit | Value |
 |---|---|
 | Event queue | 64 events; one that arrives when it is full is dropped |
-| Pointer position | x 0 to 639, y 0 to 479; movement at most once a frame |
+| Pointer position | x 0 to 639, y 0 to 479 (on a larger screen, up to its size less 1); movement at most once a frame |
 | Wheel | at most one event a frame, each value -127 to 127 |
 | Feeds updated, page laid out | at most one of each a frame |
 | Controllers | 4, numbered 0 to 3; axes -127 to 127 |
@@ -102,8 +102,8 @@ The event queue's 64 and the 256 random bytes a call are provisional.
 
 | Limit | Value |
 |---|---|
-| Grid | 80 columns by 30 rows |
-| Cells | 2,400 of 4 bytes (9,600 bytes) |
+| Grid | 80 columns by 30 rows; on a larger screen of w × h, w / 8 by h / 16, at most 128 by 48 |
+| Cells | 2,400 of 4 bytes (9,600 bytes); at most 6,144 |
 | Character codes | `0000h` to `FFFFh`; `FFFFh` marks a wide character's right half |
 | Palette | 256 entries of red, green, blue |
 | A cell on the screen | 8 by 16 screen units, on a screen of 640 by 480 |
@@ -160,10 +160,11 @@ All but the request block's 52 bytes are provisional.
 | Blob | 1 to 1,048,576 bytes |
 | Request block | 52 bytes, in RAM |
 | Pending requests | 8 (handles 1 to 8) |
-| `length` of get, load, records, find, find more | 1 to 16,384 |
+| `length` of get, load, records, find, find more, replies, article | 1 to 16,384 |
 | Publish title | 0 to 120 bytes |
 | Display name, nickname, find query | 1 to 48 bytes (a nickname may be 0: removes it) |
 | Find results | at most 16 a page (find more for the next) |
+| Replies results | at most 16 a page (the block submitted again for the next) |
 | Named records per owner | 256 records, 1,048,576 bytes in all |
 | One named record | 0 to 65,536 bytes |
 | Record name | 1 to 32 bytes |

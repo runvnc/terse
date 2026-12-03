@@ -87,6 +87,18 @@
 <tr><td><code>terse records delete &lt;owner&gt; &lt;name&gt;</code></td><td>deletes the record</td></tr>
 </tbody></table></div>
 <p>An owner is written <code>builtin:&lt;title&gt;</code>, <code>program:&lt;feed key&gt;:&lt;name&gt;</code> or <code>image:&lt;image id&gt;</code>.</p>
+<h2 id="shared-records">Shared records</h2>
+<p>Named records belong to one program. **Shared records** are one store per host that every program the user allows can reach: a drawing saved by one program and opened by another, the files of the desktop&#39;s Shared Files window. Four more operations work on them, with the same block and statuses:</p>
+<div class="table"><table>
+<thead><tr><th><code>op</code></th><th>Operation</th><th>C helper</th></tr></thead>
+<tbody>
+<tr><td><code>13h</code></td><td>Shared save</td><td><code>shared_save(r, path, data, size)</code></td></tr>
+<tr><td><code>14h</code></td><td>Shared load</td><td><code>shared_load(r, path, offset, length, buf)</code></td></tr>
+<tr><td><code>15h</code></td><td>Shared delete</td><td><code>shared_delete(r, path)</code></td></tr>
+<tr><td><code>16h</code></td><td>Shared list</td><td><code>shared_list(r, prefix, first, length, buf)</code></td></tr>
+</tbody></table></div>
+<p>A shared record is named by a path such as <code>diagrams/house.path</code>: 1 to 64 bytes of UTF-8, segments separated by <code>/</code>, no control characters, no <code>\</code>, no leading or trailing <code>/</code>, and no empty, <code>.</code> or <code>..</code> segment. The block&#39;s <code>id</code> does not hold the path: its bytes 0 to 3 are the path&#39;s address and byte 4 its length (the helpers fill them in from a zero-terminated string). A list takes a prefix instead (empty for every record, or a path with an optional trailing <code>/</code>) and gives records of 68 bytes: the path padded with <code>00h</code> to 64 bytes, then the size (4), in order of path. Saves, loads and deletes are as for named records, and the whole shared store has the limits of one owner.</p>
+<p>The first segment of a path is its folder. The host asks the user before a program reads (load, list) or reads and writes (save, delete) a folder it was not allowed before; a path with no folder, or the empty prefix, asks for every shared record. A refusal completes the request with <code>05h</code>. The reference hosts remember an answer for the program, and let the built-in desktop through without asking. <code>terse records list shared</code> lists the store.</p>
 <h2 id="example-a-high-score">Example: a high score</h2>
 <p>This is how the game Sparks (programs/sparks) keeps its high score in a 4-byte record named <code>high-score</code>. The load is asked for at start and handled when it arrives, so the first frame does not wait; a save is sent at game over and its completion is ignored.</p>
 <pre><span class=m>#include</span> <span class=s>&quot;terse.h&quot;</span>
@@ -127,7 +139,7 @@
 }</pre>
 <p>The save copies its 4 bytes at submit, so <code>buf</code> may change at once. The first time the game runs there is no record and the load completes with <code>02h</code>; <code>high</code> stays 0. Use separate request blocks for requests that may be pending at the same time, as here: submitting a block again while it is pending makes two requests that both write their results into it.</p>
 </article>
-<nav class="pn"><a rel="prev" href="content-feeds.html">← Content: feeds, names, search and publishing</a><a rel="next" href="experimental.html">Experimental devices →</a></nav>
+<nav class="pn"><a rel="prev" href="content-replies.html">← Content: replies</a><a rel="next" href="experimental.html">Experimental devices →</a></nav>
 </main>
 <footer class="site"><p>Tersenet is free software under the <a href="https://github.com/runvnc/terse/blob/main/LICENSE">Apache License 2.0</a>. <a href="https://github.com/runvnc/terse">Source on GitHub</a>. Public relay: <code>relay.tersenet.org</code>. No cookies, no tracking.</p></footer>
 </body>

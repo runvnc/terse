@@ -1,0 +1,59 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Replies - the Tersenet manual</title>
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<header class="site"><nav><a href="index.html" class="home">Tersenet</a> <a href="index.html#download">Download</a> <a href="manual.html" aria-current="page">Manual</a> <a href="try.html">Try in browser</a> <a href="https://github.com/runvnc/terse">Source on GitHub</a></nav></header>
+<main>
+<article>
+<h1 id="replies">Replies</h1>
+<p>A reply is a comment on an article, published in the replier&#39;s own feed. This article says what makes an entry a reply, how relays find the replies to an article, how clients merge and show them, and how the reference&#39;s reader, window and commands do it. NETWORK.md 4.2 (&quot;Replies&quot;) and 4.10 are the rules; the user guide&#39;s &quot;Reply to an article&quot; is the short version.</p>
+<h2 id="the-entry">The entry</h2>
+<p>An article entry (kind 1) whose reply-to (bytes 76 to 107) is not all zeros is a reply to the article whose blob ID that is. The reply-to names the exact text answered, the blob, not an entry: whichever feed published it, and whatever that feed publishes later. Two entries of the same text, in one feed or in two, share their replies.</p>
+<p>A reply is otherwise an ordinary article, and may itself be replied to, so replies form threads. The reply-to is valid whatever it holds: an entry is not invalid because nobody holds an entry for that blob, or because the blob is not an article. Only kind 1 is a reply: an attachment&#39;s reply-to (kind 5) names the article it is part of.</p>
+<p>The field has been in every entry since the first revision and is signed like the rest, so nothing changes in the layout or the verification. Relays and clients of earlier revisions store, pass on and verify a reply like any article entry, and a reader that does not know replies shows it as an ordinary article of the replier&#39;s feed.</p>
+<h2 id="relays-the-reply-index">Relays: the reply index</h2>
+<p>A relay indexes each article entry with a non-zero reply-to under its reply-to, as it stores the entry, from a client or a peer. Replies come from any feed (no listed profile is needed), and the article answered need not be held.</p>
+<ul>
+<li>**Bound.** At most 1,024 replies per article. When another arrives, the one the relay stored first leaves the index; its entry stays in its feed. So a relay returns at most the 1,024 replies to an article it stored last.</li>
+<li>**Dropped entries.** A reply whose entry the relay drops (the feed&#39;s limits, or its own policy) leaves the index with it. The replies of a denied feed are removed with its entries: a relay never returns an entry of a feed it refuses.</li>
+<li>**Memory.** The reference relay keeps the index in memory only and builds it at start from the entries it holds, in the order of its arrival log. Its status file has a line for it, with its bound.</li>
+<li>**Allowance.** A Replies request counts as a find: finds, lookups and replies share one allowance (in the reference relay, 4 a second per connection, and with <code>--public</code> 60 a minute per address, <code>--finds-per-minute</code>). Over it, the relay refuses with status 3 or a &quot;try again&quot; status, <code>count</code> 0.</li>
+<li>**Peers.** Like find and lookup, Replies is answered from the relay&#39;s own store only.</li>
+</ul>
+<h2 id="the-replies-message">The Replies message</h2>
+<div class="table"><table>
+<thead><tr><th>Message</th><th>Direction</th><th>Layout</th></tr></thead>
+<tbody>
+<tr><td>Replies</td><td>client to relay</td><td><code>0Ah</code>, <code>req</code> (4), target (32), <code>c</code> (1), cursor (<code>c</code> bytes)</td></tr>
+<tr><td>Replies reply</td><td>relay to client</td><td><code>8Ah</code>, <code>req</code>, status (1), <code>count</code> (1), then per result: length (2), entry; then <code>c</code> (1), cursor</td></tr>
+</tbody></table></div>
+<p>The target is the article&#39;s blob ID. Results are complete entries with their signatures, in the order the relay stored them, oldest first, at most 16 a page. Pages and cursors are exactly as for a find (&quot;Profiles, names and search&quot;, Search): <code>c</code> 0 asks for the first page; a reply that does not end the list carries the relay&#39;s own cursor (1 to 64 bytes), sent back unchanged only to that relay; a cursor it cannot continue from (malformed, for another target, or its last result has left the index) is refused (status 3, <code>count</code> 0), and the client starts again. Replies stored after a page come in a later page.</p>
+<p>An all-zero target is refused (status 3, <code>count</code> 0). A Replies the relay carries out has status 1, <code>count</code> 0 when it holds none; status 2 is not used. A relay of an earlier revision ignores the message, as any unknown type: a client counts a relay that has not answered in its usual time as one that answered nothing, and does not report it as failed.</p>
+<h2 id="clients">Clients</h2>
+<p>A client asks all its connected relays and merges as for a find of articles (scope 2): it verifies every entry and drops invalid ones, ones that are not article entries and ones whose reply-to is not the target; keeps one per feed and <code>seq</code>; merges by rank (each relay&#39;s first result in the order of the client&#39;s relays, then each one&#39;s second, and so on); and keeps the first 16. More pages are asked for and merged as for a find. A Replies that no relay answered and at least one refused is refused.</p>
+<p>Whose replies to show is the client&#39;s choice: anyone can reply to anything, and nothing but its signature vouches for a reply. A client shows a reply&#39;s feed as any feed, the key beside the name. To say what a reply answers it shows the title of an article entry it holds for that blob, and that entry&#39;s feed; holding none, a link to the article by its blob ID, fetched as any article link.</p>
+<h2 id="the-local-node">The local node</h2>
+<p>A node for readers (LOCAL.md) reuses Replies (<code>0Ah</code>, <code>8Ah</code>), paged like its Find (the node&#39;s own cursor, the next 16 of its merged replies), when its Hello reply&#39;s flags have bit 1 set. A Replies that no relay answered is refused like a Find. Article (<code>2Ch</code>, reply <code>ACh</code>: <code>req</code>, status, then if 1 a record) gives the record of an article entry the node holds whose blob is <code>id</code>, of any size, from its own state; status 2 if none. A node that does not know it ignores it, and the reader shows the link alone. <code>terse node</code> answers both; the Go reader&#39;s node does not.</p>
+<h2 id="the-reader">The reader</h2>
+<p>At the top of an article that is a reply, a line &quot;In reply to “title” by name (short key)&quot; when the host holds the answered article&#39;s entry, else &quot;In reply to terse:&quot; and the short ID. It is a link: Tab reaches it, Enter or a click opens the article, Esc comes back.</p>
+<p>Under the article, &quot;Replies (n)&quot;, asked of the relays (content op <code>17h</code>) when the article opens; &quot;n+&quot; when the relays have more. First the replies of the feeds you follow and your own: each title is a link, with a line of the feed&#39;s name, short key and date; with none, &quot;None from the feeds you follow.&quot; Then &quot;From others (m)&quot;: the replies of other feeds, folded. O, or Enter or a click on that line, shows them; O again hides them. &quot;More replies&quot; asks for the next page. Last, a note that R writes a reply: R opens the host&#39;s F10 Publish page with &quot;In reply to&quot; filled in (op <code>19h</code>). A host without that page (headless <code>terse run</code>, a reader-only host) refuses, and the status row says to use <code>terse feed publish --reply-to</code> (with the article&#39;s <code>terse:&lt;id&gt;</code>).</p>
+<h2 id="the-window-s-publish-page">The window&#39;s Publish page</h2>
+<p>F10, page 3, has an optional field &quot;In reply to&quot;, below Title: the article answered, as its <code>terse:</code> link, its blob ID or a feed address, <code>/</code> and an entry number (fetched from the relays if not held). Left empty, the article is not a reply. The preview starts with &quot;In reply to “title” by name (short key)&quot;, or the link; the question is &quot;Publish the reply “title” (size)?&quot;, with &quot;in reply to …&quot; on its second line.</p>
+<h2 id="commands">Commands</h2>
+<p><code>terse feed publish &lt;file&gt; --title &lt;t&gt; --reply-to &lt;article&gt; [--dry-run]</code>: <code>&lt;article&gt;</code> is <code>terse:&lt;blob id&gt;</code>, a blob ID (64 hex digits), or <code>&lt;feed address&gt;/&lt;seq&gt;</code> such as <code>3fa9…c21e07@relay.example/12</code>, an entry fetched from the relays if it is not held (it must be an article). It prints a note <code>in reply to “Title” (#seq of abc123…def456)</code>, or <code>in reply to terse:&lt;id&gt;</code> when no entry for the blob is held.</p>
+<p><code>terse replies [--pages &lt;n&gt;|--all] &lt;article&gt;</code> lists the replies the relays hold, merged, 16 a page, each line as <code>terse feed list</code> prints an entry. A note <code>replies to “Title” by Name (abc123…def456, #seq)</code> comes first when the article&#39;s entry is known; <code>terse: no replies found</code> when there are none; when there are more it says so and names <code>--pages n+1</code>. <code>--all</code> is at most 64 pages.</p>
+<p><code>terse feed list</code> marks a reply <code>[reply to abc123…def456]</code> after its title: the short form of the blob it answers.</p>
+<h2 id="not-yet">Not yet</h2>
+<p>Planned: a signed list, published by an article&#39;s author, of the replies to it that readers should hide; and vouching, feeds whose replies a reader shows because feeds its user follows vouch for them (NETWORK.md section 8).</p>
+<p>How a program asks for replies, shows what one answers and lets its user write one is in &quot;Content: replies&quot;.</p>
+</article>
+<nav class="pn"><a rel="prev" href="network-names.html">← Profiles, names and search</a><a rel="next" href="relay-settings.html">Relays: encryption and trust →</a></nav>
+</main>
+<footer class="site"><p>Tersenet is free software under the <a href="https://github.com/runvnc/terse/blob/main/LICENSE">Apache License 2.0</a>. <a href="https://github.com/runvnc/terse">Source on GitHub</a>. Public relay: <code>relay.tersenet.org</code>. No cookies, no tracking.</p></footer>
+</body>
+</html>

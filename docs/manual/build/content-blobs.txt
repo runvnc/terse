@@ -1,6 +1,6 @@
 # Content: blobs, requests and statuses (device 4)
 
-The content device, slot 4, version 0, is how a program reaches data outside its machine: blobs fetched from or published to the network, the user's feeds, and small named records kept on the host. Everything goes through one call, `submit` (`400h`), and one 52-byte request block. The program never hashes, verifies or transports anything; the host does all of that and only ever hands the program bytes that match the hash it asked for. How the host finds blobs is in [the network](terse:628d1ac0a0972aefee39025e7ce72b4a57c7a4c41db1682ad8d084d9113c83a6). The exact rules are in spec/content.md.
+The content device, slot 4, version 0, is how a program reaches data outside its machine: blobs fetched from or published to the network, the user's feeds, and small named records kept on the host. Everything goes through one call, `submit` (`400h`), and one 52-byte request block. The program never hashes, verifies or transports anything; the host does all of that and only ever hands the program bytes that match the hash it asked for. How the host finds blobs is in [the network](terse:d78d4d737ab047901e72c20a4c66c00ec394a235fe6219f3b8ae58191f66766e). The exact rules are in spec/content.md.
 
 An image gets the device by listing slot 4, version 0 in its header's device requirements (`terse pack ... --device 4:0`). If the image does not list it, `submit` returns `FFFF_FFFFh` and does nothing else. At reset no request is pending.
 
@@ -61,22 +61,29 @@ Fields an op does not use are ignored.
 |---|---|---|
 | `01h` | Get | below |
 | `02h` | Put | below |
-| `03h` | Subscriptions | [feeds](terse:66b259c83023e0d371a87896a41eed7619b24afe997703d738f6158bce5d7a0d) |
-| `04h` | Timeline | [feeds](terse:66b259c83023e0d371a87896a41eed7619b24afe997703d738f6158bce5d7a0d) |
-| `05h` | Subscribe | [feeds](terse:66b259c83023e0d371a87896a41eed7619b24afe997703d738f6158bce5d7a0d) |
-| `06h` | Unsubscribe | [feeds](terse:66b259c83023e0d371a87896a41eed7619b24afe997703d738f6158bce5d7a0d) |
-| `07h` | Publish | [feeds](terse:66b259c83023e0d371a87896a41eed7619b24afe997703d738f6158bce5d7a0d) |
-| `08h` | Identity | [feeds](terse:66b259c83023e0d371a87896a41eed7619b24afe997703d738f6158bce5d7a0d) |
-| `09h` | Names | [feeds](terse:66b259c83023e0d371a87896a41eed7619b24afe997703d738f6158bce5d7a0d) |
-| `0Ah` | Find | [feeds](terse:66b259c83023e0d371a87896a41eed7619b24afe997703d738f6158bce5d7a0d) |
-| `0Bh` | Set profile | [feeds](terse:66b259c83023e0d371a87896a41eed7619b24afe997703d738f6158bce5d7a0d) |
-| `0Ch` | Set nickname | [feeds](terse:66b259c83023e0d371a87896a41eed7619b24afe997703d738f6158bce5d7a0d) |
-| `0Dh` | Programs | [feeds](terse:66b259c83023e0d371a87896a41eed7619b24afe997703d738f6158bce5d7a0d) |
-| `0Eh` | Save | [named records](terse:17ef0cde4df79b0102831e466325ece82035b15dbec4316b3e3d0681b3dd5910) |
-| `0Fh` | Load | [named records](terse:17ef0cde4df79b0102831e466325ece82035b15dbec4316b3e3d0681b3dd5910) |
-| `10h` | Delete | [named records](terse:17ef0cde4df79b0102831e466325ece82035b15dbec4316b3e3d0681b3dd5910) |
-| `11h` | Records | [named records](terse:17ef0cde4df79b0102831e466325ece82035b15dbec4316b3e3d0681b3dd5910) |
-| `12h` | Find more | [feeds](terse:66b259c83023e0d371a87896a41eed7619b24afe997703d738f6158bce5d7a0d) |
+| `03h` | Subscriptions | [feeds](terse:4c166fdc516b251c005cb62e1466d0f153c7ea83b2d65dbed9a80652b66dfce3) |
+| `04h` | Timeline | [feeds](terse:4c166fdc516b251c005cb62e1466d0f153c7ea83b2d65dbed9a80652b66dfce3) |
+| `05h` | Subscribe | [feeds](terse:4c166fdc516b251c005cb62e1466d0f153c7ea83b2d65dbed9a80652b66dfce3) |
+| `06h` | Unsubscribe | [feeds](terse:4c166fdc516b251c005cb62e1466d0f153c7ea83b2d65dbed9a80652b66dfce3) |
+| `07h` | Publish | [feeds](terse:4c166fdc516b251c005cb62e1466d0f153c7ea83b2d65dbed9a80652b66dfce3) |
+| `08h` | Identity | [feeds](terse:4c166fdc516b251c005cb62e1466d0f153c7ea83b2d65dbed9a80652b66dfce3) |
+| `09h` | Names | [feeds](terse:4c166fdc516b251c005cb62e1466d0f153c7ea83b2d65dbed9a80652b66dfce3) |
+| `0Ah` | Find | [feeds](terse:4c166fdc516b251c005cb62e1466d0f153c7ea83b2d65dbed9a80652b66dfce3) |
+| `0Bh` | Set profile | [feeds](terse:4c166fdc516b251c005cb62e1466d0f153c7ea83b2d65dbed9a80652b66dfce3) |
+| `0Ch` | Set nickname | [feeds](terse:4c166fdc516b251c005cb62e1466d0f153c7ea83b2d65dbed9a80652b66dfce3) |
+| `0Dh` | Programs | [feeds](terse:4c166fdc516b251c005cb62e1466d0f153c7ea83b2d65dbed9a80652b66dfce3) |
+| `0Eh` | Save | [named records](terse:aebc16d1366641463e42d3c117f85020411ce55d536901930fe6328d5f40ce92) |
+| `0Fh` | Load | [named records](terse:aebc16d1366641463e42d3c117f85020411ce55d536901930fe6328d5f40ce92) |
+| `10h` | Delete | [named records](terse:aebc16d1366641463e42d3c117f85020411ce55d536901930fe6328d5f40ce92) |
+| `11h` | Records | [named records](terse:aebc16d1366641463e42d3c117f85020411ce55d536901930fe6328d5f40ce92) |
+| `12h` | Find more | [feeds](terse:4c166fdc516b251c005cb62e1466d0f153c7ea83b2d65dbed9a80652b66dfce3) |
+| `13h` | Shared save | [shared records](terse:aebc16d1366641463e42d3c117f85020411ce55d536901930fe6328d5f40ce92) |
+| `14h` | Shared load | [shared records](terse:aebc16d1366641463e42d3c117f85020411ce55d536901930fe6328d5f40ce92) |
+| `15h` | Shared delete | [shared records](terse:aebc16d1366641463e42d3c117f85020411ce55d536901930fe6328d5f40ce92) |
+| `16h` | Shared list | [shared records](terse:aebc16d1366641463e42d3c117f85020411ce55d536901930fe6328d5f40ce92) |
+| `17h` | Replies | [replies](terse:778c1d312abd12092b16536a0e9b5bdd95036a0f89fcdddc7fdcc00d0a8422c6) |
+| `18h` | Article | [replies](terse:778c1d312abd12092b16536a0e9b5bdd95036a0f89fcdddc7fdcc00d0a8422c6) |
+| `19h` | Write a reply | [replies](terse:778c1d312abd12092b16536a0e9b5bdd95036a0f89fcdddc7fdcc00d0a8422c6) |
 
 Get (`01h`) asks for up to `length` bytes of blob `id` starting at `offset`, delivered to `addr`. On success `length` is the number of bytes delivered (fewer if the blob ends first) and `size` is the blob's size. A get whose `offset` is at or beyond the end of the blob completes with `01h`, `length` 0 and `size` the blob's size.
 
@@ -112,7 +119,7 @@ A request never completes in the frame it was submitted in. At the start of a la
 | identity | `id` |
 | subscribe, unsubscribe, set nickname, save, delete | nothing more |
 
-In every case, success or not, the device writes `status`, frees the handle and queues a content-done event (type `05h`: `a` = handle, `b` = status; see [events](terse:34db407b7cf827ce0fa41da61d30ebc89c429c0c39462448a57de7325c23c221)). If the event queue is full the event is dropped but the block is still updated, so a program that polls `status` never misses a completion. A failed request writes only `status`.
+In every case, success or not, the device writes `status`, frees the handle and queues a content-done event (type `05h`: `a` = handle, `b` = status; see [events](terse:16404311dfb34118805880c7e71a51d3e899e2eac3946b719b9bd80c64fad5a5)). If the event queue is full the event is dropped but the block is still updated, so a program that polls `status` never misses a completion. A failed request writes only `status`.
 
 The device writes to the block at the address given at submit, whatever the program has done with that memory since; keep the block (and any result buffer) alive and unused until the request completes. Completions in one frame are applied in increasing handle order.
 
@@ -127,7 +134,7 @@ After a restore. A machine restored from a snapshot has the requests that were p
 | `02h` | `STATUS_NOT_FOUND` | not found |
 | `03h` | `STATUS_FAILED` | failed: network error or timeout (the host decides when to give up), a host that cannot keep records, a restored request |
 | `04h` | `STATUS_BAD_REQUEST` | bad request |
-| `05h` | `STATUS_REFUSED` | refused: the user said no, the host does not permit it, the host does not provide the operation (reading profile), or the relays refused a find |
+| `05h` | `STATUS_REFUSED` | refused: the user said no, the host does not permit it, the host does not provide the operation (reading profile), the relays refused a find or replies, or the host has no screen for writing a reply |
 | `06h` | `STATUS_NO_ROOM` | no room: a save would exceed the owner's limits |
 
 ## Determinism
@@ -157,7 +164,7 @@ The header is valid if all of it is present and every field is as above (`TDOC_H
 | an accepted put or save (its `size` bytes), publish (its title), find (its query), set profile or set nickname (its name) | 1 per 4 bytes, rounded up, at submit |
 | bytes a get, load, record list or find writes to `addr` | 1 per 4 bytes: all of a frame's completions added up, rounded up once |
 
-The delivery charge is taken from the budget of the frame the completions arrive in, before the program runs; the reference machine adds up the bytes of all that frame's completions and rounds once. A rejected submit copies nothing, and the fields a completion writes to the block are free. See [charges](terse:09634702ff9ba8ea7156b40fce12e8c7c6f0f698b1a99ce270ca765adb740ccc).
+The delivery charge is taken from the budget of the frame the completions arrive in, before the program runs; the reference machine adds up the bytes of all that frame's completions and rounds once. A rejected submit copies nothing, and the fields a completion writes to the block are free. See [charges](terse:25a50b1b1476f6033488115ef6190ca099729f5d577a38d2e53318532bba2484).
 
 ## State
 

@@ -160,7 +160,7 @@ This host runs `hello` and proves it, nothing more. The rest of a complete host,
 
 ## What you have now
 
-A host that runs Terse32 programs exactly as the reference does, and proves it: `state.go`, 36 lines, `step4/main.go`, 53; 1,050 lines in all. Next, write a device as a separate program: [Make a device](terse:6ba3ed306dcde9c4a2268747b0107006f18db5cfb39cf64e30f12989c37cefb9).
+A host that runs Terse32 programs exactly as the reference does, and proves it: `state.go`, 36 lines, `step4/main.go`, 53; 1,050 lines in all. Next, write a device as a separate program: [Make a device](terse:a828d134d9e0bb22abf394e4dd2f6ee2371424aa65d4198282bfb689e1ebcb3f).
 
-- The same step in Rust: [Make a host in Rust, step 4: prove it exact](terse:94ea3e7445dfa04ed96d546745c4c0551ffbfa2dbc7e6d5a5f56d328fae39c7e).
-- The rules: [State, replay and conformance](terse:783b951e72172323c08451ddf96ee783d63bd3007e9ac15f5ec090a7f5588946), sections "The state serialization", "The hash", "Snapshots" and "The conformance image"; the input in [Events and input](terse:34db407b7cf827ce0fa41da61d30ebc89c429c0c39462448a57de7325c23c221).
+- The same step in Rust: [Make a host in Rust, step 4: prove it exact](terse:a7c6cc9fda0842fdac9a7840f51f0bea568662cb2b7c6041f4189d00deb11a4a).
+- The rules: [State, replay and conformance](terse:c9135010a5fd27542e14b97a41574a44be2dd4dd69bb40796cc0b9512cb83f04), sections "The state serialization", "The hash", "Snapshots" and "The conformance image"; the input in [Events and input](terse:16404311dfb34118805880c7e71a51d3e899e2eac3946b719b9bd80c64fad5a5).

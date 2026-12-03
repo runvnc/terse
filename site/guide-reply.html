@@ -1,0 +1,53 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Reply to an article - the Tersenet manual</title>
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<header class="site"><nav><a href="index.html" class="home">Tersenet</a> <a href="index.html#download">Download</a> <a href="manual.html" aria-current="page">Manual</a> <a href="try.html">Try in browser</a> <a href="https://github.com/runvnc/terse">Source on GitHub</a></nav></header>
+<main>
+<article>
+<h1 id="reply-to-an-article">Reply to an article</h1>
+<p>A reply is an ordinary article in your own feed that says which article it answers. Anyone who reads that article can see it under it, and anyone can reply to a reply, so replies make threads. Nothing is posted on the other person&#39;s feed: you publish the reply, they publish theirs.</p>
+<h2 id="read-the-replies">Read the replies</h2>
+<p>Open an article in the reader. Under its text the reader lists the replies your relays hold, asked for as the article opens:</p>
+<pre>Replies (2)
+Re: Welcome
+0b513a…e39f2d  ·  2026-11-17 18:20
+From others (1)  ·  feeds you do not follow: O shows them
+R: write a reply, on the host&#39;s Publish page</pre>
+<p>First come the replies from the feeds you follow, and your own, each with its title and a line with the feed&#39;s name, short key and date. Tab reaches each title; Enter or a click opens it, and Esc comes back. When none of those has replied, the line says &quot;None from the feeds you follow.&quot;</p>
+<p>&quot;From others&quot; counts the replies from feeds you do not follow. Anyone can reply to anything, and nothing but a signature vouches for a reply, so the reader keeps these folded away: O, or Enter on that line, shows them, and O again hides them. &quot;More replies&quot; appears when your relays hold more than one page.</p>
+<p>An article that is itself a reply starts with a line saying what it answers, such as &quot;In reply to “Hello, Tersenet” by Sam (710522…7e084c)&quot;. It is a link: Tab and Enter open the article it answers.</p>
+<h2 id="write-one-from-the-reader">Write one from the reader</h2>
+<ul>
+<li>Write your reply as a text file, as for any article, and save it in your documents folder.</li>
+<li>In the article you answer, press R. The window&#39;s own Publish page opens (F10), with &quot;In reply to&quot; already filled in with that article&#39;s link.</li>
+<li>&quot;Choose a file…&quot;, Enter on your file. The preview starts with &quot;In reply to&quot; and the article&#39;s title and feed.</li>
+<li>P, then Y: the window asks &quot;Publish the reply …?&quot;, and it is published, signed with your key.</li>
+</ul>
+<p>The reader cannot write text or publish by itself: it is a program in a box, and what goes out in your name always goes through the window&#39;s own screen and your Y. On a computer without those screens the reader&#39;s status row gives the command instead.</p>
+<h2 id="write-one-in-a-terminal">Write one in a terminal</h2>
+<p><code>--reply-to</code> names the article you answer: its link, its blob ID, or a feed&#39;s address, a slash and the entry&#39;s number.</p>
+<pre class="sh"><span class=k>terse</span> feed publish sunday.txt --title <span class=s>&quot;Re: Choir on Sunday&quot;</span> \
+    --reply-to 73670a…a9ee5f/4</pre>
+<pre>terse: in reply to “Choir on Sunday” (#4 of 73670a…a9ee5f)
+seq 3 blob 9c1d40e2…f21b77a0</pre>
+<p>Type the address in full: it is shortened here, as are the IDs. An entry you do not hold is fetched from your relays first; a blob ID alone (or <code>terse:</code> and the ID) needs nothing fetched. <code>terse feed list</code> marks your reply with the short form of what it answers, <code>[reply to c3e1a9…07b2f4]</code>.</p>
+<p>To list the replies the relays hold to an article, 16 at a time, give it to <code>terse replies</code> in any of the same three forms:</p>
+<pre class="sh"><span class=k>terse</span> replies 73670a…a9ee5f/4</pre>
+<p>Each reply is a line as <code>terse feed list</code> prints it, after a note naming the article; <code>--pages 2</code> or <code>--all</code> lists more.</p>
+<h2 id="older-readers">Older readers</h2>
+<p>A reader that does not know replies shows yours as an ordinary article of your feed. So write it to make sense on its own: a line saying what you answer helps.</p>
+<h2 id="what-you-have-now">What you have now</h2>
+<p>A reply to someone&#39;s article, and the replies to yours. Next, the optional side of Tersenet: <a href="guide-games.html">Find and play a game</a>.</p>
+<p>The reader&#39;s keys are in <a href="using-reader.html">Using the reader</a>; how relays keep and find replies is in <a href="replies.html">Replies</a>.</p>
+</article>
+<nav class="pn"><a rel="prev" href="guide-subscribe.html">← Subscribe to someone&#39;s feed</a><a rel="next" href="guide-games.html">Find and play a game →</a></nav>
+</main>
+<footer class="site"><p>Tersenet is free software under the <a href="https://github.com/runvnc/terse/blob/main/LICENSE">Apache License 2.0</a>. <a href="https://github.com/runvnc/terse">Source on GitHub</a>. Public relay: <code>relay.tersenet.org</code>. No cookies, no tracking.</p></footer>
+</body>
+</html>

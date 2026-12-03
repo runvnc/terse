@@ -243,12 +243,12 @@ in a window (a tile) of its own.
 
 ## Where to go next
 
-- [Building a program](terse:95ff2dd68711a5453c5225629dc44174fd2bdb28678bfe11b700f77ccce26677): `terse build`, in C, assembly or Rust; [running and publishing a program](terse:71ced1b193014b851815de91bffaaecd7ae5dfd325ab335879fa999623e32c8b).
-- [Using Tersenet](terse:a2c95c755e75c669b9d2c74b7d31b4f0eef2446a8aaa3b09c46035ec87b561f1): the tools, the shell and the reader.
-- [Writing articles](terse:87bd751d6273567612397413ee860c8ce618e7b6e4b3d8d75973761d0eddfacc): the article format, tables and figures.
-- [The machine](terse:020de88c9e0d0f65438a7e74a52413eac90f861804e5b0e6d5dd3fb6a4020cc6): the CPU, memory, frames, image format and the full call table.
-- [The system device](terse:d82fda279d5dea1e077e192dfe84c922dcdfa3b8f38710ec16965a0aa6e7be0e), [the terminal](terse:b8d5b4cfaf07752716d849aab6f67cc92b8182e616a32a448b13bbfe10c7adf6), [the 2D vector display](terse:7f3a6e15239d8bda9b08a40abebd80e0a01c886b1fa7d7cbca70afeac2d6d9b5), [the 3D vector display](terse:f3a4e12d3395f7fe9e3bcbbf0f45b2d8c3cf35737a23b128c681370f67bd0454), [the page](terse:078acc2d4b31c3cba3d58062b379381cbf708ea99ac6c5f468aff278bf4dc535) and [machines](terse:3848f2fac9ab1d49e33626c0d02013838516e02bcd650017c1062f87e7dd4f25).
-- [Blobs](terse:d3f299f0f6fcdeea3772bfa80b1c7a75c1e1103479713839713a2adb6127888a), [feeds](terse:66b259c83023e0d371a87896a41eed7619b24afe997703d738f6158bce5d7a0d) and [named records](terse:17ef0cde4df79b0102831e466325ece82035b15dbec4316b3e3d0681b3dd5910) on the content device.
-- [The network](terse:628d1ac0a0972aefee39025e7ce72b4a57c7a4c41db1682ad8d084d9113c83a6): relays and feeds as the host sees them.
-- [Machine state](terse:783b951e72172323c08451ddf96ee783d63bd3007e9ac15f5ec090a7f5588946): the state serialization and the state hash.
-- [Events and input](terse:34db407b7cf827ce0fa41da61d30ebc89c429c0c39462448a57de7325c23c221) and [charges](terse:09634702ff9ba8ea7156b40fce12e8c7c6f0f698b1a99ce270ca765adb740ccc).
+- [Building a program](terse:069f4915dcd858e1fee6778771fb49ea787c42281fb36ace6177e1daa0d8617e): `terse build`, in C, assembly or Rust; [running and publishing a program](terse:e840c73c52611e44d2f85bae92279e014fc68648793507c06b2df7797f7035ff).
+- [Using Tersenet](terse:71c09b49fffd27d04b6df70a0bdd822f118f881e8321c36d46e376ec9c8d85b8): the tools, the shell and the reader.
+- [Writing articles](terse:ad604c76925b06905339e394abf53f8bc81da849bac271d6f2a3a750bbee5743): the article format, tables and figures.
+- [The machine](terse:587b6911d7340acbdfc1b043410d1d5218e25fa0d4a5ba3d3c60ee3bad70a1d0): the CPU, memory, frames, image format and the full call table.
+- [The system device](terse:9e5719e788743635e8a4b8655f1644baad7cdfda780d7caa0ff4eb4c79307ac5), [the terminal](terse:d9ed1fbdf8f898532f0c272f1dedf216d8dabfc444578af9c16cf5313ac26fa2), [the 2D vector display](terse:03f27242475c829681e567bb843d0fd42cf67232de62d38adb29dd9df813046d), [the 3D vector display](terse:23703994af8381f1f48116da6dc4a077f3428576d27858456a6fc349481ca4c7), [the page](terse:078acc2d4b31c3cba3d58062b379381cbf708ea99ac6c5f468aff278bf4dc535) and [machines](terse:90978eeb966b3681b9f5a9f1a95880ac159bd77477349276344d04c1a161d5a8).
+- [Blobs](terse:4d173178c9be51856f2923d9c75c856bdd0a5799e9e4e097f2b5ca3be36359df), [feeds](terse:4c166fdc516b251c005cb62e1466d0f153c7ea83b2d65dbed9a80652b66dfce3) and [named records](terse:aebc16d1366641463e42d3c117f85020411ce55d536901930fe6328d5f40ce92) on the content device.
+- [The network](terse:d78d4d737ab047901e72c20a4c66c00ec394a235fe6219f3b8ae58191f66766e): relays and feeds as the host sees them.
+- [Machine state](terse:c9135010a5fd27542e14b97a41574a44be2dd4dd69bb40796cc0b9512cb83f04): the state serialization and the state hash.
+- [Events and input](terse:16404311dfb34118805880c7e71a51d3e899e2eac3946b719b9bd80c64fad5a5) and [charges](terse:25a50b1b1476f6033488115ef6190ca099729f5d577a38d2e53318532bba2484).

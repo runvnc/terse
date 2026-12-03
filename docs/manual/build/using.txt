@@ -1,6 +1,6 @@
 # Using the shell
 
-`terse-host` opens a window and runs a system of machines. The first of them is the shell, a Terse32 program like any other, which starts the others and shows each in a window on a desktop (or, with `--shell tiles`, as tiles); one of the programs it offers is the reader, where you follow feeds and read articles such as this one. This article describes the shell from the user's side: the keys, the screens, and the prompts the host shows; [Using the reader](terse:1a7b329a6126b9cbd82a0e0630dc72096ffee7d06660c78c8c1bc58cbac774c2) does the same for the reader.
+`terse-host` opens a window and runs a system of machines. The first of them is the shell, a Terse32 program like any other, which starts the others and shows each in a window on a desktop (or, with `--shell tiles`, as tiles); one of the programs it offers is the reader, where you follow feeds and read articles such as this one. This article describes the shell from the user's side: the keys, the screens, and the prompts the host shows; [Using the reader](terse:e035d83551570a766704db4f001bee14007c3e95c474e221f45fe21c3c3a041c) does the same for the reader.
 
 ## Starting
 
@@ -10,7 +10,7 @@ cargo run --release -p terse-host -- --demo
 
 builds everything, sets up four sample articles and opens the shell. The first time, it creates your feed key (`~/.config/terse/identity.key`), subscribes you to your own feed and publishes the samples to it; run again, it publishes nothing new. After that, `cargo run --release -p terse-host` with no image named opens the shell.
 
-Without `--relay` the host uses the relays listed in `relays` in the config directory (`terse relay add <url>` writes it), else a relay already listening on `ws://127.0.0.1:7878`, else one it starts itself on that port. `--relay` may be given several times; `--relay none` runs without a network. To share with someone, one of you runs a relay the other can reach, the other adds it with `terse relay add ws://their-host:7878`, and you exchange feed addresses (the key, `@` and a relay others can reach: the reader's help page and `terse feed address` show yours). How relays work is in [The network](terse:628d1ac0a0972aefee39025e7ce72b4a57c7a4c41db1682ad8d084d9113c83a6).
+Without `--relay` the host uses the relays listed in `relays` in the config directory (`terse relay add <url>` writes it), else a relay already listening on `ws://127.0.0.1:7878`, else one it starts itself on that port. `--relay` may be given several times; `--relay none` runs without a network. To share with someone, one of you runs a relay the other can reach, the other adds it with `terse relay add ws://their-host:7878`, and you exchange feed addresses (the key, `@` and a relay others can reach: the reader's help page and `terse feed address` show yours). How relays work is in [The network](terse:d78d4d737ab047901e72c20a4c66c00ec394a235fe6219f3b8ae58191f66766e).
 
 The 3D drawings, the gallery's included, are seen from an eye that follows the pointer, except while the pointer is over a program that draws in 3D itself: there the eye stays still, so that what you point at stays where the program drew it. `--parallax off` keeps the eye still everywhere. `--renderer software` draws with the CPU instead of the GPU, and with it `--panels flat` draws the gallery's panels upright instead of in perspective (`perspective` or `auto`, the default; the GPU always draws them in perspective). Programs in the phosphor style (every program, with `--force-phosphor`) are drawn on a colour vector monitor; `--tube p31`, `amber` or `vectrex` gives a green, amber or white tube instead (`xy` is the default), `--vignette` darkens its corners and `--no-trails` turns the afterglow off. `--look pencil` draws everything as pencil on paper and `--look engraving` as an engraving, ink on paper with hatched fills (see The reference host's look); a program may ask for one with a look hint, which your own options override.
 
@@ -59,11 +59,11 @@ A machine that asks to start another program (a link in an article, a document o
 
 ## The tiling shell
 
-`terse-host --shell tiles` runs the earlier shell, which tiles the machines under a bar, with a launcher: its bar, tiles, layouts, gallery and keys are in [The tiling shell](terse:1f0cdac6aed150358edd2918521cb6cbea69be22d206228df7e9ba68c265f05d). The sections below hold for both shells.
+`terse-host --shell tiles` runs the earlier shell, which tiles the machines under a bar, with a launcher: its bar, tiles, layouts, gallery and keys are in [The tiling shell](terse:f0b932ea9205a4b8d4e8a86770978ef50a4ed42a76c29686693abdf8b7fc3d2b). The sections below hold for both shells.
 
 ## Sessions
 
-S saves the session: every running or paused machine as a snapshot of its whole state, and the layout, the selected machine and how many there are. The bar says "Session saved" or "Could not save the session". When the shell starts and a session was saved, the launcher's first entry is "Restore last session (N programs)": Enter restores the machines in their order, where they were (a game mid-play, the reader on its article at the same place), with the layout and the keyboard on the machine that was selected. D, with the cursor on that entry, discards the session. A machine that cannot be restored (its image is gone from the store and no relay has it, or the snapshot is unreadable) shows why, as a failed start does. A snapshot holds one exact version of a program; named records are not in it. Nothing is saved without S. The snapshot format is in [The state hash](terse:783b951e72172323c08451ddf96ee783d63bd3007e9ac15f5ec090a7f5588946).
+S saves the session: every running or paused machine as a snapshot of its whole state, and the layout, the selected machine and how many there are. The bar says "Session saved" or "Could not save the session". When the shell starts and a session was saved, the launcher's first entry is "Restore last session (N programs)": Enter restores the machines in their order, where they were (a game mid-play, the reader on its article at the same place), with the layout and the keyboard on the machine that was selected. D, with the cursor on that entry, discards the session. A machine that cannot be restored (its image is gone from the store and no relay has it, or the snapshot is unreadable) shows why, as a failed start does. A snapshot holds one exact version of a program; named records are not in it. Nothing is saved without S. The snapshot format is in [The state hash](terse:c9135010a5fd27542e14b97a41574a44be2dd4dd69bb40796cc0b9512cb83f04).
 
 ## Halted machines
 
@@ -89,12 +89,12 @@ A machine may ask the shell to open a program (by its identity) or a blob (by it
 
 ## Consent prompts
 
-A program may ask the host to subscribe to a feed, unsubscribe from one, publish an article or a document in your name, set your public name, or set a nickname. The host then shows its own prompt over the bottom four rows of the window, over every machine's picture. The program can neither see nor draw over it.
+A program may ask the host to subscribe to a feed, unsubscribe from one, publish an article or a document in your name, set your public name, or set a nickname. (A program may also open the Publish page to let you write a reply, as the reader's R does; that publishes nothing until you do it there.) The host then shows its own prompt over the bottom four rows of the window, over every machine's picture. The program can neither see nor draw over it.
 
 | Request | The prompt shows |
 |---|---|
 | Subscribe, unsubscribe | the feed key, as its first and last six hex digits (`3fa9c2…c21e07`), and the relays a feed address names (the host may connect to them) |
-| Publish | whether it is an article or a document, its title and size |
+| Publish | whether it is an article or a document, its title and size, and for a reply what it answers |
 | Set profile | the display name, and whether search may find it |
 | Set nickname | the feed key and the nickname |
 
@@ -102,4 +102,4 @@ Every prompt names the title of the program that asks. Y allows; N or Esc refuse
 
 ## Where to go next
 
-How articles are written: [Writing an article](terse:87bd751d6273567612397413ee860c8ce618e7b6e4b3d8d75973761d0eddfacc). How the shell's devices work: [The machines device](terse:3848f2fac9ab1d49e33626c0d02013838516e02bcd650017c1062f87e7dd4f25). Feeds and consent from a program's side: [Feeds](terse:66b259c83023e0d371a87896a41eed7619b24afe997703d738f6158bce5d7a0d).
+How articles are written: [Writing an article](terse:ad604c76925b06905339e394abf53f8bc81da849bac271d6f2a3a750bbee5743). How the shell's devices work: [The machines device](terse:90978eeb966b3681b9f5a9f1a95880ac159bd77477349276344d04c1a161d5a8). Feeds and consent from a program's side: [Feeds](terse:4c166fdc516b251c005cb62e1466d0f153c7ea83b2d65dbed9a80652b66dfce3).
