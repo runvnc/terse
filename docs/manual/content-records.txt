@@ -91,6 +91,21 @@ Hosts keep records under `<data>/records`, where `<data>` is the `--data` option
 
 An owner is written `builtin:<title>`, `program:<feed key>:<name>` or `image:<image id>`.
 
+## Shared records
+
+Named records belong to one program. **Shared records** are one store per host that every program the user allows can reach: a drawing saved by one program and opened by another, the files of the desktop's Shared Files window. Four more operations work on them, with the same block and statuses:
+
+| `op` | Operation | C helper |
+|---|---|---|
+| `13h` | Shared save | `shared_save(r, path, data, size)` |
+| `14h` | Shared load | `shared_load(r, path, offset, length, buf)` |
+| `15h` | Shared delete | `shared_delete(r, path)` |
+| `16h` | Shared list | `shared_list(r, prefix, first, length, buf)` |
+
+A shared record is named by a path such as `diagrams/house.path`: 1 to 64 bytes of UTF-8, segments separated by `/`, no control characters, no `\`, no leading or trailing `/`, and no empty, `.` or `..` segment. The block's `id` does not hold the path: its bytes 0 to 3 are the path's address and byte 4 its length (the helpers fill them in from a zero-terminated string). A list takes a prefix instead (empty for every record, or a path with an optional trailing `/`) and gives records of 68 bytes: the path padded with `00h` to 64 bytes, then the size (4), in order of path. Saves, loads and deletes are as for named records, and the whole shared store has the limits of one owner.
+
+The first segment of a path is its folder. The host asks the user before a program reads (load, list) or reads and writes (save, delete) a folder it was not allowed before; a path with no folder, or the empty prefix, asks for every shared record. A refusal completes the request with `05h`. The reference hosts remember an answer for the program, and let the built-in desktop through without asking. `terse records list shared` lists the store.
+
 ## Example: a high score
 
 This is how the game Sparks (programs/sparks) keeps its high score in a 4-byte record named `high-score`. The load is asked for at start and handled when it arrives, so the first frame does not wait; a save is sent at game over and its completion is ignored.

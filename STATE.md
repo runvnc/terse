@@ -160,11 +160,11 @@ Each request record is 53 bytes:
 |---|---|---|
 | 0 | 1 | `op` of the pending request (`01h`–`19h`), or `00h` if the handle is free (then every other field is zero) |
 | 1 | 4 | Address of its request block (u32) |
-| 5 | 32 | Get, subscribe, unsubscribe, publish, set nickname, replies, article, write a reply: the `id` read at submit; save, load, delete: the record's name as read at submit (`id`, zero padded). Put: the BLAKE3-256 ID of the bytes copied at submit. Otherwise zero. |
-| 37 | 4 | `offset` read at submit (get, load, subscriptions, timeline, names, programs, records, find, find more, replies; publish: the kind, 0, 1 or 4, or 100h or 101h for an article in reply); set profile: the listed bit, 0 or 1; else zero |
-| 41 | 4 | `length` read at submit (get, load, subscriptions, timeline, names, programs, records, find, find more, replies, article, publish, set profile, set nickname, subscribe: the hints' length, identity: the hint buffer's, 0 for none), else zero |
-| 45 | 4 | `addr` read at submit (get, load, subscriptions, timeline, names, programs, records, find, find more, replies, article; identity: the hint buffer's, zero if `length` is 0), else zero |
-| 49 | 4 | `size` read at submit (put, save; find: the query's length), else zero |
+| 5 | 32 | Get, subscribe, unsubscribe, publish, set nickname, replies, article, write a reply, shared save, shared load, shared delete: the `id` read at submit (for the shared operations, the path's address and length and the bytes after them, SPEC §content.shared); save, load, delete: the record's name as read at submit (`id`, zero padded). Put: the BLAKE3-256 ID of the bytes copied at submit. Otherwise zero. |
+| 37 | 4 | `offset` read at submit (get, load, shared load, subscriptions, timeline, names, programs, records, shared list, find, find more, replies; publish: the kind, 0, 1 or 4, or 100h or 101h for an article in reply); set profile: the listed bit, 0 or 1; else zero |
+| 41 | 4 | `length` read at submit (get, load, shared load, subscriptions, timeline, names, programs, records, shared list, find, find more, replies, article, publish, set profile, set nickname, subscribe: the hints' length, identity: the hint buffer's, 0 for none), else zero |
+| 45 | 4 | `addr` read at submit (get, load, shared load, subscriptions, timeline, names, programs, records, shared list, find, find more, replies, article; identity: the hint buffer's, zero if `length` is 0), else zero |
+| 49 | 4 | `size` read at submit (put, save, shared save; find: the query's length), else zero |
 
 Let `P` be the offset after this section.
 
@@ -562,10 +562,10 @@ fields:
 
 | Kind | Outcome | Fields |
 |---|---|---|
-| `01h` | Get or load succeeded | size (u32), n (u32), the n bytes delivered |
+| `01h` | Get, load or shared load succeeded | size (u32), n (u32), the n bytes delivered |
 | `02h` | Put succeeded | the blob ID (32) |
-| `03h` | Records (subscriptions, timeline, names, programs, records, article), find, find more or replies succeeded | the number of records that exist (u32; for a find, find more or replies, the number of results, with bit 31 set if the host has more, SPEC §content.feeds), n (u32), the n bytes delivered |
-| `04h` | Done (subscribe, unsubscribe, set nickname, save, delete, write a reply) | — |
+| `03h` | Records (subscriptions, timeline, names, programs, records, shared list, article), find, find more or replies succeeded | the number of records that exist (u32; for a find, find more or replies, the number of results, with bit 31 set if the host has more, SPEC §content.feeds), n (u32), the n bytes delivered |
+| `04h` | Done (subscribe, unsubscribe, set nickname, save, delete, shared save, shared delete, write a reply) | — |
 | `05h` | Publish or set profile succeeded | seq (u32) |
 | `06h` | Identity succeeded | the feed key (32) |
 | `0Ch` | Identity succeeded, with the hints of the host's own address (SPEC §content.feeds) | the feed key (32), n (u32), the n bytes of the hint list (1 to 161) |

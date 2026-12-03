@@ -77,6 +77,10 @@ Fields an op does not use are ignored.
 | `10h` | Delete | [named records](terse:{content-records}) |
 | `11h` | Records | [named records](terse:{content-records}) |
 | `12h` | Find more | [feeds](terse:{content-feeds}) |
+| `13h` | Shared save | [shared records](terse:{content-records}) |
+| `14h` | Shared load | [shared records](terse:{content-records}) |
+| `15h` | Shared delete | [shared records](terse:{content-records}) |
+| `16h` | Shared list | [shared records](terse:{content-records}) |
 | `17h` | Replies | [replies](terse:{content-replies}) |
 | `18h` | Article | [replies](terse:{content-replies}) |
 | `19h` | Write a reply | [replies](terse:{content-replies}) |

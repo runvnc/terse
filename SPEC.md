@@ -559,7 +559,8 @@ provides the machine's **reading profile**:
   of a feed address) and unsubscribe (`06h`) (§content.feeds), and
   may complete any other operation (put, publish, find, find more, replies,
   article, write a reply, set profile, set nickname, programs, and the
-  named records of §content.records) with
+  named records of §content.records and the shared records of
+  §content.shared) with
   status `05h` (Refused), without asking and without carrying it out (the
   submit itself is as §content.submit says: an invalid request is still
   rejected with `04h`, a valid one accepted); a program cannot tell that
@@ -574,7 +575,7 @@ provides the machine's **reading profile**:
   Device 8 exists only for the shell of a system (§machines) in any
   case. Nothing a reader shows depends on sound (device 6, §sound).
 
-§content.feeds and §content.records say, for each optional group of operations, that a
+§content.feeds, §content.records and §content.shared say, for each optional group of operations, that a
 host may answer it with `05h`. A program meant for the reading profile
 must treat `05h` from those operations as a normal outcome and keep
 working. The core of Terse (the network and articles, `NETWORK.md` and

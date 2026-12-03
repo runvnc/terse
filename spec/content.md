@@ -33,11 +33,11 @@ any alignment.
 | 0 | 1 | `op`: `01h` get, `02h` put (`03h`–`0Dh`, `12h` and `17h`–`19h`: §content.feeds; `0Eh`–`11h`: §content.records; `13h`–`16h`: §content.shared) | program |
 | 1 | 1 | `status` (§content.status) | device |
 | 2 | 2 | Reserved; ignored | — |
-| 4 | 32 | `id`: get and publish: blob hash; replies, article and write a reply: the blob hash of the article replied to or looked for; subscribe, unsubscribe and set nickname: feed key; save, load and delete: the record's name (§content.records). Put: the blob hash, written on completion; identity: the host's feed key, written on completion; find and find more: on completion, byte 0 is 1 if a find more has results, else 0, and the other bytes 0 (§content.feeds). | both |
-| 36 | 4 | `offset`: get: byte offset into the blob; load: byte offset into the record; records (subscriptions, timeline, names, programs, records): index of the first record; find and find more: the scope, 1 to 3; set profile: bit 0 = listed, other bits ignored; publish: the entry's kind, 0 or 1 (article) or 4 (document), plus 100h for an article in reply (§content.feeds); replies: 0 for the first page, 1 for the next; on completion of replies, 1 if there are more, else 0 | both |
-| 40 | 4 | `length`: get, load, records, find, find more, replies and article: bytes wanted, 1 to 16,384. On completion: bytes delivered, which is fewer if the blob or record ends first. Publish: the title's length, 0 to 120, read at submit. Set profile: the name's length, 1 to 48; set nickname: 0 to 48; subscribe: the hints' length, 0 to 161; read at submit. Identity: the size of a buffer for the own address's hints, 0 (none) to 16,384; on completion, if not 0, the bytes written. | both |
-| 44 | 4 | `addr`: address of the data. Get, load, records, find, find more, replies and article: the `length` bytes there must lie in RAM. Put and save: the `size` bytes there must lie wholly in ROM or wholly in RAM. Publish: the title, `length` bytes of UTF-8, which must lie wholly in ROM or wholly in RAM (for an article in reply, followed by the 32-byte blob hash it replies to, in the same memory). Find: also the query, the `size` bytes there, which must lie in RAM. Set profile and set nickname: the name, `length` bytes, which must lie wholly in ROM or wholly in RAM. Subscribe: the hints, `length` bytes, wholly in ROM or wholly in RAM. Identity: the buffer, `length` bytes, which must lie in RAM. | program |
-| 48 | 4 | `size`: get: blob size, written on completion; load: the record's size, written on completion. Put: 1 to 1,048,576, read at submit; save: 0 to 65,536, read at submit. Records: the number of records that exist, written on completion. Find: the query's length, 1 to 48, read at submit; find, find more and replies: the number of results, written on completion (find more and replies do not read it); article: 1, written on completion. Publish and set profile: the new entry's `seq`, written on completion. | both |
+| 4 | 32 | `id`: get and publish: blob hash; replies, article and write a reply: the blob hash of the article replied to or looked for; subscribe, unsubscribe and set nickname: feed key; save, load and delete: the record's name (§content.records); shared save, load, delete and list: bytes 0–3 the address of the path (or prefix) and byte 4 its length, the other bytes ignored (§content.shared). Put: the blob hash, written on completion; identity: the host's feed key, written on completion; find and find more: on completion, byte 0 is 1 if a find more has results, else 0, and the other bytes 0 (§content.feeds). | both |
+| 36 | 4 | `offset`: get: byte offset into the blob; load and shared load: byte offset into the record; records (subscriptions, timeline, names, programs, records, shared list): index of the first record; find and find more: the scope, 1 to 3; set profile: bit 0 = listed, other bits ignored; publish: the entry's kind, 0 or 1 (article) or 4 (document), plus 100h for an article in reply (§content.feeds); replies: 0 for the first page, 1 for the next; on completion of replies, 1 if there are more, else 0 | both |
+| 40 | 4 | `length`: get, load, shared load, records, shared list, find, find more, replies and article: bytes wanted, 1 to 16,384. On completion: bytes delivered, which is fewer if the blob or record ends first. Publish: the title's length, 0 to 120, read at submit. Set profile: the name's length, 1 to 48; set nickname: 0 to 48; subscribe: the hints' length, 0 to 161; read at submit. Identity: the size of a buffer for the own address's hints, 0 (none) to 16,384; on completion, if not 0, the bytes written. | both |
+| 44 | 4 | `addr`: address of the data. Get, load, shared load, records, shared list, find, find more, replies and article: the `length` bytes there must lie in RAM. Put, save and shared save: the `size` bytes there must lie wholly in ROM or wholly in RAM. Publish: the title, `length` bytes of UTF-8, which must lie wholly in ROM or wholly in RAM (for an article in reply, followed by the 32-byte blob hash it replies to, in the same memory). Find: also the query, the `size` bytes there, which must lie in RAM. Set profile and set nickname: the name, `length` bytes, which must lie wholly in ROM or wholly in RAM. Subscribe: the hints, `length` bytes, wholly in ROM or wholly in RAM. Identity: the buffer, `length` bytes, which must lie in RAM. | program |
+| 48 | 4 | `size`: get: blob size, written on completion; load and shared load: the record's size, written on completion. Put: 1 to 1,048,576, read at submit; save and shared save: 0 to 65,536, read at submit. Records and shared list: the number of records that exist, written on completion. Find: the query's length, 1 to 48, read at submit; find, find more and replies: the number of results, written on completion (find more and replies do not read it); article: 1, written on completion. Publish and set profile: the new entry's `seq`, written on completion. | both |
 
 ## §content.submit Submit and completion
 
@@ -55,16 +55,17 @@ The device has one call:
    publish kind out of range, a data range not wholly where §content.request requires, a publish
    title or find query that is not valid UTF-8, a name that is not a valid
    display name, §display-names, subscribe hints that are not a valid hint
-   list, §content.feeds, a record name that is not valid, §content.records),
+   list, §content.feeds, a record name that is not valid, §content.records, a
+   shared path or prefix that is not valid, §content.shared),
    the device writes status `04h` to the block and rejects the submit.
 3. If eight requests are already pending, the submit is rejected and the
    block is not changed. (The result is 0 as in step 1, and the block is
    unchanged in both; a program tells them apart by knowing how many of
    its requests are pending.)
 4. Otherwise the device writes status `00h`, assigns the lowest free handle
-   (1–8), which the call returns, and the request becomes pending. For put
-   and save, the device copies the `size` bytes at `addr` at this moment;
-   for publish,
+   (1–8), which the call returns, and the request becomes pending. For put,
+   save and shared save, the device copies the `size` bytes at `addr` at
+   this moment; for the shared operations, the path or prefix; for publish,
    the title; for find, the query; for set profile and set nickname, the
    name; for subscribe, the hints.
 
@@ -76,15 +77,16 @@ At the start of a later frame (never the frame of the submit), in step 1 of
 §frames, the host may complete any pending requests. Completing a
 request:
 
-- get and load, on success: copies the delivered bytes to `addr`, writes
+- get, load and shared load, on success: copies the delivered bytes to `addr`, writes
   `length` and `size`;
-- subscriptions, timeline, names, programs, records, find, find more,
-  replies and article, on success: copies the records to `addr`, writes
-  `length` and `size` (§content.feeds, §content.records), for find and
+- subscriptions, timeline, names, programs, records, shared list, find,
+  find more, replies and article, on success: copies the records to
+  `addr`, writes `length` and `size` (§content.feeds, §content.records,
+  §content.shared), for find and
   find more `id`, and for replies `offset`;
 - put, on success: writes `id`;
-- subscribe, unsubscribe, set nickname, save, delete and write a reply,
-  on success: nothing more;
+- subscribe, unsubscribe, set nickname, save, delete, shared save,
+  shared delete and write a reply, on success: nothing more;
 - publish and set profile, on success: writes `size`;
 - identity, on success: writes `id`, and, if `length` was not 0, the own
   address's hints to `addr` and `length` (§content.feeds);
@@ -130,8 +132,8 @@ of the block is written.
 | `02h` | Not found |
 | `03h` | Failed (network error or timeout; the host decides when to give up) |
 | `04h` | Bad request |
-| `05h` | Refused: the user said no, the host does not permit it, the host does not provide the operation (a host with only the machine's reading profile, §profiles: put, publish, find, find more, replies, article, write a reply, set profile, set nickname, programs, save, load, delete and records), or the relays refused a find or replies (§content.feeds) |
-| `06h` | No room: a save would exceed the owner's limits (§content.records) |
+| `05h` | Refused: the user said no, the host does not permit it, the host does not provide the operation (a host with only the machine's reading profile, §profiles: put, publish, find, find more, replies, article, write a reply, set profile, set nickname, programs, save, load, delete, records and the shared operations), or the relays refused a find or replies (§content.feeds) |
+| `06h` | No room: a save or shared save would exceed the limits (§content.records, §content.shared) |
 
 ## §content.events Events
 
@@ -478,6 +480,62 @@ Records are inputs like any completion (§content.determinism): what a load deli
 and the status of a save are recorded, so a run replays without the
 records directory.
 
+## §content.shared Shared records
+
+Four operations keep small data on this host that is **shared** between
+programs: one store per host, not per owner, in which each record is
+named by a **path** of folders. They use the same request block, call,
+handles and completion rules as named records (§content.records). A host
+that offers only the machine's reading profile (§profiles) may complete
+every one of them with status `05h`.
+
+| `op` | Operation |
+|---|---|
+| `13h` | Shared save |
+| `14h` | Shared load |
+| `15h` | Shared delete |
+| `16h` | Shared list |
+
+**Paths.** `id` does not hold the path itself: its bytes 0–3 are the
+path's address (little-endian) and byte 4 its length; bytes 5–31 are
+ignored. The path must lie wholly in ROM or wholly in RAM and is copied
+at submit. A **valid path** is 1 to 64 bytes of UTF-8 with no control
+characters (U+0000–U+001F, U+007F–U+009F) and no `\`, made of segments
+separated by `/`: not starting or ending with `/`, and no segment empty,
+`.` or `..`. The path's first segment is its **folder** when it has more
+than one; a path of one segment is at the top, outside every folder.
+Save, load and delete take a valid path; list takes a **prefix**: empty
+(length 0, every record), or a valid path, optionally followed by one
+`/`, of at most 64 bytes in all. A path or prefix that is not valid makes
+the request invalid (§content.submit).
+
+| Operation | Fields | Completion |
+|---|---|---|
+| Shared save | `addr` and `size`: the data, 0 to 65,536 bytes, wholly in ROM or wholly in RAM, copied at submit | as save (§content.records): `01h` once durably stored, `06h` over the limits |
+| Shared load | `offset`, `length` (1 to 16,384) and `addr` (in RAM) as for get | as load: `02h` if there is no such record |
+| Shared delete | — | `01h`, whether or not the record existed |
+| Shared list | `offset`, `length` (1 to 16,384) and `addr` (in RAM) as for subscriptions | the records whose path is the prefix or lies under it (the prefix, then `/`, then more; every record for the empty prefix), in increasing order of path (byte order), 68 bytes each: the path, padded with `00h` to 64 bytes, and the size (4); `size` is how many records match |
+
+**Limits.** The shared store has the limits of one owner's named records
+(256 records, 1,048,576 bytes of data in all), counted as for save. A host
+that cannot keep records completes the request with `03h`.
+
+**Consent.** A shared record can be read and changed by any program the
+user allows, so the host asks the user before it carries out a request
+of a program that the user has not allowed (as for §content.feeds;
+a refusal completes it with `05h`). What is asked is to read (load,
+list) or to read and write (save, delete) one folder: the folder of the
+path, or of the prefix's first segment; for a path at the top, or the
+empty prefix, every shared record. The host may remember an answer for
+that program's later requests (a program allowed to write a folder may
+then read it), and may let its own built-in shell through without
+asking. A host where nobody can answer completes such requests as its
+user configured it to. Once allowed, a request is answered from the
+host's own state, as named records are (§content.submit).
+
+Records are kept on this host only, as named records are, and are inputs
+like any completion (§content.determinism).
+
 ## §content.documents Documents
 
 A **document** is a blob that says which program reads it. It starts with
@@ -507,8 +565,8 @@ The device is charged as §charges says:
 | What | Charge |
 |---|---|
 | `submit`, including one that fails: its base charge (an answered call) | 64 |
-| Bytes copied between memory and the device at submit: an accepted put or save (its `size` bytes), publish (its title, and the 32 bytes of a reply-to), find (its query), set profile or set nickname (its name) | 1 per 4 bytes, rounded up, per call |
-| Content delivered at completion: the bytes a get, load, records (subscriptions, timeline, names, programs, records), find, replies or article request writes to `addr` | 1 per 4 bytes: the bytes of all the frame's completions added up, then divided by 4 and rounded up once; subtracted from that frame's budget in step 2 of §frames |
+| Bytes copied between memory and the device at submit: an accepted put or save (its `size` bytes), shared save (its path and its `size` bytes), shared load, delete or list (its path or prefix), publish (its title, and the 32 bytes of a reply-to), find (its query), set profile or set nickname (its name) | 1 per 4 bytes, rounded up, per call |
+| Content delivered at completion: the bytes a get, load, shared load, records (subscriptions, timeline, names, programs, records, shared list), find, replies or article request writes to `addr` | 1 per 4 bytes: the bytes of all the frame's completions added up, then divided by 4 and rounded up once; subtracted from that frame's budget in step 2 of §frames |
 
 Nothing else is charged: a rejected put copies nothing, and the fields a
 completion writes to a request block are free.
@@ -520,7 +578,9 @@ Provisional values (§provisional):
 - display names, nicknames and queries of 48 bytes, titles of 120, and 16
   results to a find, find more or replies (§content.feeds);
 - named records (§content.records): names of 32 bytes, records of 65,536 bytes,
-  and per owner 256 records and 1,048,576 bytes in all.
+  and per owner 256 records and 1,048,576 bytes in all; shared records
+  (§content.shared): paths of 64 bytes, and the same limits for the
+  whole shared store.
 
 ## §content.unspecified Not yet specified
 
@@ -537,6 +597,7 @@ Provisional values (§provisional):
   vouching (`NETWORK.md` section 8).
 - Named records (§content.records): moving records from one owner to another
   (for example when a program run from a file is later published), keeping
-  them in step between a user's machines, and sharing a record with
-  another program. Starting a version of a program other than the current
+  them in step between a user's machines, and sharing one owner's record
+  with another program (shared records, §content.shared, are a store of
+  their own). Starting a version of a program other than the current
   one.
