@@ -50,3 +50,28 @@ and, in each download, in TLS-LICENSES.txt.
   Data License Agreement - Permissive, Version 2.0
   (third_party/tls/webpki-roots-LICENSE).
 - untrusted (ISC) and rustls-pki-types (MIT or Apache-2.0).
+
+QUIC for wss:// relays (NETWORK.md section 3, "Transports"), built into
+terse, terse-host and terse-relay (crates/terse-net/src/quic.rs), on the
+TLS above. Each is offered under the MIT licence (some also under the
+Apache License 2.0 or the zlib licence) and used under the MIT licence;
+the texts are in third_party/tls/ with the TLS licences.
+
+- quinn, quinn-proto, quinn-udp: Copyright (c) 2018 The quinn Developers
+  (third_party/tls/quinn-LICENSE-MIT).
+- tokio: Copyright (c) Tokio Contributors (third_party/tls/tokio-LICENSE).
+- mio: Copyright (c) 2014 Carl Lerche and other MIO contributors
+  (third_party/tls/mio-LICENSE).
+- socket2: Copyright (c) 2014 Alex Crichton
+  (third_party/tls/socket2-LICENSE-MIT).
+- lru-slab: Copyright (c) 2024 The lru-slab Developers
+  (third_party/tls/lru-slab-LICENSE-MIT).
+- rand_pcg: Copyright (c) 2014-2017 Melissa O'Neill and PCG Project
+  contributors, Copyright 2018 Developers of the Rand project
+  (third_party/tls/rand_pcg-LICENSE-MIT).
+
+The Go reader (native/reader-go) built with QUIC (-tags quic, README
+there) also includes quic-go (MIT, Copyright (c) 2016 the quic-go
+authors & Google, Inc.) and golang.org/x/crypto, x/net and x/sys (BSD
+3-Clause, Copyright 2009 The Go Authors); its default build includes
+neither.

@@ -1,5 +1,8 @@
 //! The relay (NETWORK 3, 4.3, 4.7, 5): a blob store and feed entry store
-//! reachable over WebSocket. One thread per connection.
+//! reachable over WebSocket and, with a certificate, over QUIC on the same
+//! port (NETWORK 3, "Transports": [`serve`] and [`serve_quic`]). One
+//! thread per connection; both transports go through the same
+//! [`serve_connection`], with the same limits.
 //!
 //! Every message for a connection (live entries, and requests this relay
 //! sends to a peer) goes through a bounded queue per connection, which its
@@ -69,7 +72,7 @@ pub mod limits;
 pub mod writers;
 
 use std::collections::{BTreeMap, HashMap, HashSet, VecDeque};
-use std::net::{IpAddr, TcpListener, TcpStream};
+use std::net::{IpAddr, TcpListener, TcpStream, UdpSocket};
 use std::path::PathBuf;
 use std::sync::atomic::{AtomicBool, AtomicU64, AtomicUsize, Ordering};
 use std::sync::mpsc::{Receiver, SyncSender, TrySendError, sync_channel};
@@ -84,7 +87,8 @@ use terse_net::feeds::Insert;
 use terse_net::identity::valid_feed_key;
 use terse_net::profile::{self, Document};
 use terse_net::protocol::{self, MAX_FIND_RESULTS, Malformed, Reply, Request, SCOPE_ENTRIES, SCOPE_FEEDS, SCOPE_PROGRAMS, status};
-use terse_net::relay::websocket_config;
+use terse_net::quic;
+use terse_net::relay::{Carrier, websocket_config};
 use terse_net::tls::{self, ServerConfig, Stream};
 use terse_net::timeline::{self, Arrivals, Compaction};
 use terse_net::{BlobStore, FeedKey, FeedStore};
@@ -465,6 +469,8 @@ pub struct Relay {
     received: [AtomicUsize; 256],
     /// The certificate it serves `wss://` with (`--tls-cert`), if any.
     tls: Mutex<Option<Arc<ServerConfig>>>,
+    /// Its QUIC endpoint, while [`serve_quic`] runs.
+    quic: Mutex<Option<quinn::Endpoint>>,
 }
 
 /// One connection's share of the relay.
@@ -599,6 +605,7 @@ impl Relay {
             peer_messages: std::array::from_fn(|_| AtomicUsize::new(0)),
             received: std::array::from_fn(|_| AtomicUsize::new(0)),
             tls: Mutex::new(None),
+            quic: Mutex::new(None),
         };
         if relay.policy.indexed() {
             relay.holdings = Some(Mutex::new(relay.build_index()));
@@ -896,6 +903,13 @@ impl Relay {
     /// Serves `wss://` with this certificate from the next connection on
     /// (connections already open keep theirs); `None`: plain `ws://`.
     pub fn set_tls(&self, config: Option<Arc<ServerConfig>>) {
+        // QUIC takes the new certificate too (a renewal, on SIGHUP).
+        if let (Some(c), Some(endpoint)) = (&config, &*self.quic.lock().unwrap()) {
+            match quic::server_config(c, self.policy.ping_every) {
+                Ok(q) => endpoint.set_server_config(Some(q)),
+                Err(e) => eprintln!("terse-relay: QUIC keeps the old certificate: {e}"),
+            }
+        }
         *self.tls.lock().unwrap() = config;
     }
 
@@ -906,6 +920,14 @@ impl Relay {
     /// Asks connections and peer links to close (a graceful stop).
     pub fn close(&self) {
         self.closing.store(true, Ordering::Relaxed);
+    }
+
+    /// Closes the QUIC endpoint (after [`Self::close`] and the
+    /// connections' end): [`serve_quic`] returns.
+    pub fn close_quic(&self) {
+        if let Some(e) = self.quic.lock().unwrap().take() {
+            e.close(quinn::VarInt::from_u32(quic::code::DONE), b"the relay is stopping");
+        }
     }
 
     pub fn closing(&self) -> bool {
@@ -2255,15 +2277,30 @@ pub fn connect_peers(relay: Arc<Relay>, urls: Vec<String>) {
 }
 
 fn peer_link(url: &str, relay: &Relay) -> Result<(), String> {
-    let transport = terse_net::relay::WsTransport::connect(url, WRITE_TIMEOUT).map_err(|e| e.to_string())?;
-    let mut ws = transport.into_inner();
-    ws.get_ref().tcp().set_read_timeout(Some(POLL)).map_err(|e| e.to_string())?;
-    ws.get_ref().tcp().set_write_timeout(Some(WRITE_TIMEOUT)).map_err(|e| e.to_string())?;
-    ws.send(Message::binary(protocol::encode_peer())).map_err(|e| e.to_string())?;
-    eprintln!("terse-relay: peer {url}: connected");
+    // A client of the other relay: QUIC first for wss:// (NETWORK 3).
+    let link = terse_net::relay::connect_link(url, WRITE_TIMEOUT, false).map_err(|e| e.to_string())?;
+    let how = terse_net::relay::Transport::describe(&link);
     let conn = relay.connect();
-    relay.mark_peer(&conn);
-    let result = serve_connection(&mut ws, relay, &conn);
+    let result = match link.carrier {
+        Carrier::Ws(t) => {
+            let mut ws = t.into_inner();
+            let ready = (|| {
+                ws.get_ref().tcp().set_read_timeout(Some(POLL))?;
+                ws.get_ref().tcp().set_write_timeout(Some(WRITE_TIMEOUT))
+            })();
+            ready.map_err(|e| e.to_string())?;
+            Channel::send(&mut ws, protocol::encode_peer()).map_err(|e| e.to_string())?;
+            eprintln!("terse-relay: peer {url}: connected ({how})");
+            relay.mark_peer(&conn);
+            serve_connection(&mut ws, relay, &conn)
+        }
+        Carrier::Quic(mut l) => {
+            l.send(&protocol::encode_peer()).map_err(|e| e.to_string())?;
+            eprintln!("terse-relay: peer {url}: connected ({how})");
+            relay.mark_peer(&conn);
+            serve_connection(&mut l, relay, &conn)
+        }
+    };
     relay.disconnect(&conn);
     result.map_err(|e| e.to_string())
 }
@@ -2394,7 +2431,7 @@ impl<S: std::io::Write> std::io::Write for Replay<S> {
 
 /// Serves one connection; on an error, the client's address as it may be
 /// logged (truncated, [`limits::Group::for_log`]) and the error.
-fn handle(stream: TcpStream, relay: &Relay) -> Result<(), (String, tungstenite::Error)> {
+fn handle(stream: TcpStream, relay: &Relay) -> Result<(), (String, String)> {
     let peer = stream.peer_addr().map(|a| a.ip()).unwrap_or(IpAddr::from([0, 0, 0, 0]));
     let mut who = limits::Group::of(peer).for_log();
     let setup = |s: &TcpStream| -> std::io::Result<()> {
@@ -2403,14 +2440,14 @@ fn handle(stream: TcpStream, relay: &Relay) -> Result<(), (String, tungstenite::
         s.set_read_timeout(Some(HANDSHAKE_TIMEOUT))?;
         s.set_write_timeout(Some(WRITE_TIMEOUT))
     };
-    setup(&stream).map_err(|e| (who.clone(), e.into()))?;
-    let mut stream = open_stream(stream, relay.tls_config()).map_err(|e| (who.clone(), e.into()))?;
+    setup(&stream).map_err(|e| (who.clone(), e.to_string()))?;
+    let mut stream = open_stream(stream, relay.tls_config()).map_err(|e| (who.clone(), e.to_string()))?;
     // NETWORK 3, "Relay info": a web browser gets a page, not a refusal.
-    let head = read_head(&mut stream).map_err(|e| (who.clone(), e.into()))?;
+    let head = read_head(&mut stream).map_err(|e| (who.clone(), e.to_string()))?;
     if wants_page(&head) {
         use std::io::Write;
         let r = stream.write_all(&page_response(&head, &relay.web_page())).and_then(|()| stream.flush());
-        return r.map_err(|e| (who.clone(), e.into()));
+        return r.map_err(|e| (who.clone(), e.to_string()));
     }
     let stream = Replay { head, at: 0, inner: stream };
     let counted = std::cell::Cell::new(None);
@@ -2446,13 +2483,13 @@ fn handle(stream: TcpStream, relay: &Relay) -> Result<(), (String, tungstenite::
             tungstenite::HandshakeError::Failure(e) => e,
             tungstenite::HandshakeError::Interrupted(_) => tungstenite::Error::ConnectionClosed,
         };
-        (who.clone(), e)
+        (who.clone(), e.to_string())
     })?;
     let ready = (|| {
         ws.get_ref().inner.tcp().set_read_timeout(Some(POLL))?;
         ws.get_ref().inner.tcp().set_write_timeout(Some(WRITE_TIMEOUT))
     })();
-    ready.map_err(|e| (who.clone(), e.into()))?;
+    ready.map_err(|e| (who.clone(), e.to_string()))?;
     let conn = match client {
         Some(ip) => relay.connect_from_address(ip),
         None => relay.connect(),
@@ -2460,61 +2497,248 @@ fn handle(stream: TcpStream, relay: &Relay) -> Result<(), (String, tungstenite::
     let result = serve_connection(&mut ws, relay, &conn);
     relay.disconnect(&conn);
     drop(counted);
-    result.map_err(|e| (who, e))
+    result.map_err(|e| (who, e.to_string()))
 }
 
-fn serve_connection<S: std::io::Read + std::io::Write>(
-    ws: &mut tungstenite::WebSocket<S>,
-    relay: &Relay,
-    conn: &Connection,
-) -> Result<(), tungstenite::Error> {
-    let send = |ws: &mut tungstenite::WebSocket<S>, m: Vec<u8>| {
+/// What one wait for a message brought.
+enum Recv {
+    Message(Vec<u8>),
+    /// Nothing within [`POLL`] (or a control message).
+    Nothing,
+    /// Something this protocol forbids: a text message, a length of 0 or
+    /// over the bound. The connection is closed.
+    Malformed,
+    /// The other side closed the connection.
+    Ended,
+    Failed(std::io::Error),
+}
+
+/// One connection's messages over either transport (NETWORK 3,
+/// "Transports"): what [`serve_connection`] serves.
+trait Channel {
+    /// Sends one message (waiting at most [`WRITE_TIMEOUT`]).
+    fn send(&mut self, message: Vec<u8>) -> std::io::Result<()>;
+    /// The next message, waiting at most [`POLL`].
+    fn recv(&mut self) -> Recv;
+    /// Pings a silent connection: whether a ping was sent. QUIC sends its
+    /// own keep-alives (its transport configuration, [`quic::server_config`]).
+    fn ping(&mut self) -> std::io::Result<bool>;
+    /// Closes the connection; `malformed`: for a message that could not
+    /// be read.
+    fn close(&mut self, malformed: bool);
+}
+
+fn tungstenite_io(e: tungstenite::Error) -> std::io::Error {
+    match e {
+        tungstenite::Error::Io(e) => e,
+        e => std::io::Error::other(e),
+    }
+}
+
+impl<S: std::io::Read + std::io::Write> Channel for tungstenite::WebSocket<S> {
+    fn send(&mut self, message: Vec<u8>) -> std::io::Result<()> {
+        tungstenite::WebSocket::send(self, Message::binary(message)).map_err(tungstenite_io)
+    }
+
+    fn recv(&mut self) -> Recv {
+        match self.read() {
+            Ok(Message::Binary(m)) => Recv::Message(m.to_vec()),
+            // NETWORK 3: all messages are binary.
+            Ok(Message::Text(_)) => Recv::Malformed,
+            Ok(_) => Recv::Nothing,
+            Err(tungstenite::Error::Io(e)) if is_timeout(&e) => Recv::Nothing,
+            Err(tungstenite::Error::ConnectionClosed) => Recv::Ended,
+            Err(e) => Recv::Failed(tungstenite_io(e)),
+        }
+    }
+
+    fn ping(&mut self) -> std::io::Result<bool> {
+        tungstenite::WebSocket::send(self, Message::Ping(Default::default())).map_err(tungstenite_io)?;
+        Ok(true)
+    }
+
+    fn close(&mut self, _malformed: bool) {
+        if tungstenite::WebSocket::close(self, None).is_ok() {
+            // Drain until the peer acknowledges the close.
+            while self.read().is_ok() {}
+        }
+    }
+}
+
+impl Channel for quic::Link {
+    fn send(&mut self, message: Vec<u8>) -> std::io::Result<()> {
+        quic::Link::send(self, &message)
+    }
+
+    fn recv(&mut self) -> Recv {
+        match quic::Link::recv(self, POLL) {
+            Ok(Some(m)) => Recv::Message(m),
+            Ok(None) => Recv::Nothing,
+            Err(e) if e.kind() == std::io::ErrorKind::InvalidData => Recv::Malformed,
+            Err(e) if e.kind() == std::io::ErrorKind::ConnectionAborted => Recv::Ended,
+            Err(e) => Recv::Failed(e),
+        }
+    }
+
+    fn ping(&mut self) -> std::io::Result<bool> {
+        Ok(false)
+    }
+
+    fn close(&mut self, malformed: bool) {
+        if malformed {
+            quic::Link::close(self, quic::code::MALFORMED, "a malformed message");
+        } else {
+            // What was sent is delivered before the connection closes.
+            self.finish(Duration::from_secs(1));
+        }
+    }
+}
+
+/// Serves one connection's messages until it ends, the relay drops it
+/// (its queue overflowed, its address was denied) or the relay closes.
+fn serve_connection(ch: &mut impl Channel, relay: &Relay, conn: &Connection) -> std::io::Result<()> {
+    let send = |ch: &mut dyn FnMut(Vec<u8>) -> std::io::Result<()>, m: Vec<u8>| {
         if conn.peer.load(Ordering::Relaxed)
             && let Some(&kind) = m.first()
         {
             relay.peer_messages[kind as usize].fetch_add(1, Ordering::Relaxed);
         }
-        ws.send(Message::binary(m))
+        ch(m)
     };
     // When something was last sent, by the relay's clock (so that a test
     // can move it on), taken just before the sending: whoever has the
     // message, the time stands as of it.
     let mut sent_at = relay.instant();
+    let mut malformed = false;
     loop {
         if conn.dropped.load(Ordering::Relaxed) || relay.closing() {
             break;
         }
         for message in conn.queue.try_iter() {
             sent_at = relay.instant();
-            send(ws, message)?;
+            send(&mut |m| ch.send(m), message)?;
         }
         // A silent connection is kept alive through proxies that close
         // idle ones (NETWORK 3: the other side answers pings).
         if relay.policy.ping_every.is_some_and(|every| relay.instant().saturating_duration_since(sent_at) >= every) {
             sent_at = relay.instant();
-            ws.send(Message::Ping(Default::default()))?;
-            relay.pings.fetch_add(1, Ordering::Relaxed);
+            if ch.ping()? {
+                relay.pings.fetch_add(1, Ordering::Relaxed);
+            }
         }
-        let answer = match ws.read() {
-            Ok(Message::Binary(m)) => relay.respond(conn, &m),
-            // NETWORK 3: all messages are binary.
-            Ok(Message::Text(_)) => Answer::Close,
-            Ok(_) => continue,
-            Err(tungstenite::Error::Io(e)) if is_timeout(&e) => continue,
-            Err(tungstenite::Error::ConnectionClosed) => return Ok(()),
-            Err(e) => return Err(e),
+        let answer = match ch.recv() {
+            Recv::Message(m) => relay.respond(conn, &m),
+            Recv::Malformed => Answer::Close,
+            Recv::Nothing => continue,
+            Recv::Ended => return Ok(()),
+            Recv::Failed(e) => return Err(e),
         };
         match answer {
             Answer::Reply(r) => {
                 sent_at = relay.instant();
-                send(ws, r)?;
+                send(&mut |m| ch.send(m), r)?;
             }
             Answer::Nothing => {}
-            Answer::Close => break,
+            Answer::Close => {
+                malformed = true;
+                break;
+            }
         }
     }
-    ws.close(None)?;
-    // Drain until the peer acknowledges the close.
-    while ws.read().is_ok() {}
+    ch.close(malformed);
     Ok(())
+}
+
+/// Serves QUIC (NETWORK 3, "Transports") on `socket`, a UDP socket on the
+/// port of the relay's TCP listener, with the relay's certificate
+/// ([`Relay::set_tls`], which must be set), until [`Relay::close_quic`].
+/// A handshake runs on the QUIC runtime; a connection, once the relay
+/// takes it, on a thread of its own, as over TCP. The limits are those of
+/// [`serve`]: a connection over the relay's total is refused before its
+/// handshake; after it, one from a denied address, or over the
+/// connections per address, is closed with the code of the HTTP refusal
+/// (403, 429; [`quic::code`]). The address is the UDP peer's (no proxy
+/// header comes over QUIC).
+pub fn serve_quic(socket: UdpSocket, relay: Arc<Relay>) -> std::io::Result<()> {
+    let tls = relay.tls_config().ok_or_else(|| std::io::Error::other("QUIC needs the relay's certificate (--tls-cert)"))?;
+    let endpoint = quic::server_endpoint(socket, quic::server_config(&tls, relay.policy.ping_every)?)?;
+    *relay.quic.lock().unwrap() = Some(endpoint.clone());
+    relay.maintain();
+    while let Some(incoming) = quic::runtime().block_on(endpoint.accept()) {
+        if relay.closing() {
+            incoming.refuse();
+            continue;
+        }
+        if relay.policy.max_connections.is_some_and(|m| relay.connections.load(Ordering::Relaxed) >= m) {
+            relay.count(Reason::Connections);
+            incoming.refuse();
+            continue;
+        }
+        let relay = relay.clone();
+        quic::runtime().spawn(async move {
+            let who = limits::Group::of(incoming.remote_address().ip()).for_log();
+            let connecting = match incoming.accept() {
+                Ok(c) => c,
+                Err(e) => return eprintln!("terse-relay: {who}: QUIC: {e}"),
+            };
+            match tokio::time::timeout(HANDSHAKE_TIMEOUT, connecting).await {
+                Ok(Ok(conn)) => drop(thread::spawn(move || {
+                    if let Err(e) = handle_quic(conn, &relay) {
+                        eprintln!("terse-relay: {who}: QUIC: {e}");
+                    }
+                })),
+                Ok(Err(e)) => eprintln!("terse-relay: {who}: QUIC handshake: {e}"),
+                Err(_) => eprintln!("terse-relay: {who}: QUIC handshake: timed out"),
+            }
+        });
+    }
+    Ok(())
+}
+
+/// Serves one QUIC connection whose handshake is done: the relay's checks
+/// of the address, then its one stream.
+fn handle_quic(conn: quinn::Connection, relay: &Relay) -> std::io::Result<()> {
+    let ip = conn.remote_address().ip().to_canonical();
+    let group = limits::Group::of(ip);
+    let refuse = |code: u32, words: &str| {
+        conn.close(quinn::VarInt::from_u32(code), words.as_bytes());
+        Ok(())
+    };
+    // NETWORK 3, 5.3: refused by this relay's own policy.
+    if relay.denies_address(ip) {
+        relay.count(Reason::DeniedAddress);
+        return refuse(quic::code::FORBIDDEN, "this relay does not accept connections from this address");
+    }
+    if relay.policy.max_connections.is_some_and(|m| relay.connections.load(Ordering::Relaxed) >= m) {
+        relay.count(Reason::Connections);
+        return refuse(quic::code::TOO_MANY, "this relay has too many connections; try again later");
+    }
+    if !relay.rates.lock().unwrap().connect(group, relay.policy.connections_per_address, relay.now_ms()) {
+        relay.count(Reason::Connections);
+        return refuse(quic::code::TOO_MANY_FROM_ADDRESS, "too many connections from this address");
+    }
+    relay.connections.fetch_add(1, Ordering::Relaxed);
+    let counted = Counted { relay, group };
+    // The client's one stream, opened by its first message: waited for as
+    // long as the connection lives (its idle timeout ends a dead one).
+    let (send, recv) = loop {
+        if relay.closing() {
+            conn.close(quinn::VarInt::from_u32(quic::code::DONE), b"the relay is stopping");
+            return Ok(());
+        }
+        match quic::runtime().block_on(async { tokio::time::timeout(POLL * 10, conn.accept_bi()).await }) {
+            Err(_) => continue,
+            Ok(Ok(s)) => break s,
+            Ok(Err(quinn::ConnectionError::ApplicationClosed(_) | quinn::ConnectionError::LocallyClosed)) => return Ok(()),
+            Ok(Err(e)) => return Err(std::io::Error::other(e)),
+        }
+    };
+    // One stream per connection (NETWORK 3): no credit for another.
+    conn.set_max_concurrent_bi_streams(quinn::VarInt::from_u32(0));
+    let mut link = quic::Link::new(conn, send, recv, WRITE_TIMEOUT);
+    let c = relay.connect_from_address(ip);
+    let result = serve_connection(&mut link, relay, &c);
+    relay.disconnect(&c);
+    drop(counted);
+    result
 }

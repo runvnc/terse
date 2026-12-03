@@ -83,7 +83,7 @@ type conn struct {
 
 	// guarded by cl.mu
 	feeds      map[[32]byte]uint8 // feeds a feed relay serves, and why (own relays serve all)
-	ws         *ws.Conn
+	ws         ws.Link
 	connected  bool
 	connecting bool // a connection attempt is under way
 	tried      bool // a connection attempt has finished, one way or the other
@@ -370,7 +370,7 @@ func (cn *conn) run() {
 		cn.ws, cn.connected, cn.tried = w, true, true
 		cl.connStateLocked()
 		cl.mu.Unlock()
-		cl.opt.Logf("connected to %s", cn.url)
+		cl.opt.Logf("connected to %s (%s)", cn.url, w.Transport())
 		cn.subscribeAll()
 		cn.readLoop(w)
 		cl.mu.Lock()
@@ -397,9 +397,9 @@ func (cn *conn) refusedNow() bool {
 // dial connects. A feed relay's host is checked first (NETWORK.md 5.1):
 // a name is resolved once, refused if any address is loopback, private
 // or link-local, and the connection goes to an address that was checked.
-func (cn *conn) dial() (*ws.Conn, error) {
+func (cn *conn) dial() (ws.Link, error) {
 	if cn.own {
-		return ws.DialStop(cn.url, "", dialTimeout, cn.stop)
+		return ws.DialRelay(cn.url, "", dialTimeout, cn.stop)
 	}
 	u, err := url.Parse(cn.url)
 	if err != nil {
@@ -413,7 +413,7 @@ func (cn *conn) dial() (*ws.Conn, error) {
 			port = "443"
 		}
 	}
-	refuse := func() (*ws.Conn, error) {
+	refuse := func() (ws.Link, error) {
 		cn.cl.mu.Lock()
 		cn.refused = true
 		cn.cl.mu.Unlock()
@@ -438,7 +438,7 @@ func (cn *conn) dial() (*ws.Conn, error) {
 		}
 	}
 	addr := ips[0].Unmap().String()
-	return ws.DialStop(cn.url, net.JoinHostPort(addr, port), dialTimeout, cn.stop)
+	return ws.DialRelay(cn.url, net.JoinHostPort(addr, port), dialTimeout, cn.stop)
 }
 
 func (cn *conn) send(m []byte) error {
@@ -495,7 +495,7 @@ func (cn *conn) unsubscribe(key [32]byte) {
 	cn.send(terse.EncodeUnsubscribe(req, key))
 }
 
-func (cn *conn) readLoop(w *ws.Conn) {
+func (cn *conn) readLoop(w ws.Link) {
 	for {
 		m, err := w.ReadMessage()
 		if err != nil {

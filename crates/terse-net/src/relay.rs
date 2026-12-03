@@ -6,9 +6,14 @@
 //! `req`; a request with no reply within the timeout fails. Entries the relay
 //! pushes are collected unverified for the caller ([`RelayClient::take_pushed`]).
 //!
-//! A WebSocket client connects on a thread of its own ([`RelayClient::start_connect`]),
+//! A client connects on a thread of its own ([`RelayClient::start_connect`]),
 //! so a relay that does not answer never holds up the thread that polls the
 //! client; `poll` takes in the outcome of the attempt.
+//!
+//! Transports (NETWORK 3, "Transports"): a `wss://` relay is reached over
+//! QUIC first ([`crate::quic`]) and over the WebSocket over TLS when QUIC
+//! is unavailable ([`connect_link`]); a `ws://` relay over the WebSocket
+//! only.
 
 use std::collections::HashMap;
 use std::io;
@@ -41,6 +46,11 @@ pub trait Transport: Send {
     /// (for the messages after the first in one poll).
     fn try_recv_now(&mut self) -> io::Result<Option<Vec<u8>>> {
         self.try_recv()
+    }
+
+    /// What carries it, in words (`terse relay info`).
+    fn describe(&self) -> String {
+        String::new()
     }
 }
 
@@ -164,15 +174,16 @@ impl WsTransport {
     /// Each step, the TLS handshake included, waits at most `timeout`;
     /// [`RelayClient`] runs all of it on a thread of its own.
     pub fn connect_checked(url: &str, timeout: Duration, public_only: bool) -> io::Result<Self> {
-        let end = Endpoint::parse(url)?;
-        let addrs: Vec<SocketAddr> =
-            end.authority().to_socket_addrs().map_err(|e| io::Error::new(e.kind(), format!("{url}: {e}")))?.collect();
-        check_addrs(&addrs, public_only).map_err(|e| io::Error::new(e.kind(), format!("{url}: {e}")))?;
-        // Only the addresses checked above are used; the name is not
-        // resolved again.
+        let (end, addrs) = resolve(url, public_only)?;
+        Self::connect_to(url, &end, &addrs, timeout)
+    }
+
+    /// Connects to the first of `addrs` that answers (addresses resolved
+    /// and checked by [`resolve`]).
+    fn connect_to(url: &str, end: &Endpoint, addrs: &[SocketAddr], timeout: Duration) -> io::Result<Self> {
         let mut last = io::Error::new(io::ErrorKind::NotFound, format!("{url}: no address"));
         let mut tcp = None;
-        for addr in &addrs {
+        for addr in addrs {
             match TcpStream::connect_timeout(addr, timeout) {
                 Ok(s) => {
                     tcp = Some(s);
@@ -206,6 +217,16 @@ impl WsTransport {
     pub fn into_inner(self) -> WebSocket<Stream> {
         self.ws
     }
+}
+
+/// A relay URL, its addresses resolved once and checked ([`check_addrs`]):
+/// only these are connected to, over either transport.
+pub fn resolve(url: &str, public_only: bool) -> io::Result<(Endpoint, Vec<SocketAddr>)> {
+    let end = Endpoint::parse(url)?;
+    let addrs: Vec<SocketAddr> =
+        end.authority().to_socket_addrs().map_err(|e| io::Error::new(e.kind(), format!("{url}: {e}")))?.collect();
+    check_addrs(&addrs, public_only).map_err(|e| io::Error::new(e.kind(), format!("{url}: {e}")))?;
+    Ok((end, addrs))
 }
 
 /// Checks the resolved addresses of a relay: there must be one and, with
@@ -252,6 +273,159 @@ impl Transport for WsTransport {
         let got = self.read();
         self.ws.get_ref().tcp().set_nonblocking(false)?;
         got
+    }
+
+    fn describe(&self) -> String {
+        if self.ws.get_ref().is_tls() { "WebSocket over TLS (TCP)".into() } else { "WebSocket (TCP, not encrypted)".into() }
+    }
+}
+
+/// What carries a [`RelayLink`].
+pub enum Carrier {
+    /// The WebSocket over TCP (`ws://`), or over TLS over TCP (`wss://`).
+    Ws(WsTransport),
+    /// QUIC (`wss://` only).
+    Quic(crate::quic::Link),
+}
+
+/// A connection to a relay over one of its transports (NETWORK 3,
+/// "Transports"), made by [`connect_link`].
+pub struct RelayLink {
+    pub carrier: Carrier,
+    /// For a `wss://` relay reached over the WebSocket: why not over QUIC.
+    pub fallback: Option<String>,
+}
+
+/// Once the WebSocket attempt has failed, how much longer a client waits
+/// for QUIC (which has no refusal to tell a relay that is down).
+const QUIC_AFTER_TCP_FAILED: Duration = Duration::from_secs(1);
+
+/// Connects to a relay (NETWORK 3, "Transports"). A `ws://` relay: the
+/// WebSocket. A `wss://` relay: QUIC first; if it has not connected within
+/// [`crate::quic::HEAD_START`], the WebSocket over TLS is started beside it
+/// and the first to connect is used; QUIC failing for a reason of the
+/// transport (no answer, UDP blocked, no QUIC there) starts the WebSocket
+/// at once. A certificate QUIC refuses, or a relay refusing the
+/// connection over QUIC, fails the attempt: there is no fallback. When
+/// the WebSocket was used because QUIC was unavailable, the relay is
+/// remembered for [`crate::quic::UNAVAILABLE_FOR`] and reached over the
+/// WebSocket at once meanwhile. Both transports check the certificate the
+/// same way, and connect only to the addresses resolved and checked once
+/// ([`resolve`]: with `public_only`, public ones).
+pub fn connect_link(url: &str, timeout: Duration, public_only: bool) -> io::Result<RelayLink> {
+    use crate::quic;
+    use std::sync::Arc;
+    use std::sync::atomic::{AtomicBool, Ordering};
+
+    let (end, addrs) = resolve(url, public_only)?;
+    let ws = |fallback: Option<String>| WsTransport::connect_to(url, &end, &addrs, timeout).map(|t| RelayLink { carrier: Carrier::Ws(t), fallback });
+    if !end.tls {
+        return ws(None);
+    }
+    let key = end.authority();
+    if let Some(why) = quic::unavailable(&key) {
+        return ws(Some(format!("{why} (remembered)")));
+    }
+
+    enum Done {
+        Quic(Result<quic::Link, quic::Failure>),
+        Ws(io::Result<WsTransport>),
+    }
+    let (tx, rx) = mpsc::channel();
+    let cancel = Arc::new(AtomicBool::new(false));
+    {
+        let (tx, cancel, host, addrs) = (tx.clone(), cancel.clone(), end.host.clone(), addrs.clone());
+        std::thread::spawn(move || {
+            let _ = tx.send(Done::Quic(quic::connect(&host, &addrs, timeout, &cancel)));
+        });
+    }
+    let start_ws = || {
+        let (tx, url, end, addrs) = (tx.clone(), url.to_string(), end.clone(), addrs.clone());
+        std::thread::spawn(move || {
+            let _ = tx.send(Done::Ws(WsTransport::connect_to(&url, &end, &addrs, timeout)));
+        });
+    };
+    let started = Instant::now();
+    let (mut ws_started, mut quic_why, mut ws_failed): (bool, Option<String>, Option<(io::Error, Instant)>) = (false, None, None);
+    let outcome = loop {
+        let wait = match (&ws_failed, ws_started) {
+            (Some((_, at)), _) => QUIC_AFTER_TCP_FAILED.saturating_sub(at.elapsed()),
+            (None, false) => quic::HEAD_START.saturating_sub(started.elapsed()),
+            (None, true) => timeout + quic::HEAD_START,
+        };
+        let done = match rx.recv_timeout(wait) {
+            Ok(d) => d,
+            Err(_) if !ws_started => {
+                ws_started = true;
+                start_ws();
+                continue;
+            }
+            Err(_) => {
+                // The WebSocket failed and QUIC did not answer since.
+                let (e, _) = ws_failed.take().unwrap_or_else(|| (io::Error::new(io::ErrorKind::TimedOut, format!("{url}: no answer")), Instant::now()));
+                break Err(e);
+            }
+        };
+        match done {
+            Done::Quic(Ok(link)) => {
+                quic::mark_available(Some(&key));
+                break Ok(RelayLink { carrier: Carrier::Quic(link), fallback: None });
+            }
+            Done::Quic(Err(quic::Failure::Failed(e))) => break Err(io::Error::new(e.kind(), format!("{url}: {e}"))),
+            Done::Quic(Err(quic::Failure::Unavailable(e))) => {
+                let why = format!("QUIC: {e}");
+                if let Some((e, _)) = ws_failed.take() {
+                    break Err(io::Error::new(e.kind(), format!("{e} ({why})")));
+                }
+                quic_why = Some(why);
+                if !ws_started {
+                    ws_started = true;
+                    start_ws();
+                }
+            }
+            Done::Ws(Ok(t)) => {
+                let why = quic_why.take().unwrap_or_else(|| format!("QUIC: no answer within {} ms", quic::HEAD_START.as_millis()));
+                quic::mark_unavailable(&key, &why);
+                break Ok(RelayLink { carrier: Carrier::Ws(t), fallback: Some(why) });
+            }
+            Done::Ws(Err(e)) => match &quic_why {
+                Some(why) => break Err(io::Error::new(e.kind(), format!("{e} ({why})"))),
+                None => ws_failed = Some((e, Instant::now())),
+            },
+        }
+    };
+    cancel.store(true, Ordering::Relaxed);
+    outcome
+}
+
+impl Transport for RelayLink {
+    fn send(&mut self, message: Vec<u8>) -> io::Result<()> {
+        match &mut self.carrier {
+            Carrier::Ws(t) => t.send(message),
+            Carrier::Quic(l) => l.send(&message),
+        }
+    }
+
+    fn try_recv(&mut self) -> io::Result<Option<Vec<u8>>> {
+        match &mut self.carrier {
+            Carrier::Ws(t) => t.try_recv(),
+            Carrier::Quic(l) => l.recv(RECV_WAIT),
+        }
+    }
+
+    fn try_recv_now(&mut self) -> io::Result<Option<Vec<u8>>> {
+        match &mut self.carrier {
+            Carrier::Ws(t) => t.try_recv_now(),
+            Carrier::Quic(l) => l.recv(Duration::ZERO),
+        }
+    }
+
+    fn describe(&self) -> String {
+        match (&self.carrier, &self.fallback) {
+            (Carrier::Quic(_), _) => "QUIC".into(),
+            (Carrier::Ws(t), None) => t.describe(),
+            (Carrier::Ws(t), Some(why)) => format!("{} ({why})", t.describe()),
+        }
     }
 }
 
@@ -329,8 +503,9 @@ impl RelayClient {
         }
     }
 
-    /// A client for a `ws://` relay URL. It connects in the background
-    /// ([`Self::start_connect`]).
+    /// A client for a relay URL: `wss://` over QUIC first, else over the
+    /// WebSocket ([`connect_link`]); `ws://` over the WebSocket. It
+    /// connects in the background ([`Self::start_connect`]).
     pub fn websocket(url: &str, timeout: Duration) -> Self {
         Self::websocket_checked(url, timeout, false)
     }
@@ -339,10 +514,8 @@ impl RelayClient {
     /// connects to public addresses.
     pub fn websocket_checked(url: &str, timeout: Duration, public_only: bool) -> Self {
         let url = url.to_string();
-        let mut client = Self::new(
-            Box::new(move || Ok(Box::new(WsTransport::connect_checked(&url, timeout, public_only)?) as Box<dyn Transport>)),
-            timeout,
-        );
+        let mut client =
+            Self::new(Box::new(move || Ok(Box::new(connect_link(&url, timeout, public_only)?) as Box<dyn Transport>)), timeout);
         client.background = true;
         client
     }
@@ -508,6 +681,11 @@ impl RelayClient {
         self.transport.is_some()
     }
 
+    /// What carries the connection, in words (empty when not connected).
+    pub fn transport_description(&self) -> String {
+        self.transport.as_ref().map(|t| t.describe()).unwrap_or_default()
+    }
+
     /// The number of connections made so far.
     pub fn generation(&self) -> u64 {
         self.generation
@@ -565,7 +743,12 @@ impl RelayClient {
             let message = match next {
                 Ok(Some(m)) => m,
                 Ok(None) => break,
-                Err(_) => {
+                Err(e) => {
+                    // A relay that refused the connection once it was open
+                    // (over QUIC, NETWORK 3) says why.
+                    if e.kind() == io::ErrorKind::ConnectionRefused {
+                        self.last_failure = Some(e.to_string());
+                    }
                     self.disconnect();
                     break;
                 }

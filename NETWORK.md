@@ -64,8 +64,9 @@ that it cannot open the first two kinds (section 6).
 
 ## 3. Relay protocol
 
-A relay is a blob store reachable over WebSocket. All messages are binary
-WebSocket messages. Multi-byte integers are little-endian. `req` is a 32-bit
+A relay is a blob store reachable over QUIC and over WebSocket (below,
+"Transports"); both carry the same messages. Multi-byte integers are
+little-endian. `req` is a 32-bit
 number chosen by the client and echoed in the reply; replies may arrive in any
 order.
 
@@ -88,7 +89,7 @@ replies and `90h` a pushed entry (sections 4.3, 4.7, 4.8, 5).
 - A relay must refuse blobs larger than 1,048,576 bytes and may impose a
   total store limit.
 - A relay closes the connection on a message of a known type that it cannot
-  parse, or on a text message. It ignores a message whose type it does not
+  parse, or on a text WebSocket message. It ignores a message whose type it does not
   know, and a reply or pushed entry from a connection that is not a peer
   (section 5). (Relays before this revision closed the connection on an
   unknown type.)
@@ -119,28 +120,73 @@ field, a colon, one space, the value). Fields in v0:
   with a short `text/plain` page that says it is a Tersenet relay and
   gives its contact, if it has one, as the place to report abuse.
 
-**The WebSocket itself** (RFC 9220 over HTTP/3, with RFC 6455 over HTTP/1.1 fallback):
+**Transports.** An encrypted relay (`wss://`, below) is reached over QUIC
+and, where QUIC cannot be used, over the WebSocket over TLS on TCP; a
+plain relay (`ws://`) over the WebSocket on TCP only. Both carry the same
+messages with the same meaning.
 
-- **Transport (HTTP/3 required unless blocked).** For encrypted relays
-  (`wss://`), WebSockets over HTTP/3 (RFC 9220: Extended `CONNECT` with
-  `:protocol = websocket` and `SETTINGS_ENABLE_CONNECT_PROTOCOL = 1`
-  over QUIC) is the required transport for lower handshake and message
-  latency. A `wss://` relay must support RFC 9220 on its UDP port (and
-  advertise `Alt-Svc: h3=":<port>"` on HTTP/1.1 responses), and must
-  also accept RFC 6455 WebSocket over HTTP/1.1 + TLS on TCP for networks
-  where UDP/QUIC is blocked. A `wss://` client must use HTTP/3
-  (RFC 9220) unless the network blocks UDP/QUIC (or the relay does not
-  yet support it), in which case it falls back to HTTP/1.1 (RFC 6455)
-  over TLS (a Happy Eyeballs race or fast fallback is recommended).
-  Plain `ws://` relays (local machine and private networks) use
-  HTTP/1.1 (RFC 6455). *(Implementation note: the reference
-  `terse-relay` and `terse-net` currently implement the HTTP/1.1
-  fallback; native RFC 9220 support is planned.)*
-- A relay URL is `wss://` (encrypted: WebSocket over TLS/QUIC) or `ws://`
-  (plain), a host, an optional port (the scheme's default when left
-  out, as for any WebSocket URL) and an optional path. The client opens
-  the WebSocket with the URL's path and query as written, or `/` when it
-  has none. A relay accepts any path.
+- **A `wss://` relay serves both.** It must serve this protocol over QUIC
+  (RFC 9000, with TLS 1.3, RFC 9001) on UDP at the URL's host and port
+  (443 when the URL gives none), with the same certificate as on TCP, and
+  must also serve the WebSocket over TLS on TCP at that host and port.
+- **QUIC.** The ALPN is `terse/1`; a relay refuses any other (TLS alert
+  `no_application_protocol`). After the handshake the client opens one
+  bidirectional stream, and both sides send this protocol's messages on
+  it, each preceded by its length in bytes (4 bytes, little-endian), and
+  nothing else: no HTTP, no WebSocket, and the URL's path is not sent. The
+  stream is opened by the client's first message, so a relay waits for it
+  as long as the connection lives. Each side must accept messages of up
+  to 1,048,582 bytes and may close the connection (application error code
+  `1`) on a larger one, on a length of 0, or when the stream or the
+  connection ends inside a message. This revision uses that one stream
+  only: a relay allows one bidirectional stream per connection and no
+  unidirectional one, a client allows the relay none, and neither sends
+  datagrams. (A later revision may add streams; a side that does not know
+  them does not allow them.)
+- **No early data.** A client may resume a TLS session, but sends no early
+  data (0-RTT), and a relay accepts none, so a request is never replayed.
+- **Idle connections.** Each side may close a QUIC connection on which
+  nothing arrived for 60 s. A relay sends a QUIC `PING` on a connection
+  that has been silent for a while (30 s or more often), and a client
+  should on its own every 15 s, so that a NAT keeps the UDP mapping.
+- **Refused over QUIC.** A relay may refuse a connection before the
+  handshake when it has too many in all (QUIC `CONNECTION_REFUSED`), or
+  close it after the handshake with application error code `429` (too many
+  from the client's address), `503` (too many in all) or `403` (it does
+  not accept the client's address, section 5.3), the meanings of the HTTP
+  refusals of the WebSocket below. The client treats it as a failed
+  connection and tries again as section 5.1 says; it does not fall back
+  to the WebSocket for it. The client's address over QUIC is the UDP
+  source address.
+- **QUIC first.** For a `wss://` relay a client must try QUIC first. It
+  may fall back to the WebSocket over TLS only when QUIC is unavailable:
+  it has no QUIC connection after a short wait (300 ms in the reference,
+  which then starts the WebSocket beside the QUIC attempt and keeps
+  whichever connects first), it cannot send UDP to the relay, or the
+  handshake fails for a reason of the transport (no answer, an ICMP error,
+  an ALPN other than `terse/1`). A certificate that fails the check below
+  is never a reason to fall back: the attempt fails. The certificate is
+  checked the same way on both transports, with the same overrides. A
+  client that fell back remembers, for a bounded time (10 minutes in the
+  reference) or until its network changes, that QUIC to that relay is
+  unavailable, and meanwhile connects over the WebSocket at once. A
+  client that cannot use QUIC at all (a web page) uses the WebSocket over
+  TLS only.
+- **Relays without QUIC.** A `wss://` relay that serves only the WebSocket
+  (one reached through a proxy that carries no QUIC, such as a Cloudflare
+  Tunnel) does not conform: clients still reach it, after the wait above,
+  once each time they remember. It is acceptable for private or local use
+  only. Relays before this revision serve only the WebSocket, and are
+  reached that way; clients before this revision use only the WebSocket,
+  which every relay still serves.
+
+**Relay URLs and encryption.**
+
+- A relay URL is `wss://` (encrypted: QUIC, or the WebSocket over TLS)
+  or `ws://` (plain), a host, an optional port (the scheme's default when
+  left out, as for any WebSocket URL, and the same port for QUIC) and an
+  optional path. The client opens the WebSocket with the URL's path and
+  query as written, or `/` when it has none. A relay accepts any path.
 - **Encrypted by default.** A relay address written without a scheme
   (typed by a person, given on a command line, in a configuration, or a
   hint, section 4.9) names an encrypted relay: `wss://` and the address,
@@ -165,8 +211,8 @@ field, a colon, one space, the value). Fields in v0:
   a hint, its own address or a profile). So a relay named by the
   network is never reached without encryption, and a failed TLS
   handshake is never retried without TLS.
-- Over `wss://` the client checks the relay's certificate as a web
-  browser does for `https://`: it must chain to a certificate authority
+- Over `wss://`, on either transport, the client checks the relay's
+  certificate as a web browser does for `https://`: it must chain to a certificate authority
   the client trusts and be for the URL's host (RFC 6125). A client does
   not connect when the check fails, and offers no way to skip it: no
   setting, option or variable makes it accept any certificate. TLS hides
@@ -194,6 +240,8 @@ field, a colon, one space, the value). Fields in v0:
   the user set for its host, like any other. How a client keeps these
   settings is its own (README "Private authorities and pins" has the
   reference's).
+**The WebSocket** (RFC 6455; over TLS on TCP for `wss://`):
+
 - No subprotocol is used: a client sends no `Sec-WebSocket-Protocol`
   header, and a relay chooses none.
 - Every message of this protocol is one binary WebSocket message. A
@@ -210,8 +258,9 @@ field, a colon, one space, the value). Fields in v0:
   connections in all) or 403 (it does not accept the client's address,
   section 5.3): the client treats it as a failed connection and tries
   again as section 5.1 says.
-- A client must support `wss://`. Supporting `ws://`, for the plain
-  relays its user names (above), is optional.
+- A client must support `wss://`: QUIC, and the WebSocket over TLS as its
+  fallback (a web page: the WebSocket over TLS only). Supporting `ws://`,
+  for the plain relays its user names (above), is optional.
 
 ### 3.1 Refusals
 
@@ -913,11 +962,13 @@ users what happened (section 3.1).
 - **Rates per address.** A relay may limit, per client address, the
   puts and publishes, the bytes put, the entries of feeds it holds
   nothing of, the finds and lookups, and the connections (statuses `64`
-  to `255`, or HTTP 429 at the handshake). An IPv6 client is counted per
-  /64 or a larger prefix, not per address. A relay behind a proxy takes
-  the client's address from the proxy's header (such as
-  `CF-Connecting-IP` or `X-Forwarded-For`) only for connections from a
-  proxy it was told to trust; from anyone else, the header is ignored.
+  to `255`, or HTTP 429 at the WebSocket handshake and code `429` over
+  QUIC, section 3). An IPv6 client is counted per /64 or a larger prefix,
+  not per address. A relay behind a proxy takes the client's address
+  from the proxy's header (such as `CF-Connecting-IP` or
+  `X-Forwarded-For`) only for connections from a proxy it was told to
+  trust; from anyone else, the header is ignored. Over QUIC the address
+  is the UDP source address.
 - **A list of writers.** A relay may take entries only of the feeds on
   its list (status `6` for others). Reading is not limited by the list:
   gets of named blobs, subscribes, finds and lookups are answered for
@@ -943,7 +994,7 @@ users what happened (section 3.1).
   refused blob is refused with status `3` and a get of it is answered
   "not found" (status `2`); finds and lookups leave the feed out; a
   connection from a refused address is refused at the handshake (HTTP
-  403, section 3). A client must not take any of these as a sign that
+  403, or code `403` over QUIC, section 3). A client must not take any of these as a sign that
   the feed, the entry or the blob is invalid, nor tell its user so: it
   is one relay's decision, and the client may find the same on its other
   relays (section 5.1). Refusals are each relay's own: a relay does not

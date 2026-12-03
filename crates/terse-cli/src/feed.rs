@@ -283,6 +283,8 @@ fn relay_info(url: &str, config: &std::path::Path) -> Result<ExitCode, String> {
         return Err(format!("{url} gave an info text that is not UTF-8 or is too long"));
     };
     println!("relay {url}");
+    // NETWORK 3, "Transports": QUIC, or the WebSocket and why.
+    println!("transport: {}", client.transport_description());
     if contacts.is_empty() {
         println!("no contact given by its operator");
     }

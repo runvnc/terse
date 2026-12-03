@@ -526,7 +526,9 @@ the other. It answers searches (`terse find`) from what it holds, articles in th
 order it stored them, newest first, and refuses a connection's fifth search within
 a second. It pings a connection that has been silent for 30 s (`--ping-every`), and
 stops gracefully on SIGTERM. With `--tls-cert` and `--tls-key` it serves `wss://`
-(TLS) instead of `ws://`, and reads them again on SIGHUP ("Over TLS" below). Its other limits (bytes per feed, blobs no entry names,
+instead of `ws://`: QUIC on UDP and the WebSocket over TLS on TCP, both on the
+`--listen` port (NETWORK.md section 3, "Transports"; `--no-quic` for TCP only), and
+reads them again on SIGHUP ("Over TLS" below). Its other limits (bytes per feed, blobs no entry names,
 rates per address, a list of writers) are off unless given; `terse-relay --help`
 lists them and "Running a public relay" below says which to use.
 
@@ -662,6 +664,17 @@ Cloudflare Tunnel (below), or any reverse proxy that passes WebSockets. Without
 which to use ("this relay requires TLS (try wss://)", "this relay does not speak TLS
 (try ws://)").
 
+**QUIC.** Clients reach a `wss://` relay over QUIC first (one round trip to connect
+instead of three, and no head-of-line blocking), and over the WebSocket over TLS only
+when QUIC does not get through (UDP blocked, or no answer within 300 ms; they then
+remember it for 10 minutes). A relay that terminates TLS itself serves both on its port:
+open it for TCP and for UDP (`ufw allow 443/tcp`, `ufw allow 443/udp`). A relay behind
+a proxy that carries no QUIC to it (a Cloudflare Tunnel, most reverse proxies) serves
+only the WebSocket: clients still reach it, after the 300 ms wait each time they
+remember, but such a relay does not conform to NETWORK.md as a public relay; it is fine
+for private use. `terse relay info <relay>` says which transport was used, and why not
+QUIC.
+
 **Behind Cloudflare** (or another proxy), every connection comes from the proxy, so
 limits per address need the client's address from the proxy's header:
 `--trust-proxy <ranges>` believes `CF-Connecting-IP` (else `X-Forwarded-For`) on
@@ -746,7 +759,11 @@ it), then run the relay on port 443 with
 (the files readable by its user; `AmbientCapabilities=CAP_NET_BIND_SERVICE` in the
 unit for the port) and a renewal hook that reloads it:
 `--deploy-hook "systemctl reload terse-relay"`. People then use
-`wss://relay.example.org`, and the feed address hint `relay.example.org`.
+`wss://relay.example.org`, and the feed address hint `relay.example.org`. The relay
+serves QUIC on UDP 443 with the same certificate: open the firewall for both
+(`ufw allow 443/tcp`, `ufw allow 443/udp`), and if the name is on Cloudflare, make its
+DNS record "DNS only" (not proxied), since Cloudflare's proxy does not pass QUIC to an
+origin.
 
 **Relays over TLS** (for everyone who uses one). A `wss://` relay's certificate is
 checked as a browser checks a web site's: it must come from a known certificate
