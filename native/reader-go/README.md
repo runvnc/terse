@@ -26,6 +26,17 @@ question and the assumption made are in `SPEC-FINDINGS.md`.
 Go 1.22 or later. Linux (and the BSDs and macOS, untested) for the
 interactive mode, which puts the terminal in raw mode with `ioctl`.
 
+That build reaches `wss://` relays over the WebSocket over TLS only. With
+QUIC (`NETWORK.md` section 3, "Transports": QUIC first, the WebSocket
+when QUIC is unavailable), which needs quic-go and Go 1.25:
+
+    CGO_ENABLED=0 go build -tags quic -modfile=go.quic.mod -o tersereader .
+
+`go.quic.mod` is the module file of that build only, so the default build
+keeps no third-party dependency. `TERSEREADER_VERBOSE=1` logs which
+transport each relay was reached over. Its interoperability test:
+`GOFLAGS=-modfile=go.quic.mod go test -tags quic -run TestInteropQUIC .`
+
 ## Use
 
     tersereader relay add ws://127.0.0.1:7878     # your relay (none is assumed)
