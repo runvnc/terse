@@ -47,9 +47,9 @@ document. A **program-profile host** (§profiles) implements:
 
 - **The machine** (§profile): RV32IMC in user mode, ROM and RAM, the frame
   loop and its budget, stopping and faults; the image format (§image).
-- **26 calls** (§calls.table): 11 of System (`wait_frame`,
+- **27 calls** (§calls.table): 12 of System (`wait_frame`,
   `next_event`, `frame_count`, `unix_time`, `random`, `controller`,
-  `exit`, `open`, `argument`, `device`, `copy`), 10 of the Terminal (`write`,
+  `exit`, `open`, `argument`, `device`, `copy`, `screen_size`), 10 of the Terminal (`write`,
   `command`, `set_cursor`, `get_cursor`, `set_colours`, `get_colours`,
   `cells_read`, `cells_write`, `palette_set`, `size`) and 5 of the 2D
   vector display (`submit`, `clear`, `style`, `persistence`, `fill`).
@@ -62,6 +62,9 @@ document. A **program-profile host** (§profiles) implements:
   checks its request and returns 0 (or `FFFF_FFFEh` for a bad one), and
   `argument` checks its buffer and returns 0. `copy` is trivial on a host
   without a clipboard: it checks its buffer, charges for it and returns 0.
+  A host need never grant a screen larger than 640 × 480 (§screen); one
+  that does not has `screen_size` return `0280_01E0h` and needs nothing
+  else of this paragraph's sizes: the terminal is 80 × 30.
 - The data tables the machine's state depends on: UTF-8 decoding and the
   East Asian Width property for the terminal's wide characters
   (§terminal.cells), the xterm palette (§terminal.reset), and the
@@ -479,7 +482,9 @@ table, and refuse a list that would not be valid; `terse info` shows it.
 An image may say how it would like to be drawn: a few **look hints**, each
 a key and a value. They are advice to the host and nothing more: how a host
 draws is its own choice (§vector.presentation, §vector.phosphor), and a
-host may follow any hint or none. The **hints table** is the last bytes of
+host may follow any hint or none. The same table carries one request that
+is not advice, the screen the program asks for (`screen`, below and
+§screen). The **hints table** is the last bytes of
 the ROM before the blob list (§image.blobs), or before where the blob list
 would end if the image has no valid list:
 
@@ -499,8 +504,12 @@ and `.`, and no key twice. An image whose table is not valid gives no
 hints.
 
 - **It is ROM**, covered by the image ID; like the blob list it changes
-  nothing in the machine: no call, event, charge, state or budget depends
-  on it, and a host that ignores it runs the image identically.
+  nothing in the machine but by the `screen` key: no call, event, charge,
+  state or budget depends on any other key, and a host that ignores them
+  runs the image identically. `screen` changes the machine only through
+  the screen the host grants at reset (§screen), which a host may always
+  refuse, as it may an optional device; a program asks `screen_size` and
+  runs on whichever it got.
 - **Advice only.** The user's own choices (a host's options and settings)
   always win over a hint. A host ignores a key or a value it does not know.
 - **Keys.** These are defined; others may be defined later:
@@ -510,7 +519,18 @@ hints.
   - `3d-fill`: `wanted`, the program's 3D faces drawn filled and shaded
     (§vector3d) where a host can;
   - `tube`: `xy` (a colour vector monitor), `p31` (a green oscilloscope
-    tube), `amber`, or `vectrex` (a white tube).
+    tube), `amber`, or `vectrex` (a white tube);
+  - `screen`: `<w>x<h>`, the screen the program asks for (§screen), w
+    and h in decimal: w a multiple of 8 from 640 to 1024, h a multiple of
+    16 from 480 to 768. Another value asks for nothing;
+  - `icon-blob`: `<i>`, a decimal index into the image's blob list
+    (§image.blobs): that blob is an icon for the program, a figure as an
+    article writes one (`ARTICLE.md` section 6: the fence lines and the
+    path string), which a shell or a host may show for it where it lists
+    programs. An index past the list's end, or an image
+    without a valid list, gives no icon. A shell reads it from the image's
+    bytes like anything else of a blob; it changes nothing in the machine
+    of the image.
 
 `terse build` and `terse pack` write the table from `--hint key=value`
 (in the order given), before the blob list, and refuse one that would not
@@ -642,6 +662,7 @@ buffers it is said to write. `pc` continues after the `ecall`.
 | `108h` | `argument` | `a0` = buffer (32 bytes, written) | 1, or 0 if the machine has none | core |
 | `109h` | `device` | `a0` = device slot | the device's version, or `FFFF_FFFFh` if the machine does not have it | core |
 | `10Ah` | `copy` | `a0` = text (read), `a1` = length, at most 65,536 | 0 | core |
+| `10Bh` | `screen_size` | — | the screen's width (bits 16–31) and height (bits 0–15) | core |
 | `200h` | `write` | `a0` = buffer (read), `a1` = length, at most 4,096 | the length | deferred |
 | `201h` | `command` | `a0` = command | 0 | deferred |
 | `202h` | `set_cursor` | `a0` = column, `a1` = row | 0 | deferred |
@@ -651,7 +672,7 @@ buffers it is said to write. `pc` continues after the `ecall`.
 | `206h` | `cells_read` | `a0` = first cell, `a1` = buffer (written), `a2` = count | the count | answered |
 | `207h` | `cells_write` | `a0` = first cell, `a1` = buffer (read), `a2` = count | the count | deferred |
 | `208h` | `palette_set` | `a0` = first entry, `a1` = buffer (read), `a2` = count | the count | deferred |
-| `209h` | `size` | — | `a0` = 80 columns, `a1` = 30 rows | deferred |
+| `209h` | `size` | — | `a0` = columns, `a1` = rows | deferred |
 | `300h` | `submit` | `a0` = list address, `a1` = length | 0 done, 1 rejected | deferred |
 | `301h` | `clear` | — | 0 | deferred |
 | `302h` | `style` | `a0` = style | 0 done, 1 rejected | deferred |
@@ -752,6 +773,10 @@ machine's own and cost 4.
   call returns 0 whatever the host does with the text: what reaches the
   clipboard is not machine state, and the machine cannot read the
   clipboard (pasted text comes only as §events says).
+- **`screen_size`** returns the size of the machine's screen (§screen),
+  its width in screen units in the upper 16 bits and its height in the
+  lower: `0280_01E0h` for 640 × 480. It is fixed at reset, like
+  `device`'s answers.
 - **`device`** returns the version of device `a0` if the machine has it:
   device 1, every device its image requires, and every optional device
   it was granted (§image); 8 only for a shell (§machines.shell). The
@@ -785,7 +810,7 @@ full is dropped.
 | `01h` | Key down | key code | modifiers | 0 |
 | `02h` | Key up | key code | modifiers | 0 |
 | `03h` | Text | code point bits 0–7 | bits 8–15 | bits 16–20 |
-| `04h` | Pointer | x bits 0–7 | y bits 0–7 | bits 0–1: x bits 8–9; bit 2: y bit 8; bits 3–5: buttons; bits 6–7: 0 |
+| `04h` | Pointer | x bits 0–7 | y bits 0–7 | bits 0–1: x bits 8–9; bit 2: y bit 8; bits 3–5: buttons; bit 6: y bit 9; bit 7: 0 |
 | `06h` | Wheel | vertical steps, signed | horizontal steps, signed | 0 |
 
 - **Key codes** are USB HID keyboard usage IDs (for example `04h` = A,
@@ -831,8 +856,9 @@ full is dropped.
   "Getting started"; and in a system the window keys of §machines.input
   for the shell: Alt+Tab, Alt+Shift+Tab, Alt+F4, Alt+Space, Ctrl+Alt+Left
   and Ctrl+Alt+Right.)
-- **Pointer** positions are in screen units (§screen): x is 0–639 and y
-  is 0–479. It is sent when the position or a button changes, at most once
+- **Pointer** positions are in screen units (§screen): x is 0 to w − 1
+  and y 0 to h − 1 on the machine's screen of w × h (0–639 and 0–479 on
+  640 × 480, where bit 6 of `c` is always 0). It is sent when the position or a button changes, at most once
   per frame for movement; a button change is sent at once, with the current
   position. Positions outside the screen are clamped to it, and nothing is
   sent when the pointer leaves the host's window. Buttons: primary,
@@ -876,16 +902,28 @@ A controller that is not connected reads as all zeros. Axis values are never
 
 ## §screen Screen units
 
-The minimum (and default) screen is 640 units wide and 480 high, with
-(0, 0) at the top left. A terminal cell is 8 units wide and 16 high, so
-the cell at (column, row) covers x from `column × 8` and y from
-`row × 16`. An image may request a larger logical screen (multiples of
-8 × 16, up to 1024 × 768) via the `screen=<W>x<H>` hint (§image.hints);
-a host that supports it grants that size and the program queries its
-actual `(width << 16) | height` with `screen_size` (`10Bh`, §system).
-Pointer positions (with bit 9 of y in bit 6 of event byte `c` when
-y ≥ 512), the vector displays, the terminal (`width/8 × height/16`
-cells) and Device 8 placement use these units. Units are square.
+A machine's screen is w units wide and h high, with (0, 0) at the top
+left: 640 × 480 unless the machine was granted a larger one. Units are
+square: the host shows the screen at its shape, so a circle is round.
+
+- **Asking.** An image asks for a larger screen with the `screen` key of
+  its hints table (§image.hints): w a multiple of 8 from 640 to 1024, h
+  a multiple of 16 from 480 to 768.
+- **Granting.** A host may grant exactly that screen to a machine that
+  runs on its own or is the shell of a system; otherwise, and always for
+  a machine a shell starts, the machine has 640 × 480. Which screen was
+  granted is fixed at reset, like the optional devices (§image), and a
+  program learns it with `screen_size` (§system).
+- **What follows from it.** Pointer positions (§events), the
+  coordinates of the vector displays (§vector.coordinates,
+  §vector3d.space), the terminal's grid (§terminal) and, for a shell,
+  where it may place machines (§machines.calls) and its system ink
+  (§machines.ink) are in this screen's units. The page's rectangle
+  (§page.calls) and a Surface's source (§vector3d.list) stay within the
+  640 × 480 units at the top left of any screen.
+
+A terminal cell is 8 units wide and 16 high, so the cell at (column, row)
+covers x from `column × 8` and y from `row × 16`.
 
 ## §display-names Display names
 
@@ -898,8 +936,9 @@ whose image title is not one cannot be named by its title (§image).
 
 ## §terminal Device 2 — Terminal (version 0)
 
-A grid of 80 columns by 30 rows. The grid is held by the device, not in the
-program's memory.
+A grid of C columns by R rows, where C = w / 8 and R = h / 16 for the
+machine's screen of w × h (§screen): 80 × 30 on 640 × 480, at most
+128 × 48. The grid is held by the device, not in the program's memory.
 
 ### §terminal.cells Cells
 
@@ -913,8 +952,8 @@ Each cell is four bytes:
 | 3 | Background palette index |
 
 The character code is a Unicode code point in the range `0000h`–`FFFFh`. The
-grid is 2,400 cells (9,600 bytes); cell number `row × 80 + column` is the
-cell at (column, row), and `cells_read` and `cells_write` use these bytes in
+grid is C × R cells (2,400 cells, 9,600 bytes, at 80 × 30); cell number
+`row × C + column` is the cell at (column, row), and `cells_read` and `cells_write` use these bytes in
 this order.
 
 A character is **wide** if its Unicode 16.0 East Asian Width property is W or
@@ -940,15 +979,15 @@ cell.
   split across calls.
 - **`command`** carries out a command (§terminal.commands); a value above 255 or
   not in the table does nothing.
-- **`set_cursor`** moves the cursor to (`a0`, `a1`), each clamped to 79 and
-  29, and clears pending wrap.
+- **`set_cursor`** moves the cursor to (`a0`, `a1`), each clamped to C − 1
+  and R − 1 (79 and 29 at 80 × 30), and clears pending wrap.
 - **`set_colours`** sets the current foreground and background indexes; a
   value above 255 leaves that colour as it is. `get_cursor` and
   `get_colours` return the current values.
 - **`cells_read`** copies `count` cells (`4 × count` bytes) of the grid,
-  from cell `first` on and wrapping from cell 2,399 to cell 0, into the
+  from cell `first` on and wrapping from the last cell (C × R − 1) to cell 0, into the
   buffer. **`cells_write`** copies the buffer into the grid in the same way.
-  `first` must be below 2,400 and `count` at most 2,400; otherwise the call
+  `first` must be below C × R and `count` at most C × R; otherwise the call
   returns `FFFF_FFFEh` and does nothing. Cells written are not checked: the
   host draws a wide character across two cells when the next cell in the row
   holds `FFFFh`; how it draws any other arrangement is not specified.
@@ -956,17 +995,19 @@ cell.
   wrapping from 255 to 0, from `3 × count` bytes of red, green, blue
   (0–255 each). `first` must be below 256 and `count` at most 256;
   otherwise the call returns `FFFF_FFFEh` and does nothing.
-- **`size`** returns 80 and 30.
+- **`size`** returns C and R: 80 and 30 on the 640 × 480 screen.
 
 ### §terminal.put Put character
 
 The bytes given to `write` are decoded as UTF-8. When a character is
 complete:
 
+The last column is C − 1 (79 at 80 × 30).
+
 | Character | Action |
 |---|---|
 | `08h` | Cursor left one column, stopping at column 0 |
-| `09h` | Cursor to the next column that is a multiple of 8, stopping at column 79 |
+| `09h` | Cursor to the next column that is a multiple of 8, stopping at the last column |
 | `0Ah` | Cursor to column 0 of the next row; scrolls up if on the last row |
 | `0Ch` | Clear the grid and move the cursor to (0, 0) |
 | `0Dh` | Cursor to column 0 |
@@ -976,17 +1017,17 @@ complete:
 Printing a character:
 
 1. If the **pending wrap** flag is set, or the character is wide and the
-   cursor is at column 79, the cursor first moves to column 0 of the next
+   cursor is at the last column, the cursor first moves to column 0 of the next
    row, scrolling up if on the last row. In the second case the cell at
-   column 79 is first set to a space with the current colours; if it was
-   the right half of a wide pair, the left half at column 78 becomes a
+   the last column is first set to a space with the current colours; if it was
+   the right half of a wide pair, the left half, in the column before it, becomes a
    space and keeps its colours, as in step 3.
 2. The character is written at the cursor with the current colours. A wide
    character also writes `FFFFh` with the current colours to the next cell.
 3. If a cell written in step 2 was half of a wide pair, the other half of
    that pair becomes a space and keeps its colours.
 4. The cursor moves right by the character's width. If that would pass
-   column 79, the cursor stays at column 79 and pending wrap is set.
+   the last column, the cursor stays there and pending wrap is set.
 
 Pending wrap is cleared by step 1, by the control characters `08h`, `09h`,
 `0Ah`, `0Ch` and `0Dh`, by `set_cursor`, and by command `01h`. Ignored
@@ -1140,7 +1181,8 @@ it draws can be read back.
 
 Coordinates are signed 16-bit numbers in **sixteenths of a screen unit**
 (§screen), little-endian. The screen's top left is (0, 0) and its bottom
-right is (10240, 7680). Anything outside the screen is not shown.
+right is (16w, 16h): (10240, 7680) on 640 × 480. Anything outside the
+screen is not shown.
 
 ### §vector.calls Calls
 
@@ -1217,7 +1259,7 @@ resolved in §vector.list and w the width in effect in sixteenths:
   without wrapping (x − r and x + r may lie beyond the 16-bit range), for a
   rectangle the rectangle itself, for a triangle the smallest axis-aligned
   box holding its three points. The box is clipped to the screen (0 to
-  10240 by 0 to 7680); its ink is its width times its height in
+  16w by 0 to 16h: 10240 by 7680 on 640 × 480); its ink is its width times its height in
   sixteenths, divided by 512 and rounded up.
 - **A line or circle outline**, including each outline that a filled shape
   becomes in the phosphor style or fill mode 1 (§vector.list): the smaller
@@ -1231,9 +1273,10 @@ resolved in §vector.list and w the width in effect in sixteenths:
 
 The running total starts at 0 for each list. A shape whose ink would take
 the total above ¾ × 640 × 480 = 230,400 is not drawn, and neither is any
-shape after it in the list. A shape that is not drawn does not count. So
-what a list draws depends only on the list, the style and the fill mode,
-and is the same on every host.
+shape after it in the list. The cap is the same on every screen (§screen).
+A shape that is not drawn does not count. So what a list draws depends
+only on the list, the style, the fill mode and the screen, and is the
+same on every host.
 
 The count stands for a host's work, not for what is seen: a box stands for
 the pixels a filled shape may touch, and the 3 units added to a stroke's
@@ -1410,6 +1453,12 @@ the program profile, requires only devices 2 and 3, leaves out the
 sections of content, the page and the 3D display, and checks `device`;
 `terse run --profile program` runs it on exactly that profile.
 
+**A larger screen is not covered yet.** The state of a machine granted
+a screen larger than 640 × 480 (§screen) has a larger terminal grid but
+does not record which screen was granted (`STATE.md` 1.6), so its hashes
+are comparable only between runs that granted the same screen. Every
+expected hash in this repository is of 640 × 480 machines.
+
 **Experimental devices are not covered.** A machine granted an
 experimental device (`spec/experimental.md`) has a state section only
 its driver defines, so its hashes are comparable only between runs with
@@ -1433,7 +1482,8 @@ make a frame slow.
 **What the caps guarantee.** A device call hands work to the host that
 the budget does not see: drawing, hiding lines, laying out text, mixing.
 That work is bounded per frame by each device's limits, all in
-deterministic units: the terminal's 2,400 cells (§terminal); the 2D
+deterministic units: the terminal's cells (§terminal: 2,400, or up to
+6,144 on a larger screen); the 2D
 display's ink cap (§vector.ink-cap); the 3D display's caps, its ink cap
 among them (§vector3d.caps); the page's figure caps and its layout outside
 the frames (§page.layout); the sound device's 16 voices (§sound). They are
@@ -1531,8 +1581,9 @@ The sizes of what a program hands a device:
 - the event queue, 64 events (§events).
 
 The sizes that define machine profile 1 (ROM of 256 KiB, RAM of 1 to 96
-pages of 8 KiB, 16 devices in an image, the 640 × 480 screen, the
-terminal's 80 × 30 cells, 4 controllers) and the layouts of records, blocks
+pages of 8 KiB, 16 devices in an image, the screens of 640 × 480 to
+1024 × 768 and the terminal's grid of a screen's w / 8 × h / 16 cells, 4
+controllers) and the layouts of records, blocks
 and events are not placeholders: they are the profile and its device
 versions.
 
@@ -1569,6 +1620,7 @@ the same.
 | `108h` | `argument` | `a0` = buffer (32 bytes, written) | 1, or 0 if the machine has none | core |
 | `109h` | `device` | `a0` = device slot | the device's version, or `FFFF_FFFFh` if the machine does not have it | core |
 | `10Ah` | `copy` | `a0` = text (read), `a1` = length, at most 65,536 | 0 | core |
+| `10Bh` | `screen_size` | — | the screen's width (bits 16–31) and height (bits 0–15) | core |
 | `200h` | `write` | `a0` = buffer (read), `a1` = length, at most 4,096 | the length | deferred |
 | `201h` | `command` | `a0` = command | 0 | deferred |
 | `202h` | `set_cursor` | `a0` = column, `a1` = row | 0 | deferred |
@@ -1578,7 +1630,7 @@ the same.
 | `206h` | `cells_read` | `a0` = first cell, `a1` = buffer (written), `a2` = count | the count | answered |
 | `207h` | `cells_write` | `a0` = first cell, `a1` = buffer (read), `a2` = count | the count | deferred |
 | `208h` | `palette_set` | `a0` = first entry, `a1` = buffer (read), `a2` = count | the count | deferred |
-| `209h` | `size` | — | `a0` = 80 columns, `a1` = 30 rows | deferred |
+| `209h` | `size` | — | `a0` = columns, `a1` = rows | deferred |
 | `300h` | `submit` | `a0` = list address, `a1` = length | 0 done, 1 rejected | deferred |
 | `301h` | `clear` | — | 0 | deferred |
 | `302h` | `style` | `a0` = style | 0 done, 1 rejected | deferred |
@@ -1627,7 +1679,7 @@ the same.
 | `01h` | Key down | key code | modifiers | 0 |
 | `02h` | Key up | key code | modifiers | 0 |
 | `03h` | Text | code point bits 0–7 | bits 8–15 | bits 16–20 |
-| `04h` | Pointer | x bits 0–7 | y bits 0–7 | bits 0–1: x bits 8–9; bit 2: y bit 8; bits 3–5: buttons; bits 6–7: 0 |
+| `04h` | Pointer | x bits 0–7 | y bits 0–7 | bits 0–1: x bits 8–9; bit 2: y bit 8; bits 3–5: buttons; bit 6: y bit 9; bit 7: 0 |
 | `05h` | Content done | request handle | status | 0 |
 | `06h` | Wheel | vertical steps, signed | horizontal steps, signed | 0 |
 | `07h` | Feeds updated | 0 | 0 | 0 |

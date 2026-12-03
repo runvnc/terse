@@ -28,7 +28,9 @@ Coordinates are signed 16-bit numbers in **sixteenths of a screen unit**
 z is depth in the same units: 0 is the **glass** (the plane of the screen),
 positive is away from the viewer. The axes are right-handed.
 
-The **reference eye** is at (320, 240, −960) in screen units. Seen from an
+The **reference eye** is at (w / 2, h / 2, −960) in screen units, over
+the centre of the machine's screen of w × h (§screen): (320, 240, −960)
+on 640 × 480. Seen from an
 eye at (ex, ey, −960), a point (x, y, z) with z > −800 is drawn on the glass
 at
 
@@ -198,7 +200,7 @@ saved transforms, current point (0, 0, 0).
   **source**, x, y, width and height in screen units, clamped so it lies
   on the screen as the page's rectangle is (§page.calls: x to at most
   640, y to at most 480, the width to at most 640 − x, the height to at
-  most 480 − y). What it shows is the machine's 2D layers there (§vector.layers: the terminal's cell backgrounds, the page, device 3's shapes, the
+  most 480 − y, on a larger screen too). What it shows is the machine's 2D layers there (§vector.layers: the terminal's cell backgrounds, the page, device 3's shapes, the
   terminal's characters and cursor, in that order and in the machine's
   style), never its 3D list. It is a flat panel w/16 units wide and as
   high as the source's shape makes it, h′ = w × height / width (in
@@ -245,12 +247,12 @@ each face, Screen and Surface in effect counts as a face:
 
 | Command | Length (screen units) | Segments | Faces | Ink (square screen units) |
 |---|---|---|---|---|
-| Line | its length on the glass, seen from the reference eye, of its part with z > −800 that lies on the screen (0 to 640 by 0 to 480) | 1 | 0 | a segment's (below) |
+| Line | its length on the glass, seen from the reference eye, of its part with z > −800 that lies on the screen (0 to w by 0 to h) | 1 | 0 | a segment's (below) |
 | Point | 0 | 1 | 0 | a segment's, of length 0 |
 | Circle | the sum of its 64 chords' lengths, each measured as a line's | 64 | 0 | the sum of its 64 chords' |
 | Face | 0 | 0 | 1 | 0 |
 | Screen in effect | 0 | 0 | 1 | 0 |
-| Surface in effect | 0 | 0 | 1 | the area of the box its four corners make on the glass, seen from the reference eye, clipped to the screen; 640 × 480 if a corner is not in front of the near plane |
+| Surface in effect | 0 | 0 | 1 | the area of the box its four corners make on the glass, seen from the reference eye, clipped to the screen; w × h if a corner is not in front of the near plane |
 
 A **segment's ink** is counted as a 2D line's is (§vector.ink-cap), in
 screen units: with its part in front of the near plane seen on the glass
@@ -263,8 +265,8 @@ screen; 0 if no part is in front of the near plane.
 A command that would take the list's total length above 65,536, its
 number of segments above 16,384, its number of faces above 256, its
 number of faces times its number of segments above 131,072, or its ink
-above ½ × 640 × 480 = 153,600 is not drawn, and neither is any command
-after it; a face not drawn hides nothing. A command that is not drawn
+above ½ × 640 × 480 = 153,600 (on every screen) is not drawn, and
+neither is any command after it; a face not drawn hides nothing. A command that is not drawn
 does not count. The caps are counted from the reference eye whatever eye
 the host draws from, and as if faces hid nothing, so the same commands
 are drawn from every eye. The ink cap bounds the pixels a host draws (a

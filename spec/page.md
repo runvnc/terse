@@ -58,6 +58,8 @@ rectangle with a width or height of 0 hides the page.
 - **`region`** sets the rectangle to x = `a0`, y = `a1`, width = `a2`,
   height = `a3`, clamped so it lies on the screen: x to at most 640, y to at
   most 480, the width to at most 640 − x and the height to at most 480 − y.
+  On a screen larger than 640 × 480 (§screen) the rectangle is clamped
+  the same way, to the 640 × 480 units at its top left.
 - **`scroll`** sets the scroll value to `a0`, stored as given (32 bits).
   When it presents the page, the host takes the value as a signed number and
   clamps it to 0 … max(0, height − rectangle height), where height is the

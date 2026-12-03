@@ -16,7 +16,8 @@ system touches them: images are fetched as content's get does
 (`spec/content.md`, §content.submit), programs are named by feed entries
 (§content.feeds), the shell lays out its machines' screens as panels with
 the 3D display (`spec/vector3d.md`, §vector3d.list), and rectangles are
-clamped as the page's are (`spec/page.md`, §page.calls).
+clamped to the shell's screen as the page's are to 640 × 480 (`spec/page.md`,
+§page.calls).
 
 ## §machines.shell The shell and its machines
 
@@ -30,7 +31,10 @@ The shell starts machines under **handles** 1 to 8. Each is a complete,
 separate machine: its own ROM, RAM, devices, event queue, content request
 handles (§content), budget and frame counter. Machines share nothing but
 what the host keeps behind the content device (its store, feeds, identity).
-Each machine's screen is the whole 640 × 480 units (§screen).
+Each machine's screen is the whole 640 × 480 units (§screen): a machine a
+shell starts is never granted a larger one. The shell's own screen may
+be larger (§screen); its rectangles, pointer positions and the system ink
+(§machines.ink) are in its own screen's units, w × h.
 
 A handle is **in use** from the `start` that returns it until a `stop` of it,
 and is then in one of these states:
@@ -135,8 +139,10 @@ starts as its own built-in shell has the identity of a built-in. §content.recor
   the focus, the focus becomes 0. Its pending content
   requests are never completed, and the host withdraws its consent prompts
   for them. Returns 1, or 0 for any other `a0`.
-- **`place`** sets the rectangle of a handle in use, clamped to the screen as
-  the page's `region` is (§page.calls). Returns 1, or 0 (and nothing
+- **`place`** sets the rectangle of a handle in use, clamped to the
+  shell's screen of w × h as the page's `region` is to 640 × 480
+  (§page.calls): x to at most w, y to at most h, the width to at most
+  w − x and the height to at most h − y. Returns 1, or 0 (and nothing
   changes) for a handle not in use.
 - **`stack`** with a handle in use: the handle moves to the top of the
   stacking order (the others keep their order below it), and its frame
@@ -392,9 +398,10 @@ panel's edges.
 
 Each machine's lists are capped on their own (§vector.ink-cap,
 §vector3d.caps). In a system the machines the shell shows also share one
-budget, the **system ink**: 691,200 square units of the shell's screen,
-what one machine shown over the whole screen may count (its picture,
-640 × 480, and both its lists at their caps). So a system can ask of a
+budget, the **system ink**: w × h + 384,000 square units of the shell's
+screen of w × h (§screen), 691,200 on 640 × 480: what one machine shown
+over the whole screen may count (its picture, w × h, and both its lists
+at their caps, which are the same on every screen). So a system can ask of a
 host about what two machines can: the shell's, and the machines' together.
 The shell's own screen is not counted: it is drawn as a single machine's,
 within its own caps, whatever the machines ask, so no machine can take
@@ -408,8 +415,9 @@ alone:
    counts its picture's area, pw × ph. A machine shown as a panel counts
    the area of the box its four corners make on the glass, moved by the
    view where it is (§machines.calls `face`, at its progress), seen from
-   the reference eye and clipped to the screen, rounded up; 640 × 480 if
-   a corner is not in front of the near plane. A picture whose area would
+   the shell's reference eye (over the centre of its screen,
+   §vector3d.space) and clipped to its screen, rounded up; w × h if a
+   corner is not in front of the near plane. A picture whose area would
    take the total above the system ink is a **plate**: nothing of its
    machine's screen is drawn. A flat plate shows a plain rectangle of a
    colour the host chooses; a panel that is a plate is not drawn (the

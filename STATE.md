@@ -102,21 +102,28 @@ frame's latch), but they are in the state of a machine just reset.
 
 Let `T = S + 37 + 4n`.
 
-### 1.6 Terminal (1 or 10,379 bytes)
+### 1.6 Terminal (1 or 779 + G bytes)
+
+C × R is the terminal's grid (SPEC §terminal) and G = 4 × C × R: 80 × 30
+and 9,600 bytes on the 640 × 480 screen, so the section is then 10,379
+bytes. A machine granted a larger screen (SPEC §screen) has a larger
+grid here; which screen it was granted is not written anywhere in v0, so
+a reader must know it as the host that ran the machine did (SPEC
+§conformance).
 
 | Offset | Size | Field |
 |---|---|---|
 | T | 1 | Present (flag): the machine has device 2. If `00h`, the section ends here. |
-| T + 1 | 9,600 | The grid: cells 0 to 2,399, four bytes each (SPEC §terminal.cells) |
-| T + 9,601 | 1 | Cursor column |
-| T + 9,602 | 1 | Cursor row |
-| T + 9,603 | 1 | Foreground index |
-| T + 9,604 | 1 | Background index |
-| T + 9,605 | 1 | Cursor shown (flag) |
-| T + 9,606 | 1 | Pending wrap (flag) |
-| T + 9,607 | 768 | Palette entries 0–255: red, green, blue |
-| T + 10,375 | 1 | k: bytes of an incomplete UTF-8 sequence given to `write`, 0–3 |
-| T + 10,376 | 3 | Those k bytes, in the order written, then `00h` up to 3 bytes |
+| T + 1 | G | The grid: cells 0 to C × R − 1, four bytes each (SPEC §terminal.cells) |
+| T + G + 1 | 1 | Cursor column |
+| T + G + 2 | 1 | Cursor row |
+| T + G + 3 | 1 | Foreground index |
+| T + G + 4 | 1 | Background index |
+| T + G + 5 | 1 | Cursor shown (flag) |
+| T + G + 6 | 1 | Pending wrap (flag) |
+| T + G + 7 | 768 | Palette entries 0–255: red, green, blue |
+| T + G + 775 | 1 | k: bytes of an incomplete UTF-8 sequence given to `write`, 0–3 |
+| T + G + 776 | 3 | Those k bytes, in the order written, then `00h` up to 3 bytes |
 
 The incomplete sequence is a valid lead byte (`C2h`–`F4h`) and the valid
 continuation bytes received after it, while the character is not yet complete;
@@ -357,7 +364,7 @@ the machine was given an argument (by its shell's `argument` before its
 first frame, SPEC §machines.calls, or by the snapshot it was restored from).
 
 That is the end of the serialization. Its length is
-`45 + 128 + 23 + 4 + L + k + 37 + 4n` plus 1 or 10,379 (terminal), 1 or 8 + m
+`45 + 128 + 23 + 4 + L + k + 37 + 4n` plus 1 or 779 + G (terminal; 10,379 on 640 × 480), 1 or 8 + m
 (vector), 1 or 425 (content), 1 or 21 + d + 8k (page), 0, 1 or 1,126 + 32b +
 83r (machines), 0 or 4 + m (3D vector), 0 or 2,688 + s (sound), 4 + e
 for each experimental device (none for most machines) and 0 or 32

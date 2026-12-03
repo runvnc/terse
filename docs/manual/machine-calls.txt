@@ -21,6 +21,7 @@ device's state). System and Machines calls cost 4.
 | `108h` | `argument` | `a0` = buffer (32 bytes, written) | 1, or 0 if the machine has none |
 | `109h` | `device` | `a0` = device slot | its version, or `FFFF_FFFFh` if absent |
 | `10Ah` | `copy` | `a0` = text (read), `a1` = length, at most 65,536 | 0 (the host takes it only for the user's copy key, Enter or press) |
+| `10Bh` | `screen_size` | none | the screen's width (bits 16 to 31) and height (bits 0 to 15): `0280_01E0h` for 640 × 480 |
 
 [The terminal](terse:{device-terminal}), slot 2:
 
@@ -35,7 +36,7 @@ device's state). System and Machines calls cost 4.
 | `206h` | `cells_read` | `a0` = first cell, `a1` = buffer (written), `a2` = count | the count | answered |
 | `207h` | `cells_write` | `a0` = first cell, `a1` = buffer (read), `a2` = count | the count | deferred |
 | `208h` | `palette_set` | `a0` = first entry, `a1` = buffer (read), `a2` = count | the count | deferred |
-| `209h` | `size` | none | `a0` = 80 columns, `a1` = 30 rows | deferred |
+| `209h` | `size` | none | `a0` = columns, `a1` = rows (80 and 30 on 640 × 480) | deferred |
 
 [The 2D vector display](terse:{device-vector}), slot 3:
 
