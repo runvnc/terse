@@ -1,6 +1,6 @@
-//! `terse-relay`: serves blobs and feeds over WebSocket (NETWORK.md sections 3 and 4.3).
+//! `terse-relay`: serves blobs and feeds over QUIC and WebSocket (NETWORK.md sections 3 and 4.3).
 
-use std::net::{TcpListener, TcpStream};
+use std::net::{SocketAddr, TcpListener, TcpStream, UdpSocket};
 use std::process::ExitCode;
 use std::sync::Arc;
 use std::time::{Duration, Instant};
@@ -23,8 +23,12 @@ const USAGE: &str = "usage: terse-relay [--listen <addr:port>] --store <dir> [op
                             ws:// for a plain one; options may follow in the same argument: \"wss://h pin=sha256:...\" (authority=,
                             only-authority=); TERSE_RELAY_CA is trusted too
   --tls-cert <pem> --tls-key <pem>
-                            serve wss:// (TLS) with this certificate chain and key;
-                            read again on SIGHUP (renewals). Without them: plain ws://
+                            serve wss:// with this certificate chain and key: QUIC on
+                            UDP and the WebSocket over TLS on TCP, both on the --listen
+                            port (NETWORK.md section 3, Transports); read again on
+                            SIGHUP (renewals). Without them: plain ws://, TCP only
+  --no-quic                 with --tls-cert: the WebSocket over TLS only (no UDP; not
+                            for a public relay: clients then wait for QUIC first)
   --max-store-bytes <size>  all blobs together, at most (sizes: 1048576, 512K, 16M, 20G)
   --feed-entries <n>        entries kept per feed, at least 256 (default 1024)
   Feed entries are kept in <dir>/feeds.
@@ -202,6 +206,7 @@ fn run(args: Vec<String>) -> Result<(), String> {
     let mut peer_lines = Vec::new();
     let mut memory = None;
     let (mut tls_cert, mut tls_key) = (None, None);
+    let mut no_quic = false;
     // Options are applied in order over the base policy, so `--public`
     // comes first whatever its place.
     let public = args.iter().any(|a| a == "--public");
@@ -232,6 +237,7 @@ fn run(args: Vec<String>) -> Result<(), String> {
             }
             "--tls-cert" => tls_cert = Some(std::path::PathBuf::from(value()?)),
             "--tls-key" => tls_key = Some(std::path::PathBuf::from(value()?)),
+            "--no-quic" => no_quic = true,
             "--max-store-bytes" => {
                 let n = value()?;
                 limit = Some(parse_size(&n).ok_or(format!("bad byte count {n}"))?);
@@ -363,7 +369,8 @@ fn run(args: Vec<String>) -> Result<(), String> {
     let load_tls = |(cert, key): &(std::path::PathBuf, std::path::PathBuf)| terse_net::tls::server_config(cert, key).map_err(|e| e.to_string());
     let tls_config = tls.as_ref().map(load_tls).transpose()?;
     let store = BlobStore::open(&dir, limit).map_err(|e| format!("{dir}: {e}"))?;
-    let listener = TcpListener::bind(&listen).map_err(|e| format!("{listen}: {e}"))?;
+    // QUIC on UDP at the TCP listener's address and port (NETWORK 3).
+    let (listener, udp) = bind(&listen, tls_config.is_some() && !no_quic)?;
     let addr = listener.local_addr().map_err(|e| e.to_string())?;
     if (policy.rates.is_some() || policy.connections_per_address.is_some()) && policy.trust_proxy.is_empty() {
         eprintln!("terse-relay: limits per address count each TCP peer; behind a proxy, give --trust-proxy");
@@ -391,6 +398,15 @@ fn run(args: Vec<String>) -> Result<(), String> {
     terse_relay::connect_peers(relay.clone(), peers);
     let served = relay.clone();
     let server = std::thread::spawn(move || terse_relay::serve(listener, served));
+    if let Some(socket) = udp {
+        eprintln!("terse-relay: QUIC on udp {addr}");
+        let served = relay.clone();
+        std::thread::spawn(move || {
+            if let Err(e) = terse_relay::serve_quic(socket, served) {
+                eprintln!("terse-relay: QUIC: {e}");
+            }
+        });
+    }
     loop {
         std::thread::sleep(Duration::from_millis(100));
         if server.is_finished() {
@@ -426,7 +442,30 @@ fn run(args: Vec<String>) -> Result<(), String> {
     while relay.connection_count() > 0 && Instant::now() < deadline {
         std::thread::sleep(Duration::from_millis(20));
     }
+    relay.close_quic();
     Ok(())
+}
+
+/// The TCP listener at `listen` and, with `quic`, a UDP socket at the same
+/// address and port. With port 0, ports are tried until one is free for
+/// both.
+fn bind(listen: &str, quic: bool) -> Result<(TcpListener, Option<UdpSocket>), String> {
+    let mut tries = 0;
+    loop {
+        let listener = TcpListener::bind(listen).map_err(|e| format!("{listen}: {e}"))?;
+        if !quic {
+            return Ok((listener, None));
+        }
+        let addr: SocketAddr = listener.local_addr().map_err(|e| e.to_string())?;
+        match UdpSocket::bind(addr) {
+            Ok(udp) => return Ok((listener, Some(udp))),
+            Err(e) if tries < 16 && listen.ends_with(":0") => {
+                tries += 1;
+                drop((listener, e));
+            }
+            Err(e) => return Err(format!("{listen}: QUIC on udp {addr}: {e} (--no-quic: TCP only)")),
+        }
+    }
 }
 
 #[cfg(unix)]

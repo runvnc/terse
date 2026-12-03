@@ -540,25 +540,31 @@ fn reader_agrees_with_the_reference_parser() {
 
 
 /// relay-session.txt: a Terse relay that holds nothing answers the client
-/// messages with exactly the relay messages of the file.
-#[test]
-fn relay_session_matches_the_relay() {
-    use std::net::{TcpListener, TcpStream};
-    use std::time::Duration;
-    let store = tempfile::tempdir().unwrap();
-    let relay = std::sync::Arc::new(terse_relay::Relay::new(BlobStore::open(store.path(), None).unwrap(), terse_relay::DEFAULT_FEED_CAP));
-    let listener = TcpListener::bind("127.0.0.1:0").unwrap();
-    let addr = listener.local_addr().unwrap();
-    std::thread::spawn(move || terse_relay::serve(listener, relay));
+/// messages with exactly the relay messages of the file, over the
+/// WebSocket (`ws://`) and over QUIC (`wss://`, NETWORK.md 3,
+/// "Transports").
+fn play_relay_session(url: &str, want: &str) {
+    use std::time::{Duration, Instant};
+    use terse_net::relay::{Transport, connect_link};
     let connect = || {
-        let stream = TcpStream::connect(addr).unwrap();
-        stream.set_read_timeout(Some(Duration::from_secs(5))).unwrap();
-        tungstenite::client::client(format!("ws://{addr}"), stream).unwrap().0
+        let link = connect_link(url, Duration::from_secs(5), false).unwrap_or_else(|e| panic!("{url}: {e}"));
+        assert_eq!(link.describe(), want);
+        link
     };
-    let mut ws = connect();
+    let recv = |link: &mut terse_net::relay::RelayLink, note: &str| {
+        let deadline = Instant::now() + Duration::from_secs(5);
+        loop {
+            assert!(Instant::now() < deadline, "{note}: no message");
+            if let Some(m) = link.try_recv().unwrap_or_else(|e| panic!("{note}: {e}")) {
+                break m;
+            }
+        }
+    };
+    let mut link = connect();
     let text = std::fs::read_to_string(vectors_dir().join("relay-session.txt")).unwrap();
     let mut note = "";
     let (mut sent, mut received) = (0, 0);
+    let mut peers = Vec::new();
     for line in text.lines() {
         if let Some(n) = line.strip_prefix("# ") {
             note = n;
@@ -568,35 +574,57 @@ fn relay_session_matches_the_relay() {
         let bytes: Vec<u8> = (0..hex.len()).step_by(2).map(|i| u8::from_str_radix(&hex[i..i + 2], 16).unwrap()).collect();
         match dir {
             "c>" => {
-                ws.send(tungstenite::Message::binary(bytes)).unwrap();
+                link.send(bytes).unwrap();
                 sent += 1;
             }
             "r>" => {
-                let got = loop {
-                    match ws.read().unwrap_or_else(|e| panic!("{note}: {e}")) {
-                        tungstenite::Message::Binary(b) => break b.to_vec(),
-                        _ => continue,
-                    }
-                };
-                assert_eq!(got, bytes, "{note}");
+                assert_eq!(recv(&mut link, note), bytes, "{note}");
                 received += 1;
             }
             "p>" => {
                 // A peer link: no reply, and the connection stays open.
                 let mut peer = connect();
-                peer.send(tungstenite::Message::binary(bytes)).unwrap();
-                peer.send(tungstenite::Message::binary(terse_net::protocol::encode_get(1, &[0; 32]))).unwrap();
-                let reply = loop {
-                    if let tungstenite::Message::Binary(b) = peer.read().unwrap() {
-                        break b.to_vec();
-                    }
-                };
-                assert_eq!(reply, terse_net::protocol::encode_get_reply(1, 2, b""), "{note}");
+                peer.send(bytes).unwrap();
+                peer.send(terse_net::protocol::encode_get(1, &[0; 32])).unwrap();
+                assert_eq!(recv(&mut peer, note), terse_net::protocol::encode_get_reply(1, 2, b""), "{note}");
+                peers.push(peer);
             }
             d => panic!("unknown direction {d}"),
         }
     }
     assert!(sent >= 10 && received >= 10, "{sent} sent, {received} received");
+}
+
+#[test]
+fn relay_session_matches_the_relay() {
+    use std::net::TcpListener;
+    let store = tempfile::tempdir().unwrap();
+    let relay = std::sync::Arc::new(terse_relay::Relay::new(BlobStore::open(store.path(), None).unwrap(), terse_relay::DEFAULT_FEED_CAP));
+    let listener = TcpListener::bind("127.0.0.1:0").unwrap();
+    let addr = listener.local_addr().unwrap();
+    std::thread::spawn(move || terse_relay::serve(listener, relay));
+    play_relay_session(&format!("ws://{addr}"), "WebSocket (TCP, not encrypted)");
+}
+
+#[test]
+fn relay_session_matches_the_relay_over_quic() {
+    use std::net::{TcpListener, UdpSocket};
+    let certs = std::path::PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../terse-testkit/tls");
+    terse_net::tls::trust_ca_file(&certs.join("ca.pem")).unwrap();
+    let store = tempfile::tempdir().unwrap();
+    let relay = std::sync::Arc::new(terse_relay::Relay::new(BlobStore::open(store.path(), None).unwrap(), terse_relay::DEFAULT_FEED_CAP));
+    relay.set_tls(Some(terse_net::tls::server_config(&certs.join("localhost.pem"), &certs.join("localhost.key")).unwrap()));
+    let (listener, udp) = loop {
+        let l = TcpListener::bind("127.0.0.1:0").unwrap();
+        if let Ok(u) = UdpSocket::bind(l.local_addr().unwrap()) {
+            break (l, u);
+        }
+    };
+    let addr = listener.local_addr().unwrap();
+    let served = relay.clone();
+    std::thread::spawn(move || terse_relay::serve_quic(udp, served));
+    std::thread::spawn(move || terse_relay::serve(listener, relay));
+    play_relay_session(&format!("wss://{addr}"), "QUIC");
 }
 
 /// entries.txt: the reference decoder and a Terse relay, as a black box,

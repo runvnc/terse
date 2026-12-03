@@ -162,7 +162,17 @@ pub fn read_certs(path: &Path) -> io::Result<Vec<CertificateDer<'static>>> {
 /// settings of its own (`""`), and per host that has some.
 struct Held {
     trust: Arc<Trust>,
-    configs: HashMap<String, Arc<ClientConfig>>,
+    /// The verifier and the TLS-over-TCP configuration per key.
+    configs: HashMap<String, (Arc<dyn ServerCertVerifier>, Arc<ClientConfig>)>,
+    /// The TLS sessions QUIC connections may resume ([`quic_client_config`]),
+    /// forgotten with the trust they were checked under.
+    quic_sessions: Arc<rustls::client::ClientSessionMemoryCache>,
+}
+
+impl Held {
+    fn new(trust: Trust) -> Self {
+        Held { trust: Arc::new(trust), configs: HashMap::new(), quic_sessions: Arc::new(rustls::client::ClientSessionMemoryCache::new(256)) }
+    }
 }
 
 static HELD: Mutex<Option<Held>> = Mutex::new(None);
@@ -175,11 +185,20 @@ fn roots(certs: impl IntoIterator<Item = CertificateDer<'static>>, public: bool)
     Ok(roots)
 }
 
-fn with_roots(roots: RootCertStore) -> io::Result<Arc<ClientConfig>> {
+/// The verifier of the public authorities and `roots`.
+fn with_roots(roots: RootCertStore) -> io::Result<Arc<dyn ServerCertVerifier>> {
+    let v = WebPkiServerVerifier::builder_with_provider(Arc::new(roots), provider()).build().map_err(io::Error::other)?;
+    Ok(v)
+}
+
+/// A TLS-over-TCP client configuration (TLS 1.3 or 1.2) checking with
+/// `verifier`.
+fn tcp_config(verifier: Arc<dyn ServerCertVerifier>) -> io::Result<Arc<ClientConfig>> {
     let config = ClientConfig::builder_with_provider(provider())
         .with_safe_default_protocol_versions()
         .map_err(io::Error::other)?
-        .with_root_certificates(roots)
+        .dangerous()
+        .with_custom_certificate_verifier(verifier)
         .with_no_client_auth();
     Ok(Arc::new(config))
 }
@@ -275,10 +294,10 @@ impl ServerCertVerifier for Pinned {
     }
 }
 
-/// The configuration for a host with settings of its own: pinned, only
-/// what it pins; else the public authorities, those for every relay and
-/// its own.
-fn host_config(trust: &Trust, host: &HostTrust) -> io::Result<Arc<ClientConfig>> {
+/// The verifier for a host with settings of its own: pinned, only what
+/// it pins; else the public authorities, those for every relay and its
+/// own.
+fn host_verifier(trust: &Trust, host: &HostTrust) -> io::Result<Arc<dyn ServerCertVerifier>> {
     if !host.pinned() {
         return with_roots(roots(trust.all.iter().chain(&host.also).cloned(), true)?);
     }
@@ -289,21 +308,14 @@ fn host_config(trust: &Trust, host: &HostTrust) -> io::Result<Arc<ClientConfig>>
         let roots = Arc::new(roots(host.only.iter().cloned(), false)?);
         Some(WebPkiServerVerifier::builder_with_provider(roots, provider.clone()).build().map_err(io::Error::other)?)
     };
-    let verifier = Pinned { pins: host.pins.clone(), authority, algorithms: provider.signature_verification_algorithms };
-    let config = ClientConfig::builder_with_provider(provider)
-        .with_safe_default_protocol_versions()
-        .map_err(io::Error::other)?
-        .dangerous()
-        .with_custom_certificate_verifier(Arc::new(verifier))
-        .with_no_client_auth();
-    Ok(Arc::new(config))
+    Ok(Arc::new(Pinned { pins: host.pins.clone(), authority, algorithms: provider.signature_verification_algorithms }))
 }
 
 /// Trusts what `trust` says, from now on in this process, in place of
 /// what was trusted before ([`CA_ENV`] alone until the first call): the
 /// user's own settings, never anything from the network.
 pub fn set_trust(trust: Trust) {
-    *HELD.lock().unwrap() = Some(Held { trust: Arc::new(trust), configs: HashMap::new() });
+    *HELD.lock().unwrap() = Some(Held::new(trust));
 }
 
 /// Trusts the CA certificates in a PEM file for every `wss://` relay,
@@ -316,7 +328,7 @@ pub fn trust_ca_file(path: &Path) -> io::Result<()> {
         None => Trust::from_env().map_err(invalid)?,
     };
     trust.all.extend(certs);
-    *held = Some(Held { trust: Arc::new(trust), configs: HashMap::new() });
+    *held = Some(Held::new(trust));
     Ok(())
 }
 
@@ -324,23 +336,117 @@ pub fn trust_ca_file(path: &Path) -> io::Result<()> {
 /// it): the built-in roots and the authorities trusted for every relay,
 /// or what the user's settings say for that host.
 pub fn client_config_for(host: &str) -> io::Result<Arc<ClientConfig>> {
+    Ok(held_for(host)?.1)
+}
+
+type Sessions = Arc<rustls::client::ClientSessionMemoryCache>;
+
+/// The verifier and TLS-over-TCP configuration for `host`, and the QUIC
+/// sessions of the trust in force.
+fn held_for(host: &str) -> io::Result<(Arc<dyn ServerCertVerifier>, Arc<ClientConfig>, Sessions)> {
     let mut guard = HELD.lock().unwrap();
     if guard.is_none() {
-        let trust = Trust::from_env().map_err(invalid)?;
-        *guard = Some(Held { trust: Arc::new(trust), configs: HashMap::new() });
+        *guard = Some(Held::new(Trust::from_env().map_err(invalid)?));
     }
     let held = guard.as_mut().unwrap();
+    let sessions = held.quic_sessions.clone();
     let own = held.trust.host(host).cloned();
     let key = if own.is_some() { crate::trust::host_key(host) } else { String::new() };
-    if let Some(c) = held.configs.get(&key) {
-        return Ok(c.clone());
+    if let Some((v, c)) = held.configs.get(&key) {
+        return Ok((v.clone(), c.clone(), sessions));
     }
-    let config = match &own {
-        Some(h) => host_config(&held.trust, h)?,
+    let verifier = match &own {
+        Some(h) => host_verifier(&held.trust, h)?,
         None => with_roots(roots(held.trust.all.iter().cloned(), true)?)?,
     };
-    held.configs.insert(key, config.clone());
-    Ok(config)
+    let config = tcp_config(verifier.clone())?;
+    held.configs.insert(key, (verifier.clone(), config.clone()));
+    Ok((verifier, config, sessions))
+}
+
+/// What a QUIC connection's certificate check refused, if it did: a
+/// certificate failure ends the attempt, with no fallback to TCP
+/// (NETWORK 3, "Transports").
+pub type Refusal = Arc<Mutex<Option<rustls::Error>>>;
+
+/// Checks with another verifier and keeps what it refused.
+#[derive(Debug)]
+struct Recording {
+    inner: Arc<dyn ServerCertVerifier>,
+    refused: Refusal,
+}
+
+impl Recording {
+    fn note<T>(&self, r: Result<T, rustls::Error>) -> Result<T, rustls::Error> {
+        if let Err(e) = &r {
+            *self.refused.lock().unwrap() = Some(e.clone());
+        }
+        r
+    }
+}
+
+impl ServerCertVerifier for Recording {
+    fn verify_server_cert(
+        &self,
+        end_entity: &CertificateDer<'_>,
+        intermediates: &[CertificateDer<'_>],
+        server_name: &ServerName<'_>,
+        ocsp: &[u8],
+        now: UnixTime,
+    ) -> Result<ServerCertVerified, rustls::Error> {
+        self.note(self.inner.verify_server_cert(end_entity, intermediates, server_name, ocsp, now))
+    }
+
+    fn verify_tls12_signature(
+        &self,
+        message: &[u8],
+        cert: &CertificateDer<'_>,
+        dss: &DigitallySignedStruct,
+    ) -> Result<HandshakeSignatureValid, rustls::Error> {
+        self.note(self.inner.verify_tls12_signature(message, cert, dss))
+    }
+
+    fn verify_tls13_signature(
+        &self,
+        message: &[u8],
+        cert: &CertificateDer<'_>,
+        dss: &DigitallySignedStruct,
+    ) -> Result<HandshakeSignatureValid, rustls::Error> {
+        self.note(self.inner.verify_tls13_signature(message, cert, dss))
+    }
+
+    fn supported_verify_schemes(&self) -> Vec<SignatureScheme> {
+        self.inner.supported_verify_schemes()
+    }
+}
+
+/// The TLS configuration of one QUIC connection to the relay named
+/// `host`: the same check as over TCP ([`client_config_for`]), TLS 1.3,
+/// the ALPN `alpn`, sessions resumed but no early data (NETWORK 3); and
+/// where the check's refusal is kept.
+pub fn quic_client_config(host: &str, alpn: &[u8]) -> io::Result<(ClientConfig, Refusal)> {
+    let host = host.strip_prefix('[').and_then(|h| h.strip_suffix(']')).unwrap_or(host);
+    let (verifier, _, sessions) = held_for(host)?;
+    let refused = Refusal::default();
+    let mut config = ClientConfig::builder_with_provider(provider())
+        .with_protocol_versions(&[&rustls::version::TLS13])
+        .map_err(io::Error::other)?
+        .dangerous()
+        .with_custom_certificate_verifier(Arc::new(Recording { inner: verifier, refused: refused.clone() }))
+        .with_no_client_auth();
+    config.alpn_protocols = vec![alpn.to_vec()];
+    config.resumption = rustls::client::Resumption::store(sessions);
+    config.enable_early_data = false;
+    Ok((config, refused))
+}
+
+/// Forgets the TLS sessions that connections could resume, over QUIC and
+/// over TCP (for measuring a first connection).
+pub fn forget_sessions() {
+    if let Some(h) = HELD.lock().unwrap().as_mut() {
+        h.quic_sessions = Arc::new(rustls::client::ClientSessionMemoryCache::new(256));
+        h.configs.clear();
+    }
 }
 
 /// The client configuration for a relay without settings of its own.
@@ -393,7 +499,13 @@ fn client_failure(e: io::Error, first: Option<u8>) -> io::Error {
         return io::Error::new(e.kind(), "the relay closed the connection at the TLS handshake: it may not speak TLS (try ws://)");
     }
     let Some(r) = rustls_error(&e) else { return e };
-    let words = match r {
+    io::Error::new(InvalidData, failure_words(r))
+}
+
+/// A TLS failure in words (README "Relays over TLS"), over TCP and over
+/// QUIC.
+pub fn failure_words(r: &rustls::Error) -> String {
+    match r {
         rustls::Error::InvalidCertificate(c) => match c {
             CertificateError::NotValidForName | CertificateError::NotValidForNameContext { .. } => {
                 "the relay's certificate is for another name".to_string()
@@ -413,8 +525,7 @@ fn client_failure(e: io::Error, first: Option<u8>) -> io::Error {
         rustls::Error::AlertReceived(a) => format!("the relay refused the TLS handshake ({a:?})"),
         rustls::Error::PeerIncompatible(p) => format!("the relay's TLS is not compatible ({p:?})"),
         other => format!("TLS handshake failed: {other}"),
-    };
-    io::Error::new(InvalidData, words)
+    }
 }
 
 /// Opens TLS over `tcp` to the relay named `host` (a name or an IP

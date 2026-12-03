@@ -47,6 +47,7 @@ pub mod site_render;
 pub mod node;
 pub mod profile;
 pub mod protocol;
+pub mod quic;
 pub mod records;
 pub mod relay;
 pub mod search;

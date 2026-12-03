@@ -4,9 +4,11 @@
 //! ca.pem signed localhost.pem; untrusted.pem is self-signed), trusted
 //! through the user's settings only: the authorities folder, one host's
 //! authority, a pinned key or authority. What this process trusts is one
-//! setting, so every case runs in turn in one test.
+//! setting, so every case runs in turn in one test. Every case is checked
+//! over both transports (NETWORK 3, "Transports"): the WebSocket over TLS
+//! and QUIC give the same answer, in the same words.
 
-use std::net::TcpListener;
+use std::net::{TcpListener, UdpSocket};
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use std::time::Duration;
@@ -19,19 +21,38 @@ fn certs() -> PathBuf {
     PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../terse-testkit/tls")
 }
 
-/// A relay serving wss:// with a test certificate, at 127.0.0.1.
+/// A relay serving wss:// with a test certificate, at 127.0.0.1, over
+/// TCP and QUIC.
 fn start(dir: &Path, cert: &str) -> String {
     let relay = Arc::new(Relay::with_policy(BlobStore::open(dir, None).unwrap(), Policy::unlimited(DEFAULT_FEED_CAP)).unwrap());
     let config = tls::server_config(&certs().join(format!("{cert}.pem")), &certs().join(format!("{cert}.key"))).unwrap();
     relay.set_tls(Some(config));
-    let listener = TcpListener::bind("127.0.0.1:0").unwrap();
+    let (listener, udp) = loop {
+        let l = TcpListener::bind("127.0.0.1:0").unwrap();
+        if let Ok(u) = UdpSocket::bind(l.local_addr().unwrap()) {
+            break (l, u);
+        }
+    };
     let url = format!("wss://{}", listener.local_addr().unwrap());
+    let served = relay.clone();
+    std::thread::spawn(move || terse_relay::serve_quic(udp, served));
     std::thread::spawn(move || terse_relay::serve(listener, relay));
     url
 }
 
+/// Connects over the WebSocket over TLS and over QUIC: the same outcome,
+/// in the same words.
 fn connect(url: &str) -> Result<(), String> {
-    WsTransport::connect(url, Duration::from_secs(5)).map(drop).map_err(|e| e.to_string())
+    let ws = WsTransport::connect(url, Duration::from_secs(5)).map(drop).map_err(|e| e.to_string());
+    let (end, addrs) = terse_net::relay::resolve(url, false).unwrap();
+    let never = std::sync::atomic::AtomicBool::new(false);
+    let quic = terse_net::quic::connect(&end.host, &addrs, Duration::from_secs(5), &never).map(drop);
+    match (&ws, quic) {
+        (Ok(()), Ok(())) => {}
+        (Err(w), Err(terse_net::quic::Failure::Failed(q))) => assert!(w.ends_with(&q.to_string()), "{url}: over TCP: {w}; over QUIC: {q}"),
+        (w, q) => panic!("{url}: over TCP: {w:?}; over QUIC: {q:?}"),
+    }
+    ws
 }
 
 fn pin(cert: &str, key: bool) -> String {

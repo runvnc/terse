@@ -1367,7 +1367,7 @@ shown). Each message is a comment line saying what it is, then a line
 relay to the client, `p>` from a relay to another relay (on a connection
 of its own). Each message is one binary WebSocket message, or over
 QUIC one message on the connection's stream after its length (NETWORK.md
-section 3, "Transports"): the same bytes either way. The entries are
+section 3, Transports): the same bytes either way. The entries are
 those of entries.txt. A relay that answers the client messages in this
 order must send exactly the `r>` messages (the test suite checks this
 against the Terse relay, over both transports).

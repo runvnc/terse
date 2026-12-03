@@ -238,6 +238,10 @@ fn tls_options_and_reload() {
     assert!(url.starts_with("wss://127.0.0.1:"), "{url}");
     let e = connect_error(&url);
     assert!(e.contains("not trusted"), "{e}");
+    // Over QUIC first, refused for the certificate, with no fallback.
+    let e = terse_net::relay::connect_link(&url, DEFAULT_TIMEOUT, false).err().expect("an untrusted certificate");
+    assert!(e.to_string().contains("not trusted"), "{e}");
+    assert_eq!(terse_net::quic::unavailable(url.trim_start_matches("wss://")), None);
     std::fs::copy(certs().join("localhost.pem"), &cert).unwrap();
     std::fs::copy(certs().join("localhost.key"), &key).unwrap();
     // SAFETY: a plain kill(2) on our own child.
@@ -245,6 +249,13 @@ fn tls_options_and_reload() {
     let deadline = Instant::now() + Duration::from_secs(60);
     while WsTransport::connect(&url, DEFAULT_TIMEOUT).is_err() {
         assert!(Instant::now() < deadline, "the renewed certificate was not taken");
+        std::thread::sleep(Duration::from_millis(50));
+    }
+    // QUIC on the same port (NETWORK 3, "Transports") takes it too.
+    let (end, addrs) = terse_net::relay::resolve(&url, false).unwrap();
+    let never = std::sync::atomic::AtomicBool::new(false);
+    while let Err(e) = terse_net::quic::connect(&end.host, &addrs, DEFAULT_TIMEOUT, &never) {
+        assert!(Instant::now() < deadline, "QUIC did not take the renewed certificate: {e:?}");
         std::thread::sleep(Duration::from_millis(50));
     }
     unsafe { libc::kill(child.id() as libc::pid_t, libc::SIGTERM) };
