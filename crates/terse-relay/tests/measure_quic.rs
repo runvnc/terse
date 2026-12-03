@@ -2,6 +2,10 @@
 //! TLS on TCP, fresh (no TLS session to resume) and resumed, over
 //! loopback and through a proxy that delays every packet (UDP) and every
 //! chunk (TCP) by half a round trip, so that round trips can be counted.
+//! The proxy takes the TCP handshake itself, undelayed, so over TCP the
+//! count leaves out that round trip: add 1 for a real network (TCP 1,
+//! TLS 1, the WebSocket's upgrade 1, the get 1; QUIC: its handshake 1,
+//! the get 1, resumed or not, since no early data is sent).
 //! A measurement, not a check: run it with
 //!
 //!     scripts/cargo test -p terse-relay --test measure_quic -- --ignored --nocapture
@@ -191,6 +195,6 @@ fn measure_connect_and_first_blob() {
     link.send(protocol::encode_get(1, &id)).unwrap();
     while link.try_recv().unwrap().is_none() {}
     let again = t.elapsed();
-    table.push_str(&format!("20 ms RTT, UDP dropped: first {:.1} ms (connected after {:.1} ms: {how}), remembered {:.1} ms = {:.1} RTT\\n", with_get.as_secs_f64() * 1e3, first.as_secs_f64() * 1e3, again.as_secs_f64() * 1e3, again.as_secs_f64() / 0.02));
+    table.push_str(&format!("20 ms RTT, UDP dropped: first {:.1} ms (connected after {:.1} ms: {how}), remembered {:.1} ms = {:.1} RTT\n", with_get.as_secs_f64() * 1e3, first.as_secs_f64() * 1e3, again.as_secs_f64() * 1e3, again.as_secs_f64() / 0.02));
     eprintln!("{table}");
 }
