@@ -41,7 +41,9 @@
  * three launchers) that pop up lists: reading, all programs (and the
  * programs of the feeds the user follows, and states Tersenet saved), and
  * the session. A press on the backdrop with the second button opens the
- * workspace menu.
+ * workspace menu. What the pointer is over is lit (see Hover): a
+ * launcher raised, a button lit, an item in the selection colour; after
+ * a short while on a launcher its name shows under it.
  *
  * Keyboard. Keys go to the window with the focus. The host's home key
  * gives them to the desktop (no window is active): then Tab and Alt+Tab
@@ -737,6 +739,35 @@ static rect ws_rect(uint8_t i)
 static rect clock_r = { 6, 418, 44, 56 }, date_r = { 52, 418, 44, 56 }, panel_r = { 0, 410, 640, 70 };
 
 static uint8_t pressed_launcher = 0xFF;
+
+/* Hover. The control under the pointer (with no button held) is lit in
+ * the CDE manner: a launcher, the clock or the date raised, a drawer's
+ * tab, a workspace button or a title bar button lit, a desktop icon
+ * outlined, a menu's or a drawer's item and a shell window's grid item
+ * in the selection colour. Only the shell's own areas get the pointer
+ * (SPEC §machines.input): over a program's picture nothing comes, so
+ * what was lit stays lit until the pointer comes back to the shell, or
+ * a press on the picture (a machine pressed event) puts it out.
+ *
+ * The highlights are the last part of the 3D list (after hl_len): a
+ * change of hover draws only that part and writes only the text cells of
+ * the item it left and the item it came to (draw_hover). After a short
+ * hover on a launcher, its name shows under it (the tip; not after a
+ * press on it, until the pointer has been on another control). */
+enum { HV_NONE, HV_LAUNCHER, HV_TAB, HV_WS, HV_CLOCK, HV_DATE, HV_ICON, HV_TBB, HV_GRID };
+static uint8_t hv, hv_a, hv_b;          /* the kind, its handle or index, a button or an item */
+static uint8_t hover_dirty;             /* the highlights to draw again (draw_hover) */
+static uint8_t ptr_away = 1;            /* no pointer seen yet, or it went to a picture */
+static uint32_t hv_since;               /* the frame the hover began */
+static uint8_t tip = 0xFF, tip_drawn = 0xFF; /* the launcher whose name shows; its text written */
+static uint32_t tip_key; static uint8_t tip_held; /* no name after a press, until another control */
+#define TIP_DELAY 36                    /* frames */
+static uint16_t hl_len;                 /* the 3D list before the highlights */
+static v3n hl_n;
+static int16_t win_zb[NWIN + 1];        /* each window's depth when last drawn */
+/* What the text cells show lit: a popup's item, a hovered grid item, the
+ * selected item of the shell window with the keyboard. */
+static uint8_t d_pop = 0xFF, d_gh, d_gi, d_fh, d_fi;
 
 /* --- Icons --------------------------------------------------------------
  * Coloured pictures in the spirit of the 1990s CDE icons: filled shapes
@@ -1825,6 +1856,7 @@ static void draw_window(uint8_t h, uint8_t level)
     const uint8_t *c = active ? p->act : p->bg;
     rect f = frame_of(h);
     int16_t zb = level_z(level), zf = zb - 10, zt = zb - 16, zc = zb - 18, zl = zb - 20;
+    win_zb[h] = zb;
     box(f, zb, zf, BEV, c, 0);
     /* The title bar, between its buttons. */
     rect tb = { f.x + BRD + BTN + 2, f.y + BRD, f.w - 2 * BRD - (BTN + 1) * 4 - 2, TB };
@@ -2226,16 +2258,13 @@ static void draw_popup(void)
         }
         return;
     }
-    if (pop_sel < pop_n && item_act[pop_sel] != A_NONE) {
-        rect s = { popup_r.x + 6, pop_row_of(pop_sel) * 16, popup_r.w - 12, 16 };
-        box(s, zb - 24, zb - 30, 1, p->act, 0);
-    }
-    /* The items' pictures, last in the list: while the list's caps
-     * leave room for one (many windows open take most of it). */
+    /* The selected item: a highlight (draw_hl). The items' pictures,
+     * last but for the highlights: while the list's caps leave room for
+     * one and for the highlights (many windows open take most of it). */
     if (pop == POP_DRAWER) {
         dblock *b = &dblk[pop_for];
         uint8_t same = b->n == pop_n && b->built == pop_n && !b->bad && b->sig == items_sig(pop_n);
-        if (same && nk.f + b->cnt.f <= 250 && (uint32_t)(nk.f + b->cnt.f) * (nk.s + b->cnt.s) <= 120000) {
+        if (same && nk.f + b->cnt.f <= 240 && (uint32_t)(nk.f + b->cnt.f) * (nk.s + b->cnt.s) <= 112000) {
             int16_t o[3];
             p3s(o, popup_r.x * 16, pop_row0 * 256, DRAWER_ICON_Z);
             v3_copy(dblk_buf + b->base / 4, b->len, o[0], o[1], b->cnt);
@@ -2243,7 +2272,7 @@ static void draw_popup(void)
             if (!same)
                 b->n = 0xFF; /* made again in idle frames */
             for (uint8_t i = 0; i < pop_n; i++) {
-                if (nk.f + 3 > 250 || (uint32_t)(nk.f + 3) * (nk.s + 9) > 120000 || v3_limit - v3_ptr < 400)
+                if (nk.f + 3 > 240 || (uint32_t)(nk.f + 3) * (nk.s + 9) > 112000 || v3_limit - v3_ptr < 600)
                     break;
                 if (item_act[i] == A_PROG && picon_len[item_arg[i]])
                     draw_path_icon(picon_pool + picon_off[item_arg[i]], picon_len[item_arg[i]], popup_r.x + 10, pop_row_of(i) * 16 + 1, 14, DRAWER_ICON_Z);
@@ -2265,6 +2294,18 @@ static void draw_popup(void)
                 edges((rect){ r.x - 1, r.y - 1, r.w + 2, r.h + 2 }, zb - 32, 0, p->bg, 1);
             }
     }
+}
+
+/* Item i's text in a menu or drawer. */
+static void popup_item_text(uint8_t i)
+{
+    int16_t c0 = pop_x / 8 + 2, c1 = c0 + pop_cols;
+    uint8_t fg = i == pop_sel && item_act[i] != A_NONE ? C_ACTIVE_INK : item_act[i] == A_NONE && pop_for != 0xFF ? C_DIM : C_INK;
+    uint8_t col = pop == POP_DRAWER ? c0 + 2 : c0; /* after the item's picture */
+    /* The current palette and backdrop are marked. */
+    if ((item_act[i] == A_PALETTE && item_arg[i] == pal) || (item_act[i] == A_BACKDROP && item_arg[i] == backdrop))
+        cells[pop_row_of(i) * SCOLS + c0 - 1] = cell(full_text ? 0x2713 : '*', fg);
+    text_at(col, pop_row_of(i), c1, item_text[i], item_len[i], fg);
 }
 
 static void popup_text(void)
@@ -2289,14 +2330,8 @@ static void popup_text(void)
         }
         return;
     }
-    for (uint8_t i = 0; i < pop_n; i++) {
-        uint8_t fg = i == pop_sel && item_act[i] != A_NONE ? C_ACTIVE_INK : item_act[i] == A_NONE && pop_for != 0xFF ? C_DIM : C_INK;
-        uint8_t col = pop == POP_DRAWER ? c0 + 2 : c0; /* after the item's picture */
-        /* The current palette and backdrop are marked. */
-        if ((item_act[i] == A_PALETTE && item_arg[i] == pal) || (item_act[i] == A_BACKDROP && item_arg[i] == backdrop))
-            cells[pop_row_of(i) * SCOLS + c0 - 1] = cell(full_text ? 0x2713 : '*', fg);
-        text_at(col, pop_row_of(i), c1, item_text[i], item_len[i], fg);
-    }
+    for (uint8_t i = 0; i < pop_n; i++)
+        popup_item_text(i);
 }
 
 /* --- Drawing it all ------------------------------------------------------ */
@@ -2393,9 +2428,13 @@ static void top_text(uint8_t h)
 }
 
 static void apps_items(void);
+static void draw_hl(void);
+static void hl_done(void);
+static void hover_update(void);
 
 static void draw_all(void)
 {
+    hover_update();
     if (sw_open[W_APPS - W_APPS])
         apps_items();
     uint32_t key = pal | (uint32_t)pressed_launcher << 8 | (terse_time() / 60 % 60) << 24;
@@ -2411,12 +2450,14 @@ static void draw_all(void)
             if (open_here(zord[i]) && zord[i] != top)
                 level += levels_of(zord[i]);
         draw_window(top, level);
+        draw_hl();
         v3_limit++;
         v3_end();
         v3_submit_list(v3buf);
         term_cells_write(0, cells, PANEL_ROW_V * SCOLS);
         top_text(top);
         draw_dirty = only_top = 0;
+        hl_done();
         return;
     }
     only_top = 0;
@@ -2435,6 +2476,7 @@ static void draw_all(void)
         nk = part == 0 ? (v3n){ 0, 0 } : part == 1 ? launch_n : clock_n;
         draw_panel(part);
         panel_text();
+        tip_drawn = 0xFF; /* its row written blank */
         panel_len = v3_ptr - v3buf;
         panel_n = nk;
         panel_key = key;
@@ -2469,6 +2511,7 @@ static void draw_all(void)
         draw_popup();
         popup_text();
     }
+    draw_hl();
     v3_limit++;
     v3_end();
     v3_submit_list(v3buf);
@@ -2476,6 +2519,7 @@ static void draw_all(void)
     if (top)
         top_text(top);
     draw_dirty = 0;
+    hl_done();
 }
 
 /* --- Focus, raising, workspaces ----------------------------------------- */
@@ -3173,6 +3217,31 @@ static rect thumb_in(uint8_t h)
     return t;
 }
 
+/* Item i's cell in window h (its plate when selected or lit); w = 0 when
+ * it is not shown. */
+static rect grid_cell(uint8_t h, uint8_t i)
+{
+    grid *g = grid_of(h);
+    uint8_t cols = grid_cols(h), first = g->top * cols;
+    rect s = { 0, 0, 0, 0 };
+    if (i < first || i >= g->n || i >= (uint8_t)((g->top + grid_shown(h)) * cols))
+        return s;
+    uint8_t k = i - first;
+    int16_t cx = grid_x(h, cols) + k % cols * GRID_CW, cy = (grid_row0(h) + k / cols * 3) * 16;
+    s = (rect){ (int16_t)(cx + 2), cy, GRID_CW - 4, GRID_CH - 2 };
+    return s;
+}
+
+/* The ink of item i's name: lit when it is selected in the window with
+ * the keyboard or under the pointer. */
+static uint8_t grid_fg(uint8_t h, uint8_t i)
+{
+    grid *g = grid_of(h);
+    if (g->act[i] == A_NONE)
+        return C_DIM;
+    return (i == g->sel && h == focus) || (hv == HV_GRID && hv_a == h && hv_b == i) ? C_ACTIVE_INK : C_INK;
+}
+
 /* The faces of window h's content at depth z (the window's face): the
  * selected item's plate, the items' pictures, the scroll bar. */
 static void sw_draw(uint8_t h, int16_t z)
@@ -3191,12 +3260,9 @@ static void sw_draw(uint8_t h, int16_t z)
         box(bar_of(h), z, z + 4, 1, well, 1);
         box(thumb_in(h), z, z - 4, 1, p->bg, 0);
     }
-    if (g->sel >= first && g->sel < end && g->act[g->sel] != A_NONE) {
-        uint8_t k = g->sel - first;
-        int16_t cx = x0 + k % cols * GRID_CW, cy = (row0 + k / cols * 3) * 16;
-        rect s = { (int16_t)(cx + 2), cy, GRID_CW - 4, GRID_CH - 2 };
-        box(s, z, z - 6, 1, h == focus ? p->act : p->bg, 0);
-    }
+    /* The selected item (with the keyboard: a highlight, draw_hl). */
+    if (h != focus && g->sel >= first && g->sel < end && g->act[g->sel] != A_NONE)
+        box(grid_cell(h, g->sel), z, z - 6, 1, p->bg, 0);
     for (uint8_t i = first; i < end; i++) {
         if (g->act[i] == A_NONE)
             continue;
@@ -3227,8 +3293,7 @@ static void sw_text(uint8_t h)
     for (uint8_t i = first; i < end; i++) {
         uint8_t k = i - first;
         int16_t cx = x0 + k % cols * GRID_CW;
-        uint8_t fg = g->act[i] == A_NONE ? C_DIM : i == g->sel && h == focus ? C_ACTIVE_INK : C_INK;
-        text_centred(cx + 2, cx + GRID_CW - 2, row0 + k / cols * 3 + 2, g->text[i], g->len[i], fg);
+        text_centred(cx + 2, cx + GRID_CW - 2, row0 + k / cols * 3 + 2, g->text[i], g->len[i], grid_fg(h, i));
     }
 }
 
@@ -4301,8 +4366,328 @@ static uint8_t icon_at(int16_t x, int16_t y)
     return 0;
 }
 
+/* --- Hover (see the state, after the front panel) ------------------------ */
+
+static void set_hover(uint32_t k)
+{
+    if (k == ((uint32_t)hv << 16 | (uint32_t)hv_a << 8 | hv_b))
+        return;
+    hv = (uint8_t)(k >> 16);
+    hv_a = (uint8_t)(k >> 8);
+    hv_b = (uint8_t)k;
+    hv_since = terse_frame();
+    tip = 0xFF;
+    if (k && k != tip_key)
+        tip_held = 0;
+    hover_dirty = 1;
+}
+
+#define HOVER(kind, a, b) ((uint32_t)(kind) << 16 | (uint32_t)(a) << 8 | (b))
+
+/* What the pointer at (x, y) lights: HOVER(kind, a, b), or 0. */
+static uint32_t hover_at(int16_t x, int16_t y)
+{
+    if (pop || drag)
+        return 0;
+    uint8_t h = window_at(x, y);
+    if (h) {
+        for (uint8_t b = 0; b < TB_BUTTONS; b++)
+            if (in_rect(tb_button(h, b), x, y))
+                return HOVER(HV_TBB, h, b);
+        /* (The window with the keyboard: its selection follows the
+         * pointer, in pointer.) */
+        if (is_sw(h) && h != focus) {
+            uint8_t i = sw_item_at(h, x, y);
+            if (i < MAX_ITEMS && grid_of(h)->act[i] != A_NONE)
+                return HOVER(HV_GRID, h, i);
+        }
+        return 0;
+    }
+    h = icon_at(x, y);
+    if (h)
+        return HOVER(HV_ICON, h, 0);
+    if (y < PANEL_Y)
+        return 0;
+    if (in_rect(clock_r, x, y))
+        return HOVER(HV_CLOCK, 0, 0);
+    if (in_rect(date_r, x, y))
+        return HOVER(HV_DATE, 0, 0);
+    for (uint8_t i = 0; i < WORKSPACES; i++)
+        if (in_rect(ws_rect(i), x, y))
+            return HOVER(HV_WS, i, 0);
+    for (uint8_t d = 0; d < DRAWERS; d++)
+        if (in_rect(tab_rect(d), x, y))
+            return HOVER(HV_TAB, d, 0);
+    for (uint8_t i = 0; i < LAUNCHERS; i++)
+        if (in_rect(launcher_rect(i), x, y))
+            return HOVER(HV_LAUNCHER, i, 0);
+    return 0;
+}
+
+/* Before a full drawing: what is under the pointer now that things may
+ * have moved (nothing while a button is held or the pointer is away). */
+static void hover_update(void)
+{
+    set_hover(drag || buttons_was || ptr_away ? 0 : hover_at(ptr_x, ptr_y));
+}
+
+/* A launcher's tip: its name on the panel's last row, under it. */
+static int16_t tip_col(uint8_t i, uint8_t len)
+{
+    rect r = launcher_rect(i);
+    int16_t c0 = (r.x + r.w / 2) / 8 - len / 2;
+    if (c0 + len > SCOLS - 1)
+        c0 = SCOLS - 1 - len;
+    return c0 < 1 ? 1 : c0;
+}
+
+static void tip_text(uint8_t i, uint8_t on)
+{
+    uint8_t len = (uint8_t)slen(launcher_name[i]);
+    int16_t row = SROWS - 1, c0 = tip_col(i, len);
+    uint32_t *c = cells + row * SCOLS;
+    for (int16_t k = c0; k < c0 + len; k++)
+        c[k] = cell(' ', C_INK);
+    if (on)
+        str_at(c0, row, c0 + len, launcher_name[i], C_INK);
+    term_cells_write(row * SCOLS + c0, c + c0, len);
+}
+
+/* Raised in Motif's way, flat on the panel: light top and left, dark
+ * bottom and right, two units deep. */
+static void hl_raised(rect r, int16_t z)
+{
+    const palette *p = &palettes[pal];
+    v3_width(16);
+    edges(r, z, 0, p->bg, 0);
+    edges(r, z, 1, p->bg, 0);
+}
+
+/* A button lit: a lighter cap just over its own, inside its edges. */
+static void hl_lit(rect r, int16_t in, int16_t z, const uint8_t c[3])
+{
+    uint8_t l[3];
+    shade(l, c, 320);
+    plate((rect){ r.x + in, r.y + in, r.w - 2 * in, r.h - 2 * in }, z, l);
+}
+
+/* A light outline `out` units outside r. */
+static void hl_outline(rect r, int16_t out, int16_t z)
+{
+    v3_colour(255, 255, 255, 255);
+    v3_width(24);
+    int16_t x0 = r.x - out, y0 = r.y - out, x1 = r.x + r.w + out, y1 = r.y + r.h + out;
+    line3(x0, y0, x1, y0, z);
+    line3(x1, y0, x1, y1, z);
+    line3(x1, y1, x0, y1, z);
+    line3(x0, y1, x0, y0, z);
+}
+
+/* The highlights, the last part of the 3D list: the item chosen in a
+ * menu or drawer, the item selected in the shell window with the
+ * keyboard, what the pointer is over, the tip. */
+static void draw_hl(void)
+{
+    const palette *p = &palettes[pal];
+    hl_len = v3_ptr - v3buf;
+    hl_n = nk;
+    if (nk.f > 244 || v3_limit - v3_ptr < 600)
+        return; /* no room left in the list's caps */
+    if (pop && !pop_is_dialog(pop) && pop_sel < pop_n && item_act[pop_sel] != A_NONE) {
+        rect s = { popup_r.x + 6, pop_row_of(pop_sel) * 16, popup_r.w - 12, 16 };
+        box(s, POPUP_Z - 24, POPUP_Z - 30, 1, p->act, 0);
+    }
+    if (is_sw(focus) && open_here(focus)) {
+        grid *g = grid_of(focus);
+        rect s = grid_cell(focus, g->sel);
+        if (s.w && g->act[g->sel] != A_NONE)
+            box(s, win_zb[focus] - 10, win_zb[focus] - 16, 1, p->act, 0);
+    }
+    switch (hv) {
+    case HV_LAUNCHER:
+        if (hv_a != pressed_launcher)
+            hl_raised(launcher_rect(hv_a), -7);
+        break;
+    case HV_CLOCK:
+        hl_raised(clock_r, -7);
+        break;
+    case HV_DATE:
+        hl_raised(date_r, -7);
+        break;
+    case HV_TAB: {
+        rect r = tab_rect(hv_a);
+        hl_lit(r, 2, -13, p->bg);
+        v3_colour(30, 34, 44, 255);
+        v3_width(20);
+        line3(r.x + 12, r.y + 7, r.x + 18, r.y + 3, -15);
+        line3(r.x + 18, r.y + 3, r.x + 24, r.y + 7, -15);
+        break;
+    }
+    case HV_WS:
+        if (hv_a == cur_ws)
+            hl_lit(ws_rect(hv_a), 3, -10, p->act);
+        else
+            hl_lit(ws_rect(hv_a), 3, -16, p->bg);
+        break;
+    case HV_ICON:
+        if (icon_here(hv_a))
+            hl_outline(icon_of(hv_a), 2, -6);
+        break;
+    case HV_TBB:
+        if (open_here(hv_a))
+            hl_lit(tb_button(hv_a, hv_b), 2, win_zb[hv_a] - 17, hv_a == focus ? p->act : p->bg);
+        break;
+    case HV_GRID:
+        if (open_here(hv_a)) {
+            rect s = grid_cell(hv_a, hv_b);
+            if (s.w)
+                box(s, win_zb[hv_a] - 10, win_zb[hv_a] - 16, 1, p->act, 0);
+        }
+        break;
+    }
+    if (tip != 0xFF) {
+        uint8_t len = (uint8_t)slen(launcher_name[tip]);
+        int16_t row = SROWS - 1, c0 = tip_col(tip, len);
+        rect r = { (int16_t)(c0 * 8 - 4), (int16_t)(row * 16 + 1), (int16_t)(len * 8 + 8), 14 };
+        plate(r, -40, K_PAPER);
+        colour3(K_INK);
+        v3_width(16);
+        line3(r.x - 1, r.y - 1, r.x + r.w + 1, r.y - 1, -40);
+        line3(r.x + r.w + 1, r.y - 1, r.x + r.w + 1, r.y + r.h + 1, -40);
+        line3(r.x + r.w + 1, r.y + r.h + 1, r.x - 1, r.y + r.h + 1, -40);
+        line3(r.x - 1, r.y + r.h + 1, r.x - 1, r.y - 1, -40);
+    }
+}
+
+/* The selected item of the shell window with the keyboard, if shown. */
+static void focus_sel(uint8_t *h, uint8_t *i)
+{
+    *h = *i = 0;
+    if (is_sw(focus) && open_here(focus) && grid_of(focus)->sel < grid_of(focus)->n) {
+        *h = focus;
+        *i = grid_of(focus)->sel;
+    }
+}
+
+/* After the highlights are drawn and the text written: what it shows. */
+static void hl_done(void)
+{
+    d_pop = pop ? pop_sel : 0xFF;
+    d_gh = hv == HV_GRID ? hv_a : 0;
+    d_gi = hv == HV_GRID ? hv_b : 0;
+    focus_sel(&d_fh, &d_fi);
+    if (tip != tip_drawn) {
+        if (tip_drawn != 0xFF)
+            tip_text(tip_drawn, 0);
+        if (tip != 0xFF)
+            tip_text(tip, 1);
+        tip_drawn = tip;
+    }
+    hover_dirty = 0;
+}
+
+/* Item i of window h: its name written again, if it can be alone (`go`),
+ * or whether it can (!go): the top window's text is apart, in top_cells;
+ * another's is in cells, where it can be written unless a window above
+ * it (or a popup) covers the cells. Returns 0 if it cannot. */
+static uint8_t grid_item_write(uint8_t h, uint8_t i, uint8_t go)
+{
+    if (!h)
+        return 1;
+    rect s = grid_cell(h, i);
+    if (!s.w)
+        return 1;
+    int16_t x0 = s.x, x1 = s.x + s.w, row = s.y / 16 + 2;
+    int16_t c0 = (x0 + 7) / 8, c1 = x1 / 8;
+    if (c0 < 0)
+        c0 = 0;
+    if (c1 > SCOLS)
+        c1 = SCOLS;
+    if (c1 <= c0 || row < 0 || row >= PANEL_ROW_V)
+        return 1;
+    uint8_t top = pop ? 0 : top_here();
+    uint32_t *buf = h == top ? top_cells : cells;
+    if (!go) {
+        if (h == top)
+            return 1;
+        uint8_t k = 0;
+        while (k < zn && zord[k] != h)
+            k++;
+        for (k++; k <= zn; k++) {
+            rect o = k < zn ? frame_of(zord[k]) : popup_r;
+            if (k < zn ? !open_here(zord[k]) : !pop)
+                continue;
+            if (row >= o.y / 16 && row < (o.y + o.h + 15) / 16 && c0 < (o.x + o.w + 7) / 8 && c1 > o.x / 8)
+                return 0;
+        }
+        return 1;
+    }
+    uint32_t *c = buf + row * SCOLS;
+    for (int16_t k = c0; k < c1; k++)
+        c[k] = cell(' ', C_INK);
+    tgt = buf;
+    text_centred(x0, x1, row, grid_of(h)->text[i], grid_of(h)->len[i], grid_fg(h, i));
+    tgt = cells;
+    term_cells_write(row * SCOLS + c0, c + c0, c1 - c0);
+    return 1;
+}
+
+/* Item i of the open menu or drawer: its text written again. */
+static void pop_item_write(uint8_t i)
+{
+    if (i >= pop_n)
+        return;
+    int16_t row = pop_row_of(i), c0 = pop_x / 8 + 1, c1 = pop_x / 8 + 2 + pop_cols;
+    if (c1 > SCOLS)
+        c1 = SCOLS;
+    uint32_t *c = cells + row * SCOLS;
+    for (int16_t k = c0; k < c1; k++)
+        c[k] = cell(' ', C_INK);
+    popup_item_text(i);
+    term_cells_write(row * SCOLS + c0, c + c0, c1 - c0);
+}
+
+/* A change of the highlights alone: the 3D list from hl_len on and the
+ * text of the items that were lit and are lit now. A shell window's item
+ * whose name another window covers draws everything. */
+static void draw_hover(void)
+{
+    uint8_t gh = hv == HV_GRID ? hv_a : 0, gi = hv == HV_GRID ? hv_b : 0, fh, fi;
+    focus_sel(&fh, &fi);
+    uint8_t g_ch = gh != d_gh || gi != d_gi, f_ch = fh != d_fh || fi != d_fi;
+    if ((g_ch && !(grid_item_write(d_gh, d_gi, 0) && grid_item_write(gh, gi, 0)))
+        || (f_ch && !(grid_item_write(d_fh, d_fi, 0) && grid_item_write(fh, fi, 0)))) {
+        draw_all();
+        return;
+    }
+    v3_begin(v3buf, sizeof v3buf - 1);
+    v3_ptr = v3buf + hl_len;
+    nk = hl_n;
+    draw_hl();
+    v3_limit++;
+    v3_end();
+    v3_submit_list(v3buf);
+    uint8_t ps = pop ? pop_sel : 0xFF;
+    if (pop && !pop_is_dialog(pop) && ps != d_pop) {
+        pop_item_write(d_pop);
+        pop_item_write(ps);
+    }
+    if (g_ch) {
+        grid_item_write(d_gh, d_gi, 1);
+        grid_item_write(gh, gi, 1);
+    }
+    if (f_ch) {
+        grid_item_write(d_fh, d_fi, 1);
+        grid_item_write(fh, fi, 1);
+    }
+    hl_done();
+}
+
 static void press(int16_t x, int16_t y, uint8_t b)
 {
+    tip_key = hover_at(x, y);
+    tip_held = 1;
+    set_hover(0);
     if (pop) {
         if (in_rect(popup_r, x, y)) {
             rect tb = { popup_r.x + 4, pop_row0 * 16 - 2, popup_r.w - 8, 20 };
@@ -4597,6 +4982,7 @@ static void pointer(int16_t x, int16_t y, uint8_t b)
     buttons_was = b;
     ptr_x = x;
     ptr_y = y;
+    ptr_away = 0;
     if (pressed) {
         press(x, y, b);
         return;
@@ -4612,7 +4998,10 @@ static void pointer(int16_t x, int16_t y, uint8_t b)
         uint8_t i = popup_item_at(x, y);
         if (i < MAX_ITEMS && item_act[i] != A_NONE && i != pop_sel) {
             pop_sel = i;
-            draw_dirty = 1;
+            if (pop_is_dialog(pop))
+                draw_dirty = 1;
+            else
+                hover_dirty = 1; /* a highlight */
         }
     }
     /* Over the shell window with the keyboard: so is its item. */
@@ -4621,9 +5010,11 @@ static void pointer(int16_t x, int16_t y, uint8_t b)
         grid *g = grid_of(focus);
         if (i < MAX_ITEMS && g->act[i] != A_NONE && i != g->sel) {
             g->sel = i;
-            draw_dirty = 1;
+            hover_dirty = 1;
         }
     }
+    if (!b)
+        set_hover(hover_at(x, y));
 }
 
 /* --- Keys (the desktop has the keyboard) --------------------------------- */
@@ -4743,6 +5134,9 @@ static void handle(void)
     }
     case EV_MACHINE_PRESSED: {
         uint8_t h = ev.a;
+        /* The pointer is over a picture: nothing of the shell's is under it. */
+        ptr_away = 1;
+        set_hover(0);
         if (pop && pop != POP_ASK && pop != POP_OFFER)
             close_popup();
         if (pop)
@@ -5017,8 +5411,15 @@ int main(void)
             place_all();
         if (back_dirty)
             draw_backdrop();
+        /* A launcher hovered a while: its name. */
+        if (hv == HV_LAUNCHER && tip == 0xFF && !tip_held && hv_a != pressed_launcher && !pop && terse_frame() - hv_since >= TIP_DELAY) {
+            tip = hv_a;
+            hover_dirty = 1;
+        }
         if (draw_dirty)
             draw_all();
+        else if (hover_dirty)
+            draw_hover();
         else if (!pop)
             idle_icons();
         terse_wait_frame();

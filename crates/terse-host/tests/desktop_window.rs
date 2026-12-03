@@ -11,7 +11,10 @@
 //! compose time: they are checked by hand with a release build (README,
 //! The shell), as for Low Bell. Then the desktop's own windows,
 //! Applications and Shared Files, beside a program's: resized, minimised,
-//! maximised, Alt+Tab, Alt+F4, at 1024 × 768 and 1600 × 1200.
+//! maximised, Alt+Tab, Alt+F4, at 1024 × 768 and 1600 × 1200. And hover:
+//! the pointer over launchers (and a launcher's name after a while), a
+//! drawer's tab, a drawer's item, an Applications item and a title bar
+//! button, each lit and still while the pointer stays.
 //! `TERSE_DESKTOP_SHOTS=<dir>` keeps the pictures.
 
 #![cfg(target_os = "linux")]
@@ -173,6 +176,75 @@ quit
 ";
 
 const SHELL_SHOTS: [&str; 7] = ["1-beside", "2-resizing", "3-resized", "4-icon", "5-maximised", "6-alt-tab", "7-closed"];
+
+/// Hover: the pointer over the Reader launcher (raised), still there a
+/// while (its name under it), over the programs drawer's tab (lit), over
+/// an item of that drawer (the selection colour), over an Applications
+/// item with the keyboard given to the desktop (the selection colour) and
+/// over Applications' close button (lit). Each picture is still while the
+/// pointer stays, and hovering stays well within the shell's budget.
+const HOVER: &str = "\
+time 1800000000
+settle max 300
+pointer 214 448 0
+wait 4
+shot 1-launcher.png
+wait 60
+settle max 300
+expect idle 60
+shot 2-name.png
+pointer 518 416 0
+settle max 300
+expect idle 60
+shot 3-tab.png
+click 518 416
+settle max 300
+budget
+pointer 540 344 0
+settle max 300
+expect idle 60
+expect budget 20
+shot 4-drawer-item.png
+press escape
+settle max 300
+click 518 448
+settle max 300
+click 600 300
+settle max 300
+budget
+pointer 240 80 0
+settle max 300
+expect idle 60
+expect budget 20
+shot 5-apps-item.png
+budget
+pointer 487 40 0
+settle max 300
+expect idle 60
+expect budget 20
+shot 6-close-button.png
+quit
+";
+
+const HOVER_SHOTS: [&str; 6] = ["1-launcher", "2-name", "3-tab", "4-drawer-item", "5-apps-item", "6-close-button"];
+
+#[test]
+fn desktop_hover_software() {
+    let _one = ONE_AT_A_TIME.lock().unwrap_or_else(|e| e.into_inner());
+    if !have_weston() {
+        return;
+    }
+    run_script(HOVER, "hover-", &HOVER_SHOTS, "software", "1900x1000");
+}
+
+#[test]
+fn desktop_hover_gpu() {
+    let _one = ONE_AT_A_TIME.lock().unwrap_or_else(|e| e.into_inner());
+    if !have_weston() {
+        return;
+    }
+    run_script(HOVER, "hover-", &HOVER_SHOTS, "gpu", "1280x960");
+}
 
 fn run(renderer: &str, size: &str) {
     run_script(SCRIPT, "", &["1-empty", "2-three", "3-moved", "4-icon", "5-drawer", "6-style", "7-alt-tab", "8-two"], renderer, size);

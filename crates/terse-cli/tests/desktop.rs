@@ -332,7 +332,8 @@ fn budget_per_frame() {
     for i in 1..60 {
         drag += &format!("{} pointer {} {} 1\n", 100 + i, 120 + i, 20 + (i % 30));
     }
-    let script = three() + "100 pointer 120 20 1\n" + &drag + "160 pointer 180 50 0\n"
+    // (The pointer off the launcher it last pressed: no name shows while idle.)
+    let script = three() + "70 pointer 10 300 0\n100 pointer 120 20 1\n" + &drag + "160 pointer 180 50 0\n"
         + &format!("200 click {} {}\n220 click {} {}\n240 click {} {}\n260 press escape\n280 click {} {}\n300 press escape\n", WS_TWO.0, WS_TWO.1, WS_ONE.0, WS_ONE.1, PROG_TAB.0, PROG_TAB.1, STYLE.0, STYLE.1);
     let mut d = Desk::new(&script, None);
     d.run(320);
@@ -477,4 +478,207 @@ fn session_keeps_the_desktops_windows() {
     assert_eq!(d.system.focus(), 0, "Shared Files has the keyboard");
     assert!(d.line(4).contains("Shared: diagrams/"), "{}", d.text());
     assert!(d.text().contains("sample.path"), "{}", d.text());
+}
+
+/* --- Hover ----------------------------------------------------------------- */
+
+/// Terminal colours the desktop sets (desktop.c C_INK, C_ACTIVE_INK).
+const INK: u8 = 17;
+const ACTIVE_INK: u8 = 20;
+
+impl Desk {
+    /// The desktop's 3D list, as commands.
+    fn list(&self) -> Vec<terse_core::vector3::Command> {
+        terse_core::vector3::decode(self.system.shell().vector3().unwrap().list()).collect()
+    }
+
+    fn generation(&self) -> u64 {
+        self.system.shell().vector3().unwrap().generation()
+    }
+
+    /// The ink of the cell at `col` on `row`.
+    fn ink(&self, col: usize, row: usize) -> u8 {
+        self.system.shell().terminal().unwrap().cell(col, row).fg
+    }
+
+    /// The column where `word` starts on `row`.
+    fn col_of(&self, row: usize, word: &str) -> usize {
+        let line = self.line(row);
+        let at = line.find(word).unwrap_or_else(|| panic!("{word:?} not on row {row}: {}", self.text()));
+        line[..at].chars().count()
+    }
+
+    /// The ink of `word` on `row`.
+    fn ink_of(&self, row: usize, word: &str) -> u8 {
+        self.ink(self.col_of(row, word), row)
+    }
+
+    /// The most a frame from `a` to `b` cost.
+    fn worst(&self, a: usize, b: usize) -> u64 {
+        *self.units[a..b].iter().max().unwrap()
+    }
+}
+
+/// What `list` draws after what it shares with `base` at the start, on
+/// the glass: the bounding box (x0, y0, x1, y1) of its points, or None.
+fn tail_box(base: &[terse_core::vector3::Command], list: &[terse_core::vector3::Command]) -> Option<(f64, f64, f64, f64)> {
+    use terse_core::vector3::{Command, to_glass};
+    let same = base.iter().zip(list).take_while(|(a, b)| a == b).count();
+    let mut b: Option<(f64, f64, f64, f64)> = None;
+    let mut add = |p: &[i16; 3]| {
+        let (x, y) = to_glass([p[0] as f64 / 16.0, p[1] as f64 / 16.0, p[2] as f64 / 16.0], (320.0, 240.0));
+        b = Some(b.map_or((x, y, x, y), |(x0, y0, x1, y1)| (x0.min(x), y0.min(y), x1.max(x), y1.max(y))));
+    };
+    for c in &list[same..] {
+        match c {
+            Command::Move(p) | Command::Line(p) => add(p),
+            Command::Face(n, ps) => ps[..*n as usize].iter().for_each(&mut add),
+            _ => {}
+        }
+    }
+    b
+}
+
+/// Box `b` lies in the rectangle (x, y, w, h), give or take `slack`.
+fn within(b: Option<(f64, f64, f64, f64)>, r: (f64, f64, f64, f64), slack: f64) -> bool {
+    b.is_some_and(|(x0, y0, x1, y1)| x0 >= r.0 - slack && y0 >= r.1 - slack && x1 <= r.0 + r.2 + slack && y1 <= r.1 + r.3 + slack)
+}
+
+/// Pointer moves over the front panel light what is under the pointer (a
+/// launcher, a workspace button, a drawer's tab, the clock): the last
+/// part of the 3D list, the rest of it kept as it was; the one left is put
+/// out. A while on a launcher shows its name under it. A move to the
+/// backdrop leaves the list as it was, nothing lit, no name. Each change
+/// costs a small part of what dragging a window does (budget_per_frame),
+/// and with the pointer still nothing is drawn.
+#[test]
+fn hover_on_the_front_panel() {
+    let script = "20 pointer 214 448 0\n30 pointer 426 448 0\n40 pointer 362 427 0\n50 pointer 518 416 0\n\
+                  60 pointer 28 440 0\n70 pointer 214 448 0\n130 pointer 300 200 0\n";
+    let mut d = Desk::new(script, None);
+    d.run(18);
+    let base = d.list();
+    let launcher = |x: f64| (x, 424.0, 44.0, 50.0);
+    let steps: [(usize, &str, (f64, f64, f64, f64)); 6] = [
+        (20, "Reader", launcher(192.0)),
+        (30, "UI Reader", launcher(404.0)),
+        (40, "workspace Two", (324.0, 414.0, 76.0, 26.0)),
+        (50, "the programs' drawer tab", (500.0, 412.0, 36.0, 10.0)),
+        (60, "the clock", (6.0, 418.0, 44.0, 56.0)),
+        (70, "Reader again", launcher(192.0)),
+    ];
+    let mut worst = 0;
+    for (frame, what, r) in steps {
+        d.run((frame + 3 - d.units.len()) as u32);
+        let list = d.list();
+        assert!(list.starts_with(&base), "{what}: the list before the highlights is kept");
+        assert!(within(tail_box(&base, &list), r, 3.0), "{what}: lit at {:?}, not in {r:?}", tail_box(&base, &list));
+        worst = worst.max(d.worst(frame - 2, frame + 3));
+    }
+    eprintln!("desktop budget: hovering across the panel: {worst} units ({:.1}%)", common::pct(worst));
+    assert!(worst < 10_000, "a change of hover costs {worst}");
+    // Still on the Reader launcher: its name shows under it after a while;
+    // then nothing is drawn.
+    assert!(!d.line(29).contains("Reader"), "{}", d.text());
+    d.run(40);
+    assert!(d.line(29).contains("Reader"), "the tip: {}", d.text());
+    let g = d.generation();
+    d.run(15);
+    assert_eq!(d.generation(), g, "the pointer still: nothing drawn");
+    assert!(d.worst(110, 128) < 6_000, "idle while hovering: {}", d.worst(110, 128));
+    // Off the panel: nothing lit, the name gone.
+    d.run(5);
+    assert_eq!(d.list(), base);
+    assert!(!d.line(29).contains("Reader"), "{}", d.text());
+}
+
+/// In a drawer the item under the pointer is chosen and lit in the
+/// selection colour, and the one it left is not. Only the highlights and
+/// those two rows' text are drawn again: a small part of opening it.
+#[test]
+fn hover_in_a_drawer() {
+    let open = format!("2 click {} {}\n", PROG_TAB.0, PROG_TAB.1);
+    let mut d = Desk::new(&open, None);
+    d.run(10);
+    let m = d.text().lines().position(|l| l.contains("Manual")).unwrap();
+    let col = d.col_of(m, "Manual");
+    let (a, b) = (m + 1, m + 3);
+    let x = col * 8 + 4;
+    let script = format!("{open}20 pointer {x} {}\n30 pointer {x} {}\n", a * 16 + 8, b * 16 + 8);
+    let mut d = Desk::new(&script, None);
+    d.run(18);
+    assert_eq!((d.ink(col, m), d.ink(col, a)), (ACTIVE_INK, INK), "the first item chosen: {}", d.text());
+    d.run(5);
+    assert_eq!((d.ink(col, m), d.ink(col, a)), (INK, ACTIVE_INK), "{}", d.text());
+    d.run(10);
+    assert_eq!((d.ink(col, a), d.ink(col, b)), (INK, ACTIVE_INK), "{}", d.text());
+    let opening = d.worst(2, 5);
+    let hover = d.worst(18, 33);
+    eprintln!("desktop budget: hovering in a drawer: {hover} units ({:.1}%), opening it {opening}", common::pct(hover));
+    assert!(hover < 10_000 && hover * 4 < opening, "hover {hover}, opening {opening}");
+}
+
+/// Applications: with the keyboard its selection follows the pointer; as
+/// a window without it (a press on the backdrop gave the keyboard to the
+/// desktop) the item under the pointer is lit in the selection colour,
+/// and put out when the pointer leaves. A title bar's button is lit under
+/// the pointer, a desktop icon outlined.
+#[test]
+fn hover_in_applications_and_on_windows() {
+    let script = format!(
+        "2 click {} {}\n20 pointer 240 80 0\n30 pointer 146 80 0\n40 click 600 300\n\
+         50 pointer 240 80 0\n60 pointer 600 300 0\n",
+        APPS.0, APPS.1
+    );
+    let mut d = Desk::new(&script, None);
+    d.run(18);
+    assert_eq!((d.ink_of(6, "Manual"), d.ink_of(6, "reader")), (ACTIVE_INK, INK), "{}", d.text());
+    d.run(5);
+    assert_eq!((d.ink_of(6, "Manual"), d.ink_of(6, "reader")), (INK, ACTIVE_INK), "{}", d.text());
+    d.run(10);
+    assert_eq!((d.ink_of(6, "Manual"), d.ink_of(6, "reader")), (ACTIVE_INK, INK));
+    let with_keys = d.worst(18, 33);
+    d.run(10);
+    assert_eq!(d.ink_of(6, "Manual"), INK, "the keyboard went to the desktop");
+    let base = d.list();
+    d.run(10);
+    assert_eq!(d.ink_of(6, "reader"), ACTIVE_INK);
+    assert!(d.list().starts_with(&base), "only the highlight added");
+    d.run(10);
+    assert_eq!(d.ink_of(6, "reader"), INK, "put out");
+    assert_eq!(d.list(), base);
+    let without = d.worst(48, 63);
+    // Under a program's window (its first item started the reader, which
+    // has the keyboard): an item the reader does not cover is lit alone.
+    let script = format!("2 click {} {}\n10 click 146 80\n60 pointer 430 80 0\n70 pointer 600 300 0\n", APPS.0, APPS.1);
+    let mut d = Desk::new(&script, None);
+    d.run(58);
+    assert_eq!(d.order(), [W_APPS, 1]);
+    assert_eq!(d.ink_of(6, "fetch"), INK);
+    d.run(5);
+    assert_eq!(d.ink_of(6, "fetch"), ACTIVE_INK, "{}", d.text());
+    let under = d.worst(58, 63);
+    d.run(10);
+    assert_eq!(d.ink_of(6, "fetch"), INK);
+    eprintln!("desktop budget: hovering in Applications: {with_keys} units with the keyboard, {without} without, {under} under the reader");
+    assert!(with_keys < 12_000 && without < 12_000 && under < 12_000, "{with_keys} {without} {under}");
+
+    // Three windows: the top one's close button lit; then, minimised, its
+    // icon outlined.
+    let (cx, cy) = (96 + 328 - 4 - 1 - 19 + 9, 74 + 4 + 1 + 9);
+    let mx = 96 + 328 - 4 - 1 - 19 * 3 + 9;
+    let script = three() + &format!("100 pointer 10 300 0\n110 pointer {cx} {cy} 0\n120 click {mx} {cy}\n130 pointer 590 235 0\n");
+    let mut d = Desk::new(&script, None);
+    d.run(108);
+    let base = d.list();
+    d.run(5);
+    let list = d.list();
+    assert!(list.starts_with(&base));
+    assert!(within(tail_box(&base, &list), ((cx - 9) as f64, (cy - 9) as f64, 18.0, 18.0), 2.0), "{:?}", tail_box(&base, &list));
+    d.run(14);
+    assert_eq!(d.frame(3), (560, 170, 72, 70), "an icon");
+    let base = d.list();
+    d.run(6);
+    let list = d.list();
+    assert!(within(tail_box(&base, &list), (560.0, 170.0, 72.0, 70.0), 4.0), "{:?}", tail_box(&base, &list));
 }
