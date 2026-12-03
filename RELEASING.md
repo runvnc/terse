@@ -13,7 +13,7 @@ The downloads are built by `.github/workflows/release.yml`, which runs
 | `SHA256SUMS.txt` | | the SHA-256 of every file above |
 
 Each archive also has `LICENSE`, `NOTICE.txt`, `TLS-LICENSES.txt` (the
-licences of the TLS libraries and root certificates built into the Rust
+licences of the TLS and QUIC libraries and root certificates built into the Rust
 programs, from `third_party/tls/`) and a `README.txt` from `packaging/<system>/`;
 the `terse-host` archives also have `FONTS-LICENSE.txt`, the licence of the
 DejaVu fonts built into `terse-host` (`crates/terse-host/fonts/`).

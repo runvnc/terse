@@ -40,7 +40,7 @@ build() { # <target> <cargo args...>
     "${cargo[@]}" build --release --locked --target "$target" "$@"
 }
 
-# The licences of the TLS libraries built into terse, terse-host and
+# The licences of the TLS and QUIC libraries built into terse, terse-host and
 # terse-relay (NOTICE), as one file.
 tls_licences() {
     for f in third_party/tls/*; do
