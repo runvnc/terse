@@ -21,3 +21,7 @@ s[5445]
 s[EOF]
 int not_coloured;
 A paragraph after them.
+
+?[Replies]
+?[No relay answered (or this host does not ask them).]
+?[R: write a reply, on the host's Publish page]

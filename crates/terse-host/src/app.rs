@@ -946,6 +946,25 @@ impl App {
         let start = Instant::now();
         let late_start = start.saturating_duration_since(self.presented_at.map_or(self.next_frame, |p| p.max(self.next_frame)));
         self.watch.begin();
+        // SPEC §content.feeds, write a reply: the host's Publish page, with
+        // the article replied to.
+        let write = self.content.as_mut().map(ContentService::take_write_replies).unwrap_or_default();
+        for (tag, handle, article) in write {
+            let shown = self.is_system() && self.you_setup.is_some();
+            if shown {
+                if self.you.is_none() {
+                    self.you = self.you_setup.clone().map(crate::you::You::new);
+                }
+                if let Some(y) = &mut self.you {
+                    y.write_reply(&article);
+                }
+                self.you_open = true;
+                self.show_you();
+            }
+            if let Some(content) = &mut self.content {
+                content.reply_written(tag, handle, shown);
+            }
+        }
         // SPEC §content.submit: whatever finished since the last frame completes now;
         // images the shell started arrive (SPEC §machines.frames).
         let mut timings = Vec::new();

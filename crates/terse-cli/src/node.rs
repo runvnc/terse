@@ -62,6 +62,7 @@ mod imp {
     use terse_net::entry::{self, KIND_ARTICLE, KIND_DOCUMENT, KIND_PROFILE, KIND_PROGRAM};
     use terse_net::identity::valid_feed_key;
     use terse_net::node::Token;
+    use terse_net::search::SCOPE_REPLIES;
     use terse_net::timeline::Arrivals;
     use terse_net::{BlobId, Done, Entry, FeedEvent, FeedKey, Node, blob_id, local, profile, to_hex};
 
@@ -89,6 +90,7 @@ mod imp {
     const GET: u8 = 0x01;
     const FIND: u8 = 0x06;
     const LOOKUP: u8 = 0x08;
+    const REPLIES: u8 = 0x0a;
     const HELLO: u8 = 0x20;
     const HELD: u8 = 0x21;
     const TIMELINE: u8 = 0x22;
@@ -101,6 +103,7 @@ mod imp {
     const SET_RELAYS: u8 = 0x29;
     const SYNC: u8 = 0x2a;
     const TITLE: u8 = 0x2b;
+    const ARTICLE: u8 = 0x2c;
     const CHANGED: u8 = 0xc0;
     const LOG: u8 = 0xc1;
 
@@ -251,6 +254,8 @@ mod imp {
         /// 4.7: taken as `c` 0 and answered without a cursor).
         Find { req: u32, scope: u8, query: Vec<u8>, cursor: Option<Vec<u8>> },
         Lookup { req: u32, feed: FeedKey, kind: u8, name: Vec<u8> },
+        /// NETWORK.md 4.10; `cursor` empty for the first page.
+        Replies { req: u32, target: BlobId, cursor: Vec<u8> },
         Held { req: u32, id: BlobId },
         Timeline { req: u32, before: u32, max: u16 },
         Subscriptions { req: u32 },
@@ -262,6 +267,7 @@ mod imp {
         SetRelays { req: u32, urls: Vec<Vec<u8>> },
         Sync { req: u32, timeout: u32 },
         Title { req: u32, id: BlobId, size: u32 },
+        Article { req: u32, id: BlobId },
     }
 
     /// Reads a message's fields; `None` when it ends too soon.
@@ -313,7 +319,7 @@ mod imp {
     fn parse(msg: &[u8]) -> Parsed {
         let Some((&t, rest)) = msg.split_first() else { return Parsed::Malformed };
         let mut f = Fields(rest);
-        let known = matches!(t, GET | FIND | LOOKUP | HELLO..=TITLE);
+        let known = matches!(t, GET | FIND | LOOKUP | REPLIES | HELLO..=ARTICLE);
         if !known {
             return Parsed::Ignored;
         }
@@ -330,6 +336,7 @@ mod imp {
                     Request::Find { req, scope, query, cursor }
                 }
                 LOOKUP => Request::Lookup { req, feed: f.id()?, kind: f.u8()?, name: f.short()? },
+                REPLIES => Request::Replies { req, target: f.id()?, cursor: f.short()? },
                 HELD => Request::Held { req, id: f.id()? },
                 TIMELINE => Request::Timeline { req, before: f.u32()?, max: f.u16()? },
                 SUBSCRIPTIONS => Request::Subscriptions { req },
@@ -344,6 +351,7 @@ mod imp {
                 }
                 SYNC => Request::Sync { req, timeout: f.u32()? },
                 TITLE => Request::Title { req, id: f.id()?, size: f.u32()? },
+                ARTICLE => Request::Article { req, id: f.id()? },
                 _ => unreachable!(),
             };
             f.end(r)
@@ -422,9 +430,9 @@ mod imp {
                 let _ = out.try_send(refused(HELLO | 0x80, req, "this node speaks version 0"));
                 continue;
             }
-            // Flags bit 0: this node answers Find and Lookup.
+            // Flags bit 0: this node answers Find and Lookup; bit 1, Replies.
             let mut reply = status(HELLO | 0x80, req, DONE);
-            reply.extend_from_slice(&[0, 1]);
+            reply.extend_from_slice(&[0, 3]);
             let _ = out.try_send(reply);
             break;
         }
@@ -472,6 +480,8 @@ mod imp {
         /// (it had `c`), and the reply has `c`.
         Find { search: Option<u64>, paged: bool },
         Lookup,
+        /// A Replies: the search kept for its next pages.
+        Replies { search: u64 },
     }
 
     /// A stored entry, verified once.
@@ -727,6 +737,28 @@ mod imp {
                     }
                     return None;
                 }
+                // LOCAL.md 4.2: as a Find, pages of the node's merged replies
+                // (NETWORK.md 4.10).
+                Request::Replies { req, target, cursor } => {
+                    if target == [0; 32] {
+                        return Some(replies_reply(req, REFUSED, &[], &[]));
+                    }
+                    if cursor.is_empty() {
+                        self.next_search += 1;
+                        let key = self.next_search;
+                        let token = self.token(conn, req, Pending::Replies { search: key });
+                        self.node.start_replies(token, key, target);
+                    } else {
+                        match NodeCursor::decode(&cursor, SCOPE_REPLIES, &target) {
+                            Some(key) if self.node.search_query(key) == Some((SCOPE_REPLIES, &target[..])) => {
+                                let token = self.token(conn, req, Pending::Replies { search: key });
+                                self.node.start_more(token, key);
+                            }
+                            _ => return Some(replies_reply(req, REFUSED, &[], &[])),
+                        }
+                    }
+                    return None;
+                }
                 Request::Lookup { req, feed, kind, name } => {
                     if kind != KIND_PROGRAM || !std::str::from_utf8(&name).is_ok_and(profile::valid_name) {
                         return Some(status(0x88, req, REFUSED));
@@ -860,6 +892,18 @@ mod imp {
                             m
                         }
                         None => status(TITLE | 0x80, req, NOT_FOUND),
+                    }
+                }
+                // LOCAL.md 4.3: the article entry stored first for the blob.
+                Request::Article { req, id } => {
+                    let first = self.by_blob.get(&id).and_then(|keys| keys.first()).copied();
+                    let record = first.and_then(|k| {
+                        let name = self.name(&k.0).0;
+                        self.record(k, &name)
+                    });
+                    match record {
+                        Some(r) => [status(ARTICLE | 0x80, req, DONE), r].concat(),
+                        None => status(ARTICLE | 0x80, req, NOT_FOUND),
                     }
                 }
             })
@@ -1049,6 +1093,13 @@ mod imp {
                         self.dirty = true;
                         [status(0x88, req, DONE), found[0].bytes.clone()].concat()
                     }
+                    (Pending::Replies { search }, Done::Found(found)) => {
+                        let entries: Vec<&[u8]> = found.iter().map(|s| s.bytes.as_slice()).collect();
+                        let more = self.node.search_more(search) == Some(true);
+                        let cursor = if more { NodeCursor::encode(search, &self.node) } else { Vec::new() };
+                        replies_reply(req, DONE, &entries, &cursor)
+                    }
+                    (Pending::Replies { .. }, _) => replies_reply(req, REFUSED, &[], &[]),
                     (Pending::Lookup, Done::Refused) => status(0x88, req, REFUSED),
                     (Pending::Lookup, _) => status(0x88, req, NOT_FOUND),
                 };
@@ -1107,6 +1158,10 @@ mod imp {
     /// entry (the answer to a find that ended at its query).
     fn found_reply(req: u32, st: u8, entries: &[&[u8]], cursor: Option<&[u8]>) -> Vec<u8> {
         terse_net::protocol::encode_find_reply(req, st, &entries[..entries.len().min(255)], cursor)
+    }
+
+    fn replies_reply(req: u32, st: u8, entries: &[&[u8]], cursor: &[u8]) -> Vec<u8> {
+        terse_net::protocol::encode_replies_reply(req, st, &entries[..entries.len().min(255)], cursor)
     }
 
     /// The node's cursor (LOCAL.md 4.2): the key of the search it keeps (8,

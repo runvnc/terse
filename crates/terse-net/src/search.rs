@@ -25,6 +25,11 @@ use crate::protocol::{MAX_FIND_RESULTS, SCOPE_FEEDS, SCOPE_PROGRAMS};
 /// Searches a node keeps at once; the one used least recently goes first.
 pub const MAX_SEARCHES: usize = 64;
 
+/// The scope of a [`Search`] for the replies to an article (NETWORK
+/// 4.10), whose query is the article's blob ID. It is not a find scope:
+/// it is never sent to a relay as one. Its pages merge as scope 2's.
+pub const SCOPE_REPLIES: u8 = 0x80;
+
 /// What a relay is asked next.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Next {

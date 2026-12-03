@@ -56,6 +56,6 @@ While the window is open it keeps up by itself. From a terminal, `terse feed syn
 
 ## What you have now
 
-Someone else's articles in your timeline, and yours in theirs once they subscribe to you. Next, the optional side of Tersenet: [Find and play a game](terse:{guide-games}).
+Someone else's articles in your timeline, and yours in theirs once they subscribe to you. Next, answering them: [Reply to an article](terse:{guide-reply}).
 
 Relays, addresses and how feeds are kept in sync are in [The network](terse:{network}).

@@ -53,7 +53,9 @@ func loadSession(t *testing.T) []sessionMsg {
 
 // TestRelaySession checks the messages a reader sends (get, subscribe,
 // unsubscribe) byte for byte, and decodes every relay message the way the
-// reader does.
+// reader does. Requests a reader does not send (put, publish, find,
+// lookup, replies, ...) are skipped and their replies ignored, so the
+// session may grow by such messages (NETWORK.md 6).
 func TestRelaySession(t *testing.T) {
 	msgs := loadSession(t)
 	if len(msgs) < 20 {
@@ -61,6 +63,8 @@ func TestRelaySession(t *testing.T) {
 	}
 	var pendingGet [32]byte
 	var gets, subs, unsubs, entries, ignored int
+	var highest uint32
+	maxSeq := map[[32]byte]uint32{}
 	for _, m := range msgs {
 		switch m.dir {
 		case "c>":
@@ -83,7 +87,7 @@ func TestRelaySession(t *testing.T) {
 				enc = EncodeUnsubscribe(req, k)
 				unsubs++
 			default:
-				continue // put, publish, find, lookup: a reader does not send them
+				continue // put, publish, find, lookup, replies: a reader does not send them
 			}
 			if hex.EncodeToString(enc) != hex.EncodeToString(m.bytes) {
 				t.Errorf("%s: encoded %x, want %x", m.comment, enc, m.bytes)
@@ -99,21 +103,33 @@ func TestRelaySession(t *testing.T) {
 				ignored++
 			case r.Type == MsgEntry:
 				entries++
-				if _, err := ParseEntry(r.Entry); err != nil {
+				e, err := ParseEntry(r.Entry)
+				if err != nil {
 					t.Errorf("%s: pushed entry invalid: %v", m.comment, err)
+				} else if e.Seq > maxSeq[e.Key] {
+					maxSeq[e.Key] = e.Seq
 				}
 			case r.Type == MsgGetReply && r.Status == StatusDone:
 				if blake3.Sum256(r.Blob) != pendingGet {
 					t.Errorf("%s: blob does not match the ID asked for", m.comment)
 				}
 			case r.Type == MsgSubscribeReply:
-				if r.Status != StatusDone || r.Highest != 2 {
+				if r.Status != StatusDone || r.Highest < 1 {
 					t.Errorf("%s: status %d highest %d", m.comment, r.Status, r.Highest)
 				}
+				highest = r.Highest
 			}
 		}
 	}
-	if gets != 2 || subs != 1 || unsubs != 1 || entries != 2 || ignored < 5 {
+	if gets != 2 || subs != 1 || unsubs != 1 || entries < 2 || ignored < 5 {
 		t.Errorf("counts: gets %d subs %d unsubs %d entries %d ignored %d", gets, subs, unsubs, entries, ignored)
+	}
+	// The subscribe's highest is the last seq the relay then pushes.
+	top := uint32(0)
+	for _, s := range maxSeq {
+		top = max(top, s)
+	}
+	if highest != top {
+		t.Errorf("subscribe reply: highest %d, but the entries pushed end at seq %d", highest, top)
 	}
 }

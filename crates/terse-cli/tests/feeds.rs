@@ -492,3 +492,73 @@ fn feed_addresses() {
     assert!(reader.feed(&["unsubscribe", &format!("{other}@relay.example")], None).starts_with("unsubscribed"));
     assert_eq!(std::fs::read_to_string(reader.config.path().join("subscription-hints")).unwrap(), "");
 }
+
+/// Replies (NETWORK 4.10) from the command line: `feed publish --reply-to`
+/// with an entry of another feed (fetched from the relay, as this host
+/// holds none of it) or a blob link, `replies` with its pages, and the
+/// mark `feed list` puts on a reply.
+#[test]
+fn replies_from_the_command_line() {
+    let relay_dir = tempfile::tempdir().unwrap();
+    let url = start_relay(relay_dir.path());
+    let (alice, bob, carol) = (User::new(), User::new(), User::new());
+    let key_of = |u: &User| terse_ok(&["key", "new", "--config", u.config.path().to_str().unwrap()]).trim().to_string();
+    let (ka, _kb, _kc) = (key_of(&alice), key_of(&bob), key_of(&carol));
+    let write = |u: &User, name: &str, text: &str| {
+        let p = u.store.path().join(name);
+        std::fs::write(&p, text).unwrap();
+        p.to_str().unwrap().to_string()
+    };
+    let article = write(&alice, "a.txt", "The article.\n");
+    alice.feed(&["publish", &article, "--title", "The article"], Some(&url));
+    let target = to_hex(&blob_id(b"The article.\n"));
+
+    // By feed address and seq: bob holds nothing of alice's feed.
+    let r1 = write(&bob, "r1.txt", "Bob's reply.\n");
+    let to_entry = format!("{ka}/1");
+    let out = terse(&bob.feed_args(&["publish", &r1, "--title", "Re: bob", "--reply-to", &to_entry], Some(&url)));
+    let err = String::from_utf8_lossy(&out.stderr).to_string();
+    assert!(out.status.success(), "{err}");
+    assert!(err.contains("in reply to “The article” (#1 of "), "{err}");
+    let listed = bob.feed(&["list"], None);
+    assert!(listed.contains(&format!("Re: bob  [reply to {}…{}]", &target[..6], &target[58..])), "{listed}");
+    // By its blob link.
+    let r2 = write(&carol, "r2.txt", "Carol's reply.\n");
+    let link = format!("terse:{target}");
+    carol.feed(&["publish", &r2, "--title", "Re: carol", "--reply-to", &link], Some(&url));
+    // Malformed: refused before anything is published.
+    let bad = terse(&carol.feed_args(&["publish", &r2, "--title", "x", "--reply-to", "nothing"], Some(&url)));
+    assert!(!bad.status.success());
+    assert!(String::from_utf8_lossy(&bad.stderr).contains("not an article"), "{}", String::from_utf8_lossy(&bad.stderr));
+
+    // `terse replies`, by the article's entry and by its link.
+    let config = alice.config.path().to_str().unwrap().to_string();
+    let replies = |what: &str, extra: &[&str]| {
+        let mut args = vec!["replies", what, "--store", alice.store(), "--config", &config, "--relay", &url];
+        args.extend_from_slice(extra);
+        terse(&args)
+    };
+    let out = replies(&to_entry, &[]);
+    let (text, err) = (String::from_utf8_lossy(&out.stdout).to_string(), String::from_utf8_lossy(&out.stderr).to_string());
+    assert!(out.status.success(), "{err}");
+    assert!(err.contains("replies to “The article”"), "{err}");
+    let who: Vec<&str> = text.lines().map(|l| if l.contains("Re: bob") { "bob" } else if l.contains("Re: carol") { "carol" } else { l }).collect();
+    assert_eq!(who, ["bob", "carol"], "in the order the relay stored them: {text}");
+    let by_link = replies(&link, &["--pages", "2"]);
+    assert_eq!(String::from_utf8_lossy(&by_link.stdout), text);
+    let none = replies(&to_hex(&blob_id(b"no such article")), &[]);
+    assert!(none.status.success() && none.stdout.is_empty());
+    assert!(String::from_utf8_lossy(&none.stderr).contains("no replies found"));
+    assert!(!replies(&target, &["--pages", "0"]).status.success());
+
+    // 18 more replies: pages of 16.
+    for i in 0..18 {
+        let p = write(&carol, &format!("m{i}.txt"), &format!("More {i}.\n"));
+        carol.feed(&["publish", &p, "--title", &format!("More {i}"), "--reply-to", &target], Some(&url));
+    }
+    let first = replies(&target, &[]);
+    assert_eq!(String::from_utf8_lossy(&first.stdout).lines().count(), 16);
+    assert!(String::from_utf8_lossy(&first.stderr).contains("there are more (--pages 2)"), "{}", String::from_utf8_lossy(&first.stderr));
+    let all = replies(&target, &["--all"]);
+    assert_eq!(String::from_utf8_lossy(&all.stdout).lines().count(), 20);
+}

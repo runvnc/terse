@@ -652,6 +652,37 @@ uint32_t content_find(content_req *r, uint8_t scope, const void *query, uint32_t
 #define CONTENT_FIND_MORE 0x12
 uint32_t content_find_more(content_req *r, uint8_t scope, void *buf, uint32_t buflen);
 #define content_find_has_more(r) ((r)->id[0])
+
+/* Content: replies (SPEC §content.feeds, NETWORK 4.10). */
+#define CONTENT_REPLIES 0x17
+#define CONTENT_ARTICLE 0x18
+#define CONTENT_WRITE_REPLY 0x19
+/* Added to a publish's kind: an article in reply. */
+#define CONTENT_PUBLISH_REPLY 0x100
+/* The replies to the article whose blob ID is `article` (32 bytes, not all
+ * zero), merged from the host's relays: up to 16 timeline records in the
+ * `buflen` bytes (1 to 16,384) at `buf` (RAM), r->length the bytes
+ * delivered, r->size the number of replies. After it is done,
+ * content_replies_has_more(r) is 1 if there are more: content_submit(r)
+ * again, with r->length (the bytes delivered) and r->addr set again for
+ * the buffer, gives the next page. STATUS_NOT_FOUND for
+ * a next page the host does not hold; STATUS_REFUSED if the relays
+ * refused, STATUS_FAILED if none answered. */
+uint32_t content_replies(content_req *r, const uint8_t *article, void *buf, uint32_t buflen);
+#define content_replies_has_more(r) ((r)->offset)
+/* The timeline record of the article entry (of a subscribed feed) whose
+ * blob is `blob`, in the `buflen` bytes at `buf` (RAM); STATUS_NOT_FOUND
+ * if the host holds none. Answered from the host's own state. */
+uint32_t content_article(content_req *r, const uint8_t *blob, void *buf, uint32_t buflen);
+/* Asks the host to open its own screen for writing a reply to the article
+ * whose blob ID is `article` (the user writes and publishes it there);
+ * STATUS_REFUSED if the host has no such screen. */
+uint32_t content_write_reply(content_req *r, const uint8_t *article);
+/* Publishes blob `blob` as an article in reply to another: `buf` holds the
+ * title (`len` bytes, at most 120) followed by the 32-byte blob ID of the
+ * article replied to, in ROM or RAM. The host asks the user, as for
+ * content_publish. */
+uint32_t content_publish_reply(content_req *r, const uint8_t *blob, const void *buf, uint32_t len);
 /* Publishes a profile for the host's feed with display name `name` (`len`
  * bytes, 1 to 48, no control characters, no leading or trailing space);
  * `listed` lets search find it. The host asks the user; on completion

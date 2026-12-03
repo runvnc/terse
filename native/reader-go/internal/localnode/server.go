@@ -410,6 +410,18 @@ func (s *Server) answer(msg []byte) (reply func() []byte, changed bool, ok bool)
 			}
 			return local.New(rt, req).U8(local.Done).Short(t).Bytes()
 		}, false, true
+	case local.Article:
+		id := hex.EncodeToString(in.N(32))
+		if !in.Done() {
+			return nil, false, false
+		}
+		return func() []byte {
+			e, ok := n.ArticleEntry(id)
+			if !ok {
+				return status(nil, local.NotFound)
+			}
+			return local.New(rt, req).U8(local.Done).PutRecord(e).Bytes()
+		}, false, true
 	case local.Hello:
 		return nil, false, false // only once
 	}

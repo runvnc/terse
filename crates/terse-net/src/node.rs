@@ -55,7 +55,7 @@ use crate::feeds::{FeedStore, Insert, Subscriptions};
 use crate::identity::{FeedKey, Identity};
 use crate::profile::{self, Document, Nicknames};
 use crate::protocol::{MAX_FIND_RESULTS, Refusal, SCOPE_ENTRIES, SCOPE_FEEDS, SCOPE_PROGRAMS};
-use crate::search::{Asked, MAX_SEARCHES, Next, Search};
+use crate::search::{Asked, MAX_SEARCHES, Next, SCOPE_REPLIES, Search};
 use crate::relay::{DEFAULT_TIMEOUT, RelayClient, RelayReply};
 use crate::store::{BlobStore, default_store_dir};
 use crate::timeline::{self, Arrivals};
@@ -936,6 +936,12 @@ impl Node {
     /// `NotFound` if the store does not hold it.
     /// `kind` is [`KIND_ARTICLE`] or [`KIND_DOCUMENT`].
     pub fn start_publish_blob(&mut self, token: Token, id: BlobId, title: &str, kind: u8, time: u32) {
+        self.start_publish_blob_in_reply(token, id, title, kind, None, time);
+    }
+
+    /// [`Self::start_publish_blob`], for an article with a reply-to
+    /// (NETWORK 4.10; ignored for a document).
+    pub fn start_publish_blob_in_reply(&mut self, token: Token, id: BlobId, title: &str, kind: u8, reply_to: Option<BlobId>, time: u32) {
         let data = match self.store.read(&id) {
             Ok(Some(bytes)) if blob_id(&bytes) == id => bytes,
             Ok(_) => return self.ready.push((token, Done::NotFound)),
@@ -947,7 +953,7 @@ impl Node {
         if kind == KIND_DOCUMENT {
             return self.start_publish_document(token, &data, title, time);
         }
-        self.start_publish_article(token, &Draft { data, title: title.into(), reply_to: None, time });
+        self.start_publish_article(token, &Draft { data, title: title.into(), reply_to, time });
     }
 
     /// Starts publishing a document (NETWORK 4.2, kind 4) titled `title`;
@@ -1052,8 +1058,22 @@ impl Node {
         self.begin_search(token, key & !ONE_SHOT, scope, query, false);
     }
 
+    /// Starts asking for the replies to the article with blob ID `target`
+    /// (NETWORK 4.10), kept under `key` as a search ([`Self::start_search`]):
+    /// its first page finishes as `Done::Found` (the merged, verified
+    /// replies, at most 16), `Refused` if no relay answered and one
+    /// refused, else `Failed`; [`Self::start_more`] shows the next pages.
+    pub fn start_replies(&mut self, token: Token, key: u64, target: BlobId) {
+        self.begin_search(token, key & !ONE_SHOT, SCOPE_REPLIES, &target, false);
+    }
+
     fn begin_search(&mut self, token: Token, key: u64, scope: u8, query: &[u8], one_shot: bool) {
-        if !(SCOPE_FEEDS..=SCOPE_PROGRAMS).contains(&scope) || !(1..=profile::MAX_NAME).contains(&query.len()) {
+        let valid = if scope == SCOPE_REPLIES {
+            query.len() == 32 && query.iter().any(|&b| b != 0)
+        } else {
+            (SCOPE_FEEDS..=SCOPE_PROGRAMS).contains(&scope) && (1..=profile::MAX_NAME).contains(&query.len())
+        };
+        if !valid {
             return self.ready.push((token, Done::Failed));
         }
         self.maintain();
@@ -1132,8 +1152,13 @@ impl Node {
         let Some(search) = self.searches.get_mut(&key) else { return };
         let Some(part) = search.relays.get_mut(&lid) else { return };
         let Some(link) = self.links.get_mut(&lid) else { return };
+        let replies = search.scope == SCOPE_REPLIES;
+        let target = || <BlobId>::try_from(&search.query[..]).unwrap();
         let (asked, req) = match (&part.next, search.one_shot, part.asked) {
             (Next::End, ..) => return,
+            // NETWORK 4.10: always with `c`; there is no Replies before paging.
+            (Next::First, ..) if replies => (Asked::First, link.client.replies_page(&target(), &[])),
+            (Next::Cursor(c), ..) if replies => (Asked::Cursor, link.client.replies_page(&target(), c)),
             (Next::First, true, _) | (Next::First, _, Some(Asked::First)) => (Asked::Legacy, link.client.find(search.scope, &search.query)),
             (Next::First, ..) => (Asked::First, link.client.find_page(search.scope, &search.query, &[])),
             (Next::Cursor(c), ..) => (Asked::Cursor, link.client.find_page(search.scope, &search.query, c)),
@@ -1193,15 +1218,20 @@ impl Node {
                 let kinds: &[u8] = match search.scope {
                     SCOPE_FEEDS => &[KIND_PROFILE],
                     SCOPE_ENTRIES => &[KIND_ARTICLE, KIND_DOCUMENT],
+                    SCOPE_REPLIES => &[KIND_ARTICLE],
                     _ => &[KIND_PROGRAM],
                 };
-                // NETWORK 4.7: every result is verified; forged ones and
-                // ones that do not answer the query are dropped.
-                let query = search.query.clone();
+                // NETWORK 4.7, 4.10: every result is verified; forged ones
+                // and ones that do not answer the query (a reply to another
+                // article) are dropped.
+                let (query, replies) = (search.query.clone(), search.scope == SCOPE_REPLIES);
                 let results = entries
                     .iter()
                     .filter_map(|b| entry::decode(b).ok())
-                    .filter(|s| kinds.contains(&s.entry.kind) && profile::matches(s.entry.title.as_bytes(), &query))
+                    .filter(|s| {
+                        kinds.contains(&s.entry.kind)
+                            && if replies { s.entry.reply_to[..] == query[..] } else { profile::matches(s.entry.title.as_bytes(), &query) }
+                    })
                     .collect();
                 search.add_page(lid, results, cursor);
             }
@@ -1214,7 +1244,7 @@ impl Node {
                 }
                 // A relay from before paging refuses a find with `c`: the
                 // first page once more, ending at the query.
-                Some(Asked::First) => {
+                Some(Asked::First) if search.scope != SCOPE_REPLIES => {
                     if let Some(p) = search.relays.get_mut(&lid) {
                         p.asked = Some(Asked::First);
                     }
@@ -1526,6 +1556,25 @@ impl Node {
             self.blob_feeds.entry(e.blob).or_insert(feed);
         }
         found
+    }
+
+    /// The article entry (kind 1) of a subscribed feed whose blob is
+    /// `blob`, of those the one stored first (SPEC §content.feeds,
+    /// article; NETWORK 4.10): the entry and its bytes without the
+    /// signature.
+    pub fn article_of_blob(&mut self, blob: &BlobId) -> Option<(Entry, Vec<u8>)> {
+        let list = self.timeline();
+        list.into_iter().rev().find_map(|(feed, seq)| {
+            self.verified_entry(feed, seq).filter(|(e, _)| e.kind == KIND_ARTICLE && e.blob == *blob).cloned()
+        })
+    }
+
+    /// [`Self::article_of_blob`] as a timeline record in at most `length`
+    /// bytes (none if it does not fit); `None` if there is none.
+    pub fn article_record(&mut self, blob: &BlobId, length: u16) -> Option<Vec<u8>> {
+        let (entry, unsigned) = self.article_of_blob(blob)?;
+        let local = self.held_article(&entry) == Some(Article::Local);
+        Some(timeline::fill([timeline::timeline_record(&unsigned, local)], length as usize))
     }
 
     /// The timeline records from index `offset` that fit in `length` bytes,
@@ -2288,6 +2337,13 @@ impl Node {
         self.wait_for(0)
     }
 
+    /// The first page of the replies to `target`, kept under `key`,
+    /// blocking ([`Self::start_replies`]); [`Self::more`] gives the next.
+    pub fn replies(&mut self, key: u64, target: BlobId) -> Done {
+        self.start_replies(0, key, target);
+        self.wait_for(0)
+    }
+
     /// The next page of the search under `key`, blocking
     /// ([`Self::start_more`]).
     pub fn more(&mut self, key: u64) -> Done {
@@ -2467,6 +2523,13 @@ mod tests {
         puts: usize,
         /// Entry every lookup returns, if set.
         lookup_reply: Option<Vec<u8>>,
+        /// Entries a Replies returns, whatever the target, in pages of 16
+        /// (the cursor is the index of the next).
+        replies: Vec<Vec<u8>>,
+        /// A relay from before replies: it ignores a Replies.
+        replies_unknown: bool,
+        /// The cursors of the Replies received.
+        replies_cursors: Vec<Vec<u8>>,
     }
 
     struct Fake {
@@ -2537,6 +2600,23 @@ mod tests {
                 }
                 Request::Peer => return Ok(()),
                 Request::Info { req } => protocol::encode_info_reply(req, status::DONE, b""),
+                Request::Replies { .. } if s.replies_unknown => return Ok(()),
+                Request::Replies { req, cursor, .. } => {
+                    s.replies_cursors.push(cursor.to_vec());
+                    let from = match cursor {
+                        [] => 0,
+                        c if c.len() == 4 => u32::from_le_bytes(c.try_into().unwrap()) as usize,
+                        _ => usize::MAX,
+                    };
+                    if from == usize::MAX {
+                        protocol::encode_replies_reply::<&[u8]>(req, status::REFUSED, &[], &[])
+                    } else {
+                        let page: Vec<&Vec<u8>> = s.replies.iter().skip(from).take(MAX_FIND_RESULTS).collect();
+                        let end = from + page.len();
+                        let next = if end < s.replies.len() { (end as u32).to_le_bytes().to_vec() } else { Vec::new() };
+                        protocol::encode_replies_reply(req, status::DONE, &page, &next)
+                    }
+                }
                 // The held program entry of that feed and name with the
                 // highest seq, or the forged reply if one is scripted.
                 Request::Lookup { req, feed, name, .. } => {
@@ -3034,6 +3114,53 @@ mod tests {
         node.poll();
         assert_eq!(node.connected_relays(), ["ws://a", "ws://b"]);
         assert_eq!(sa.lock().unwrap().connections, 2);
+    }
+
+    /// NETWORK 4.10: the replies of two relays are verified, filtered,
+    /// merged by rank and paged.
+    #[test]
+    fn replies_merge_and_verify() {
+        let dir = tempfile::tempdir().unwrap();
+        let mut node = Node::new(BlobStore::open(dir.path(), None).unwrap(), None);
+        let (a, sa) = fake_relay();
+        let (b, sb) = fake_relay();
+        node.add_relay("ws://a", a);
+        node.add_relay("ws://b", b);
+        let ids: Vec<Identity> = (20..23).map(|i| Identity::from_seed([i; 32])).collect();
+        let target = blob_id(b"the article");
+        let reply = |id: &Identity, seq: u32, to: BlobId| {
+            Entry::article(id.feed_key(), seq, seq, format!("reply {seq}").as_bytes(), Some(to), &format!("r{seq}")).sign(id).unwrap().bytes
+        };
+        let mut forged = reply(&ids[2], 1, target);
+        forged[50] ^= 1;
+        let mut doc = Entry::article(ids[2].feed_key(), 2, 2, b"d", Some(target), "doc");
+        doc.kind = KIND_DOCUMENT;
+        let doc = doc.sign(&ids[2]).unwrap().bytes;
+        sa.lock().unwrap().replies = vec![reply(&ids[0], 1, target), forged, reply(&ids[0], 2, [1; 32]), reply(&ids[0], 3, target)];
+        sb.lock().unwrap().replies = vec![reply(&ids[1], 1, target), reply(&ids[0], 1, target), doc, reply(&ids[1], 4, target)];
+        let Done::Found(found) = node.replies(5, target) else { panic!() };
+        let got: Vec<&str> = found.iter().map(|s| s.entry.title.as_str()).collect();
+        // By rank in relay order, each once; a forged entry, a reply to
+        // another article and a document are dropped.
+        assert_eq!(got, ["r1", "r1", "r3", "r4"]);
+        let feeds: Vec<(FeedKey, u32)> = found.iter().map(|s| (s.entry.feed, s.entry.seq)).collect();
+        assert_eq!(feeds, [(ids[0].feed_key(), 1), (ids[1].feed_key(), 1), (ids[0].feed_key(), 3), (ids[1].feed_key(), 4)]);
+        assert_eq!(node.search_more(5), Some(false));
+        assert_eq!(sa.lock().unwrap().replies_cursors, [Vec::<u8>::new()], "asked with c 0");
+
+        // More than a page: 20 replies on one relay.
+        sa.lock().unwrap().replies = (1..=20).map(|i| reply(&ids[0], i, target)).collect();
+        sb.lock().unwrap().replies = Vec::new();
+        let Done::Found(first) = node.replies(6, target) else { panic!() };
+        assert_eq!(first.len(), 16);
+        assert_eq!(node.search_more(6), Some(true));
+        let Done::Found(next) = node.more(6) else { panic!() };
+        let seqs: Vec<u32> = next.iter().map(|s| s.entry.seq).collect();
+        assert_eq!(seqs, [17, 18, 19, 20]);
+        assert_eq!(node.search_more(6), Some(false));
+
+        // All refused: refused. An all-zero target is not asked.
+        assert_eq!(node.replies(7, [0; 32]), Done::Failed);
     }
 
     /// Search: results from two relays are verified, merged and ordered.

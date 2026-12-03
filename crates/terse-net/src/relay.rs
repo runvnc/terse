@@ -545,6 +545,15 @@ impl RelayClient {
         req
     }
 
+    /// A page of the replies to the article `target` (NETWORK 4.10):
+    /// `cursor` empty for the first page. A relay that does not know the
+    /// request ignores it: the request fails at the timeout.
+    pub fn replies_page(&mut self, target: &BlobId, cursor: &[u8]) -> u32 {
+        let req = self.next_req();
+        self.send(req, protocol::encode_replies(req, target, cursor));
+        req
+    }
+
     /// Asks for a feed's current entry of a kind and name (NETWORK 4.8).
     pub fn lookup(&mut self, feed: &FeedKey, kind: u8, name: &[u8]) -> u32 {
         let req = self.next_req();

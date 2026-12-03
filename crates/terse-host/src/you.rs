@@ -87,8 +87,9 @@ enum Job {
     CreateKey,
     ImportKey(PathBuf),
     SaveProfile { name: String, about: String, listed: bool },
-    Preview { path: PathBuf, title: String },
-    Publish { data: Vec<u8>, title: String },
+    /// `reply`: the "In reply to" field as typed (empty: not a reply).
+    Preview { path: PathBuf, title: String, reply: String },
+    Publish { data: Vec<u8>, title: String, reply_to: Option<terse_net::BlobId> },
     Find(String),
     Follow { text: String, add: bool },
     AddRelay(Vec<String>),
@@ -141,6 +142,9 @@ struct Preview {
     /// What publishing would do with each link, or why it would not.
     links: Vec<String>,
     refusal: Option<String>,
+    /// The article it replies to (NETWORK 4.10), and how it is shown:
+    /// its title and feed, or its link.
+    reply_to: Option<(terse_net::BlobId, String)>,
 }
 
 enum Reply {
@@ -233,15 +237,15 @@ fn work(setup: &Setup, job: Job) -> Vec<Reply> {
                 Err(e) => vec![Reply::Failed(with_notes(e, said))],
             }
         }
-        Job::Preview { path, title } => match preview(setup, &path, title) {
+        Job::Preview { path, title, reply } => match preview(setup, &path, title, &reply) {
             Ok(p) => vec![Reply::Preview(Box::new(p))],
             Err(e) => vec![Reply::Failed(e)],
         },
-        Job::Publish { data, title } => {
+        Job::Publish { data, title, reply_to } => {
             let shown = title.clone();
             let r = account::load_identity(&setup.config).and_then(|identity| {
                 let mut node = open_node(setup, &setup.relays)?;
-                let a = account::Article { data, title, reply_to: None, dry_run: false, force: false };
+                let a = account::Article { data, title, reply_to, dry_run: false, force: false };
                 account::publish_article(&mut node, Some(identity), a, &mut say)
             });
             match r {
@@ -308,9 +312,26 @@ fn with_notes(e: String, said: Vec<Said>) -> String {
     if notes.is_empty() { e } else { format!("{e} ({})", notes.join("; ")) }
 }
 
+/// The article a reply answers (NETWORK 4.10), from the "In reply to"
+/// field: its blob ID and how it is shown. An entry not held here is
+/// asked of the relays.
+fn reply_target(setup: &Setup, text: &str) -> Result<(terse_net::BlobId, String), String> {
+    let mut node = open_node(setup, &setup.relays)?;
+    let target = account::resolve_article(&mut node, text, &mut |_| {})?;
+    let shown = match &target.entry {
+        Some(e) => {
+            let name = account::name_of(&node, &e.feed).map(|n| format!("{n} ")).unwrap_or_default();
+            format!("“{}” by {name}({})", account::printable(&e.title, false), short_key(&e.feed))
+        }
+        None => format!("terse:{}", to_hex(&target.blob)),
+    };
+    Ok((target.blob, shown))
+}
+
 /// Reads and checks an article, and says what publishing it would do,
 /// as `terse feed publish --dry-run` does.
-fn preview(setup: &Setup, path: &Path, title: String) -> Result<Preview, String> {
+fn preview(setup: &Setup, path: &Path, title: String, reply: &str) -> Result<Preview, String> {
+    let reply_to = if reply.trim().is_empty() { None } else { Some(reply_target(setup, reply.trim())?) };
     let len = std::fs::metadata(path).map_err(|e| format!("{}: {e}", path.display()))?.len();
     if len > terse_net::blob::MAX_BLOB as u64 {
         return Err(format!("{} is {} bytes; an article is at most {}", path.display(), len, terse_net::blob::MAX_BLOB));
@@ -324,10 +345,10 @@ fn preview(setup: &Setup, path: &Path, title: String) -> Result<Preview, String>
     // No relay: a dry run asks none.
     let mut node = open_node(setup, &[])?;
     let mut said = Vec::new();
-    let a = account::Article { data: data.clone(), title: title.clone(), reply_to: None, dry_run: true, force: false };
+    let a = account::Article { data: data.clone(), title: title.clone(), reply_to: reply_to.as_ref().map(|r| r.0), dry_run: true, force: false };
     let refusal = account::publish_article(&mut node, identity, a, &mut |s| said.push(s)).err();
     let links = heard(said).into_iter().filter(|l| l.starts_with("link ")).collect();
-    Ok(Preview { path: path.to_path_buf(), title, lines: render_article(text, BODY_WIDTH), data, links, refusal })
+    Ok(Preview { path: path.to_path_buf(), title, lines: render_article(text, BODY_WIDTH), data, links, refusal, reply_to })
 }
 
 /// An article as plain lines `cols` wide: headings in the key colour,
@@ -477,6 +498,8 @@ enum Item {
     File,
     Choose,
     Title,
+    /// The article a reply answers (NETWORK 4.10).
+    ReplyTo,
     Preview,
     Query,
     Search,
@@ -491,7 +514,7 @@ enum Item {
 
 impl Item {
     fn is_field(self) -> bool {
-        matches!(self, Item::Name | Item::About | Item::File | Item::Title | Item::Query | Item::RelayField | Item::Options)
+        matches!(self, Item::Name | Item::About | Item::File | Item::Title | Item::ReplyTo | Item::Query | Item::RelayField | Item::Options)
     }
 }
 
@@ -669,6 +692,8 @@ pub struct You {
     listed: bool,
     file: Field,
     title: Field,
+    /// "In reply to": an article's link, or a feed address and entry number.
+    reply: Field,
     query: Field,
     relay: Field,
     options: Field,
@@ -713,6 +738,7 @@ impl You {
             listed: false,
             file: Field::new(4096),
             title: Field::new(terse_net::entry::MAX_TITLE),
+            reply: Field::new(300),
             query: Field::new(400),
             relay: Field::new(300),
             options: Field::new(600),
@@ -724,6 +750,21 @@ impl You {
         };
         you.start(Job::Load);
         you
+    }
+
+    /// The Publish page, to write a reply to the article whose blob ID is
+    /// `article` (a program asked, SPEC §content.feeds, write a reply): the
+    /// "In reply to" field holds its link, and the file is chosen next.
+    pub fn write_reply(&mut self, article: &terse_net::BlobId) {
+        self.modal = None;
+        self.reply.set(&format!("terse:{}", to_hex(article)));
+        self.tab = Tab::Publish;
+        self.focus = Item::File;
+        self.message = Some((true, vec!["Write your reply in a text file, choose it here and preview it: it is published in reply to the article below.".into()]));
+        if self.busy.is_none() {
+            self.start(Job::Load);
+        }
+        self.changed = true;
     }
 
     /// Opened again: the user's things are read again, the page kept.
@@ -827,6 +868,7 @@ impl You {
             Tab::Publish => {
                 self.file.set("");
                 self.title.set("");
+                self.reply.set("");
             }
             _ => {}
         }
@@ -1008,6 +1050,7 @@ impl You {
             Item::About => &mut self.about,
             Item::File => &mut self.file,
             Item::Title => &mut self.title,
+            Item::ReplyTo => &mut self.reply,
             Item::Query => &mut self.query,
             Item::RelayField => &mut self.relay,
             Item::Options => &mut self.options,
@@ -1021,6 +1064,7 @@ impl You {
             Item::About => &self.about,
             Item::File => &self.file,
             Item::Title => &self.title,
+            Item::ReplyTo => &self.reply,
             Item::Query => &self.query,
             Item::RelayField => &self.relay,
             _ => &self.options,
@@ -1071,14 +1115,14 @@ impl You {
                     job: Job::SaveProfile { name, about: self.about.text.clone(), listed: self.listed },
                 }));
             }
-            Item::File | Item::Title | Item::Preview => {
+            Item::File | Item::Title | Item::ReplyTo | Item::Preview => {
                 if self.file.text.trim().is_empty() {
                     self.say(false, "Choose a file first, or type its path.");
                     self.focus = Item::Choose;
                     return Effect::None;
                 }
                 let path = self.typed_path(&self.file.text);
-                self.start(Job::Preview { path, title: self.title.text.clone() });
+                self.start(Job::Preview { path, title: self.title.text.clone(), reply: self.reply.text.clone() });
             }
             Item::Choose => {
                 let typed = self.typed_path(&self.file.text);
@@ -1183,10 +1227,20 @@ impl You {
             return;
         }
         let size = size_text(p.data.len() as u32);
+        let (what, then) = match &p.reply_to {
+            Some((_, to)) => (
+                format!("Publish the reply “{}” ({size})?", fit(&p.title, 44)),
+                fit(&format!("Signed with your key, for anyone to read; in reply to {to}."), COLS - 2),
+            ),
+            None => (
+                format!("Publish “{}” ({size})?", fit(&p.title, 50)),
+                "It will be signed with your key and sent to the relay for anyone to read.".into(),
+            ),
+        };
         self.modal = Some(Modal::Confirm(Confirm {
-            what: format!("Publish “{}” ({size})?", fit(&p.title, 50)),
-            then: "It will be signed with your key and sent to the relay for anyone to read.".into(),
-            job: Job::Publish { data: p.data, title: p.title },
+            what,
+            then,
+            job: Job::Publish { data: p.data, title: p.title, reply_to: p.reply_to.map(|r| r.0) },
         }));
     }
 
@@ -1267,7 +1321,7 @@ impl You {
                 self.file.set(&path.to_string_lossy());
                 self.title.set("");
                 self.focus = Item::Preview;
-                self.start(Job::Preview { path, title: String::new() });
+                self.start(Job::Preview { path, title: String::new(), reply: self.reply.text.clone() });
             }
             Purpose::KeyFile => {
                 self.modal = Some(Modal::Confirm(Confirm {
@@ -1404,6 +1458,8 @@ impl You {
         b.button(Item::Choose, "Choose a file…");
         b.field(self, Item::Title, "Title");
         b.para(FG_DIM, "Left empty, the title is the file's first heading.");
+        b.field(self, Item::ReplyTo, "In reply to");
+        b.para(FG_DIM, "Optional: the article you answer, by its terse: link or as feed address/entry number. Left empty, it is not a reply.");
         b.blank();
         b.button(Item::Preview, "Preview");
         if s.key.is_none() {
@@ -1638,9 +1694,14 @@ fn chooser_scroll(c: &Chooser) -> usize {
     (c.selected + 1).saturating_sub(BODY_ROWS)
 }
 
-/// The preview's lines: the article, then what publishing does with its links.
+/// The preview's lines: what it replies to, the article, then what
+/// publishing does with its links.
 fn preview_lines(p: &Preview) -> Vec<(u8, String)> {
     let mut v = vec![(FG_TEXT, String::new())];
+    if let Some((_, to)) = &p.reply_to {
+        v.extend(wrap(&format!("In reply to {to}"), BODY_WIDTH).into_iter().map(|l| (FG_KEY, l)));
+        v.push((FG_TEXT, String::new()));
+    }
     v.extend(p.lines.iter().cloned());
     if !p.links.is_empty() {
         v.push((FG_TEXT, String::new()));

@@ -27,12 +27,8 @@
 
 
 
- 100%                    Tab link  Enter follow  ↑↓ PgUp PgDn  Esc/← back
--- page: height 22072, scroll 21608 (stored 21608), region 64 0 512 464 --
-21614  19     0   sans15 |Line 743 of the big article, which needs more than one request.
-21643  19     0   sans15 |Line 744 of the big article, which needs more than one request.
-21672  19     0   sans15 |Line 745 of the big article, which needs more than one request.
-21701  19     0   sans15 |Line 746 of the big article, which needs more than one request.
+ 100%           R reply  Tab link  Enter follow  ↑↓ PgUp PgDn  Esc/← back
+-- page: height 22190, scroll 21726 (stored 21726), region 64 0 512 464 --
 21730  19     0   sans15 |Line 747 of the big article, which needs more than one request.
 21759  19     0   sans15 |Line 748 of the big article, which needs more than one request.
 21788  19     0   sans15 |Line 749 of the big article, which needs more than one request.
@@ -45,3 +41,7 @@
 21991  19     0   sans15 |Line 756 of the big article, which needs more than one request.
 22020  19     0   sans15 |Line 757 of 
 22055  17     0   sans13i |[… the article continues: this reader shows 49152 of its 52000 bytes]
+22096   8     0  -- rule --
+22114  22     0   sans17b |Replies
+22142  17     0   sans13 |No relay answered (or this host does not ask them).
+22173  17     0   sans13 |R: write a reply, on the host's Publish page

@@ -571,7 +571,7 @@ pub fn run(args: Vec<String>) -> Result<ExitCode, String> {
         };
         builtins = builtin::install(n.store(), &extra)?;
     }
-    let content = match image.lists(4) || shell {
+    let mut content = match image.lists(4) || shell {
         false => None,
         true => {
             let mut node = match node {
@@ -602,6 +602,10 @@ pub fn run(args: Vec<String>) -> Result<ExitCode, String> {
         let home = you::home_dir();
         you::Setup { config: config.clone(), store: store.clone(), relays: relays.clone(), feed_relays, documents: you::documents_dir(&home), home }
     });
+    // SPEC §content.feeds, write a reply: opens the host's Publish page.
+    if let Some(c) = &mut content {
+        c.set_write_replies(you.is_some());
+    }
     let program = Program { image, shell, builtins, identity, data, argument: shell_argument, you };
 
     if sound_check {

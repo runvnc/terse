@@ -30,14 +30,14 @@ any alignment.
 
 | Offset | Size | Field | Written by |
 |---|---|---|---|
-| 0 | 1 | `op`: `01h` get, `02h` put (`03h`–`0Dh` and `12h`: §content.feeds; `0Eh`–`11h`: §content.records) | program |
+| 0 | 1 | `op`: `01h` get, `02h` put (`03h`–`0Dh`, `12h` and `17h`–`19h`: §content.feeds; `0Eh`–`11h`: §content.records; `13h`–`16h`: §content.shared) | program |
 | 1 | 1 | `status` (§content.status) | device |
 | 2 | 2 | Reserved; ignored | — |
-| 4 | 32 | `id`: get and publish: blob hash; subscribe, unsubscribe and set nickname: feed key; save, load and delete: the record's name (§content.records). Put: the blob hash, written on completion; identity: the host's feed key, written on completion; find and find more: on completion, byte 0 is 1 if a find more has results, else 0, and the other bytes 0 (§content.feeds). | both |
-| 36 | 4 | `offset`: get: byte offset into the blob; load: byte offset into the record; records (subscriptions, timeline, names, programs, records): index of the first record; find and find more: the scope, 1 to 3; set profile: bit 0 = listed, other bits ignored; publish: the entry's kind, 0 or 1 (article) or 4 (document) | program |
-| 40 | 4 | `length`: get, load, records, find and find more: bytes wanted, 1 to 16,384. On completion: bytes delivered, which is fewer if the blob or record ends first. Publish: the title's length, 0 to 120, read at submit. Set profile: the name's length, 1 to 48; set nickname: 0 to 48; subscribe: the hints' length, 0 to 161; read at submit. Identity: the size of a buffer for the own address's hints, 0 (none) to 16,384; on completion, if not 0, the bytes written. | both |
-| 44 | 4 | `addr`: address of the data. Get, load, records, find and find more: the `length` bytes there must lie in RAM. Put and save: the `size` bytes there must lie wholly in ROM or wholly in RAM. Publish: the title, `length` bytes of UTF-8, which must lie wholly in ROM or wholly in RAM. Find: also the query, the `size` bytes there, which must lie in RAM. Set profile and set nickname: the name, `length` bytes, which must lie wholly in ROM or wholly in RAM. Subscribe: the hints, `length` bytes, wholly in ROM or wholly in RAM. Identity: the buffer, `length` bytes, which must lie in RAM. | program |
-| 48 | 4 | `size`: get: blob size, written on completion; load: the record's size, written on completion. Put: 1 to 1,048,576, read at submit; save: 0 to 65,536, read at submit. Records: the number of records that exist, written on completion. Find: the query's length, 1 to 48, read at submit; find and find more: the number of results, written on completion (find more does not read it). Publish and set profile: the new entry's `seq`, written on completion. | both |
+| 4 | 32 | `id`: get and publish: blob hash; replies, article and write a reply: the blob hash of the article replied to or looked for; subscribe, unsubscribe and set nickname: feed key; save, load and delete: the record's name (§content.records). Put: the blob hash, written on completion; identity: the host's feed key, written on completion; find and find more: on completion, byte 0 is 1 if a find more has results, else 0, and the other bytes 0 (§content.feeds). | both |
+| 36 | 4 | `offset`: get: byte offset into the blob; load: byte offset into the record; records (subscriptions, timeline, names, programs, records): index of the first record; find and find more: the scope, 1 to 3; set profile: bit 0 = listed, other bits ignored; publish: the entry's kind, 0 or 1 (article) or 4 (document), plus 100h for an article in reply (§content.feeds); replies: 0 for the first page, 1 for the next; on completion of replies, 1 if there are more, else 0 | both |
+| 40 | 4 | `length`: get, load, records, find, find more, replies and article: bytes wanted, 1 to 16,384. On completion: bytes delivered, which is fewer if the blob or record ends first. Publish: the title's length, 0 to 120, read at submit. Set profile: the name's length, 1 to 48; set nickname: 0 to 48; subscribe: the hints' length, 0 to 161; read at submit. Identity: the size of a buffer for the own address's hints, 0 (none) to 16,384; on completion, if not 0, the bytes written. | both |
+| 44 | 4 | `addr`: address of the data. Get, load, records, find, find more, replies and article: the `length` bytes there must lie in RAM. Put and save: the `size` bytes there must lie wholly in ROM or wholly in RAM. Publish: the title, `length` bytes of UTF-8, which must lie wholly in ROM or wholly in RAM (for an article in reply, followed by the 32-byte blob hash it replies to, in the same memory). Find: also the query, the `size` bytes there, which must lie in RAM. Set profile and set nickname: the name, `length` bytes, which must lie wholly in ROM or wholly in RAM. Subscribe: the hints, `length` bytes, wholly in ROM or wholly in RAM. Identity: the buffer, `length` bytes, which must lie in RAM. | program |
+| 48 | 4 | `size`: get: blob size, written on completion; load: the record's size, written on completion. Put: 1 to 1,048,576, read at submit; save: 0 to 65,536, read at submit. Records: the number of records that exist, written on completion. Find: the query's length, 1 to 48, read at submit; find, find more and replies: the number of results, written on completion (find more and replies do not read it); article: 1, written on completion. Publish and set profile: the new entry's `seq`, written on completion. | both |
 
 ## §content.submit Submit and completion
 
@@ -78,12 +78,13 @@ request:
 
 - get and load, on success: copies the delivered bytes to `addr`, writes
   `length` and `size`;
-- subscriptions, timeline, names, programs, records, find and find more, on
-  success: copies the records to `addr`, writes `length` and `size`
-  (§content.feeds, §content.records), and for find and find more `id`;
+- subscriptions, timeline, names, programs, records, find, find more,
+  replies and article, on success: copies the records to `addr`, writes
+  `length` and `size` (§content.feeds, §content.records), for find and
+  find more `id`, and for replies `offset`;
 - put, on success: writes `id`;
-- subscribe, unsubscribe, set nickname, save and delete, on success: nothing
-  more;
+- subscribe, unsubscribe, set nickname, save, delete and write a reply,
+  on success: nothing more;
 - publish and set profile, on success: writes `size`;
 - identity, on success: writes `id`, and, if `length` was not 0, the own
   address's hints to `addr` and `length` (§content.feeds);
@@ -94,8 +95,8 @@ request:
 **Without waiting on the network.** A get for a blob the host holds
 completes from its store; the network is consulted only for a blob that
 is not held (`NETWORK.md` section 2). Likewise subscriptions, timeline,
-names, identity, programs and the named-record operations are answered
-from the host's own state, and a get of a blob not held when the host
+names, identity, programs, article and the named-record operations are
+answered from the host's own state, and a get of a blob not held when the host
 has no relay connected or connecting completes as not found. None of
 these waits for a relay to connect or to answer, or for any other
 request: each completes at the start of the first or the second frame
@@ -129,7 +130,7 @@ of the block is written.
 | `02h` | Not found |
 | `03h` | Failed (network error or timeout; the host decides when to give up) |
 | `04h` | Bad request |
-| `05h` | Refused: the user said no, the host does not permit it, the host does not provide the operation (a host with only the machine's reading profile, §profiles: put, publish, find, find more, set profile, set nickname, programs, save, load, delete and records), or the relays refused a find (§content.feeds) |
+| `05h` | Refused: the user said no, the host does not permit it, the host does not provide the operation (a host with only the machine's reading profile, §profiles: put, publish, find, find more, replies, article, write a reply, set profile, set nickname, programs, save, load, delete and records), or the relays refused a find or replies (§content.feeds) |
 | `06h` | No room: a save would exceed the owner's limits (§content.records) |
 
 ## §content.events Events
@@ -169,13 +170,14 @@ replay that starts from the same snapshot gets them again.
 
 ## §content.feeds Feeds, names and search
 
-Eleven further operations use the feeds of `NETWORK.md` section 4, with the
-same request block, call, handles and completion rules as get and put.
-Four read what the host holds about the feeds it has subscribed to (and,
-for names, about the feeds the user gave a nickname); one
-searches the relays; five change the user's subscriptions, feed, profile or
+Fifteen further operations use the feeds of `NETWORK.md` section 4, with
+the same request block, call, handles and completion rules as get and
+put. Five read what the host holds about the feeds it has subscribed to
+(and, for names, about the feeds the user gave a nickname; for article,
+about the articles it holds); three ask the relays (find, find more and
+replies); five change the user's subscriptions, feed, profile or
 nicknames, with the user's consent; one tells the program the host's own
-feed key.
+feed key; one hands the user the host's own screen for writing a reply.
 
 | `op` | Operation |
 |---|---|
@@ -191,6 +193,9 @@ feed key.
 | `0Ch` | Set nickname |
 | `0Dh` | Programs |
 | `12h` | Find more |
+| `17h` | Replies |
+| `18h` | Article |
+| `19h` | Write a reply |
 
 **Reading.** For subscriptions, timeline, names and programs, `id` is not
 used;
@@ -253,9 +258,14 @@ without asking if `id` is not a valid feed key (`NETWORK.md` section 4.1).
 
 **Publish** (`07h`) publishes the blob whose hash is `id` as the next entry
 of the host's own feed (`NETWORK.md` section 4.4): the kind given in
-`offset` (0 or 1: an article, 4: a document; any other value makes the
-request invalid), the size of the blob, no reply-to, the title copied at
-submit and the time from the host's clock. The blob must already be in
+`offset` (0 or 1: an article, 4: a document; 100h or 101h: an article in
+reply; any other value makes the request invalid), the size of the blob,
+the title copied at submit and the time from the host's clock. The
+reply-to is all zeros, or for an article in reply the 32 bytes that
+follow the title at `addr + length` (in the same memory as the title,
+ROM or RAM, else the request is invalid; copied at submit): the blob
+hash of the article it replies to (`NETWORK.md` 4.2, "Replies"). An
+all-zero hash there makes the request invalid. The blob must already be in
 the host's store (a program puts it first with op `02h`); if it is not,
 the request completes with status `02h`, without asking. A document's
 blob must start with a valid document header (§content.documents); if it does
@@ -279,6 +289,49 @@ and that leaves another request's `length` and `addr` in the block may
 now get the hints written there; one that leaves a `length` over 16,384,
 or a range not in RAM, gets `04h`. Programs set `length` to 0, as the
 library's `content_identity` does.)
+
+**Replies** (`17h`) asks the relays for the replies to the article whose
+blob hash is `id` (`NETWORK.md` section 4.10). `id` all zeros makes the
+request invalid. `offset` is 0 for the first page and 1 for the next
+page (any other value is invalid); `length` is the size of the buffer at
+`addr` for the results (1 to 16,384, in RAM). On completion the buffer
+holds the replies as timeline records (only flag bit 0 may be set),
+article entries whose reply-to is `id`, as many whole records as fit, in
+the order of `NETWORK.md` 4.10 (merged from the relays, verified,
+without duplicates); `length` is the bytes delivered, `size` the number
+of replies, at most 16, and `offset` 1 if the host has more replies to
+give for `offset` 1, else 0. So a program asks for more by submitting
+the completed block again, with `length` (which the completion set to
+the bytes delivered) and `addr` set again for its buffer. `offset` 1 gives up to 16 replies that the
+machine's replies requests for that `id` since its last `offset` 0 did
+not deliver; it completes with status `02h` if the host holds no such
+request of the machine with more to give (none was made, the last had no
+more, or the host no longer holds it). Statuses `05h` and `03h` are as
+for a find: `05h` if no relay answered and at least one refused, `03h`
+if none could be asked or none answered. A host keeps at least the
+machine's last replies request. The host does not store the replies'
+entries; a program that shows one gets its blob with get.
+
+**Article** (`18h`) tells a program which entry published an article the
+host holds: `id` is a blob hash (all zeros: invalid); `length` and
+`addr` are a buffer (1 to 16,384 bytes, in RAM); `offset` and `size` are
+not read. It completes from the host's own state with one timeline
+record, that of an article entry (kind 1) of a subscribed feed whose
+blob is `id` (of several, the one the host stored first), `size` 1 and
+`length` the bytes delivered; or with status `02h` if it holds none. A
+program shows with it what a reply answers (`NETWORK.md` 4.10, "Showing
+what a reply answers").
+
+**Write a reply** (`19h`) asks the host to let the user write a reply to
+the article whose blob hash is `id` (all zeros: invalid). `offset`,
+`length`, `addr` and `size` are not read. A host with a screen of its
+own for publishing (one the program cannot see, like the consent
+prompt) opens it with that article as the one replied to, and completes
+with status `01h` once it is shown; the user then writes, publishes or
+leaves it there, as on that screen at any time, and the program is told
+nothing more (a published reply reaches it like any entry). A host
+without such a screen, or that is headless, completes with `05h`. It
+needs no consent: it publishes nothing.
 
 **Display names.** A name given to set profile, and a non-empty name given
 to set nickname, must be a valid display name (§display-names).
@@ -368,15 +421,17 @@ six hex digits, `3fa9c2…c21e07`) and, for a subscribe with hints, the
 relays they name, since the host may connect to them ("… asks to
 subscribe to 3fa9c2…c21e07 and look for it on relay.example:9000");
 whether an article or a document is
-published, its title and size; the display
+published, its title and size, and for a reply, what it replies to (the
+title of the article and its feed, if the host holds an entry for it,
+else the blob hash's short form); the display
 name and whether it will be searchable; or the feed key and the nickname.
 While a prompt is shown the keyboard's input goes to the host, not to the
 program; Y allows, N or Escape refuses, and other keys (Enter included) do
 nothing. One request is asked about at a time; others wait, in increasing
 handle order. A refusal completes the request with status `05h`. A host
 where nobody can answer (a headless run) completes such requests as its
-user configured it to (by default with `05h`). Identity, names, programs
-and find need no consent.
+user configured it to (by default with `05h`). Identity, names, programs,
+find, find more, replies, article and write a reply need no consent.
 
 ## §content.records Named records
 
@@ -452,8 +507,8 @@ The device is charged as §charges says:
 | What | Charge |
 |---|---|
 | `submit`, including one that fails: its base charge (an answered call) | 64 |
-| Bytes copied between memory and the device at submit: an accepted put or save (its `size` bytes), publish (its title), find (its query), set profile or set nickname (its name) | 1 per 4 bytes, rounded up, per call |
-| Content delivered at completion: the bytes a get, load, records (subscriptions, timeline, names, programs, records) or find request writes to `addr` | 1 per 4 bytes: the bytes of all the frame's completions added up, then divided by 4 and rounded up once; subtracted from that frame's budget in step 2 of §frames |
+| Bytes copied between memory and the device at submit: an accepted put or save (its `size` bytes), publish (its title, and the 32 bytes of a reply-to), find (its query), set profile or set nickname (its name) | 1 per 4 bytes, rounded up, per call |
+| Content delivered at completion: the bytes a get, load, records (subscriptions, timeline, names, programs, records), find, replies or article request writes to `addr` | 1 per 4 bytes: the bytes of all the frame's completions added up, then divided by 4 and rounded up once; subtracted from that frame's budget in step 2 of §frames |
 
 Nothing else is charged: a rejected put copies nothing, and the fields a
 completion writes to a request block are free.
@@ -461,9 +516,9 @@ completion writes to a request block are free.
 Provisional values (§provisional):
 
 - blobs of 1 to 1,048,576 bytes; 8 requests pending; 16,384 bytes
-  delivered by one get, load, records or find request;
+  delivered by one get, load, records, find, replies or article request;
 - display names, nicknames and queries of 48 bytes, titles of 120, and 16
-  results to a find or find more (§content.feeds);
+  results to a find, find more or replies (§content.feeds);
 - named records (§content.records): names of 32 bytes, records of 65,536 bytes,
   and per owner 256 records and 1,048,576 bytes in all.
 
@@ -475,9 +530,11 @@ Provisional values (§provisional):
   request.
 - For the requests that need consent (§content.feeds): telling the program
   that one waits for the user, remembering a user's answer for later
-  requests, and publishing replies or kinds of entry other than articles,
+  requests, and publishing kinds of entry other than articles,
   documents and profiles (programs are published by the host, not by
   programs).
+- Replies (`NETWORK.md` 4.10): an author's list of replies to hide, and
+  vouching (`NETWORK.md` section 8).
 - Named records (§content.records): moving records from one owner to another
   (for example when a program run from a file is later published), keeping
   them in step between a user's machines, and sharing a record with

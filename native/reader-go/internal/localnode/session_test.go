@@ -139,7 +139,10 @@ func sessionNode(t *testing.T) (string, *node.Node) {
 }
 
 // local-session.txt: a node in the stated state answers the reader's
-// messages with the node's messages (pushes skipped, reasons not compared).
+// messages with the node's messages (pushes skipped, reasons not compared,
+// the Hello reply's flags not compared: vectors/README). This node answers
+// no Find, Lookup or Replies (its Hello flags are 0), so it ignores them
+// as unknown types (LOCAL.md 4.2) and their replies are not expected.
 func TestLocalSessionVectors(t *testing.T) {
 	sock, _ := sessionNode(t)
 	c, err := local.Dial(sock)
@@ -161,6 +164,16 @@ func TestLocalSessionVectors(t *testing.T) {
 		}
 	}
 	replies := 0
+	var flags byte // of this node's Hello reply
+	offered := func(reply byte) bool {
+		switch reply {
+		case 0x86, 0x88: // Find, Lookup
+			return flags&1 != 0
+		case 0x8a: // Replies
+			return flags&2 != 0
+		}
+		return true
+	}
 	for _, m := range loadLocalSession(t) {
 		switch {
 		case m.dir == "c>":
@@ -169,9 +182,18 @@ func TestLocalSessionVectors(t *testing.T) {
 			}
 		case m.b[0] == local.Changed || m.b[0] == local.Log:
 			// a push: may come anywhere, skipped
+		case !offered(m.b[0]):
+			// a request this node does not answer: no reply
 		default:
 			got := next()
 			want := m.b
+			if want[0] == local.HelloReply && len(want) == 8 && len(got) == 8 {
+				flags = got[7]
+				if flags != 0 {
+					t.Errorf("Hello reply flags %d: this node answers no Find, Lookup or Replies", flags)
+				}
+				want, got = want[:7], got[:7]
+			}
 			if local.IsLocalReply(want[0]) && len(want) > 5 && want[5] == local.Refused {
 				want, got = want[:6], got[:min(6, len(got))]
 			}
@@ -215,6 +237,15 @@ func TestClientAgreesWithNode(t *testing.T) {
 	t1, ok1 := cl.ArticleTitle(id, 13)
 	t2, ok2 := n.ArticleTitle(id, 13)
 	same("title", []any{t1, ok1}, []any{t2, ok2})
+	a1, ok1 := cl.ArticleEntry(id)
+	a2, ok2 := n.ArticleEntry(id)
+	same("article", []any{a1, ok1}, []any{a2, ok2})
+	if !ok1 || a1.Title != "Hello" || a1.ReplyTo != "" {
+		t.Errorf("article entry: %+v %v", a1, ok1)
+	}
+	if _, ok := cl.ArticleEntry(strings.Repeat("00", 32)); ok {
+		t.Error("an article entry for a blob no entry names")
+	}
 	b1, ok1 := cl.HeldBlob(id)
 	b2, ok2 := n.HeldBlob(id)
 	same("held", []any{b1, ok1}, []any{b2, ok2})
@@ -301,5 +332,58 @@ func TestSocketPermissions(t *testing.T) {
 	// Only unix sockets: the node never listens on the network.
 	if _, ok := ln.Addr().(*net.UnixAddr); !ok {
 		t.Errorf("listening on %v", ln.Addr())
+	}
+}
+
+// A node that does not know Article (2Ch) ignores it (LOCAL.md 3): the
+// reader does not wait long for it, takes it as no entry, and does not
+// ask that node again.
+func TestArticleOnANodeWithoutIt(t *testing.T) {
+	sock := filepath.Join(socketDir(t), "run", "terse", "node.sock")
+	ln, err := local.Listen(sock)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer ln.Close()
+	asked := make(chan byte, 16)
+	go func() {
+		c, err := ln.Accept()
+		if err != nil {
+			return
+		}
+		defer c.Close()
+		r := bufio.NewReader(c)
+		for {
+			m, err := local.ReadFrame(r)
+			if err != nil {
+				return
+			}
+			if m[0] == local.Hello {
+				_, req := local.NewR(m).Head()
+				local.WriteFrame(c, local.New(local.HelloReply, req).U8(local.Done).U8(0).U8(0).Bytes())
+				continue
+			}
+			asked <- m[0] // an earlier node: no reply
+		}
+	}()
+	cl, err := localclient.Dial(sock)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer cl.Close()
+	id := strings.Repeat("ab", 32)
+	start := time.Now()
+	if _, ok := cl.ArticleEntry(id); ok {
+		t.Fatal("an entry from a node that does not answer")
+	}
+	if d := time.Since(start); d > 5*time.Second {
+		t.Errorf("waited %v", d)
+	}
+	start = time.Now()
+	if _, ok := cl.ArticleEntry(id); ok || time.Since(start) > 100*time.Millisecond {
+		t.Errorf("asked again: %v", time.Since(start))
+	}
+	if got := <-asked; got != local.Article || len(asked) != 0 {
+		t.Errorf("asked %x, then %d more", got, len(asked))
 	}
 }

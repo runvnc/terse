@@ -16,6 +16,7 @@ guide-profile
 guide-write
 guide-read
 guide-subscribe
+guide-reply
 guide-games
 guide-reader
 guide-reader-go
@@ -80,10 +81,12 @@ device-machines-frame
 device-machines-screens
 content-blobs
 content-feeds
+content-replies
 content-records
 experimental
 network
 network-names
+replies
 relay-settings
 signatures
 events

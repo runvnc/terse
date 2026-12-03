@@ -1,0 +1,40 @@
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+                R reply  Tab link  Enter follow  ↑↓ PgUp PgDn  Esc/← back
+-- page: height 252, scroll 0 (stored 0), region 64 0 512 464 --
+   14  33     0   sans26b |Re: Welcome
+   53  15     0   sans12 |0b513a…e39f2d  ·  #2  ·  2026-11-17 18:20 UTC  ·  18 bytes
+   72  15     0   sans12 |In reply to [“Welcome” by 66be7e…0c473a]{1}
+   97   8     0  -- rule --
+  115  19     0   sans15 |Thanks, from bob.
+  158   8     0  -- rule --
+  176  22     0   sans17b |Replies (0)
+  204  17     0   sans13 |None yet.
+  235  17     0   sans13 |R: write a reply, on the host's Publish page

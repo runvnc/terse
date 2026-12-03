@@ -19,6 +19,7 @@ use terse_core::{
 use crate::identity::{FeedKey, valid_feed_key};
 use crate::node::{Done, Draft, FeedEvent, Node, Token};
 use crate::protocol::{SCOPE_ENTRIES, SCOPE_FEEDS, SCOPE_PROGRAMS};
+use crate::search::SCOPE_REPLIES;
 use crate::records::{Owner, Saved};
 
 /// How long the worker sleeps between reconnection checks while following
@@ -105,6 +106,10 @@ pub enum Asked {
     /// Publish an article, or with `document` a document (`size` bytes),
     /// with this title.
     Publish { title: String, size: u32, document: bool },
+    /// Publish an article (`size` bytes) with this title in reply to
+    /// another (NETWORK 4.10), described as `to`: its title and feed if
+    /// the host holds its entry, else its blob ID's short form.
+    PublishReply { title: String, size: u32, to: String },
     /// Publish a profile with this display name; `listed`: findable by
     /// search.
     SetProfile { name: String, listed: bool },
@@ -158,6 +163,12 @@ pub struct ContentService {
     /// The machine's reading profile (SPEC §profiles): requests
     /// outside it complete with status Refused without asking.
     reading: bool,
+    /// The host opens its own screen for a program's write a reply (SPEC
+    /// §content.feeds); without one, such a request is refused.
+    write_replies: bool,
+    /// Write a reply requests the host is to carry out: tag, handle and
+    /// the article replied to.
+    replies_asked: Vec<(u32, u8, [u8; 32])>,
     /// When each content request in progress was submitted, by (tag,
     /// handle), and when those the worker timed were done, through the
     /// relays or not (PERFORMANCE.md R20).
@@ -248,10 +259,45 @@ impl ContentService {
             saved: Vec::new(),
             restored: Vec::new(),
             reading: false,
+            write_replies: false,
+            replies_asked: Vec::new(),
             started: HashMap::new(),
             timed: HashMap::new(),
             timings: Vec::new(),
         }
+    }
+
+    /// Whether the host has a screen of its own for writing a reply (SPEC
+    /// §content.feeds, write a reply): then such requests wait in
+    /// [`Self::take_write_replies`] until [`Self::reply_written`]; else
+    /// they complete with status Refused.
+    pub fn set_write_replies(&mut self, on: bool) {
+        self.write_replies = on;
+    }
+
+    /// The write a reply requests submitted since the last call: tag,
+    /// handle and the blob ID of the article to reply to.
+    pub fn take_write_replies(&mut self) -> Vec<(u32, u8, [u8; 32])> {
+        std::mem::take(&mut self.replies_asked)
+    }
+
+    /// Completes a write a reply request: done if the host's screen is
+    /// shown, refused if not.
+    pub fn reply_written(&mut self, tag: u32, handle: u8, shown: bool) {
+        let outcome = if shown { Outcome::Done } else { Outcome::Refused };
+        self.refused.push((tag, Completion { handle, outcome }));
+    }
+
+    /// A write a reply request, kept for the host (or refused at once if
+    /// it has no screen for it). Returns false if `r` is another request.
+    fn hold_write_reply(&mut self, tag: u32, r: &Request) -> bool {
+        let RequestKind::WriteReply { target } = r.kind else { return false };
+        if self.write_replies {
+            self.replies_asked.push((tag, r.handle, target));
+        } else {
+            self.refused.push((tag, Completion { handle: r.handle, outcome: Outcome::Refused }));
+        }
+        true
     }
 
     /// Offers only the machine's reading profile (`terse run --profile
@@ -375,7 +421,7 @@ impl ContentService {
     /// Submits requests whose completions (and prompts) carry `tag`.
     pub fn submit_tagged(&mut self, tag: u32, requests: Vec<Request>) {
         for r in requests {
-            if self.refuse_outside_profile(tag, &r) {
+            if self.refuse_outside_profile(tag, &r) || self.hold_write_reply(tag, &r) {
                 continue;
             }
             self.outstanding += 1;
@@ -397,7 +443,7 @@ impl ContentService {
     /// `owner`'s (for a content device kept outside the machine).
     pub fn submit_owned(&mut self, tag: u32, owner: Owner, requests: Vec<Request>) {
         for r in requests {
-            if self.refuse_outside_profile(tag, &r) {
+            if self.refuse_outside_profile(tag, &r) || self.hold_write_reply(tag, &r) {
                 continue;
             }
             self.outstanding += 1;
@@ -943,11 +989,17 @@ fn feed_step(node: &mut Node, consent: Consent, consented: bool, request: &Reque
         RequestKind::SetNickname { feed, name } => {
             Asked::SetNickname { feed: *feed, name: String::from_utf8_lossy(name).into_owned() }
         }
-        RequestKind::Publish { blob, title, kind } => match node.store().read(blob) {
+        RequestKind::Publish { blob, title, kind, reply_to } => match node.store().read(blob) {
             // SPEC §content.feeds: a document must start with a document header.
             Ok(Some(bytes)) if *kind == terse_core::content::ENTRY_DOCUMENT && terse_core::content::document_format(&bytes).is_none() => {
                 return Step::Complete(Outcome::BadRequest);
             }
+            // NETWORK 4.10: the prompt says what it replies to.
+            Ok(Some(bytes)) if *reply_to != [0; 32] => Asked::PublishReply {
+                title: String::from_utf8_lossy(title).into_owned(),
+                size: bytes.len() as u32,
+                to: reply_description(node, reply_to),
+            },
             Ok(Some(bytes)) => Asked::Publish {
                 title: String::from_utf8_lossy(title).into_owned(),
                 size: bytes.len() as u32,
@@ -971,8 +1023,9 @@ fn feed_step(node: &mut Node, consent: Consent, consented: bool, request: &Reque
             RequestKind::Unsubscribe { feed } => {
                 Step::Complete(if node.unsubscribe(feed).is_ok() { Outcome::Done } else { Outcome::Failed })
             }
-            RequestKind::Publish { blob, title, kind } => {
-                node.start_publish_blob(token, *blob, &String::from_utf8_lossy(title), *kind, now());
+            RequestKind::Publish { blob, title, kind, reply_to } => {
+                let reply_to = (*reply_to != [0; 32]).then_some(*reply_to);
+                node.start_publish_blob_in_reply(token, *blob, &String::from_utf8_lossy(title), *kind, reply_to, now());
                 Step::Started
             }
             RequestKind::SetProfile { name, listed } => {
@@ -985,6 +1038,24 @@ fn feed_step(node: &mut Node, consent: Consent, consented: bool, request: &Reque
             }
             _ => unreachable!(),
         },
+    }
+}
+
+/// What a reply replies to, for the consent prompt (SPEC §content.feeds):
+/// the title of the article entry the host holds for that blob and its
+/// feed's name and short key, else the blob ID's short form.
+fn reply_description(node: &mut Node, to: &[u8; 32]) -> String {
+    let short = |b: &[u8; 32]| {
+        let hex = crate::to_hex(b);
+        format!("{}…{}", &hex[..6], &hex[58..])
+    };
+    match node.article_of_blob(to) {
+        Some((e, _)) => {
+            let name = node.display_name(&e.feed).map(|(n, _)| format!("{n} ")).unwrap_or_default();
+            let title: String = e.title.chars().map(|c| if c.is_control() { '\u{FFFD}' } else { c }).collect();
+            format!("“{title}” by {name}({})", short(&e.feed))
+        }
+        None => format!("the article terse:{}", short(to)),
     }
 }
 
@@ -1306,8 +1377,40 @@ fn worker(mut node: Node, consent: Consent, jobs: Receiver<Work>, finished: Send
                 pending.insert(next, (tag, Job::Find { handle, length, key }));
                 node.start_more(next, key);
             }
+            // SPEC §content.feeds: the machine's replies request, kept for the
+            // next page; a next page for another article is not found.
+            Some(Work::Content(tag, Request { handle, kind: RequestKind::Replies { target, more, length } }, _)) => {
+                let key = search_key(tag, SCOPE_REPLIES);
+                pending.insert(next, (tag, Job::Find { handle, length, key }));
+                if !more {
+                    node.start_replies(next, key, target);
+                } else if node.search_query(key) == Some((SCOPE_REPLIES, &target[..])) {
+                    node.start_more(next, key);
+                } else {
+                    pending.remove(&next);
+                    if finished.send(Finished::Done(tag, Completion { handle, outcome: Outcome::NotFound })).is_err() {
+                        return;
+                    }
+                }
+            }
+            // SPEC §content.feeds: answered at once from the node's own state.
+            Some(Work::Content(tag, Request { handle, kind: RequestKind::Article { id, length } }, _)) => {
+                let outcome = match node.article_record(&id, length) {
+                    Some(data) => Outcome::Records { total: 1, data },
+                    None => Outcome::NotFound,
+                };
+                if finished.send(Finished::Done(tag, Completion { handle, outcome })).is_err() {
+                    return;
+                }
+            }
+            // Kept by the service for the host (hold_write_reply); never here.
+            Some(Work::Content(tag, Request { handle, kind: RequestKind::WriteReply { .. } }, _)) => {
+                if finished.send(Finished::Done(tag, Completion { handle, outcome: Outcome::Refused })).is_err() {
+                    return;
+                }
+            }
             Some(Work::EndSearches(tag)) => {
-                for scope in [SCOPE_FEEDS, SCOPE_ENTRIES, SCOPE_PROGRAMS] {
+                for scope in [SCOPE_FEEDS, SCOPE_ENTRIES, SCOPE_PROGRAMS, SCOPE_REPLIES] {
                     node.end_search(search_key(tag, scope));
                 }
             }
@@ -1547,8 +1650,8 @@ mod tests {
                 RequestKind::Subscribe { feed: a, hints: Vec::new() },
                 RequestKind::Unsubscribe { feed: b },
                 RequestKind::Unsubscribe { feed: a },
-                RequestKind::Publish { blob: article, title: b"t".to_vec(), kind: 1 },
-                RequestKind::Publish { blob: [9; 32], title: b"t".to_vec(), kind: 1 },
+                RequestKind::Publish { blob: article, title: b"t".to_vec(), kind: 1, reply_to: [0; 32] },
+                RequestKind::Publish { blob: [9; 32], title: b"t".to_vec(), kind: 1, reply_to: [0; 32] },
                 RequestKind::Identity,
                 RequestKind::Subscribe { feed: [0; 32], hints: Vec::new() },
             ],
@@ -1582,7 +1685,7 @@ mod tests {
         let (mut service, done) = feed_requests(
             node,
             Consent::Allow,
-            vec![RequestKind::Subscribe { feed: b, hints: Vec::new() }, RequestKind::Publish { blob: article, title: "Tïtle".into(), kind: 1 }],
+            vec![RequestKind::Subscribe { feed: b, hints: Vec::new() }, RequestKind::Publish { blob: article, title: "Tïtle".into(), kind: 1, reply_to: [0; 32] }],
         );
         assert_eq!(outcomes(&done), [Outcome::Done, Outcome::Published { seq: 1 }]);
         // The identity was created; the subscription saved.
@@ -1857,7 +1960,7 @@ mod tests {
         let mut node = Node::new(store, None);
         let me = crate::Identity::from_seed([3; 32]);
         node.set_identity(me.clone());
-        let publish = |blob, kind| RequestKind::Publish { blob, title: b"Sketch 1".to_vec(), kind };
+        let publish = |blob, kind| RequestKind::Publish { blob, title: b"Sketch 1".to_vec(), kind, reply_to: [0; 32] };
         let (mut service, done) = feed_requests(node, Consent::Ask, vec![publish(text, 4), publish(doc, 4)]);
         assert_eq!(done, [Completion { handle: 1, outcome: Outcome::BadRequest }]);
         assert_eq!(service.prompt().unwrap().asked, Asked::Publish { title: "Sketch 1".into(), size: 49, document: true });
@@ -1882,7 +1985,7 @@ mod tests {
             Consent::Ask,
             vec![
                 RequestKind::Subscribe { feed: b, hints: Vec::new() },
-                RequestKind::Publish { blob: article, title: b"T".to_vec(), kind: 1 },
+                RequestKind::Publish { blob: article, title: b"T".to_vec(), kind: 1, reply_to: [0; 32] },
                 RequestKind::Identity,
             ],
         );
@@ -1930,7 +2033,7 @@ mod tests {
             RequestKind::Subscribe { feed: a, hints: Vec::new() },
             RequestKind::Unsubscribe { feed: a },
             RequestKind::Put { data: b"new".to_vec() },
-            RequestKind::Publish { blob: held, title: b"t".to_vec(), kind: 1 },
+            RequestKind::Publish { blob: held, title: b"t".to_vec(), kind: 1, reply_to: [0; 32] },
             RequestKind::Find { scope: 1, query: b"x".to_vec(), length: 100 },
             RequestKind::SetProfile { name: b"n".to_vec(), listed: true },
             RequestKind::SetNickname { feed: a, name: b"n".to_vec() },

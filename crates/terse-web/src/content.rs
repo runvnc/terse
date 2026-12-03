@@ -326,7 +326,7 @@ impl Content {
                 net::emit_put_nick(&mut self.persist_out, &feed, &name);
                 self.push_ready(item.serial, item.handle, Outcome::Done);
             }
-            RequestKind::Publish { blob, title, kind } => {
+            RequestKind::Publish { blob, title, kind, reply_to } => {
                 let Some(seed) = self.identity else {
                     self.push_ready(item.serial, item.handle, Outcome::Failed);
                     return;
@@ -337,7 +337,7 @@ impl Content {
                 };
                 let pk = net::public_key(&seed);
                 let seq = self.highest_seq(&pk) + 1;
-                let Some(entry) = net::sign_entry(&seed, seq, item.unix_time, kind, data.len() as u32, &blob, &[0; 32], &title) else {
+                let Some(entry) = net::sign_entry(&seed, seq, item.unix_time, kind, data.len() as u32, &blob, &reply_to, &title) else {
                     self.push_ready(item.serial, item.handle, Outcome::Failed);
                     return;
                 };
@@ -670,6 +670,24 @@ impl Content {
                 self.ws_out.push_back(net::encode_find(req, scope, &query, Some(&cursor)));
                 self.pending.insert(req, PendingReq::Find { serial, handle, scope, query, length, age: 0 });
                 None
+            }
+            // NETWORK 4.10: no Replies request from the page yet; the
+            // article entry of a blob from what the page holds; no screen
+            // of the host's for writing a reply.
+            RequestKind::Replies { .. } => Some(Outcome::Failed),
+            RequestKind::WriteReply { .. } => Some(Outcome::Refused),
+            RequestKind::Article { id, length } => {
+                let found = self.arrivals.iter().copied().find_map(|key| {
+                    let raw = self.entries.get(&key)?;
+                    let e = tersenet::verify_entry(raw).ok()?;
+                    (e.kind == 1 && e.blob == id && self.subscriptions.contains(&key.0)).then(|| {
+                        net::timeline_record(&raw[..raw.len() - net::ENTRY_SIG_LEN], self.blobs.contains_key(&e.blob))
+                    })
+                });
+                Some(match found {
+                    Some(r) => Outcome::Records { total: 1, data: net::fill_records([r], length as usize) },
+                    None => Outcome::NotFound,
+                })
             }
             kind @ (RequestKind::Subscribe { .. }
             | RequestKind::Unsubscribe { .. }

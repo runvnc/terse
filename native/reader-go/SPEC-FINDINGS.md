@@ -173,6 +173,20 @@ rule:
 20. **Entries for a feed not subscribed on that connection.** Not stated;
     this reader ignores them.
 
+21. **LOCAL.md 4.3, Article (2Ch) on a node that does not know it.** A
+    reader "that gets no Article reply shows the link alone", but nothing
+    says how long to wait, and no Hello flag says whether the node answers
+    it. *Assumed:* the thin reader waits one second (a node answers it at
+    once, section 4.5), then shows the link and does not ask that node
+    again on the connection.
+
+22. **NETWORK.md 4.10, which entry makes an article a reply.** The
+    reply-to belongs to an entry, not to the blob, so an article reached by
+    a link (not from an entry) has no reply-to of its own. *Assumed:* the
+    entry it was opened from; without one, the article entry held for the
+    blob that was stored first, with the blob's size (as for its title,
+    ARTICLE.md 4.4).
+
 ## What the documents got right
 
 - `native-reader.txt` is a good map: it names the four messages a reader

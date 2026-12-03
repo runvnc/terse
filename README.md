@@ -124,14 +124,14 @@ See [The shell](#the-shell).
 In the reader: Up and Down choose an article, Enter opens it, Esc goes back
 (and quits from the timeline); M opens the Tersenet manual; F manages the feeds you follow; ? (or F1)
 shows help and your own feed key; T (on the timeline, the feeds view or the help
-page) publishes a test article. See [The reader](#the-reader).
+page) publishes a test article; in an article, R writes a reply and the replies are listed under it. See [The reader](#the-reader).
 
 **The consent prompt.** A program may ask the host to subscribe to a feed,
 unsubscribe from one, publish an article or a document in your name, publish your
 profile (your public name) or set a nickname for a feed (SPEC §content.feeds). The
 host then shows its own prompt over the bottom four rows of the screen, over
 every machine's picture, naming the program and what it asks (a feed key such as `3fa9c2…c21e07`;
-the article's or document's title and size; the name and whether search may find
+the article's or document's title and size, and for a reply what it answers; the name and whether search may find
 it; or the feed key and the nickname). Press Y to allow, N or Esc to refuse;
 Enter does nothing. While the prompt is up, the keyboard goes to the host,
 not to the program, and the program can neither see nor draw over the
@@ -147,7 +147,10 @@ copies your feed address (the secret key itself is never shown); **Profile**
 publishes your name, a description and whether search finds you, listing the
 relays the profile names (encrypted ones only); **Publish** picks a text file
 from your documents folder (or a typed path), previews it, and publishes it after
-asking, as `terse feed publish` does; **Follow** follows a pasted address or a
+asking, as `terse feed publish` does (an optional **In reply to** field, below the
+title, makes it a reply: the article answered, by its `terse:` link or as feed
+address/entry number; the preview starts with "In reply to “Title” by Name (key)"
+and the question is "Publish the reply “…” (size)?"); **Follow** follows a pasted address or a
 feed found by name, and lists and unfollows the feeds you follow; **Relays**
 shows the relays in use and edits the relay list (with `pin=` and authority
 options), taking effect at the next start. Up, Down and Tab move, Enter does
@@ -169,7 +172,7 @@ A dropped connection is retried after 1 s, doubling up to 30 s. For a feed
 whose profile names relays (NETWORK.md section 4.6), the host also follows
 it on up to two of those, unless `--no-feed-relays`. The `terse` commands
 that use relays (`put`, `get`, `info`, `feed publish`, `feed sync`, `feed
-read`, `profile set`, `find`, `manual publish`) look for them the same way, but never start
+read`, `profile set`, `find`, `replies`, `manual publish`) look for them the same way, but never start
 one. Those that put or publish wait until every relay is connected (or has failed to
 connect) and every one has answered, then say on stderr which relays took it and warn
 about each that did not; they succeed when one did (NETWORK.md section 5.1).
@@ -561,7 +564,7 @@ with these defaults (each can be given on its own, and changed):
 | Puts and publishes per address | 120 a minute | `--uploads-per-minute` |
 | Bytes put per address | 32 MiB an hour | `--upload-bytes-per-hour` |
 | Entries of feeds new to the relay, per address and in all | 3 and 60 an hour | `--new-feeds-per-hour`, `--new-feeds-per-hour-total` |
-| Finds and lookups per address (and 4 a second per connection) | 60 a minute | `--finds-per-minute` |
+| Finds, lookups and replies requests per address (and 4 a second per connection, together) | 60 a minute | `--finds-per-minute` |
 | Connections per address, and in all | 32, 150 | `--connections-per-address`, `--max-connections` (or `--memory`) |
 | Feeds one connection may subscribe to | 1024 | `--subscriptions-per-connection` |
 | A status line on stderr | every 10 minutes | `--status-every`, `--status-file` |
@@ -569,7 +572,9 @@ with these defaults (each can be given on its own, and changed):
 What the relay keeps in memory and on disk grows with what it keeps, never with the
 traffic it has seen (NETWORK.md section 5.3, "The reference relay's bounds"): the log
 of when entries arrived is compacted to the entries still kept, the table of addresses
-has 8192 places, and so on. The status file (`--status-file`) has a line for each such
+has 8192 places, the reply index (NETWORK.md 4.10; in memory, rebuilt at start from
+the entries kept) holds at most 1,024 replies per article, the oldest leaving first,
+and loses a reply when its entry is dropped or its feed denied, and so on. The status file (`--status-file`) has a line for each such
 table or log, with where it stands and its bound. Memory also grows with connections:
 each may hold the largest message (up to 2 MiB) while it arrives, with its queue and
 thread about 3 MiB at worst, so `--public` allows 150 (about 514 MiB at worst before the
@@ -866,8 +871,13 @@ Commands:
   backup, another computer's) as your identity, never replacing one. The window's F10
   screens do these, and the profile, publish, follow and relay commands below, without a
   terminal ([Getting started](#getting-started)).
-- `feed publish <file> --title <t> [--reply-to <blob id>] [--dry-run] [--force]` puts the
-  article and publishes the next entry of your feed; prints `seq N blob <id>`. First it
+- `feed publish <file> --title <t> [--reply-to <article>] [--dry-run] [--force]` puts the
+  article and publishes the next entry of your feed; prints `seq N blob <id>`.
+  `--reply-to` makes it a reply (NETWORK.md 4.2, "Replies") to `<article>`: `terse:<blob id>`,
+  a blob id (64 hex digits), or `<feed address>/<seq>` (`3fa9…c21e07@relay.example/12`; an
+  entry not held here is fetched from the relays, and must be an article); it notes
+  `in reply to “Title” (#seq of abc123…def456)`, or `in reply to terse:<id>` when no entry
+  for that blob is held. First it
   lists each `terse:` link of the article (`link terse:<id>: held here, uploaded now ...;
   kept: ...`): whether this host holds what it leads to, whether it was uploaded with the
   article (blobs an entry of your feed names, and blobs held here that no entry names), and
@@ -919,6 +929,11 @@ Commands:
   page of up to 16 results, and says when the relays have more: `--pages <n>`
   prints the first n pages, `--all` every page (at most 64), each page the
   next 16 not printed before (NETWORK 4.7, "More results").
+- `replies [--pages <n>|--all] <article>` lists the replies to an article that the relays
+  hold (NETWORK.md 4.10), merged from all of them, 16 a page, each line as `feed list`
+  prints an entry; `<article>` as for `--reply-to`. A note `replies to “Title” by Name
+  (abc123…def456, #seq)` comes first when the article's entry is known; `terse: no
+  replies found` when there are none; when there are more it says so (`--pages n+1`).
 - `feed sync [--watch] [--auto-download <bytes>] [--no-prefetch] [--no-program-download]` connects to the relay, receives
   new entries of subscribed feeds, verifies and stores them, and downloads
   articles up to 16,384 bytes (or `--auto-download`), and with them the first
@@ -937,7 +952,9 @@ Commands:
   reconnecting (1 s backoff, doubling to 30 s) if the connection drops.
 - `feed list [<key>]` lists entries held locally, newest first, with the feed's name
   after the key prefix when known; a profile entry shows as `[profile: <name>]`, a
-  program entry as `[program: <name>]`, a document entry as `[document: <name>]`.
+  program entry as `[program: <name>]`, a document entry as `[document: <name>]`, and a
+  reply has `[reply to abc123…def456]` (the short form of the blob it answers) after its
+  title.
 - `feed read <key> <seq>` prints the article, fetching it from `--relay` if it
   is not in the store. Control characters are replaced on output.
 - `node [--socket <path>]` (Unix only) runs a node for readers (LOCAL.md): it follows
@@ -1694,6 +1711,28 @@ value with the height from the page's height event and shows in the status bar h
 far it is scrolled, 0% at the top and 100% at the bottom (nothing until the first
 height arrives, and nothing when the article fits; nothing waits for it).
 
+**Replies** (NETWORK.md 4.10). An article that is a reply starts, under its grey line,
+with "In reply to “Title” by Name (short key)" when the host holds the answered
+article's entry (op 18h), else "In reply to terse:abc123…def456"; it is a link (Tab
+reaches it, Enter or a click opens the answered article, Esc comes back). Under the
+article, **Replies (n)** lists the replies the relays hold, asked for when the article
+opens (op 17h; "n+" when the relays have more): first those of the feeds you follow
+(and your own), each a title (a link: Enter or a click opens it, Esc comes back) and a
+line with the feed's name, short key and date, or "None from the feeds you follow.";
+then the link **From others (m)**: the replies of feeds you do not follow are kept
+folded, and O (or Enter or a click on the link) shows them, O again hides them, since
+anyone can reply to anything; **More replies** when the relays have more (the block
+submitted again for the next page); and a note that **R** writes a reply: R
+opens the host's F10 Publish page with "In reply to" filled in with this article's
+link (op 19h), where you choose the text file of your reply, preview it and publish
+it. The reader itself cannot write text; publishing goes through the host's screen
+and your confirmation. On a host without those screens (headless `terse run`, a
+reader-only host) the status row says to use `terse feed publish --reply-to
+terse:<id>` instead. The article view's key hints include "R reply". The soft-reader (`programs/soft-reader`) shows the same
+replies section (from `programs/lib/reader_core`, with O and the links alike); its R
+opens its own Compose modal as a reply ("Re: " and the title to start with), which it
+publishes with the content device's publish in reply, after the host asks you.
+
 The document is built over several frames (at most about 80,000 units of work a
 frame) and submitted after the first frame's share, then whole when it is complete,
 so a long article appears at once and its percentage follows. It holds one
@@ -1732,6 +1771,7 @@ Two authors and a reader on one machine, each with their own store and config:
     set R --relay $U --store /tmp/terse-demo/reader --config /tmp/terse-demo/reader-config
     $T feed subscribe $KA $R
     $T feed subscribe $KB $R
+    $T replies ($T hash /tmp/terse-demo/a.txt) $R     # Bob's "Re: Hello"
     target/release/terse-host programs/reader/reader.terse $R
 
     # Headless, with scripted keys: select the second entry and open it.

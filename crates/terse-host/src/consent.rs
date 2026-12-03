@@ -98,6 +98,15 @@ pub fn describe(program: &str, asked: &Asked) -> (String, String) {
                 "It will be signed with your key and sent to the relay for anyone to read.".into(),
             )
         }
+        // NETWORK 4.10: what it replies to, on the second line.
+        Asked::PublishReply { title, size, to } => {
+            let size = size_text(*size);
+            let room = COLS - 2 - format!("“{program}” asks to publish the reply “” ({size}).").chars().count();
+            (
+                format!("“{program}” asks to publish the reply “{}” ({size}).", fit(title, room)),
+                fit(&format!("Signed with your key, for anyone to read; in reply to {to}."), COLS - 2),
+            )
+        }
         Asked::SetProfile { name, listed } => {
             let room = COLS - 2 - format!("“{program}” asks to publish your name as “”.").chars().count();
             (

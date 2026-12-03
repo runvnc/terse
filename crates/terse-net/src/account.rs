@@ -304,6 +304,132 @@ pub fn publish_article(node: &mut Node, identity: Option<Identity>, a: Article, 
     }
 }
 
+/// How a person names an article to reply to or to list the replies of
+/// (NETWORK 4.10): by its text (`terse:<blob id>`, or the 64 digits alone),
+/// or by its entry (a feed address, `/` and the entry's `seq`, as
+/// `<key>[@hints]/<seq>`, also after `terse:feed/`).
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum ArticleText {
+    Blob(BlobId),
+    Entry { key: FeedKey, hints: Option<String>, seq: u32 },
+}
+
+/// The article an [`ArticleText`] names: its blob ID, and the entry that
+/// published it if one is known.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct ArticleRef {
+    pub blob: BlobId,
+    pub entry: Option<crate::Entry>,
+}
+
+/// What an article reference must look like, for messages.
+pub const ARTICLE_FORMS: &str = "terse:<blob id>, a blob id (64 hex digits), or <feed address>/<seq>";
+
+/// Parses an article reference ([`ArticleText`]).
+pub fn parse_article(text: &str) -> Result<ArticleText, String> {
+    let t = text.trim();
+    let bad = || format!("{}: not an article ({ARTICLE_FORMS})", printable(t, false));
+    if let Some((address, seq)) = t.rsplit_once('/') {
+        let seq: u32 = seq.trim_start_matches('#').parse().ok().filter(|&s| s >= 1).ok_or_else(bad)?;
+        let a = parse_address(address).map_err(|e| format!("{}: {e}", printable(address, false)))?;
+        return Ok(ArticleText::Entry { key: a.key, hints: (!a.hints.is_empty()).then_some(a.hints), seq });
+    }
+    let hex = t.strip_prefix("terse:").unwrap_or(t);
+    crate::blob::parse_hex(hex).map(ArticleText::Blob).ok_or_else(bad)
+}
+
+/// Finds the article an [`ArticleText`] names. By its blob, the entry is
+/// the one of a subscribed feed that `node` holds, else of any feed it
+/// stores, if any. By its entry,
+/// the entry is read from the store, else fetched: `node` follows that
+/// feed alone on its relays (and the address's hints) until caught up
+/// (at most 30 s), so give it a node of its own.
+pub fn resolve_article(node: &mut Node, text: &str, say: &mut dyn FnMut(Said)) -> Result<ArticleRef, String> {
+    match parse_article(text)? {
+        ArticleText::Blob(blob) => {
+            // A subscribed feed's entry, else any article entry stored here
+            // (the user's own feed, which they need not follow).
+            let entry = node.article_of_blob(&blob).map(|(e, _)| e).or_else(|| {
+                let feeds = node.feed_store().feeds().unwrap_or_default();
+                feeds.iter().find_map(|f| {
+                    let held = node.feed_store().entries(f).unwrap_or_default();
+                    held.into_iter().map(|s| s.entry).find(|e| e.kind == crate::entry::KIND_ARTICLE && e.blob == blob)
+                })
+            });
+            Ok(ArticleRef { blob, entry })
+        }
+        ArticleText::Entry { key, hints, seq } => {
+            let held = |node: &Node| {
+                let bytes = node.feed_store().get(&key, seq).ok().flatten()?;
+                crate::entry::decode(&bytes).ok().filter(|s| s.entry.feed == key && s.entry.seq == seq).map(|s| s.entry)
+            };
+            let entry = match held(node) {
+                Some(e) => e,
+                None => {
+                    say(Said::Note(format!("entry #{seq} of {} is not held here: asking the relays", short_key(&key))));
+                    follow_once(node, key, hints.as_deref())?;
+                    held(node).ok_or(format!("no relay holds entry #{seq} of feed {}", to_hex(&key)))?
+                }
+            };
+            if entry.kind != crate::entry::KIND_ARTICLE {
+                return Err(format!("entry #{seq} of feed {} is not an article (kind {})", short_key(&key), entry.kind));
+            }
+            Ok(ArticleRef { blob: entry.blob, entry: Some(entry) })
+        }
+    }
+}
+
+/// Follows one feed (with its hints) on `node`'s relays until caught up,
+/// storing its entries and downloading nothing.
+fn follow_once(node: &mut Node, key: FeedKey, hints: Option<&str>) -> Result<(), String> {
+    if !node.has_relays() && hints.is_none() {
+        return Err("no relay to ask: give --relay, or add one with `terse relay add <url>`".into());
+    }
+    let mut subs = Subscriptions::in_memory([key]);
+    if let Some(h) = hints {
+        subs.set_hints(&key, Some(h)).map_err(|e| e.to_string())?;
+    }
+    node.set_subscriptions(subs);
+    node.set_auto_download_limit(0);
+    node.set_prefetch(false);
+    node.set_program_download(false);
+    let deadline = std::time::Instant::now() + std::time::Duration::from_secs(30);
+    loop {
+        node.poll();
+        for event in node.take_feed_events() {
+            match event {
+                crate::FeedEvent::Settled => return Ok(()),
+                crate::FeedEvent::Unreachable => return Err("cannot reach a relay".into()),
+                _ => {}
+            }
+        }
+        if std::time::Instant::now() >= deadline {
+            return Ok(());
+        }
+    }
+}
+
+/// The replies (NETWORK 4.10) to `target` that `node`'s relays hold: the
+/// first `pages` pages of 16, merged; and whether there are more.
+pub fn replies(node: &mut Node, target: BlobId, pages: usize) -> Result<(Vec<SignedEntry>, bool), String> {
+    const KEY: u64 = 2;
+    let mut all = Vec::new();
+    for page in 0..pages {
+        let done = if page == 0 { node.replies(KEY, target) } else { node.more(KEY) };
+        match done {
+            Done::Found(found) => all.extend(found),
+            Done::Refused if page == 0 => return Err("every relay refused (too many requests from this address?)".into()),
+            _ if page == 0 => return Err("no relay answered".into()),
+            _ => break,
+        }
+        if node.search_more(KEY) != Some(true) {
+            return Ok((all, false));
+        }
+    }
+    let more = node.search_more(KEY) == Some(true);
+    Ok((all, more))
+}
+
 /// A title for an article: its first heading (`# `), else `fallback`,
 /// cut to what a title may hold.
 pub fn title_of(data: &[u8], fallback: &str) -> String {

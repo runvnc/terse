@@ -1,0 +1,43 @@
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+                R reply  Tab link  Enter follow  ↑↓ PgUp PgDn  Esc/← back
+-- page: height 325, scroll 0 (stored 0), region 64 0 512 464 --
+   14  33     0   sans26b |Welcome
+   53  15     0   sans12 |66be7e…0c473a  ·  #1  ·  2026-11-17 18:10 UTC  ·  29 bytes
+   78   8     0  -- rule --
+   96  19     0   sans15 |Welcome to the replies test.
+  139   8     0  -- rule --
+  157  22     0   sans17b |Replies (2)
+  187  19    10   sans15 |[Re: Welcome]{1}
+  206  15    10   sans12 |0b513a…e39f2d  ·  2026-11-17 18:20
+  233  19     0   sans15 |[From others (1)]{2}  ·  O hides them
+  260  19    10   sans15 |[Re: Welcome, from a stranger]{3}
+  279  15    10   sans12 |0beef5…a4c0cc  ·  2026-11-17 18:30
+  308  17     0   sans13 |R: write a reply, on the host's Publish page

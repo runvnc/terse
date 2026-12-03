@@ -101,6 +101,8 @@ P asks, Y publishes it, signed with your key:
   Taken by 1 of 1 relays: ws://127.0.0.1:7878
 ```
 
+The field "In reply to", below Title, is for a reply to someone's article; left empty, the article is not one. [Reply to an article](terse:{guide-reply}) shows how.
+
 ## Follow a feed
 
 Page 4, Follow. Paste a feed's address (Ctrl+V) and press Enter to follow it, or type a name and press Enter to search for feeds that let search find them; Enter on one that was found follows it:

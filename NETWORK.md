@@ -13,8 +13,8 @@ section 7, which a reader implementer can skip.
 Status: the first, deliberately minimal step. It moves immutable blobs
 between clients through relays, carries signed feeds of small articles
 with self-declared names, lets relays mirror each other and answers
-simple searches. There are no messages or peer-to-peer links between
-clients yet.
+simple searches, and finds the replies to an article. There are no
+messages or peer-to-peer links between clients yet.
 
 Test vectors for this document (blob IDs, entries signed with a public
 test key and invalid ones with the rule each breaks, profile documents
@@ -82,8 +82,8 @@ order.
 Status: `1` done, `2` not found, `3` and above refused (section 3.1 says
 why).
 
-Message types `01h`–`09h` are requests, `81h`–`86h`, `88h` and `89h`
-replies and `90h` a pushed entry (sections 4.3, 4.7, 4.8, 5).
+Message types `01h`–`0Ah` are requests, `81h`–`86h` and `88h`–`8Ah`
+replies and `90h` a pushed entry (sections 4.3, 4.7, 4.8, 4.10, 5).
 
 - The relay computes the ID of a put itself; the client does not send it.
 - A relay must refuse blobs larger than 1,048,576 bytes and may impose a
@@ -267,7 +267,7 @@ messages with the same meaning.
 A relay that refuses a request says why by the status of its reply, in
 every reply that has a status. The layout of a refused reply is the same
 whatever the status: nothing follows the status (no blob, ID, `highest`
-or entry; a find reply has `count` 0).
+or entry; a find or replies reply has `count` 0).
 
 | Status | The relay refused because | A client tells its user, for example |
 |---|---|---|
@@ -328,7 +328,7 @@ author's client holds the secret key and never sends it anywhere.
 | 40 | 1 | Kind: `1` = article, `2` = profile (section 4.6), `3` = program, `4` = document, `5` = attachment; `0` and `255` are reserved; `6` to `254` are not defined by this revision |
 | 41 | 3 | Size of the blob in bytes |
 | 44 | 32 | Blob ID |
-| 76 | 32 | Reply-to: the blob ID this entry responds to, or all zeros |
+| 76 | 32 | Reply-to: the blob ID this entry responds to, or all zeros (for an article, the article it replies to, below; for an attachment, the article it is part of) |
 | 108 | 1 | `n`: title length in bytes, 0 to 120 |
 | 109 | `n` | Title, UTF-8 |
 | 109 + `n` | 64 | Signature |
@@ -425,6 +425,25 @@ kinds this way, so that relays and clients of this one carry them.
 
 An **article** entry (kind 1) publishes an article (`ARTICLE.md`); its
 title is the article's title.
+
+**Replies.** An article entry whose reply-to is not all zeros is a
+**reply** to the article whose blob ID that is: a comment, published in
+the replier's own feed. The reply-to names the exact text replied to
+(the blob, not the entry: whichever feed published it, and whatever that
+feed publishes later). A reply is otherwise an ordinary article, and it
+may itself be replied to, so replies form threads. Relays find the
+replies to an article (section 4.10). The reply-to is valid whatever it
+holds: an entry is not invalid because no entry the client or relay
+holds names that blob, or because the blob is not an article.
+
+*Compatibility.* The reply-to field has been in every entry since the
+first revision and is signed like the rest, so nothing changes in the
+entry's layout or its verification: relays and clients of earlier
+revisions store, pass on and verify a reply as any article entry, and a
+reader that does not know replies ignores the field and shows the reply
+as an ordinary article of the replier's feed. (A feed's two entries for
+one text, or two feeds publishing the same bytes, share their replies,
+since a reply names the blob.)
 
 A **program** entry (kind 3) publishes a program for the Terse machine:
 its title is the program's name, its blob a program image (section 1.1).
@@ -569,7 +588,8 @@ received first is kept.
 - **Publishing** an article or a document (when the user asks; a machine
   host also lets programs ask, section 7): the client puts the blob, then
   signs and publishes an entry with the next `seq` (one more than the
-  highest it holds or has used for its own feed). The entry is stored
+  highest it holds or has used for its own feed). A reply names the
+  article it answers in its reply-to (section 4.2). The entry is stored
   locally like a received one; if the client subscribes to its own feed
   it is in the timeline at once.
 
@@ -820,6 +840,74 @@ repeats, at most two. Plain relays are not given as hints. If none is left, the 
 bare key, and the client says that only people who use one of the same
 relays will find the feed.
 
+### 4.10 Replies
+
+| Direction | Message | Layout |
+|---|---|---|
+| client → relay | Replies | `0Ah`, `req` (4), target (32), `c` (1), cursor (`c` bytes) |
+| relay → client | Replies reply | `8Ah`, `req` (4), `status` (1), `count` (1), then `count` times: `length` (2), entry (`length` bytes, complete with its signature); then `c` (1), cursor (`c` bytes) |
+
+The target is the blob ID of an article; the relay answers with the
+replies to it (section 4.2) that it holds.
+
+- **The reply index.** A relay keeps an index of the replies it holds:
+  each article entry (kind 1) whose reply-to is not all zeros, under its
+  reply-to, as it stores the entry (from a client or a peer). Entries of
+  other kinds are not indexed, whatever their reply-to (an attachment's
+  names the article it is part of, not one it replies to). Replies come
+  from any feed: the relay does not ask for a listed profile (section
+  4.6), and the target need not be an entry or blob it holds.
+- **Bounded.** The index holds at most 1,024 replies per target. When
+  another arrives, the reply to that target that the relay stored first
+  leaves the index (its entry stays in its feed, under the limits of
+  sections 4.3 and 5.3), so a relay returns at most the 1,024 replies to
+  an article that it stored last. A reply whose entry the relay drops
+  (the feed's limits, section 5.3; its own policy, section 5.3) leaves
+  the index with it: a relay returns only entries it holds, and never an
+  entry of a feed it refuses.
+- **Order and pages.** Results are in the order the relay stored them,
+  oldest first, at most 16 a page, with cursors exactly as for a find
+  (section 4.7, "Pages"): `c` 0 asks for the first page; a reply whose
+  results do not end the list carries a cursor (`c` 1 to 64), else `c` 0;
+  the next page is a Replies of the same target with that cursor; the
+  cursor is the relay's own, sent back unchanged only to the relay that
+  gave it, and one it cannot continue from (malformed, for another
+  target, or no longer usable, for example because its last result left
+  the index) is refused (status `3`, `count` 0), and the client starts
+  again from the first page. Replies the relay stores after a page are
+  after it in the order, so they come in a later page.
+- A Replies with an all-zero target is refused (status `3`, `count` 0).
+  A Replies the relay carries out is answered with status `1` and the
+  results, `count` 0 when it holds none; status `2` is not used.
+- **Allowance.** A Replies counts as a find for a relay's allowance
+  (section 4.7: a relay may refuse one, with status `3` or a "try again"
+  status of section 3.1, `count` 0, from a connection or an address that
+  asks too often; finds, lookups and replies share one allowance).
+- **Earlier relays.** A relay of an earlier revision ignores a Replies,
+  a message type it does not know (section 3): a client counts a relay
+  that has not answered within its usual time as one that answered
+  nothing, and does not tell its user that the relay failed.
+- **Clients** ask all their connected relays and merge the replies as
+  for a find of scope 2 (section 4.7): they verify every returned entry
+  and drop invalid ones, ones that are not article entries (kind 1) and
+  ones whose reply-to is not the target, keep one entry per feed and
+  `seq`, and merge by rank (the first result of each relay, in the order
+  of the client's relays, then the second of each, and so on), keeping
+  the first 16. More pages are asked for and shown as section 4.7, "More
+  results", says for scope 2. A Replies that no relay answered and at
+  least one refused is refused.
+- **Whose replies to show** is the client's choice: anyone can reply to
+  anything, and nothing but its signature vouches for a reply. (The
+  reference reader shows the replies of feeds its user follows, and
+  keeps the others apart, shown only when its user asks.) A client shows
+  a reply's feed as any feed is shown (section 4.6, the key beside the
+  name).
+- **Showing what a reply answers.** A client that shows a reply may say
+  which article it answers: the title of an article entry it holds for
+  that blob, and that entry's feed; when it holds none, a link to the
+  article by its blob ID (`ARTICLE.md` section 4.4), which it gets as any
+  article link.
+
 ## 5. Several relays
 
 ### 5.1 Clients
@@ -879,7 +967,8 @@ not hold (yet) names no relays.
   a failure), the next is asked. The first blob that passes the check is
   the answer. The blob is not found only when every connected relay has
   said so or failed.
-- **Find** and **lookup** ask every connected relay (sections 4.7, 4.8).
+- **Find**, **lookup** and **replies** ask every connected relay
+  (sections 4.7, 4.8, 4.10).
 
 ### 5.2 Relays that mirror each other
 
@@ -915,7 +1004,8 @@ ordinary messages.
   relay may limit the gets it has asked of its peers and is waiting for,
   per connection and in all (section 5.3); a get over the limit is
   answered from its store only.
-- Find and lookup are answered from the relay's own store only.
+- Find, lookup and replies are answered from the relay's own store
+  only.
 
 Because a relay passes on only what it newly stores, an entry crosses each
 peer link at most once in each direction.
@@ -961,18 +1051,18 @@ users what happened (section 3.1).
   4.2) if it is a part of that article.
 - **Rates per address.** A relay may limit, per client address, the
   puts and publishes, the bytes put, the entries of feeds it holds
-  nothing of, the finds and lookups, and the connections (statuses `64`
-  to `255`, or HTTP 429 at the WebSocket handshake and code `429` over
-  QUIC, section 3). An IPv6 client is counted per /64 or a larger prefix,
-  not per address. A relay behind a proxy takes the client's address
-  from the proxy's header (such as `CF-Connecting-IP` or
-  `X-Forwarded-For`) only for connections from a proxy it was told to
-  trust; from anyone else, the header is ignored. Over QUIC the address
-  is the UDP source address.
+  nothing of, the finds, lookups and replies requests, and the
+  connections (statuses `64` to `255`, or HTTP 429 at the WebSocket
+  handshake and code `429` over QUIC, section 3). An IPv6 client is
+  counted per /64 or a larger prefix, not per address. A relay behind a
+  proxy takes the client's address from the proxy's header (such as
+  `CF-Connecting-IP` or `X-Forwarded-For`) only for connections from a
+  proxy it was told to trust; from anyone else, the header is ignored.
+  Over QUIC the address is the UDP source address.
 - **A list of writers.** A relay may take entries only of the feeds on
   its list (status `6` for others). Reading is not limited by the list:
-  gets of named blobs, subscribes, finds and lookups are answered for
-  every feed it holds. Since a put carries no key, such a relay takes
+  gets of named blobs, subscribes, finds, lookups and replies requests
+  are answered for every feed it holds. Since a put carries no key, such a relay takes
   puts from anyone under the rules for blobs no entry names, and may give
   an address that none of its listed feeds has published from lately a
   smaller allowance.
@@ -992,7 +1082,8 @@ users what happened (section 3.1).
   refused with status `3`, and so is a subscribe to a refused feed (a
   client already subscribed simply receives no more of it); a put of a
   refused blob is refused with status `3` and a get of it is answered
-  "not found" (status `2`); finds and lookups leave the feed out; a
+  "not found" (status `2`); finds, lookups and replies leave the feed
+  out (its replies leave the reply index with its entries); a
   connection from a refused address is refused at the handshake (HTTP
   403, or code `403` over QUIC, section 3). A client must not take any of these as a sign that
   the feed, the entry or the blob is invalid, nor tell its user so: it
@@ -1032,13 +1123,20 @@ bounds, or none:
   strictly as any address.
 - **Connections** are at most `--max-connections`; each has a queue of at
   most its entry limit plus 1,024 messages (a client that falls further
-  behind is disconnected), at most 4 finds a second, and at most
+  behind is disconnected), at most 4 finds, lookups and replies requests
+  a second together, and at most
   `--subscriptions-per-connection` subscriptions (1,024 with `--public`).
   A peer link is subscribed only to the feeds clients subscribe to now.
 - **Gets asked of peers** are at most 16 per connection and 1,024 in all,
   each forgotten when answered, after 3 s, or when its client
   disconnects.
 - **Profiles** (for finds of feeds, section 4.7) are one per feed kept.
+- **The reply index** (section 4.10) holds one record per reply kept
+  (an entry the relay holds), at most 1,024 per target. It is in memory
+  only: at start the relay builds it from the entries it holds, in the
+  order of the arrival log. A reply leaves it when its entry is dropped
+  (the feed's limits, a denial) or when 1,024 later replies to the same
+  article have arrived.
 - **The status file** (`--status-file`) is rewritten whole, a line for
   each of these with where it stands and its bound.
 
@@ -1079,7 +1177,8 @@ A reading client **may**:
 
 - publish articles (and keep an identity, section 4.1), set its user's
   profile and nicknames (section 4.6);
-- search (section 4.7) and look programs up (section 4.8);
+- search (section 4.7), find the replies to an article (section 4.10)
+  and look programs up (section 4.8);
 - use several relays and feed relays (section 5), and the hints of feed
   addresses (section 4.9);
 - download automatically and prefetch (section 4.4), within the limits
@@ -1159,8 +1258,12 @@ This section concerns only clients that run the Terse machine
 
 - Verified range requests (so a range can be delivered without fetching the
   whole blob).
-- Finding replies to an article, ranking, and moderation and spam
-  limits beyond a relay's own refusals (section 5.3).
+- Ranking, and moderation and spam limits beyond a relay's own refusals
+  (section 5.3) and a client's choice of whose replies to show (section
+  4.10). Planned for replies: a signed list, published by an article's
+  author, of the replies to it that readers should hide, which readers
+  honour; and vouching, feeds whose replies a reader shows because
+  feeds the user follows vouch for them.
 - Key rotation and several feeds per identity.
 - What `ARTICLE.md` section 10 lists for articles (more inline markup,
   images not drawn from paths, arcs in figure paths, numbered and nested

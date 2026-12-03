@@ -16,7 +16,7 @@ use terse_core::{Event, FrameInput, FrameResult, Image, Machine, PageInput, RAM_
 use terse_net::{BlobStore, Consent, ContentService, Draft, FeedKey, Identity, Node, Subscriptions, blob_id, to_hex};
 
 const IMAGE: &[u8] = include_bytes!("../../../programs/reader/reader.terse");
-const RAM_PAGES: u8 = 45;
+const RAM_PAGES: u8 = 47;
 /// 2026-11-17 18:00 UTC: entry times count up from here.
 const T0: u32 = 1_794_938_400;
 /// The article's (and help's) rectangle (reader.c RECT_*).
@@ -972,7 +972,7 @@ fn publish_a_test_article() {
     assert!(text.contains("This is a test article, published from the Tersenet reader"), "{text}");
     assert!(text.contains("[the manual]{1}"), "{text}");
     assert!(text.contains("Some shape\n") && text.contains("• and a figure:\n"), "{text}");
-    assert!(text.replace('\n', " ").trim_end().ends_with("which opens when pressed."), "not cut: {text}");
+    assert!(body_text(&text).replace('\n', " ").trim_end().ends_with("which opens when pressed."), "not cut: {text}");
     let figs = figures(&run);
     assert_eq!(figs.len(), 1, "{}", run.view());
     assert_eq!((figs[0].width, figs[0].height), (120, 32));
@@ -1083,8 +1083,8 @@ fn mixed_languages() {
     assert!(run.page_text().starts_with("Tea in three languages"));
     assert!(view.contains("日本では、緑茶は毎日の生活に欠かせない飲み物です。"));
     assert!(view.contains("الشاي جزء أساسي"));
-    assert!(run.layout().height <= RECT.3 as u32);
-    assert_eq!(run.pct(), None, "it fits: no position: {}", run.status());
+    // The article fits; its replies section (NETWORK 4.10) follows it.
+    assert!(run.page_text().contains("Replies\nNo relay answered"), "{}", run.page_text());
 }
 
 #[test]
@@ -1751,7 +1751,7 @@ fn figure_frames() {
     let figs = figures(&run);
     assert_eq!(figs.len(), 1);
     all_drawn(&figs[0]);
-    assert!(run.page_text().ends_with("After the chart.\n"), "{}", run.page_text());
+    assert!(body_text(&run.page_text()).ends_with("After the chart.\n"), "{}", run.page_text());
     let (worst, waited) = run.busiest();
     assert!(waited);
     let article: Vec<u32> = run.submits.iter().copied().filter(|&f| f > 12).collect();
@@ -2019,6 +2019,101 @@ fn public_name_flow() {
     run.press("y");
     run.frames(3);
     assert_eq!(run.status(), " Setting your public name was refused");
+}
+
+/// Replies (NETWORK 4.10): under an article, the replies of followed feeds
+/// (with their feed and date), then "From others (n)", collapsed until O;
+/// Enter on a reply opens it, with "In reply to" and the answered article
+/// at its top (a link back to it); R asks the host for its Publish page,
+/// which a headless host does not have.
+#[test]
+fn replies_followed_and_others() {
+    let dave = Identity::from_seed([14; 32]);
+    let mut f = Fixture::new();
+    let welcome = b"Welcome to the replies test.\n".to_vec();
+    f.publish(&alice(), "Welcome", &welcome, None);
+    f.publish(&bob(), "Re: Welcome", b"Thanks, from bob.\n", Some(blob_id(&welcome)));
+    f.publish(&dave, "Re: Welcome, from a stranger", b"Hello from dave.\n", Some(blob_id(&welcome)));
+    f.publish(&alice(), "Not a reply", b"Something else.\n", Some([0; 32]));
+    // The host follows alice and bob, not dave.
+    let (_relay, url) = relay_for(&f);
+    f.relays.push(url);
+    // Newest first: "Not a reply", bob's reply, "Welcome".
+    let mut run = Run::new(&f, "10 press down\n11 press down\n13 press enter\n");
+    run.frames(22);
+    let text = run.page_text();
+    assert!(text.starts_with("Welcome\n"), "{text}");
+    assert!(!text.contains("In reply to"), "not a reply: {text}");
+    assert!(text.contains("Replies (2)\n"), "{text}");
+    assert!(text.contains("[Re: Welcome]{1}\n"), "bob's reply, a link: {text}");
+    assert!(text.contains(&format!("{}  ·  2026-11-17 18:20", short(&bob().feed_key()))), "{text}");
+    assert!(!text.contains("from a stranger"), "dave's is collapsed: {text}");
+    assert!(text.contains("[From others (1)]{2}  ·  feeds you do not follow: O shows them\n"), "{text}");
+    assert!(text.contains("R: write a reply, on the host's Publish page"), "{text}");
+    golden("article-replies", &run.view());
+    run.press("o");
+    let text = run.page_text();
+    assert!(text.contains("[From others (1)]{2}  ·  O hides them\n[Re: Welcome, from a stranger]{3}\n"), "{text}");
+    assert!(text.contains(&short(&dave.feed_key())), "{text}");
+    golden("article-replies-others", &run.view());
+    run.press("o");
+    assert!(!run.page_text().contains("from a stranger"), "hidden again");
+
+    // R: no Publish page on a headless host.
+    run.press("r");
+    run.frames(2);
+    assert_eq!(run.status(), " No Publish page here: use terse feed publish --reply-to");
+
+    // Tab to bob's reply, Enter: it opens, in reply to "Welcome".
+    run.press("tab");
+    assert!(run.status().contains("a reply by"), "{}", run.status());
+    run.press("enter");
+    run.frames(4);
+    let text = run.page_text();
+    assert!(text.starts_with("Re: Welcome\n"), "{text}");
+    assert!(text.contains(&format!("In reply to [“Welcome” by {}]{{1}}\n", short(&alice().feed_key()))), "{text}");
+    assert!(text.contains("Thanks, from bob."), "{text}");
+    assert!(text.contains("Replies (0)\nNone yet.\n"), "{text}");
+    golden("article-reply", &run.view());
+    // Esc: back to "Welcome"; the in-reply-to link opens it too.
+    run.press("esc");
+    run.frames(3);
+    assert!(run.page_text().starts_with("Welcome\n"), "{}", run.page_text());
+    run.press("tab");
+    run.press("enter");
+    run.frames(4);
+    assert!(run.page_text().starts_with("Re: Welcome\n"));
+    run.press("tab");
+    assert!(run.status().contains("in reply to terse:"), "{}", run.status());
+    run.press("enter");
+    run.frames(4);
+    assert!(run.page_text().starts_with("Welcome\n"), "{}", run.page_text());
+    let (worst, waited) = run.busiest();
+    assert!(waited);
+    eprintln!("reader: replies, busiest frame {worst} units ({:.2}%)", common::pct(worst));
+}
+
+/// A reply whose article the host holds no entry for shows its link.
+#[test]
+fn reply_to_an_article_not_held() {
+    let mut f = Fixture::new();
+    f.publish(&bob(), "Re: something", b"A reply to an article this host never saw.\n", Some(blob_id(b"elsewhere")));
+    let mut run = Run::new(&f, "10 press enter\n");
+    run.frames(16);
+    let text = run.page_text();
+    let id = to_hex(&blob_id(b"elsewhere"));
+    assert!(text.contains(&format!("In reply to [terse:{}…{}]{{1}}\n", &id[..6], &id[58..])), "{text}");
+    assert!(text.contains("Replies\nNo relay answered (or this host does not ask them).\n"), "no relay here: {text}");
+}
+
+/// An article's text without the replies section under it (NETWORK 4.10).
+fn body_text(text: &str) -> String {
+    let cut = ["\nReplies\n", "\nReplies ("].iter().filter_map(|m| text.find(m)).min();
+    match cut {
+        // The lines before the section's rule.
+        Some(at) => format!("{}\n", text[..at].trim_end_matches('\n')),
+        None => text.to_string(),
+    }
 }
 
 /// A relay serving a copy of the fixture's store, on an ephemeral port.
@@ -2973,7 +3068,11 @@ fn tables_and_code_spans() {
     golden("article-tables", &run.view());
     let doc = run.machine.page().unwrap().document().unwrap();
     let ps = parse(doc);
-    let text: Vec<_> = ps.iter().filter(|p| p.has_text()).map(|p| runs(&p.runs)).collect();
+    let mut text: Vec<_> = ps.iter().filter(|p| p.has_text()).map(|p| runs(&p.runs)).collect();
+    // The replies section under the article (NETWORK 4.10) is not its text.
+    if let Some(at) = text.iter().position(|p| p.first().is_some_and(|r| r.0 == "Replies" || r.0.starts_with("Replies ("))) {
+        text.truncate(at);
+    }
     // The title is the entry's; then the details line, then the paragraph.
     let para = &text[2];
     let mono: Vec<&str> = para.iter().filter(|r| r.1 == 2).map(|r| r.0.as_str()).collect();

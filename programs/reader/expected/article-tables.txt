@@ -27,8 +27,8 @@
 
 
 
-                         Tab link  Enter follow  ↑↓ PgUp PgDn  Esc/← back
--- page: height 372, scroll 0 (stored 0), region 64 0 512 464 --
+ 0%             R reply  Tab link  Enter follow  ↑↓ PgUp PgDn  Esc/← back
+-- page: height 521, scroll 0 (stored 0), region 64 0 512 464 --
    14  33     0   sans26b |Tables
    53  15     0   sans12 |66be7e…0c473a  ·  #1  ·  2026-11-17 18:10 UTC  ·  461 bytes
    78   8     0  -- rule --
@@ -54,3 +54,6 @@
   306  18     6   sans14 |no
   306  18    39   sans14 |header
   345  27     0   sans21b |A heading with code
+  396   8     0  -- rule --
+  414  22     0   sans17b |Replies (3)
+  442  17     0   sans13 |None from the feeds you follow.

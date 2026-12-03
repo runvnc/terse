@@ -197,7 +197,7 @@ Publish a file in your own feed with the command line tool:
 
     terse feed publish hello.txt --title "Hello"
 
-It puts the blob, publishes the next entry of your feed and prints `seq N blob <id>`; `--reply-to <blob id>` marks a reply. The entry's title is what timelines show. Like the other feed commands it takes `--relay`, `--store` and `--config`. In the reader, T publishes a test article of its own, not your text; a program that publishes asks the host, which asks you.
+It puts the blob, publishes the next entry of your feed and prints `seq N blob <id>`; `--reply-to <article>` makes it a reply to that article, given as `terse:` and its blob ID, the ID alone, or a feed address, `/` and an entry number. The entry's title is what timelines show. Like the other feed commands it takes `--relay`, `--store` and `--config`. In the reader, T publishes a test article of its own, not your text; a program that publishes asks the host, which asks you.
 
 ## Your feed as a website
 

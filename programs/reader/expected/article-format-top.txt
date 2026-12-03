@@ -27,8 +27,8 @@
 
 
 
- 0%                      Tab link  Enter follow  ↑↓ PgUp PgDn  Esc/← back
--- page: height 697, scroll 0 (stored 0), region 64 0 512 464 --
+ 0%             R reply  Tab link  Enter follow  ↑↓ PgUp PgDn  Esc/← back
+-- page: height 815, scroll 0 (stored 0), region 64 0 512 464 --
    14  33     0   sans26b |Every construct
    53  15     0   sans12 |66be7e…0c473a  ·  #1  ·  2026-11-17 18:10 UTC  ·  985 bytes
    78   8     0  -- rule --

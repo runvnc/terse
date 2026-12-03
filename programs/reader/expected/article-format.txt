@@ -27,13 +27,8 @@
 
 
 
- 100%                    Tab link  Enter follow  ↑↓ PgUp PgDn  Esc/← back
--- page: height 697, scroll 233 (stored 233), region 64 0 512 464 --
-  225  19    10   sans15 |• A list item, whose text goes on on the next line, with a link
-  244  19    10   sans15 |[terse:feed/012345…abcdef]{1} (a web address, https://example.com/item,
-  263  19    10   sans15 |is text).
-  286  19    10   sans15 |• A second item
-  309  19    10   sans15 |• A third item and a lazy continuation of it.
+ 100%           R reply  Tab link  Enter follow  ↑↓ PgUp PgDn  Esc/← back
+-- page: height 815, scroll 351 (stored 351), region 64 0 512 464 --
   338  17     0   mono13 |    Indented by four spaces:
   355  17     0   mono13 | or by a tab, both preformatted.
   382  19     0   sans15 |A paragraph after the preformatted lines.
@@ -46,3 +41,7 @@
   614  27     0   sans21b |A heading that is a link:
   641  27     0   sans21b |[terse:feed/012345…abcdef]{2}
   678  19     0   sans15 |The end.
+  721   8     0  -- rule --
+  739  22     0   sans17b |Replies
+  767  17     0   sans13 |No relay answered (or this host does not ask them).
+  798  17     0   sans13 |R: write a reply, on the host's Publish page

@@ -113,14 +113,20 @@ on it shows. Strokes are thickened to at least one dot.
 - Profiles and display names (always with the short key), nicknames.
 - Articles: every construct of ARTICLE.md, links of all three kinds, feed
   addresses with hints in links.
+- Replies (NETWORK.md 4.10): a reply is listed and shown as any article,
+  its text led by a line `In reply to “<title>” by <name> (<short key>)`
+  when an article entry for the blob it answers is held, else
+  `In reply to terse:<first 6>…<last 6>`; the line is link 1 and is
+  followed like any article link.
 
 ## What it does not do
 
 - Run programs or open documents: program links, program and document
   entries, and blobs starting with `TERS` or `TDOC` are shown as things this
   reader cannot open.
-- Publish, keep an identity, set a profile, search, or look programs up
-  (all optional for a reading client, NETWORK.md 6).
+- Publish, keep an identity, set a profile, search, look programs up, or
+  list the replies to an article (all optional for a reading client,
+  NETWORK.md 6).
 - Bidirectional reordering or shaping of complex scripts (left to the
   terminal); character widths are approximate.
 
@@ -136,7 +142,10 @@ The network half can run on its own and serve readers over a local socket
 `$XDG_RUNTIME_DIR/terse/node.sock` (or `--socket`, or `$TERSE_NODE_SOCKET`)
 answers, else runs the node in its own process as before; `--node socket`
 and `--node in-process` force either. Relay changes made through a running
-node take effect when it next starts.
+node take effect when it next starts. The node answers Article (`2Ch`)
+from its store, but not Find, Lookup or Replies (its Hello flags are 0);
+a reader on a node that ignores Article waits a second for it once, then
+shows a reply's line as the link.
 
 A **thin reader** has no network half at all:
 

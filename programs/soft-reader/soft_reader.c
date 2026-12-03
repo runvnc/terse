@@ -5,7 +5,10 @@
  * clean tactile controls) libraries.
  *
  * Views: Timeline, Feeds, Search, Article, Feed Detail.
- * Modals: Subscribe to Feed, Set Nickname, Public Profile (with listed toggle). */
+ * Modals: Subscribe to Feed, Set Nickname, Public Profile (with listed toggle),
+ * Compose Article (also a reply: R in an article opens it with that article
+ * as the one replied to; NETWORK 4.10). Under an article, its replies
+ * (reader_core): those of followed feeds, "From others" shown with O. */
 
 #include <stdint.h>
 #include "terse.h"
@@ -20,7 +23,9 @@
 #define KEY_D 0x07
 #define KEY_M 0x10
 #define KEY_N 0x11
+#define KEY_O 0x12
 #define KEY_P 0x13
+#define KEY_R 0x15
 #define KEY_S 0x16
 #define KEY_T 0x17
 #define KEY_U 0x18
@@ -106,6 +111,9 @@ static sui_input_state modal_in;
 static char compose_body[1024];
 static uint16_t compose_body_len = 0;
 static uint8_t compose_focus = 0; /* 0 = Title, 1 = Body */
+/* The compose modal writes a reply to this article (NETWORK 4.10). */
+static uint8_t compose_reply = 0;
+static uint8_t compose_reply_to[32];
 
 static uint16_t sel_tl = 0;
 static uint16_t sel_feed = 0;
@@ -180,6 +188,7 @@ static void open_modal(uint8_t m)
         compose_body[0] = 0;
         compose_body_len = 0;
         compose_focus = 0;
+        compose_reply = 0;
     }
     dirty_ui = 1;
     dirty_page = 1;
@@ -595,7 +604,7 @@ static void render_ui(void)
 
     const char *mtitle = modal == MODAL_SUBSCRIBE ? "Subscribe to Feed"
                        : modal == MODAL_NICKNAME  ? "Set Feed Nickname"
-                       : modal == MODAL_COMPOSE   ? "Compose Article"
+                       : modal == MODAL_COMPOSE   ? (compose_reply ? "Write a Reply" : "Compose Article")
                        :                            "Public Profile";
     const char *mhint  = modal == MODAL_SUBSCRIBE ? "terse:feed/<key>[@relay]"
                        : modal == MODAL_NICKNAME  ? "Nickname (empty to clear)"
@@ -719,18 +728,7 @@ static void open_timeline_entry(uint16_t idx)
         return;
     }
     rc_article_ref ref;
-    memset(&ref, 0, sizeof(ref));
-    memcpy(ref.blob, rc_rec_blob(r), 32);
-    memcpy(ref.feed, rc_rec_feed(r), 32);
-    ref.seq = rc_rec_seq(r);
-    ref.time = rc_rec_time(r);
-    ref.size = rc_rec_size(r);
-    ref.has_meta = 1;
-    uint8_t tlen; const uint8_t *tp = rc_rec_title(r, &tlen);
-    rc_sb sb;
-    rc_sb_init(&sb, ref.title, sizeof(ref.title));
-    rc_sb_clean_line(&sb, tp, tlen);
-
+    rc_ref_from_record(&ref, r);
     rc_open_article(&store, &ref, 0, 0);
     open_view(VIEW_ARTICLE);
 }
@@ -761,7 +759,40 @@ static void follow_article_link(uint16_t aid)
     } else if (lk->kind == RC_LINK_PROGRAM) {
         rc_hand_program_to_shell(&store, lk->id, lk->extra, lk->extra_len);
         dirty_ui = 1;
+    } else if (lk->kind == RC_LINK_REPLY && lk->extra[0] < store.rp_n) {
+        /* A reply opens as a link does: this article goes on the back stack. */
+        rc_article_ref ref;
+        rc_ref_from_record(&ref, store.rp_buf + store.rp_at[lk->extra[0]]);
+        rc_open_article(&store, &ref, 1, scroll_y);
+        scroll_y = 0;
+        page_h = 0;
+        active_link = 0;
+        dirty_page = 1;
+        dirty_ui = 1;
+    } else if (lk->kind == RC_LINK_OTHERS) {
+        rc_replies_toggle_others(&store);
+        dirty_page = 1;
+    } else if (lk->kind == RC_LINK_MORE) {
+        rc_replies_more(&store);
+        dirty_page = 1;
     }
+}
+
+/* R in an article: the compose modal, as a reply to it ("Re: " and its
+ * title to start with). */
+static void write_reply(void)
+{
+    open_modal(MODAL_COMPOSE);
+    compose_reply = 1;
+    memcpy(compose_reply_to, store.cur_art.blob, 32);
+    rc_sb sb;
+    rc_sb_init(&sb, modal_in.text, sizeof(modal_in.text));
+    if (memcmp(store.cur_art.title, "Re: ", 4) != 0)
+        rc_sb_s(&sb, "Re: ");
+    rc_sb_s(&sb, store.cur_art.title);
+    if (sb.len > modal_in.max_len) sb.len = modal_in.max_len;
+    modal_in.text[sb.len] = 0;
+    modal_in.len = (uint8_t)sb.len;
 }
 
 static void go_back(void)
@@ -804,7 +835,10 @@ static void submit_modal(void)
         rc_set_profile(&store, modal_in.text, modal_in.len, modal_listed);
         close_modal();
     } else if (modal == MODAL_COMPOSE) {
-        rc_publish_article(&store, modal_in.text, (uint8_t)modal_in.len, compose_body, compose_body_len);
+        if (compose_reply)
+            rc_publish_reply(&store, modal_in.text, (uint8_t)modal_in.len, compose_body, compose_body_len, compose_reply_to);
+        else
+            rc_publish_article(&store, modal_in.text, (uint8_t)modal_in.len, compose_body, compose_body_len);
         close_modal();
     }
 }
@@ -1041,6 +1075,12 @@ static void handle_events(void)
             } else if (ev.a == KEY_C && view != VIEW_ARTICLE) {
                 skip_next_text = 1;
                 open_modal(MODAL_COMPOSE);
+            } else if (ev.a == KEY_R && view == VIEW_ARTICLE) {
+                skip_next_text = 1;
+                write_reply();
+            } else if (ev.a == KEY_O && view == VIEW_ARTICLE) {
+                rc_replies_toggle_others(&store);
+                dirty_page = 1;
             } else if (ev.a == KEY_T && view != VIEW_ARTICLE) {
                 rc_publish_test(&store);
                 dirty_ui = 1;

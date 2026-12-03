@@ -40,6 +40,16 @@
 #define RC_LINK_BLOB    1
 #define RC_LINK_FEED    2
 #define RC_LINK_PROGRAM 3
+/* Links the core adds under an article (NETWORK 4.10): a reply (extra[0]:
+ * its index in rp_at), show or hide the replies of feeds not followed,
+ * ask for more replies. The article a reply answers is an RC_LINK_BLOB. */
+#define RC_LINK_REPLY   4
+#define RC_LINK_OTHERS  5
+#define RC_LINK_MORE    6
+
+/* Replies (NETWORK 4.10): their records' room, and how many are kept. */
+#define RC_RP_CAP 8192u
+#define RC_RP_MAX 32
 
 typedef struct {
     uint8_t kind;
@@ -103,7 +113,13 @@ typedef struct {
     char title[124];
     uint8_t has_meta;
     int32_t scroll;
+    /* The article it replies to (NETWORK 4.10), if is_reply. */
+    uint8_t reply_to[32];
+    uint8_t is_reply;
 } rc_article_ref;
+
+/* An article reference from a timeline (or search, or replies) record. */
+void rc_ref_from_record(rc_article_ref *ref, const uint8_t *rec);
 
 /* Change notification flags returned by rc_poll() */
 #define RC_CHG_TIMELINE  0x01
@@ -172,17 +188,29 @@ typedef struct {
     uint16_t local_hits[RC_MAX_RECORDS];
     uint16_t local_n;
 
+    /* Replies to the current article (op 17h): state (0 none, 1 asking,
+     * 2 done, 3 no relay answered, 4 refused), the records, whether the
+     * relays have more, whether the replies of feeds not followed are
+     * shown; the entry of the article it replies to (op 18h). */
+    uint8_t rp_state, rp_n, rp_more, rp_others, rp_page, rp_want;
+    uint8_t rp_buf[RC_RP_CAP];
+    uint16_t rp_at[RC_RP_MAX];
+    uint16_t rp_used;
+    uint8_t ir_found, ir_want;
+    uint8_t ir_buf[232];
+
     /* Status message */
     char status[96];
     uint8_t status_err;
 
     /* Pending content requests */
-    content_req req_tl, req_sub, req_nm, req_id, req_art, req_sf, req_se, req_mut;
-    uint8_t pend_tl, pend_sub, pend_nm, pend_id, pend_art, pend_sf, pend_se, pend_mut;
+    content_req req_tl, req_sub, req_nm, req_id, req_art, req_sf, req_se, req_mut, req_rp, req_ir;
+    uint8_t pend_tl, pend_sub, pend_nm, pend_id, pend_art, pend_sf, pend_se, pend_mut, pend_rp, pend_ir;
     uint8_t mut_kind; /* 1=sub, 2=unsub, 3=nick, 4=profile, 5=put_pub, 6=pub */
     uint8_t pub_blob[32];
-    char    pub_title[121];
+    char    pub_title[121 + 32]; /* the title, then a reply's reply-to */
     uint8_t pub_title_len;
+    uint8_t pub_is_reply;
 } rc_store;
 
 void rc_init(rc_store *s);
@@ -216,8 +244,24 @@ void rc_set_profile(rc_store *s, const char *name, uint32_t len, uint8_t listed)
 void rc_publish_test(rc_store *s);
 void rc_publish_article(rc_store *s, const char *title, uint8_t title_len,
                         const char *body, uint32_t body_len);
+/* The same, in reply to the article whose blob ID is `reply_to` (NETWORK
+ * 4.10): the host asks the user, saying what it replies to. */
+void rc_publish_reply(rc_store *s, const char *title, uint8_t title_len,
+                      const char *body, uint32_t body_len, const uint8_t reply_to[32]);
 
-/* Themeable ARTICLE.md -> Device 7 Page document compiler.
+/* Replies under the current article (NETWORK 4.10): the next page, and the
+ * replies of feeds not followed shown or hidden. Whether a feed is one
+ * the user follows or their own. */
+void rc_replies_more(rc_store *s);
+void rc_replies_toggle_others(rc_store *s);
+uint8_t rc_followed(const rc_store *s, const uint8_t *key);
+/* Asks for the replies when a request slot is free (call every frame). */
+void rc_replies_issue(rc_store *s);
+
+/* Themeable ARTICLE.md -> Device 7 Page document compiler. A reply has "In
+ * reply to" and the answered article (a link) under its details; the
+ * article is followed by its replies: those of followed feeds, then
+ * "From others (n)" (a link that shows or hides the rest), "More replies".
  * Builds into `doc_buf` (capacity `doc_cap`), populating `s->links` / `s->link_n`.
  * `active_link` is 1-based anchor index to highlight (0 = none).
  * Returns compiled document byte length. */

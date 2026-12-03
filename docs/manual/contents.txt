@@ -11,6 +11,7 @@ The manual has three parts. The user guide gets you from installing Tersenet to 
 - [Write and publish an article](terse:{guide-write}): a plain text file, how it compares with Markdown, and your feed.
 - [Read articles and follow links](terse:{guide-read}): the timeline, links and search.
 - [Subscribe to someone's feed](terse:{guide-subscribe}): a shared relay, by address or by name, nicknames.
+- [Reply to an article](terse:{guide-reply}): read the replies under an article, write one from the reader or a terminal.
 - [Find and play a game](terse:{guide-games}): the built-in game, programs from feeds and links, saving your place.
 
 ## Implementation guide
@@ -64,6 +65,7 @@ Articles and the network:
 - [Writing a reader without the machine](terse:{native-reader}): what a native reader must do to be a complete Tersenet client.
 - [The network](terse:{network}): blobs and relays, feeds and entries, feed addresses, several relays, mirroring relays.
 - [Profiles, names and search](terse:{network-names}): profiles and display names, nicknames, search and lookup.
+- [Replies](terse:{replies}): an article in reply to another, how relays index and page them, how clients merge and show them.
 - [Relays: encryption and trust](terse:{relay-settings}): encrypted unless written otherwise, plain relays, private authorities and pinned keys.
 - [Signatures and valid entries](terse:{signatures}): the entry's bytes, every rule and its reason, strict Ed25519 verification, what libraries do, the test vectors and the SDK.
 
@@ -91,6 +93,7 @@ The devices:
 - [The 2D vector display (device 3)](terse:{device-vector}): lines and filled shapes from a display list, clean or phosphor.
 - [Content: blobs, requests and statuses (device 4)](terse:{content-blobs}): fetching and publishing blobs by hash.
 - [Content: feeds, names, search and publishing](terse:{content-feeds}): the feeds the host follows, names and search.
+- [Content: replies](terse:{content-replies}): the replies to an article, the article a reply answers, writing and publishing a reply.
 - [Content: named records](terse:{content-records}): small named records a program keeps on the host.
 - [The sound device (device 6)](terse:{device-sound}): a 16-voice wavetable synthesizer, optional and bit-exact.
 - [The page (device 7)](terse:{device-page}): typeset proportional text and tables in a rectangle of the screen.

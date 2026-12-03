@@ -173,6 +173,7 @@ func (n *Node) entry(e *terse.Entry, nm names) nodeapi.Entry {
 		Feed: e.KeyHex(), Label: nodeapi.LabelOf(name, e.KeyHex()), Seq: e.Seq, Time: e.Time, Kind: e.Kind,
 		Size: e.Size, Blob: e.BlobHex(), Title: e.Title, Held: held,
 		Arrival: e.Arrival, Name: name, FullText: full, Raw: e.Raw,
+		ReplyTo: nodeapi.ReplyToHex(e.ReplyTo[:]),
 	}
 }
 
@@ -327,6 +328,21 @@ func (n *Node) ArticleTitle(id string, size int) (string, bool) {
 		}
 	}
 	return "", false
+}
+
+// ArticleEntry is the first article entry stored for that blob, of any
+// size (LOCAL.md 4.3, Article); ok is false if there is none.
+func (n *Node) ArticleEntry(id string) (nodeapi.Entry, bool) {
+	k, err := parseID(id)
+	if err != nil {
+		return nodeapi.Entry{}, false
+	}
+	for _, e := range n.st.EntriesForBlob(k) {
+		if e.Kind == terse.KindArticle {
+			return n.entry(e, names{}), true
+		}
+	}
+	return nodeapi.Entry{}, false
 }
 
 func (n *Node) Relays() []nodeapi.Relay {
