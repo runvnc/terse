@@ -70,6 +70,7 @@ fn differ(a: &[u8], b: &[u8]) -> (u8, f64, f64) {
 /// is the same, the GPU keeps the light in 16-bit floats.
 #[test]
 fn the_gpu_and_the_software_renderer_agree() {
+    terse_testkit::slow!();
     // One at a time with the window tests: its screenshots (llvmpipe's
     // among them) take every core, which the timed windows would count
     // as their own drawing being late.
@@ -142,6 +143,7 @@ const HELD: &str = "time 1800000000\n";
 /// a picture that fails to settle.
 #[test]
 fn the_phosphor_style_is_still_when_idle() {
+    terse_testkit::slow!();
     let _one = ONE_AT_A_TIME.lock().unwrap_or_else(|e| e.into_inner());
     if !have_weston() {
         return;
@@ -180,6 +182,7 @@ fn the_phosphor_style_is_still_when_idle() {
 /// resize tests compare with.
 #[test]
 fn the_shells_clock_shows_the_held_time() {
+    terse_testkit::slow!();
     let _one = ONE_AT_A_TIME.lock().unwrap_or_else(|e| e.into_inner());
     if !have_weston() {
         return;
@@ -203,6 +206,7 @@ fn the_shells_clock_shows_the_held_time() {
 /// frame late now and then is shed, as the rule says).
 #[test]
 fn the_built_in_programs_keep_up_in_the_mame_look() {
+    terse_testkit::slow!();
     let _one = ONE_AT_A_TIME.lock().unwrap_or_else(|e| e.into_inner());
     if !have_weston() {
         return;
@@ -225,6 +229,7 @@ fn the_built_in_programs_keep_up_in_the_mame_look() {
 /// shell drawn again at the true size). With both renderers.
 #[test]
 fn a_resized_window_shows_the_picture_of_its_final_size() {
+    terse_testkit::slow!();
     let _one = ONE_AT_A_TIME.lock().unwrap_or_else(|e| e.into_inner());
     if !have_weston() {
         return;

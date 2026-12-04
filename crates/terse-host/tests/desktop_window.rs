@@ -230,6 +230,7 @@ const HOVER_SHOTS: [&str; 6] = ["1-launcher", "2-name", "3-tab", "4-drawer-item"
 
 #[test]
 fn desktop_hover_software() {
+    terse_testkit::slow!();
     let _one = ONE_AT_A_TIME.lock().unwrap_or_else(|e| e.into_inner());
     if !have_weston() {
         return;
@@ -239,6 +240,7 @@ fn desktop_hover_software() {
 
 #[test]
 fn desktop_hover_gpu() {
+    terse_testkit::slow!();
     let _one = ONE_AT_A_TIME.lock().unwrap_or_else(|e| e.into_inner());
     if !have_weston() {
         return;
@@ -275,6 +277,7 @@ fn run_script(script: &str, name: &str, shots: &[&str], renderer: &str, size: &s
 
 #[test]
 fn desktop_in_the_window_software() {
+    terse_testkit::slow!();
     let _one = ONE_AT_A_TIME.lock().unwrap_or_else(|e| e.into_inner());
     if !have_weston() {
         return;
@@ -285,6 +288,7 @@ fn desktop_in_the_window_software() {
 
 #[test]
 fn desktop_in_the_window_gpu() {
+    terse_testkit::slow!();
     let _one = ONE_AT_A_TIME.lock().unwrap_or_else(|e| e.into_inner());
     if !have_weston() {
         return;
@@ -295,6 +299,7 @@ fn desktop_in_the_window_gpu() {
 
 #[test]
 fn desktop_shell_windows_software() {
+    terse_testkit::slow!();
     let _one = ONE_AT_A_TIME.lock().unwrap_or_else(|e| e.into_inner());
     if !have_weston() {
         return;
@@ -305,6 +310,7 @@ fn desktop_shell_windows_software() {
 
 #[test]
 fn desktop_shell_windows_gpu() {
+    terse_testkit::slow!();
     let _one = ONE_AT_A_TIME.lock().unwrap_or_else(|e| e.into_inner());
     if !have_weston() {
         return;

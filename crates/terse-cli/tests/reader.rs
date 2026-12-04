@@ -3598,6 +3598,7 @@ fn measure_search(label: &str, n: usize, len: usize, big: usize) {
 /// with --ignored, best with --release) measures 5,000 articles.
 #[test]
 fn local_search_budget() {
+    terse_testkit::slow!();
     measure_search("1,000 x 3 KB", 1000, 3000, 0);
     measure_search("6 x 48 KiB in 100 x 3 KB", 100, 3000, 6);
     // Responsive while it runs: Down moves the selection, and its list is

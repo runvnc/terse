@@ -109,6 +109,7 @@ quit
 
 #[test]
 fn walked_in_the_window() {
+    terse_testkit::slow!();
     let _one = ONE_AT_A_TIME.lock().unwrap_or_else(|e| e.into_inner());
     if !have_weston() {
         return;
@@ -133,6 +134,7 @@ fn walked_in_the_window() {
 
 #[test]
 fn a_missing_scene_says_so_in_the_window() {
+    terse_testkit::slow!();
     let _one = ONE_AT_A_TIME.lock().unwrap_or_else(|e| e.into_inner());
     if !have_weston() {
         return;

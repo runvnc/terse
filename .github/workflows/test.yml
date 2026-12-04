@@ -17,7 +17,9 @@
 # step runs with TERSE_TEST_NO_SKIP=1: a skip there fails, except a missing
 # graphics adapter. Then the C core and example driver (POSIX: Linux and
 # macOS) and the Go reader's tests, on release programs they check are not
-# older than their sources.
+# older than their sources. Every step runs the slow tests too
+# (TERSE_TEST_SLOW=1: the windows driven under weston and the timing tests,
+# which a plain `cargo test` skips; crates/terse-testkit's slow!).
 name: test
 
 on:
@@ -29,6 +31,7 @@ permissions:
 env:
   CARGO_TERM_COLOR: always
   RUST_BACKTRACE: "1"
+  TERSE_TEST_SLOW: "1"
 
 jobs:
   test:

@@ -186,6 +186,7 @@ fn roll_with_the_dice_driver() {
 /// The drive is the same for every language: the first one here builds it.
 #[test]
 fn line_driven_in_its_window() {
+    terse_testkit::slow!();
     let Some(&lang) = languages().first() else { return };
     let dir = tempfile::tempdir().unwrap();
     let image = build(dir.path(), lang, "line", &[]);
