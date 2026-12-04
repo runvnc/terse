@@ -1355,6 +1355,12 @@ every link resolves to a page of it or to the project on GitHub, that every page
 has the header and footer, that no page but the front page holds a script, and
 that the downloads are of the current version.
 
+There are two deployments (`scripts/deploy-site`): **stable**, `site/` as
+checked in at a release tag, at tersenet.org; and **latest**, made from the
+current sources with `terse manual site --latest`, which puts a line at the top
+of every page ("Latest build, may be broken; stable at tersenet.org"), at
+latest.terse-3y1.pages.dev. `site/` itself never has that line.
+
 #### Try it in the browser
 
 One page is the exception: `try.html` (with `try.js`, in `docs/manual/site-files/`)
