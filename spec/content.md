@@ -37,7 +37,7 @@ any alignment.
 | 36 | 4 | `offset`: get: byte offset into the blob; load and shared load: byte offset into the record; records (subscriptions, timeline, names, programs, records, shared list): index of the first record; find and find more: the scope, 1 to 3; set profile: bit 0 = listed, other bits ignored; publish: the entry's kind, 0 or 1 (article) or 4 (document), plus 100h for an article in reply (§content.feeds); replies: 0 for the first page, 1 for the next; on completion of replies, 1 if there are more, else 0 | both |
 | 40 | 4 | `length`: get, load, shared load, records, shared list, find, find more, replies and article: bytes wanted, 1 to 16,384. On completion: bytes delivered, which is fewer if the blob or record ends first. Publish: the title's length, 0 to 120, read at submit. Set profile: the name's length, 1 to 48; set nickname: 0 to 48; subscribe: the hints' length, 0 to 161; read at submit. Identity: the size of a buffer for the own address's hints, 0 (none) to 16,384; on completion, if not 0, the bytes written. | both |
 | 44 | 4 | `addr`: address of the data. Get, load, shared load, records, shared list, find, find more, replies and article: the `length` bytes there must lie in RAM. Put, save and shared save: the `size` bytes there must lie wholly in ROM or wholly in RAM. Publish: the title, `length` bytes of UTF-8, which must lie wholly in ROM or wholly in RAM (for an article in reply, followed by the 32-byte blob hash it replies to, in the same memory). Find: also the query, the `size` bytes there, which must lie in RAM. Set profile and set nickname: the name, `length` bytes, which must lie wholly in ROM or wholly in RAM. Subscribe: the hints, `length` bytes, wholly in ROM or wholly in RAM. Identity: the buffer, `length` bytes, which must lie in RAM. | program |
-| 48 | 4 | `size`: get: blob size, written on completion; load and shared load: the record's size, written on completion. Put: 1 to 1,048,576, read at submit; save and shared save: 0 to 65,536, read at submit. Records and shared list: the number of records that exist, written on completion. Find: the query's length, 1 to 48, read at submit; find, find more and replies: the number of results, written on completion (find more and replies do not read it); article: 1, written on completion. Publish and set profile: the new entry's `seq`, written on completion. | both |
+| 48 | 4 | `size`: get: blob size, written on completion; load and shared load: the record's size, written on completion. Put: 1 to 1,048,576, read at submit; save and shared save: 0 to 65,536, read at submit. Records and shared list: the number of records that exist, written on completion. Find: the query's length, 0 to 48, read at submit; find, find more and replies: the number of results, written on completion (find more and replies do not read it); article: 1, written on completion. Publish and set profile: the new entry's `seq`, written on completion. | both |
 
 ## §content.submit Submit and completion
 
@@ -360,8 +360,9 @@ unique: a program that shows a name should show the short key beside it.
 used. `offset` is the scope: 1 searches feeds by their profiles, 2 searches
 articles and documents by their titles, 3 searches programs by their
 names (current versions only); any other value is invalid. The query is the
-`size` bytes at `addr`, 1 to 48 bytes of valid UTF-8, which must lie in RAM
-and are copied at submit. `length` is the size of the buffer at `addr` for
+`size` bytes at `addr`, 0 to 48 bytes of valid UTF-8, which must lie in RAM
+and are copied at submit; an empty query matches every name or title
+(`NETWORK.md` section 4.7). `length` is the size of the buffer at `addr` for
 the results (1 to 16,384, in RAM), so the results overwrite the query. On
 completion the buffer holds the results as timeline records (only flag bit
 0 may be set): profile entries (kind 2) for scope 1, article and document

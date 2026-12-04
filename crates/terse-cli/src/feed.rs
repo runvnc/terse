@@ -991,8 +991,8 @@ pub fn find(args: &[String]) -> Result<ExitCode, String> {
         None => 1,
     };
     let text = args.one_positional()?;
-    if !(1..=profile::MAX_NAME).contains(&text.len()) {
-        return Err("the text to find is 1 to 48 bytes".into());
+    if text.len() > profile::MAX_NAME {
+        return Err("the text to find is at most 48 bytes".into());
     }
     let relays = relay_urls(&args, true)?;
     let mut node = open_node(&args, &relays)?;

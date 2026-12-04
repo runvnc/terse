@@ -1071,7 +1071,7 @@ impl Node {
         let valid = if scope == SCOPE_REPLIES {
             query.len() == 32 && query.iter().any(|&b| b != 0)
         } else {
-            (SCOPE_FEEDS..=SCOPE_PROGRAMS).contains(&scope) && (1..=profile::MAX_NAME).contains(&query.len())
+            (SCOPE_FEEDS..=SCOPE_PROGRAMS).contains(&scope) && query.len() <= profile::MAX_NAME
         };
         if !valid {
             return self.ready.push((token, Done::Failed));
