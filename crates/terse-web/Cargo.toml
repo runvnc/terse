@@ -20,6 +20,8 @@ tersenet = { path = "../../sdk/rust" }
 
 [dev-dependencies]
 terse-testkit.workspace = true
+terse-net.workspace = true
+terse-relay.workspace = true
 terse-host.workspace = true
 tempfile = "3"
 sha2 = "0.10"
