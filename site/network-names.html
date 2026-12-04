@@ -11,7 +11,7 @@
 <main>
 <article>
 <h1 id="profiles-names-and-search">Profiles, names and search</h1>
-<p>Feeds have no names but their keys. A feed declares a display name in its profile, people give feeds nicknames of their own, and relays answer searches by name and title and lookups of programs by name. This article is part of the network&#39;s description; NETWORK.md 4.6 to 4.8 are exact.</p>
+<p>Feeds have no names but their keys. A feed declares a display name in its profile, a client may let its user give feeds nicknames of their own, and relays answer searches by name and title and lookups of programs by name. This article is part of the network&#39;s description; NETWORK.md 4.6 to 4.8 are exact.</p>
 <h2 id="profiles-display-names-and-nicknames">Profiles, display names and nicknames</h2>
 <p>A profile is a kind 2 entry. Its title is the feed&#39;s display name; its blob is the profile document. The profile in force is the feed&#39;s valid profile entry with the highest <code>seq</code>.</p>
 <p>A display name is 1 to 48 bytes of UTF-8 with no control characters (U+0000 to U+001F, U+007F to U+009F) and no character of the Unicode White_Space property (U+0020, U+00A0, U+3000 and others) first or last.</p>
@@ -22,7 +22,7 @@
 <tr><td><code>listed</code></td><td><code>yes</code>: search may find the name; anything else, or no line, means not listed</td></tr>
 <tr><td><code>relay</code></td><td>a <code>wss&#58;//</code> URL of a relay where the author publishes; 0 to 4 lines; readers take the first four that are URLs; a plain <code>ws&#58;//</code> line is invalid and skipped</td></tr>
 </tbody></table></div>
-<p>A client writing its user&#39;s profile adds a <code>relay</code> line for each of its encrypted, non-loopback relays; a plain relay is never listed. Names are self-declared and not unique, so a feed&#39;s name is always shown with its key or a short form of it (first and last six hex digits). A nickname is a name the user gives a feed (same rules), kept in the client&#39;s configuration, never sent anywhere, and shown in preference to the declared name.</p>
+<p>A client writing its user&#39;s profile adds a <code>relay</code> line for each of its encrypted, non-loopback relays; a plain relay is never listed. Names are self-declared and not unique, so a feed&#39;s name is always shown with its key or a short form of it (first and last six hex digits). Nicknames are optional: a client may let its user give a feed a nickname (same rules); if it does, it keeps it in its own configuration, never sends it anywhere, and shows it in place of the declared name, still with the key.</p>
 <h2 id="search">Search</h2>
 <p>A find&#39;s scope is 1 (feeds by display name), 2 (article and document titles) or 3 (program names); the query is 1 to 48 bytes of UTF-8. Another scope or a bad query is refused (status 3, <code>count</code> 0). The query matches if it occurs as a contiguous run of bytes in the name or title after A to Z are changed to a to z on both sides; nothing else is folded.</p>
 <div class="table"><table>

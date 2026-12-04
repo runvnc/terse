@@ -111,7 +111,7 @@ A client keeps the hints with the subscription. If none of its own relays holds 
 
 ## Profiles, names and search
 
-A feed's profile (a kind 2 entry) gives it a display name and the relays it publishes on; a user may give a feed a nickname; search finds feeds by name, articles and documents by title and programs by name, and lookup finds a feed's program by its name. All of it is in [profiles, names and search](terse:f27f1ad7a4a71111b7c7bbc85b81d98a8a3ca663550920cb27a5609ba9e0ebf6).
+A feed's profile (a kind 2 entry) gives it a display name and the relays it publishes on; a user may give a feed a nickname; search finds feeds by name, articles and documents by title and programs by name, and lookup finds a feed's program by its name. All of it is in [profiles, names and search](terse:4c63e30f1345452fa52d9b76ac82aec1cac9e6255219a5a563ce48cf3cc0acb2).
 
 ## Several relays
 

@@ -183,6 +183,9 @@ typedef struct {
     uint16_t se_n;
     uint8_t se_has_more;
     uint8_t se_loading;
+    /* How the last find of each scope ended: 0 done (or none yet), 1 no
+     * relay answered, 2 refused (NETWORK 4.7). */
+    uint8_t sf_err, se_err;
 
     /* Local matches in timeline buffer (indices into tl_at) */
     uint16_t local_hits[RC_MAX_RECORDS];
@@ -206,7 +209,10 @@ typedef struct {
     /* Pending content requests */
     content_req req_tl, req_sub, req_nm, req_id, req_art, req_sf, req_se, req_mut, req_rp, req_ir;
     uint8_t pend_tl, pend_sub, pend_nm, pend_id, pend_art, pend_sf, pend_se, pend_mut, pend_rp, pend_ir;
-    uint8_t mut_kind; /* 1=sub, 2=unsub, 3=nick, 4=profile, 5=put_pub, 6=pub */
+    uint8_t mut_kind; /* 1=sub, 2=unsub, 4=profile, 5=put_pub, 6=pub */
+    /* The last change that finished: its mut_kind (0: none since the UI
+     * took it) and whether it succeeded; the UI clears mut_done. */
+    uint8_t mut_done, mut_ok;
     uint8_t pub_blob[32];
     char    pub_title[121 + 32]; /* the title, then a reply's reply-to */
     uint8_t pub_title_len;
@@ -217,7 +223,8 @@ void rc_init(rc_store *s);
 void rc_refresh_all(rc_store *s);
 uint8_t rc_poll(rc_store *s);
 
-/* Feed name lookup & formatting */
+/* Feed name lookup & formatting: the feed's declared name (its profile in
+ * force, from the names or the people found), never a nickname. */
 const uint8_t *rc_feed_name(const rc_store *s, const uint8_t *key, uint8_t *len, uint8_t *is_nick);
 void rc_sb_feed(rc_sb *sb, const rc_store *s, const uint8_t *key);
 uint8_t rc_is_subscribed(const rc_store *s, const uint8_t *key);
@@ -231,17 +238,19 @@ uint8_t rc_pop_back(rc_store *s, int32_t *out_scroll);
 uint8_t rc_hand_blob_to_shell(rc_store *s, const uint8_t blob[32]);
 uint8_t rc_hand_program_to_shell(rc_store *s, const uint8_t key[32], const uint8_t *name, uint8_t name_len);
 
-/* Search */
+/* Search. An empty query asks the relays for everything (NETWORK 4.7):
+ * the newest posts and the people with listed feeds. rc_search_refresh
+ * asks again for the first pages of the same query, keeping the results
+ * shown until the new ones arrive. */
 void rc_search_start(rc_store *s, const char *q, uint8_t qlen);
+void rc_search_refresh(rc_store *s);
 void rc_search_more_feeds(rc_store *s);
 void rc_search_more_entries(rc_store *s);
 
 /* Mutations */
 void rc_subscribe(rc_store *s, const uint8_t key[32], const char *hints, uint32_t hints_len);
 void rc_unsubscribe(rc_store *s, const uint8_t key[32]);
-void rc_set_nickname(rc_store *s, const uint8_t key[32], const char *nick, uint32_t len);
 void rc_set_profile(rc_store *s, const char *name, uint32_t len, uint8_t listed);
-void rc_publish_test(rc_store *s);
 void rc_publish_article(rc_store *s, const char *title, uint8_t title_len,
                         const char *body, uint32_t body_len);
 /* The same, in reply to the article whose blob ID is `reply_to` (NETWORK

@@ -97,10 +97,11 @@ fn malformed_requests() {
     ws.send(Message::binary(vec![0x0B])).unwrap();
     ws.send(Message::binary(protocol::encode_get_reply(1, status::DONE, b"x"))).unwrap();
     assert_eq!(ask(&mut ws, protocol::encode_get(7, &[0; 32])), [GET_REPLY, 7, 0, 0, 0, status::NOT_FOUND]);
-    // Find: a bad scope, an empty or long query, a cut message: refused.
+    // Find: a bad scope, a long query, a cut message: refused; an empty
+    // query is a find of everything (NETWORK 4.7), done.
     let refused = |req: u8| vec![protocol::FIND_REPLY, req, 0, 0, 0, status::REFUSED, 0];
     assert_eq!(ask(&mut ws, protocol::encode_find(1, 4, b"a", None)), refused(1));
-    assert_eq!(ask(&mut ws, protocol::encode_find(2, 1, b"", None)), refused(2));
+    assert_eq!(ask(&mut ws, protocol::encode_find(2, 1, b"", None)), [protocol::FIND_REPLY, 2, 0, 0, 0, status::DONE, 0]);
     assert_eq!(ask(&mut ws, protocol::encode_find(3, 2, &[b'a'; 49], None)), refused(3));
     assert_eq!(ask(&mut ws, protocol::encode_find(4, 1, &[0xFF], None)), refused(4), "not UTF-8");
     assert_eq!(ask(&mut ws, protocol::encode_find(5, 1, b"ab", None)[..7].to_vec()), refused(5));

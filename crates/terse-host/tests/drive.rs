@@ -145,6 +145,42 @@ fn a_changing_picture_is_caught_and_a_still_one_is_not() {
     }
 }
 
+/// The Reader (programs/soft-reader) in the window: a first visit shows
+/// the welcome; Write asks for a name first, the host asks before it
+/// publishes the name and the post (answered Y), and the post is in Home
+/// under that name. Nothing is late.
+#[test]
+fn the_reader_publishes_under_the_name_chosen() {
+    let _one = ONE_AT_A_TIME.lock().unwrap_or_else(|e| e.into_inner());
+    if !have_weston() {
+        return;
+    }
+    let dir = tempfile::tempdir().unwrap();
+    let reader = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../programs/soft-reader/soft-reader.terse");
+    let script = "settle max 200\nexpect page contains Welcome to Tersenet\n\
+                  press w\nwait 10\ntype Alice\npress enter\nwait 20\npress y\nwait 60\n\
+                  type Hello from Alice\npress tab\ntype My first post.\npress enter ctrl\nwait 20\npress y\nwait 120\n\
+                  press y\nwait 60\nsettle max 120\nexpect page contains Hello from Alice\nexpect page contains Alice (\n\
+                  shot reader.png\nexpect no-slow\nquit\n";
+    let s = dir.path().join("script.txt");
+    std::fs::write(&s, script).unwrap();
+    let o = Command::new(env!("CARGO_BIN_EXE_terse-host"))
+        .arg(&reader)
+        .arg("--drive")
+        .arg(&s)
+        .args(["--renderer", "software", "--consent", "ask", "--relay", "none"])
+        .env("XDG_CACHE_HOME", dir.path().join("cache"))
+        .env("XDG_CONFIG_HOME", dir.path().join("xdg-config"))
+        .env("XDG_DATA_HOME", dir.path().join("xdg-data"))
+        .env_remove("TERSE_DRIVE_DISPLAY")
+        .env_remove("TERSE_DRIVE_NESTED")
+        .current_dir(dir.path())
+        .output()
+        .unwrap();
+    assert!(o.status.success(), "{}", text(&o));
+    assert!(dir.path().join("reader.png").exists(), "{}", text(&o));
+}
+
 /// A document whose words change every 10 frames under the same figure
 /// (as a spreadsheet's do under its chart): the words change, the figure
 /// never blinks (SPEC §page.layout: a host keeps a figure shown across

@@ -114,10 +114,11 @@ pub fn fold(bytes: &[u8]) -> Vec<u8> {
     bytes.iter().map(u8::to_ascii_lowercase).collect()
 }
 
-/// Whether `text` contains `query`, both folded.
+/// Whether `text` contains `query`, both folded; an empty query matches
+/// every text (NETWORK 4.7).
 pub fn matches(text: &[u8], query: &[u8]) -> bool {
     let (text, query) = (fold(text), fold(query));
-    !query.is_empty() && text.windows(query.len()).any(|w| w == query)
+    query.is_empty() || text.windows(query.len()).any(|w| w == query)
 }
 
 /// Whether `text` starts with `query`, both folded.
@@ -346,7 +347,7 @@ mod tests {
         assert!(matches("ÄNA".as_bytes(), "Äna".as_bytes()), "bytes other than A-Z compare as they are");
         assert!(!matches("äna".as_bytes(), "Äna".as_bytes()), "no Unicode folding");
         assert!(starts_with(b"Ana", b"aN"));
-        assert!(!matches(b"Ana", b""));
+        assert!(matches(b"Ana", b""), "an empty query matches every text");
     }
 
     #[test]

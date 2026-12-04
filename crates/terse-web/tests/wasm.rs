@@ -103,8 +103,9 @@ fn site() -> tempfile::TempDir {
 }
 
 /// The site has the page, its script, the module and the content, which
-/// holds the shell, the programs and the manual; the page loads nothing
-/// before Start, and what Start loads is under 2 MB compressed.
+/// holds the shell, the programs and the manual; the page names neither
+/// the module nor the content (its script loads them), and what it loads
+/// is under 2 MB compressed.
 #[test]
 fn site_has_the_try_page() {
     let tmp = site();
@@ -112,12 +113,12 @@ fn site_has_the_try_page() {
     let page = String::from_utf8(read("try.html")).unwrap();
     assert!(page.contains("curl -fsSL https&#58;//tersenet.org/install.sh | sh"));
     assert!(page.contains("https://github.com/runvnc/terse/releases/latest"));
-    assert!(page.contains("<script src=\"try.js\" defer></script>") && page.contains("data-start=\"\""));
-    assert!(!page.contains("terse-web.wasm") && !page.contains("try-content.bin"), "nothing heavy before Start");
+    assert!(page.contains("<script src=\"try.js\" defer></script>") && page.contains("class=\"terse-demo\""));
+    assert!(!page.contains("terse-web.wasm") && !page.contains("try-content.bin"), "the script loads the heavy parts");
     let js = String::from_utf8(read("try.js")).unwrap();
     assert!(js.contains("\"terse-web.wasm\"") && js.contains("\"try-content.bin\""));
     // (The paper looks' drawing is in try-paper.js, loaded only when a look is chosen.)
-    assert!(page.len() + js.len() < 55_000, "the page is small");
+    assert!(page.len() + js.len() < 70_000, "the page is small");
     assert!(read("try-paper.js").len() < 10_000, "the paper looks are small");
     // (The phone keyboard is in try-kbd.js, loaded only when Keyboard is pressed.)
     assert!(js.contains("\"try-kbd.js\"") && !page.contains("try-kbd.js"));
@@ -182,6 +183,21 @@ fn find_chrome() -> Option<PathBuf> {
     if let Some(c) = std::env::var_os("TERSE_CHROME") {
         return Some(c.into());
     }
+    // Playwright's headless shell, where it has been installed.
+    if let Some(home) = std::env::var_os("HOME") {
+        let cache = Path::new(&home).join(".cache/ms-playwright");
+        let mut found: Vec<PathBuf> = std::fs::read_dir(&cache)
+            .into_iter()
+            .flatten()
+            .flatten()
+            .map(|e| e.path().join("chrome-headless-shell-linux64/chrome-headless-shell"))
+            .filter(|p| p.is_file())
+            .collect();
+        found.sort();
+        if let Some(p) = found.pop() {
+            return Some(p);
+        }
+    }
     let path = std::env::var_os("PATH")?;
     for name in ["google-chrome-stable", "google-chrome", "chromium", "chromium-browser", "chrome", "headless_shell"] {
         for dir in std::env::split_paths(&path) {
@@ -192,6 +208,92 @@ fn find_chrome() -> Option<PathBuf> {
         }
     }
     None
+}
+
+/// `scripts/try-browser.mjs` on the try page at `url` (`profile`: the
+/// browser's data directory, kept), then `steps`; whether it succeeded, and
+/// what it printed.
+fn try_page(chrome: &Path, url: &str, shots: &Path, profile: Option<&Path>, steps: &[&str]) -> (bool, String) {
+    let mut cmd = Command::new("node");
+    cmd.arg(root().join("scripts/try-browser.mjs"));
+    if let Some(p) = profile {
+        cmd.arg("--profile").arg(p);
+    }
+    let out = cmd.arg(chrome).arg(url).arg(shots).args(steps).output().unwrap();
+    let text = format!("{}{}", String::from_utf8_lossy(&out.stdout), String::from_utf8_lossy(&out.stderr));
+    eprintln!("{text}");
+    (out.status.success(), text)
+}
+
+/// Two browsers (two profiles: two IndexedDBs, two keys) on one relay,
+/// in headless Chromes: the page opens on the Reader; A writes a post,
+/// which asks A's name first; A's identity bar shows the name and the
+/// feed; B's Discover shows A's post and A among the people; A's next
+/// post appears in B's Discover while B looks at it; A's page, loaded
+/// again, is still A, with the post.
+#[test]
+fn two_browsers_see_each_others_posts() {
+    let Some(chrome) = find_chrome() else {
+        terse_testkit::skip!("chrome", "no Chrome or Chromium found (TERSE_CHROME names one)");
+        return;
+    };
+    let node_ok = Command::new("node").arg("-e").arg("process.exit(typeof WebSocket === 'function' ? 0 : 1)").status().is_ok_and(|s| s.success());
+    if !node_ok {
+        terse_testkit::skip!("node", "no Node 22 or later (with WebSocket) to drive the browser");
+        return;
+    }
+    let tmp = site();
+    let port = serve(tmp.path().to_path_buf());
+    let relay_dir = tempfile::tempdir().unwrap();
+    let relay_port = TcpListener::bind("127.0.0.1:0").unwrap().local_addr().unwrap().port();
+    let relay = Command::new(terse_testkit::program("terse-relay"))
+        .args(["--listen", &format!("127.0.0.1:{relay_port}"), "--store"])
+        .arg(relay_dir.path())
+        .spawn()
+        .unwrap();
+    struct Kill(std::process::Child);
+    impl Drop for Kill {
+        fn drop(&mut self) {
+            let _ = self.0.kill();
+            let _ = self.0.wait();
+        }
+    }
+    let _relay = Kill(relay);
+    std::thread::sleep(std::time::Duration::from_millis(500));
+    let url = format!("http://127.0.0.1:{port}/try.html?relay=ws://127.0.0.1:{relay_port}");
+    let shots = root().join("target/try-browser");
+    std::fs::create_dir_all(&shots).unwrap();
+    let people = tempfile::tempdir().unwrap();
+    let (a, b) = (people.path().join("a"), people.path().join("b"));
+    // The Write button (screen units), and Publish in the write dialog.
+    let (write, publish) = (["click", "540", "24"], ["click", "548", "400"]);
+    let mut steps = vec!["start", "wait", "30", "expect-text", "Welcome to Tersenet", "shot", "20-reader-first.png"];
+    steps.extend(write);
+    steps.extend(["wait", "10", "typekeys", "Alice", "press", "Enter", "allow", "wait", "30"]);
+    steps.extend(["typekeys", "Hello from Alice", "press", "Tab", "typekeys", "My first post."]);
+    steps.extend(publish);
+    steps.extend(["allow", "wait", "60", "expect-text", "Hello from Alice", "print-you", "shot", "21-reader-published.png"]);
+    let (ok, text) = try_page(&chrome, &url, &shots, Some(&a), &steps);
+    assert!(ok, "A:\n{text}");
+    assert!(text.contains("you You are Alice · your feed"), "A's identity bar:\n{text}");
+    // B watches Discover while A publishes again.
+    let b_steps = [
+        "start", "wait", "30", "click", "160", "24", "expect-text", "Hello from Alice", "300", "expect-text", "PEOPLE", "expect-text", "Alice",
+        "shot", "22-discover.png", "expect-text", "Second from Alice", "1500", "shot", "23-discover-live.png",
+    ];
+    let (url_b, shots_b, chrome_b) = (url.clone(), shots.clone(), chrome.clone());
+    let watcher = std::thread::spawn(move || try_page(&chrome_b, &url_b, &shots_b, Some(&b), &b_steps));
+    std::thread::sleep(std::time::Duration::from_secs(15));
+    let mut steps = vec!["start", "wait", "30", "expect-text", "Hello from Alice", "print-you"];
+    steps.extend(write);
+    steps.extend(["wait", "10", "typekeys", "Second from Alice", "press", "Tab", "typekeys", "Again."]);
+    steps.extend(publish);
+    steps.extend(["allow", "wait", "60", "expect-text", "Second from Alice"]);
+    let (ok, text) = try_page(&chrome, &url, &shots, Some(&a), &steps);
+    assert!(ok, "A again:\n{text}");
+    assert!(text.contains("you You are Alice"), "A after loading the page again:\n{text}");
+    let (ok, text) = watcher.join().unwrap();
+    assert!(ok, "B:\n{text}");
 }
 
 /// In a headless Chrome (never a window), Start runs the shell, Up and Enter
@@ -219,7 +321,7 @@ fn runs_in_a_headless_browser() {
     let out = Command::new("node")
         .arg(root().join("scripts/try-browser.mjs"))
         .arg(&chrome)
-        .arg(format!("http://127.0.0.1:{port}/try.html"))
+        .arg(format!("http://127.0.0.1:{port}/try.html#desktop"))
         .arg(&shots)
         .args(steps.split(' ').filter(|s| !s.is_empty()))
         .output()

@@ -271,3 +271,60 @@ fn a_machine_pages_with_find_more() {
     assert_eq!(ask(RequestKind::FindMore { scope: SCOPE_ENTRIES, length: 16384 }), Outcome::NotFound);
     assert_eq!(ask(RequestKind::FindMore { scope: SCOPE_FEEDS, length: 16384 }), Outcome::NotFound, "no find of that scope");
 }
+
+/// NETWORK 4.7, "An empty query": scope 1 lists the profile in force of
+/// every listed feed (not an unlisted or a denied one), scope 2 every
+/// article and document of the listed feeds (not profiles or programs,
+/// nothing of an unlisted feed), newest stored first, in pages; scope 3
+/// every current program.
+#[test]
+fn an_empty_query_lists_everything_listed() {
+    let dir = tempfile::tempdir().unwrap();
+    let deny_list = dir.path().join("deny");
+    std::fs::write(&deny_list, "").unwrap();
+    let policy = Policy { deny: Some(deny_list.clone()), ..Policy::unlimited(1024) };
+    let r = Arc::new(Relay::with_policy(BlobStore::open(&dir.path().join("store"), None).unwrap(), policy).unwrap());
+    r.freeze_clock();
+    let ids: Vec<Identity> = (0..5u8).map(|i| Identity::from_seed([i + 60; 32])).collect();
+    listed(&r, &ids[0], 1, "Ana");
+    listed(&r, &ids[1], 1, "Bo");
+    listed(&r, &ids[2], 1, "Spam");
+    // An unlisted feed (ids[3]) and a feed with no profile (ids[4]).
+    let doc = b"listed: no\n";
+    r.blobs().put(doc).unwrap();
+    let e = Entry::profile(ids[3].feed_key(), 1, 1, doc, "Hidden").sign(&ids[3]).unwrap();
+    assert_eq!(r.publish(&e.bytes), status::DONE);
+    assert!(terse_relay::deny::add(&deny_list, terse_relay::deny::Item::Feed(ids[2].feed_key()), "spam").unwrap());
+    r.reload_deny(false);
+
+    let mut feeds: Vec<FeedKey> = keys(&r.find(SCOPE_FEEDS, b"").unwrap()).into_iter().map(|(k, _)| k).collect();
+    feeds.sort();
+    let mut want = vec![ids[0].feed_key(), ids[1].feed_key()];
+    want.sort();
+    assert_eq!(feeds, want, "listed feeds only, each once");
+
+    // 20 articles of the listed feeds, then a document, a program and a
+    // later profile; articles of the unlisted and unprofiled feeds between.
+    let mut stored = Vec::new();
+    for i in 0..20u32 {
+        let id = &ids[(i % 2) as usize];
+        let seq = 10 + i;
+        article(&r, id, seq, &format!("post {i}"));
+        stored.push((id.feed_key(), seq));
+        article(&r, &ids[3], seq, "hidden");
+        article(&r, &ids[4], seq, "no profile");
+    }
+    let d = Entry::document(ids[0].feed_key(), 40, 40, b"doc", "a document").sign(&ids[0]).unwrap();
+    assert_eq!(r.publish(&d.bytes), status::DONE);
+    stored.push((ids[0].feed_key(), 40));
+    let p = Entry::program(ids[0].feed_key(), 41, 41, b"image", "prog").sign(&ids[0]).unwrap();
+    assert_eq!(r.publish(&p.bytes), status::DONE);
+    listed(&r, &ids[1], 42, "Bo again");
+    stored.reverse();
+    let pages = all_pages(&r, SCOPE_ENTRIES, b"");
+    assert_eq!(pages.len(), 2);
+    assert_eq!(pages[0].len(), 16);
+    let got: Vec<(FeedKey, u32)> = pages.iter().flat_map(|p| keys(p)).collect();
+    assert_eq!(got, stored, "every article and document of the listed feeds, newest stored first, once");
+    assert_eq!(keys(&r.find(SCOPE_PROGRAMS, b"").unwrap()), [(ids[0].feed_key(), 41)]);
+}

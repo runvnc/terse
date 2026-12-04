@@ -2,7 +2,11 @@
 // compiled to WebAssembly, crates/terse-web) and the content bundle
 // try-content.bin (the built-in shell and programs and the manual, written
 // by `terse manual site`), runs a frame every 1/60 s and draws what the
-// machines show on a canvas. Nothing is loaded until Start is pressed.
+// machines show on a canvas. The page starts the Reader (soft-reader) at
+// once; try.html#desktop starts the desktop shell, try.html#<title> one
+// built-in program alone. ?relay=<url> uses that relay for this visit.
+// The identity (an Ed25519 key), the profile, the posts and the feeds
+// followed are kept in IndexedDB and shown above the machine.
 // No dependencies, no build step.
 "use strict";
 
@@ -115,7 +119,7 @@
         }
       },
     };
-    const V = "?v=20261130a";
+    const V = "?v=20261204a";
     const [inst, bundle] = await Promise.all([
       (async () => {
         const r = await fetch("terse-web.wasm" + V, { cache: "no-cache" });
@@ -262,6 +266,42 @@
     return at;
   }
 
+  // The texts that drawing commands ops[at..] (to their end command) show,
+  // pushed to `out` (the page's machine-readable view, for tests).
+  function texts(ops, at, out) {
+    while (at < ops.length) {
+      const op = ops[at];
+      if (op === 0x02) return;
+      if (op === 0x0F) {
+        const len = ops[at + 23] | (ops[at + 24] << 8);
+        out.push(dec.decode(ops.subarray(at + 25, at + 25 + len)));
+      }
+      const next = skipOne(ops, at);
+      if (next <= at) return;
+      at = next;
+    }
+  }
+  function skipOne(ops, at) {
+    const op = ops[at++];
+    switch (op) {
+      case 0x0A: return at + 20;
+      case 0x0B: return at + 24;
+      case 0x0C: return at + 20;
+      case 0x0D: return at + 16;
+      case 0x0E: return at + 28;
+      case 0x0F: return at + 24 + (ops[at + 22] | (ops[at + 23] << 8));
+      case 0x10: return at + 16;
+      case 0x11: return at;
+      case 0x12: {
+        const n = ops[at + 14] | (ops[at + 15] << 8);
+        at += 16;
+        for (let k = 0; k < n; k++) at += 1 + 8 * [1, 1, 2, 3, 0][ops[at]];
+        return at;
+      }
+      default: return ops.length;
+    }
+  }
+
   // The surfaces block (after `19`) at ops[at..]: its sources, where each
   // surface starts, where its lines start, and the index after it.
   function surfacesAt(ops, at) {
@@ -352,6 +392,7 @@
     // ---- Hydrate IndexedDB (records, blobs, identity, subs, entries, nicks) -
     const db = await openDB();
     let savedRelay = DEFAULT_RELAY;
+    const relayParam = new URLSearchParams(location.search).get("relay");
     if (db && wasm.tw_hydrate_record) {
       const meta = new Map(await idbGetAll(db, "meta"));
       if (typeof meta.get("relay_url") === "string") savedRelay = meta.get("relay_url");
@@ -392,16 +433,66 @@
     }
 
     // ---- WebSocket Relay Connection ----------------------------------------
-    let ws = null, wsUrl = savedRelay, wsRetryMs = 2000, wsTimer = null;
+    let ws = null, wsUrl = relayParam || savedRelay, wsRetryMs = 2000, wsTimer = null;
     const netDot = root.querySelector(".net-dot");
     const netStateEl = root.querySelector(".net-state");
     const relayInput = root.querySelector(".relay-url");
     const feedIdEl = root.querySelector(".feed-id");
     if (relayInput) relayInput.value = wsUrl;
     if (feedIdEl && feedKeyHex) feedIdEl.textContent = "Key: " + feedKeyHex.slice(0, 12) + "…";
+    let netLabel = "Offline";
     function setNetUI(state, label) {
       if (netDot) { netDot.classList.toggle("on", state === "on"); netDot.classList.toggle("wait", state === "wait"); }
       if (netStateEl) netStateEl.textContent = label;
+      netLabel = label;
+      showYou();
+    }
+    // The identity bar: who you are here, where it is kept, the relay.
+    const youText = root.querySelector(".you-text");
+    const shortKey = (h) => h.slice(0, 6) + "\u2026" + h.slice(-6);
+    let youName = null;
+    function showYou() {
+      if (!youText) return;
+      const host = (wsUrl || "").replace(/^wss?:\/\//, "").replace(/\/.*$/, "");
+      const rel = netLabel === "Connected" ? "connected to " + host : netLabel.toLowerCase() + (host ? " (" + host + ")" : "");
+      youText.replaceChildren();
+      const add = (t, tag) => { const e = document.createElement(tag || "span"); e.textContent = t; youText.appendChild(e); return e; };
+      if (youName) { add("You are "); add(youName, "b"); }
+      else add("You have no name yet (Your name, in the Reader)");
+      if (feedKeyHex) { add(" \u00b7 your feed "); add(shortKey(feedKeyHex), "code").title = feedKeyHex; }
+      add(" \u00b7 " + rel);
+    }
+    function refreshYou() {
+      if (!wasm.tw_own_name) return;
+      const n = wasm.tw_own_name();
+      const name = n ? dec.decode(bytes().slice(wasm.tw_own_ptr(), wasm.tw_own_ptr() + n)) : null;
+      if (name !== youName) { youName = name; showYou(); root.dataset.you = name || ""; }
+    }
+    root.dataset.feed = feedKeyHex;
+    const backupBtn = root.querySelector(".backup");
+    if (backupBtn) backupBtn.addEventListener("click", () => {
+      const n = wasm.tw_seed ? wasm.tw_seed() : 0;
+      if (n !== 32) return;
+      // The file `terse` keeps a key in: the seed in hexadecimal and a newline.
+      const text = toHex(bytes().slice(wasm.tw_own_ptr(), wasm.tw_own_ptr() + 32)) + "\n";
+      const a = document.createElement("a");
+      a.href = URL.createObjectURL(new Blob([text], { type: "text/plain" }));
+      a.download = "tersenet-key-" + feedKeyHex.slice(0, 6) + ".txt";
+      document.body.appendChild(a); a.click(); a.remove();
+      setTimeout(() => URL.revokeObjectURL(a.href), 5000);
+    });
+    const restoreBtn = root.querySelector(".restore"), restoreFile = root.querySelector(".restore-file");
+    if (restoreBtn && restoreFile) {
+      restoreBtn.addEventListener("click", () => restoreFile.click());
+      restoreFile.addEventListener("change", async () => {
+        const f = restoreFile.files && restoreFile.files[0];
+        if (!f) return;
+        const hex = (await f.text()).trim().toLowerCase();
+        if (!/^[0-9a-f]{64}$/.test(hex)) { alert("That file does not hold a Tersenet key (64 hexadecimal digits)."); return; }
+        if (!confirm("Use this key here? It replaces the key this browser has now: back that one up first if you want to keep it.")) return;
+        if (db) await new Promise((ok) => { const tx = db.transaction("meta", "readwrite"); tx.objectStore("meta").put(fromHex(hex), "feed_key"); tx.oncomplete = ok; tx.onerror = ok; });
+        location.reload();
+      });
     }
     function normalizeRelay(raw) {
       const s = (raw || "").trim();
@@ -452,8 +543,7 @@
     }
     connectRelay(wsUrl);
 
-    const netToggle = root.querySelector(".net-toggle");
-    const netPanel = root.querySelector(".net-panel");
+    const netPanel = root.querySelector("details.more");
     const savedEl = root.querySelector(".saved-list");
     async function refreshSavedList() {
       if (!savedEl || !db) return;
@@ -480,10 +570,7 @@
       }
       savedEl.textContent = lines.join("\n");
     }
-    if (netToggle && netPanel) netToggle.addEventListener("click", () => {
-      netPanel.classList.toggle("show");
-      if (netPanel.classList.contains("show")) refreshSavedList();
-    });
+    if (netPanel) netPanel.addEventListener("toggle", () => { if (netPanel.open) refreshSavedList(); });
     const relayApply = root.querySelector(".relay-apply");
     if (relayApply && relayInput) {
       relayApply.addEventListener("click", () => {
@@ -510,10 +597,14 @@
     const allowBtn = consentEl && consentEl.querySelector(".allow");
     const refuseBtn = consentEl && consentEl.querySelector(".refuse");
     let lastConsent = "";
-    if (allowBtn) allowBtn.addEventListener("click", () => { wasm.tw_consent_reply(1); lastConsent = ""; consentEl.classList.remove("show"); canvas.focus(); });
-    if (refuseBtn) refuseBtn.addEventListener("click", () => { wasm.tw_consent_reply(0); lastConsent = ""; consentEl.classList.remove("show"); canvas.focus(); });
+    const consentShown = () => consentEl && consentEl.classList.contains("show");
+    const answerConsent = (yes) => { wasm.tw_consent_reply(yes ? 1 : 0); lastConsent = ""; consentEl.classList.remove("show"); canvas.focus(); };
+    if (allowBtn) allowBtn.addEventListener("click", () => answerConsent(true));
+    if (refuseBtn) refuseBtn.addEventListener("click", () => answerConsent(false));
     root.classList.add("running");
+    status("");
     canvas.focus();
+    showYou();
 
     const ctx = canvas.getContext("2d");
     const screens = new Map(); // key -> {ops, phosphor, persistence, canvas, ctx, dirty}
@@ -651,6 +742,13 @@
       ctx.drawImage(img, sx, sy);
       ctx.restore();
     }
+
+    // What the screens show as text, for tests (scripts/try-browser.mjs).
+    root.terseText = () => {
+      const out = [];
+      for (const sc of screens.values()) texts(sc.ops, 0, out);
+      return out.join("\n");
+    };
 
     function draw() {
       const ptr = wasm.tw_draw(), len = wasm.tw_draw_len();
@@ -809,6 +907,14 @@
     let pasteKey = null;
     canvas.addEventListener("keydown", (e) => {
       unlockAudio();
+      // While the host asks, the keyboard is the host's: Y allows, N or
+      // Escape refuses, other keys do nothing (SPEC §content.feeds).
+      if (consentShown()) {
+        if (e.code === "KeyY") answerConsent(true);
+        else if (e.code === "KeyN" || e.code === "Escape") answerConsent(false);
+        e.preventDefault();
+        return;
+      }
       const m = mods(e);
       // Ctrl+V and Shift+Insert paste (SPEC §events): the browser's paste event brings the text.
       const isPaste = (e.code === "KeyV" && e.ctrlKey && !e.altKey && !e.metaKey) || (e.code === "Insert" && e.shiftKey);
@@ -822,6 +928,7 @@
       if (usage || chars.length === 1) e.preventDefault();
     });
     canvas.addEventListener("keyup", (e) => {
+      if (consentShown()) { e.preventDefault(); return; }
       if (pasteKey && pasteKey.code === e.code) {
         // No paste event came (nothing to paste): the key alone.
         withStr(e.code, (p, n) => wasm.tw_key(1, p, n, pasteKey.m));
@@ -858,6 +965,12 @@
 
     // ---- Mobile soft keyboard: try-kbd.js, loaded at the first Keyboard ---
     const kbdToggle = root.querySelector(".kbd-toggle");
+    if (kbdToggle && !matchMedia("(pointer: coarse)").matches) kbdToggle.hidden = true;
+    const fullBtn = root.querySelector(".full");
+    if (fullBtn) {
+      if (!root.requestFullscreen) fullBtn.hidden = true;
+      fullBtn.addEventListener("click", () => { root.requestFullscreen().catch(() => {}); canvas.focus(); });
+    }
     let setKbd = null, kbdOn = false;
     if (kbdToggle && root.querySelector(".kbd-sink")) kbdToggle.addEventListener("click", async () => {
       unlockAudio();
@@ -926,7 +1039,7 @@
           const pn = wasm.tw_persist_take();
           if (pn > 0) {
             applyPersistOps(db, bytes().slice(wasm.tw_persist_ptr(), wasm.tw_persist_ptr() + pn));
-            if (netPanel && netPanel.classList.contains("show")) setTimeout(refreshSavedList, 60);
+            if (netPanel && netPanel.open) setTimeout(refreshSavedList, 60);
           }
         }
         if (ws && ws.readyState === 1 && wasm.tw_ws_poll) {
@@ -952,12 +1065,14 @@
         const copied = wasm.tw_take_copied();
         if (copied && navigator.clipboard) navigator.clipboard.writeText(dec.decode(bytes().slice(wasm.tw_copied(), wasm.tw_copied() + copied))).catch(() => {});
         if (stat.n === 60) {
-          status(`frame ${frames}: machines ${(stat.run / 60).toFixed(2)} ms, drawing ${(stat.draw / 60).toFixed(2)} ms a frame; ${Math.round(stat.used / 60).toLocaleString()} units a frame`);
+          // The page's measurements, for tests and the curious (not shown).
+          root.dataset.units = String(Math.round(stat.used / 60));
           root.dataset.frameMs = (stat.run / 60).toFixed(3);
           root.dataset.drawMs = (stat.draw / 60).toFixed(3);
           stat = { run: 0, draw: 0, n: 0, used: 0 };
         }
         root.dataset.frames = frames;
+        if (frames % 30 === 1) refreshYou();
         if (!running) { stopped = true; status("The machine stopped. Reload the page to start again."); }
       }
       requestAnimationFrame(tick);
@@ -965,22 +1080,28 @@
     requestAnimationFrame(tick);
   }
 
-  // ---- The page: Start loads and runs; nothing is fetched before.
+  // ---- The page: the Reader starts at once; #desktop the desktop shell,
+  // #<title> a built-in program alone. A new address starts again.
   for (const root of document.querySelectorAll(".terse-demo")) {
-    const go = (title) => {
-      root.classList.add("loading");
-      run(root, title).catch((e) => {
-        root.querySelector(".status").textContent = "Could not start: " + e.message;
-        console.error(e);
-      });
-    };
-    root.querySelectorAll("[data-start]").forEach((b) => b.addEventListener("click", () => {
-      root.querySelectorAll("[data-start]").forEach((x) => { x.disabled = true; });
-      go(b.dataset.start);
-    }));
-    // try.html#sparks (or any built-in's title) starts that program alone at once.
     const hash = decodeURIComponent(location.hash.slice(1));
-    if (hash === "shell") go("");
-    else if (/^[a-z][a-z0-9 -]{0,30}$/i.test(hash)) go(hash);
+    const title = hash === "desktop" || hash === "shell" ? "" : /^[a-z][a-z0-9 -]{0,30}$/i.test(hash) ? hash : "soft-reader";
+    const names = { "": "the desktop", "soft-reader": "the Reader", reader: "the Simple reader" };
+    const name = names[title] ?? title;
+    const cover = root.querySelector(".cover-text");
+    if (cover) cover.textContent = "Loading " + name + " (about 1 MB)\u2026";
+    if (title !== "soft-reader") {
+      const lede = document.querySelector("main.try article > p");
+      if (lede) lede.textContent = "This is " + name + ", running in your browser. The Reader is at try.html.";
+      const canvas = root.querySelector("canvas");
+      if (canvas) canvas.setAttribute("aria-label", "Tersenet: " + name);
+    }
+    run(root, title).catch((e) => {
+      if (cover) cover.textContent = "Could not start: " + e.message;
+      root.querySelector(".status").textContent = "Could not start: " + e.message;
+      console.error(e);
+    });
   }
+  window.addEventListener("hashchange", () => location.reload());
+  // Links to another program of the page (data-go): its address, and the page again.
+  for (const a of document.querySelectorAll("a[data-go]")) a.addEventListener("click", (e) => { e.preventDefault(); location.hash = a.dataset.go; });
 })();

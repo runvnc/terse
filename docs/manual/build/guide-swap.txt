@@ -83,4 +83,4 @@ target/release/terse-bus programs/hello/hello.terse \
 
 ## What you have now
 
-The means to test any part you write against the reference, one part at a time. Next, the program that holds a whole system of machines together: [Make a shell](terse:98558669250138bd4d75c0a7ad9d663152c6f9e27bf12edde8520b2b030360c3).
+The means to test any part you write against the reference, one part at a time. Next, the program that holds a whole system of machines together: [Make a shell](terse:dab92790cff59f9acb78d7dfd856dc472fcc189d0071af7ff178de7ac9db810a).

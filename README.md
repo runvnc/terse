@@ -104,7 +104,7 @@ feed got the first three samples from an earlier `--demo`, publish the fourth
 **The shell.** The window opens on the desktop, in the style of the 1990s
 Common Desktop Environment: each program in a window with a bevelled frame and a
 title bar, four workspaces, and the front panel along the bottom with launchers
-(Manual, Reader, Soft reader, Sheet, Low Bell, Stillwind, Programs for all of them,
+(Manual, Simple reader, Reader, Sheet, Low Bell, Stillwind, Programs for all of them,
 the Style Manager) and drawers. Drag a title bar to move a window, a corner to
 resize it (4:3), double-click it to maximise; Alt+Tab, Alt+F4 and Ctrl+Alt+Left and
 Right work as on a workstation. **F12 is the home key**: it gives the keyboard to
@@ -1367,23 +1367,34 @@ that the downloads are of the current version.
 #### Try it in the browser
 
 One page is the exception: `try.html` (with `try.js`, in `docs/manual/site-files/`)
-runs Tersenet in the browser, nothing to install. `crates/terse-web` is terse-core
-compiled to WebAssembly (`terse-web.wasm`, plain `wasm32-unknown-unknown`, no
-wasm-bindgen, no npm) with a small host: the built-in shell and its programs (or one
-alone, `try.html#sparks`), each machine with its frame budget at 60 frames a second,
-the keys, pointer and wheel mapped as terse-host maps them. The content device
-answers from `try-content.bin`, which `terse manual site` writes (the shell, the
-built-in programs, Low Bell and the manual's articles, zlib-compressed); there is no
-network, no feed key, no sound, and pages are laid out with the reference layout and
-drawn in the browser's fonts. Nothing is loaded until Start is pressed. After
-changing terse-core or terse-web, rebuild the module and commit it with
-`crates/terse-web/wasm.sources` (a test fails while they are stale):
+runs Tersenet in the browser, nothing to install. It opens on the Reader
+(`soft-reader`) at once; `try.html#desktop` runs the desktop shell with every
+built-in program, `try.html#sparks` one program alone. `crates/terse-web` is
+terse-core compiled to WebAssembly (`terse-web.wasm`, plain
+`wasm32-unknown-unknown`, no wasm-bindgen, no npm) with a small host: each machine
+with its frame budget at 60 frames a second, the keys, pointer and wheel mapped as
+terse-host maps them. The content device answers from `try-content.bin`, which
+`terse manual site` writes (the shell, the built-in programs, Low Bell and the
+manual's articles, zlib-compressed), and from a relay over WebSocket
+(`wss://relay.tersenet.org`; `try.html?relay=ws://127.0.0.1:7878` another, for that
+visit). The identity (an Ed25519 key made in the browser), the profile, the posts,
+the feeds followed and the programs' records are kept in IndexedDB; the bar above
+the machine shows who you are there (`You are <name> · your feed <short key>`),
+backs the key up to a file (the 64 hex digits `terse` keeps a key as) and takes
+one back. A post published with no relay connected goes to the relay when one
+connects. The host's questions (publish, follow, your name) show over the bottom
+of the machine: Y allows, N or Esc refuses. Pages are laid out with the reference
+layout and drawn in the browser's fonts. After changing terse-core or terse-web,
+rebuild the module and commit it with `crates/terse-web/wasm.sources` (a test
+fails while they are stale):
 
     scripts/build-web
 
 `cargo test -p terse-web` builds the module, checks the site's try page and its size,
-and, where Chrome and Node 22 are found, runs the page in a headless Chrome
-(`scripts/try-browser.mjs`; screenshots in `target/try-browser/`).
+runs two people's Readers on one relay (`tests/two_people.rs`) and, where Chrome and
+Node 22 are found, runs the page in headless Chromes (`scripts/try-browser.mjs`;
+screenshots in `target/try-browser/`), two browser profiles publishing and
+reading each other.
 
 #### Any feed as a website
 
@@ -1463,9 +1474,9 @@ Environment. `--shell tiles` runs `programs/shell`, the earlier tiling shell, be
   New windows cascade two rows apart, so each title has a row of its own. A
   minimised window is an icon (title and its live picture, small); a click restores
   it, a drag moves it.
-- **The front panel**: a clock and the date; launchers (Manual, Reader, Soft reader,
+- **The front panel**: a clock and the date; launchers (Manual, Simple reader, Reader,
   Sheet, Low Bell, Stillwind, Programs, the Style Manager); the workspace buttons One
-  to Four; drawers (the tabs above Reader, Programs and the Style Manager) pop up
+  to Four; drawers (the tabs above Simple reader, Programs and the Style Manager) pop up
   lists: the readers and the manual; every built-in program, the programs of the
   feeds you follow and the states Tersenet saved; the Style Manager and the session.
   The launchers lie flat on the panel as CDE's do, with coloured pictures in the
@@ -1598,7 +1609,7 @@ each one's screen where the shell placed it, and routes input.
 
 ## The reader
 
-`programs/reader` is a feed reader written in C, the first of the built-in programs
+`programs/reader` (shown as Simple reader; the Reader is `programs/soft-reader`) is a feed reader written in C, the first of the built-in programs
 the shell offers. Every view is typeset on the [page](#page) in the sans face;
 the terminal shows only the status row (row 29: key hints, the position such as
 `2/3`, or the outcome of the last action) and, while a feed key is typed, row 28.
@@ -1611,12 +1622,11 @@ the terminal shows only the status row (row 29: key hints, the position such as
   help; T publishes a test article; Esc quits. With no entries, a page says so and
   which keys to press. New entries appear without a key press.
 - **Feeds** (F): the subscribed feeds, each with its name and short key (`you` marks
-  your own, `your nickname` a name you gave it), the highest entry number and how
-  many entries are held. Enter opens the feed's page. N types a nickname for the
-  selected feed, which only you see (empty removes it; content op 0Ch); P types your
+  your own), the highest entry number and how
+  many entries are held. Enter opens the feed's page. P types your
   public name, then asks on the status row whether search may find it (Y/N), and
-  publishes your profile (op 0Bh). Both names are checked first (1 to 48 bytes, no
-  control characters, no space at either end) and the host asks you before either
+  publishes your profile (op 0Bh). The name is checked first (1 to 48 bytes, no
+  control characters, no space at either end) and the host asks you before it
   is set. S opens the address entry on
   row 28: type or paste a feed key, an address (`key@relay`) or a `terse:feed/` link
   (whitespace is ignored, so the grouped form from the help page pastes as is); Enter
@@ -1737,7 +1747,7 @@ link (op 19h), where you choose the text file of your reply, preview it and publ
 it. The reader itself cannot write text; publishing goes through the host's screen
 and your confirmation. On a host without those screens (headless `terse run`, a
 reader-only host) the status row says to use `terse feed publish --reply-to
-terse:<id>` instead. The article view's key hints include "R reply". The soft-reader (`programs/soft-reader`) shows the same
+terse:<id>` instead. The article view's key hints include "R reply". The Reader (`programs/soft-reader`, image title `soft-reader`) shows the same
 replies section (from `programs/lib/reader_core`, with O and the links alike); its R
 opens its own Compose modal as a reply ("Re: " and the title to start with), which it
 publishes with the content device's publish in reply, after the host asks you.

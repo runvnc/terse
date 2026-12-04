@@ -62,8 +62,12 @@ fn owner_key(machine: &Machine) -> Vec<u8> {
     }
 }
 
+/// The name the prompts give the program: its image's title, with the
+/// name users know the two readers by beside it.
 fn program_title(machine: &Machine) -> String {
     match machine.identity() {
+        Some(id) if id.name == b"soft-reader" => "The Reader (soft-reader)".into(),
+        Some(id) if id.name == b"reader" => "The Simple reader (reader)".into(),
         Some(id) => String::from_utf8_lossy(&id.name).into_owned(),
         None => "A program".into(),
     }
@@ -95,6 +99,14 @@ pub struct Content {
     arrivals: Vec<([u8; 32], u32)>,
     arrivals_seen: BTreeSet<([u8; 32], u32)>,
     find_cursors: HashMap<(u32, u8), (Vec<u8>, Vec<u8>)>, // (serial, scope) -> (query, cursor)
+    /// The feed of each subscribe sent and not yet answered (by `req`).
+    subscribing: HashMap<u32, [u8; 32]>,
+    /// The highest `seq` a relay said it holds of the own feed: a key
+    /// brought from elsewhere publishes after it, not over it.
+    own_relay_highest: u32,
+    /// Counts the new entries of followed feeds stored (each machine is
+    /// told feeds-updated when it has changed since its last frame).
+    pub feeds_gen: u64,
 
     pub consent_interactive: bool,
     ws_connected: bool,
@@ -206,9 +218,7 @@ impl Content {
                 feeds.insert(pk);
             }
             for feed in feeds {
-                let after = self.highest_seq(&feed);
-                let req = self.alloc_req();
-                self.ws_out.push_back(net::encode_subscribe(req, &feed, after));
+                self.send_subscribe(feed);
             }
         } else if !connected && was {
             // Fail any in-flight relay requests so programs don't wait.
@@ -239,8 +249,19 @@ impl Content {
                 self.push_ready(serial, handle, outcome);
             }
             RelayMsg::PutReply { .. } => {}
-            RelayMsg::Subscribed { .. } => {}
+            RelayMsg::Subscribed { req, highest } => {
+                // The own feed: what this page published while no relay
+                // was connected (or that the relay lost) goes to it now.
+                let Some(feed) = self.subscribing.remove(&req) else { return };
+                if Some(feed) == self.feed_public_key() {
+                    self.own_relay_highest = self.own_relay_highest.max(highest);
+                    self.republish_own(highest);
+                }
+            }
             RelayMsg::StatusReply { kind, req, status } => {
+                if kind == net::SUBSCRIBE_REPLY {
+                    self.subscribing.remove(&req);
+                }
                 if kind == net::PUBLISH_REPLY {
                     if let Some(PendingReq::Publish { serial, handle, seq, entry, .. }) = self.pending.remove(&req) {
                         if status == net::STATUS_DONE {
@@ -300,9 +321,7 @@ impl Content {
                     net::emit_put_sub(&mut self.persist_out, &feed);
                 }
                 if self.ws_connected {
-                    let after = self.highest_seq(&feed);
-                    let req = self.alloc_req();
-                    self.ws_out.push_back(net::encode_subscribe(req, &feed, after));
+                    self.send_subscribe(feed);
                 }
                 self.push_ready(item.serial, item.handle, Outcome::Done);
             }
@@ -336,7 +355,7 @@ impl Content {
                     return;
                 };
                 let pk = net::public_key(&seed);
-                let seq = self.highest_seq(&pk) + 1;
+                let seq = self.highest_seq(&pk).max(self.own_relay_highest) + 1;
                 let Some(entry) = net::sign_entry(&seed, seq, item.unix_time, kind, data.len() as u32, &blob, &reply_to, &title) else {
                     self.push_ready(item.serial, item.handle, Outcome::Failed);
                     return;
@@ -366,7 +385,7 @@ impl Content {
                 let body = format!("listed: {}\n", if listed { "yes" } else { "no" }).into_bytes();
                 let blob = self.put_persist(body.clone());
                 let pk = net::public_key(&seed);
-                let seq = self.highest_seq(&pk) + 1;
+                let seq = self.highest_seq(&pk).max(self.own_relay_highest) + 1;
                 let Some(entry) = net::sign_entry(&seed, seq, item.unix_time, 2, body.len() as u32, &blob, &[0; 32], &name) else {
                     self.push_ready(item.serial, item.handle, Outcome::Failed);
                     return;
@@ -505,6 +524,41 @@ impl Content {
         self.ready.entry(serial).or_default().push(Completion { handle, outcome });
     }
 
+    /// Subscribes on the relay to `feed` after the highest `seq` held.
+    fn send_subscribe(&mut self, feed: [u8; 32]) {
+        let after = self.highest_seq(&feed);
+        let req = self.alloc_req();
+        self.subscribing.insert(req, feed);
+        self.ws_out.push_back(net::encode_subscribe(req, &feed, after));
+    }
+
+    /// Sends the relay the own feed's entries after `highest` (and their
+    /// blobs, put first): those published while no relay was connected.
+    fn republish_own(&mut self, highest: u32) {
+        let Some(pk) = self.feed_public_key() else { return };
+        let mine: Vec<Vec<u8>> = self.entries.range((pk, highest.saturating_add(1))..=(pk, u32::MAX)).map(|(_, e)| e.clone()).collect();
+        for entry in mine {
+            if let Ok(e) = tersenet::verify_entry(&entry) {
+                if let Some(data) = self.blobs.get(&e.blob).cloned() {
+                    let put_req = self.alloc_req();
+                    self.ws_out.push_back(net::encode_put(put_req, &data));
+                }
+            }
+            let pub_req = self.alloc_req();
+            self.ws_out.push_back(net::encode_publish(pub_req, &entry));
+        }
+    }
+
+    /// The display name of the own feed's profile in force, if any.
+    pub fn own_name(&self) -> Option<String> {
+        self.latest_profile_name(&self.feed_public_key()?)
+    }
+
+    /// The identity's secret seed (the page offers it as a backup file).
+    pub fn identity_seed(&self) -> Option<[u8; 32]> {
+        self.identity
+    }
+
     fn alloc_req(&mut self) -> u32 {
         self.next_req = self.next_req.wrapping_add(1).max(1);
         self.next_req
@@ -521,6 +575,9 @@ impl Content {
         if let Ok(e) = tersenet::verify_entry(&bytes) {
             let key = (e.feed, e.seq);
             if !self.entries.contains_key(&key) {
+                if self.subscriptions.contains(&e.feed) && Some(e.feed) != self.feed_public_key() {
+                    self.feeds_gen += 1;
+                }
                 net::emit_put_entry(&mut self.persist_out, &bytes);
                 self.entries.insert(key, bytes);
                 if self.arrivals_seen.insert(key) {

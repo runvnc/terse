@@ -2293,7 +2293,7 @@ fn kind_and_title(bytes: &[u8]) -> Option<(u8, &[u8])> {
 /// Whether a find's scope and query are well formed (NETWORK 4.7).
 fn valid_find(scope: u8, query: &[u8]) -> bool {
     (SCOPE_FEEDS..=SCOPE_PROGRAMS).contains(&scope)
-        && (1..=profile::MAX_NAME).contains(&query.len())
+        && query.len() <= profile::MAX_NAME
         && std::str::from_utf8(query).is_ok()
 }
 

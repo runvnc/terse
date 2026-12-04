@@ -60,4 +60,4 @@ That puts the three programs in `~/.cargo/bin`. On Linux the window needs the ud
 
 ## What you have now
 
-Tersenet installed. Next, start it: [Run Tersenet](terse:6d9058fc6729411ae3db7228738988edf2ea6f1e631b7d2720ed46209d5439f8).
+Tersenet installed. Next, start it: [Run Tersenet](terse:434be83b125a520b37548482a585f2d4dabfb5daec0893979ad1c75b2eb608da).
