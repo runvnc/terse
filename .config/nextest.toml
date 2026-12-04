@@ -1,0 +1,38 @@
+# cargo-nextest (https://nexte.st): `scripts/cargo nextest run --workspace`,
+# or scripts/test-fast. Nextest runs each test in a process of its own, so a
+# test binary's `static ONE_AT_A_TIME` mutex no longer keeps its tests apart:
+# the test group below does (the binaries whose tests run a window in real
+# time, or time a driver). The skip list still works (each process appends
+# to target/test-skips.log), and terse_testkit::program() asks cargo once per
+# test process instead of once per binary (a build that is up to date costs
+# well under a second).
+#
+# The full tier (TERSE_TEST_SLOW=1, scripts/test-full) runs under
+# `cargo test`, where those tests also never overlap another test binary.
+
+[test-groups]
+one-at-a-time = { max-threads = 1 }
+
+[profile.default]
+test-threads = 4
+fail-fast = false
+# Report a test still running after 20 s; the final summary lists them.
+slow-timeout = { period = "20s" }
+final-status-level = "slow"
+
+[[profile.default.overrides]]
+filter = """
+binary_id(terse-host::cursor) | binary_id(terse-host::desktop_window) | binary_id(terse-host::drive)
+| binary_id(terse-host::links) | binary_id(terse-host::lowbell_window) | binary_id(terse-host::mame_look)
+| binary_id(terse-host::page_layers) | binary_id(terse-host::painted_test_window) | binary_id(terse-host::paper_look)
+| binary_id(terse-host::parallax) | binary_id(terse-host::sheet_window) | binary_id(terse-host::slow_machine)
+| binary_id(terse-host::slow_response) | binary_id(terse-host::stillwind_window) | binary_id(terse-host::you_window)
+| binary_id(terse-devices::slow_driver)
+"""
+test-group = "one-at-a-time"
+
+# For CI: nothing stops at the first failure, and a test that hangs is
+# ended after 30 minutes.
+[profile.ci]
+fail-fast = false
+slow-timeout = { period = "60s", terminate-after = 30 }

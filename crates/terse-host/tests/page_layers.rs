@@ -195,6 +195,7 @@ fn have_weston() -> bool {
 /// stays still (the layers are set again every frame to the same state).
 #[test]
 fn layers_in_the_window() {
+    terse_testkit::slow!();
     let _one = ONE_AT_A_TIME.lock().unwrap_or_else(|e| e.into_inner());
     if !have_weston() {
         return;

@@ -630,6 +630,7 @@ fn damaged_redraws_equal_whole_redraws() {
 /// fills are hatched), light-on-dark screens and dark-on-light ones.
 #[test]
 fn damaged_redraws_equal_whole_redraws_on_paper() {
+    terse_testkit::slow!();
     let root = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../programs");
     let walk = "40 down left\n100 up left\n105 down up\n140 up up\n145 down right\n215 up right\n220 down down\n240 up down\n\
                 250 text phosphor\n251 press enter\n270 down left\n330 up left\n335 down right\n380 up right\n\

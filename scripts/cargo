@@ -3,6 +3,7 @@
 #
 #     scripts/cargo build --release
 #     scripts/cargo test --workspace
+#     scripts/cargo nextest run --workspace   (cargo-nextest, .config/nextest.toml)
 #
 # Same arguments as cargo. It adds three things:
 #   - a cap on how fast the build may write to disk, so a big link cannot
@@ -11,7 +12,7 @@
 #     CPU time (4 jobs alone is not a limit: each compiler and each test
 #     binary runs many threads)
 #   - scripts/sweep-target.py afterwards, which keeps the last 3 builds
-# and, for `test`, the list of the tests that skipped themselves, at the
+# and, for `test` and `nextest run`, the list of the tests that skipped themselves, at the
 # end (scripts/test-skips.py).
 #
 # TERSE_WRITE_CAP changes the write cap (default 60M per second).
@@ -25,7 +26,9 @@ export CARGO_BUILD_JOBS="${CARGO_BUILD_JOBS:-4}"
 # A test run lists, at its end, the tests that skipped themselves (no GPU,
 # no Go, ...; scripts/test-skips.py).
 testing=no
-[ "${1:-}" = test ] && testing=yes && "$root/scripts/test-skips.py" --clear
+case "${1:-} ${2:-}" in
+    "test "* | "nextest run") testing=yes && "$root/scripts/test-skips.py" --clear ;;
+esac
 
 if systemd-run --user --scope --quiet -p "CPUQuota=$cpu" -p "IOWriteBandwidthMax=$root $cap" true 2>/dev/null; then
     systemd-run --user --scope --quiet -p "CPUQuota=$cpu" -p "IOWriteBandwidthMax=$root $cap" nice -n 15 cargo "$@"

@@ -11,6 +11,8 @@ test-skips.log in the target directory ($CARGO_TARGET_DIR, else target/).
 scripts/cargo clears it before `test` and prints it after; the workflow
 does the same. TERSE_TEST_NO_SKIP=1 makes every skip a failure instead
 (except the needs listed in TERSE_TEST_ALLOW_SKIP, comma-separated).
+The slow tests (need "slow", terse-testkit's slow!) are counted in one
+line rather than listed: TERSE_TEST_SLOW=1 runs them.
 """
 
 import os
@@ -47,8 +49,12 @@ def main():
     needs = Counter(need for _, _, need, _ in skips)
     print(f"skips: {len(skips)} ({', '.join(f'{n} {k}' for k, n in sorted(needs.items()))}); "
           f"TERSE_TEST_NO_SKIP=1 makes them failures")
+    slow = [s for s in skips if s[2] == "slow"]
+    if slow:
+        print(f"  SKIPPED [slow] {len(slow)} slow tests (window, timing); TERSE_TEST_SLOW=1 runs them")
     for package, test, need, why in skips:
-        print(f"  SKIPPED [{need}] {package} {test}: {why}")
+        if need != "slow":
+            print(f"  SKIPPED [{need}] {package} {test}: {why}")
     return 0
 
 

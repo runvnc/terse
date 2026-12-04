@@ -318,6 +318,7 @@ fn go_verdicts(dir: &str, package: &str, corpus: &std::path::Path) -> Option<Vec
 
 #[test]
 fn every_implementation_agrees() {
+    terse_testkit::slow!();
     let corpus = corpus();
     let sdk: Vec<String> = corpus.iter().map(|e| rule(tersenet::verify_entry(e))).collect();
     let mut counts = std::collections::BTreeMap::new();

@@ -143,6 +143,7 @@ fn program_pages() {
 /// malformed one and a cursor of another scope are refused.
 #[test]
 fn cursors_after_compaction_and_bad_cursors() {
+    terse_testkit::slow!();
     let dir = tempfile::tempdir().unwrap();
     let r = relay(dir.path(), 64);
     let (a, b) = (Identity::from_seed([80; 32]), Identity::from_seed([81; 32]));

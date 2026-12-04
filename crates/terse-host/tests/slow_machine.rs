@@ -155,6 +155,7 @@ fn certain(lines: &[Line]) -> bool {
 /// the record's own count, however many frames between were excused.
 #[test]
 fn a_slow_machine_alone_is_warned_about_then_saved_and_halted() {
+    terse_testkit::slow!();
     let _one = ONE_AT_A_TIME.lock().unwrap_or_else(|e| e.into_inner());
     let Some((w, dir)) = ready() else { return };
     let hello = program("hello");
@@ -197,6 +198,7 @@ fn a_slow_machine_alone_is_warned_about_then_saved_and_halted() {
 /// normally), and the slot is in the shell's snapshots on disk.
 #[test]
 fn a_slow_machine_of_the_shell_is_halted_not_the_shell() {
+    terse_testkit::slow!();
     let _one = ONE_AT_A_TIME.lock().unwrap_or_else(|e| e.into_inner());
     let Some((w, dir)) = ready() else { return };
     let events = dir.path().join("start-hello.events");
@@ -245,6 +247,7 @@ fn walk(dir: &Path) -> Vec<PathBuf> {
 /// to shed, recorded as not keeping up (`fail`); no machine is stopped.
 #[test]
 fn slow_drawing_is_shed_then_warned_about_then_failed_and_no_machine_stopped() {
+    terse_testkit::slow!();
     let _one = ONE_AT_A_TIME.lock().unwrap_or_else(|e| e.into_inner());
     let Some((w, dir)) = ready() else { return };
     let hello = program("hello");
@@ -275,6 +278,7 @@ fn slow_drawing_is_shed_then_warned_about_then_failed_and_no_machine_stopped() {
 /// rule alone.
 #[test]
 fn the_first_frames_are_excused() {
+    terse_testkit::slow!();
     let _one = ONE_AT_A_TIME.lock().unwrap_or_else(|e| e.into_inner());
     let Some((w, dir)) = ready() else { return };
     let hello = program("hello");
@@ -300,6 +304,7 @@ fn the_first_frames_are_excused() {
 /// that time: starved, nobody blamed, warned about or stopped.
 #[test]
 fn a_starved_machine_is_not_blamed() {
+    terse_testkit::slow!();
     let _one = ONE_AT_A_TIME.lock().unwrap_or_else(|e| e.into_inner());
     if !Path::new("/proc/self/schedstat").exists() || std::env::var("TERSE_PERF_PROBE").is_ok_and(|v| v == "none") {
         terse_testkit::skip!("schedstat", "the run-queue wait cannot be read");
@@ -343,6 +348,7 @@ fn a_starved_machine_is_not_blamed() {
 /// hardware floor and is not overloaded).
 #[test]
 fn the_built_in_programs_trip_nothing_in_600_frames() {
+    terse_testkit::slow!();
     let _one = ONE_AT_A_TIME.lock().unwrap_or_else(|e| e.into_inner());
     let Some((w, dir)) = ready() else { return };
     let mut runs: Vec<(String, Vec<String>)> = ["reader", "sparks", "fetch", "hello", "sketch", "holo", "reports"]

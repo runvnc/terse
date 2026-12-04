@@ -98,6 +98,7 @@ fn page_image(dir: &Path, name: &str, cycle: &[Option<&str>]) -> std::path::Path
 /// with Shift for capitals), and its screen shows them.
 #[test]
 fn keys_typed_change_the_screen() {
+    terse_testkit::slow!();
     let _one = ONE_AT_A_TIME.lock().unwrap_or_else(|e| e.into_inner());
     if !have_weston() {
         return;
@@ -115,6 +116,7 @@ fn keys_typed_change_the_screen() {
 /// with both renderers.
 #[test]
 fn a_changing_picture_is_caught_and_a_still_one_is_not() {
+    terse_testkit::slow!();
     let _one = ONE_AT_A_TIME.lock().unwrap_or_else(|e| e.into_inner());
     if !have_weston() {
         return;
@@ -188,6 +190,7 @@ fn the_reader_publishes_under_the_name_chosen() {
 /// to rasterise).
 #[test]
 fn a_figure_does_not_blink_when_the_words_around_it_change() {
+    terse_testkit::slow!();
     let _one = ONE_AT_A_TIME.lock().unwrap_or_else(|e| e.into_inner());
     if !have_weston() {
         return;

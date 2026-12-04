@@ -103,6 +103,7 @@ fn slow_lines<'a>(lines: &'a [Line], what: &str) -> Vec<(u64, f64)> {
 /// within its bound; nothing is flagged, `expect no-slow` passes.
 #[test]
 fn the_normal_path_is_not_flagged() {
+    terse_testkit::slow!();
     let _one = ONE_AT_A_TIME.lock().unwrap_or_else(|e| e.into_inner());
     if !have_weston() {
         return;
@@ -118,6 +119,7 @@ fn the_normal_path_is_not_flagged() {
 /// no-slow` fails; the program is not blamed (no late frame of its own).
 #[test]
 fn a_slow_store_is_flagged() {
+    terse_testkit::slow!();
     let _one = ONE_AT_A_TIME.lock().unwrap_or_else(|e| e.into_inner());
     if !have_weston() {
         return;
@@ -138,6 +140,7 @@ fn a_slow_store_is_flagged() {
 /// whole long after its submit, flagged as the host's (`slow ... page`).
 #[test]
 fn slow_figures_are_flagged() {
+    terse_testkit::slow!();
     let _one = ONE_AT_A_TIME.lock().unwrap_or_else(|e| e.into_inner());
     if !have_weston() {
         return;

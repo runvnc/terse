@@ -59,6 +59,7 @@ fn cell_light(shot: &Path) -> u8 {
 
 #[test]
 fn no_cursor_for_an_unused_terminal() {
+    terse_testkit::slow!();
     let _one = ONE_AT_A_TIME.lock().unwrap_or_else(|e| e.into_inner());
     if !have_weston() {
         return;

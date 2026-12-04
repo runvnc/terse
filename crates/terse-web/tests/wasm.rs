@@ -301,6 +301,7 @@ fn two_browsers_see_each_others_posts() {
 /// logs no error. Screenshots go to target/try-browser/ to look at.
 #[test]
 fn runs_in_a_headless_browser() {
+    terse_testkit::slow!();
     let Some(chrome) = find_chrome() else {
         terse_testkit::skip!("chrome", "no Chrome or Chromium found (TERSE_CHROME names one)");
         return;

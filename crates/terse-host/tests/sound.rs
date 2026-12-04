@@ -127,6 +127,7 @@ fn sound_check_runs_headless_with_no_device() {
 /// wrote there is left as it was (and not read).
 #[test]
 fn the_volume_is_not_saved() {
+    terse_testkit::slow!();
     if !Command::new("weston").arg("--version").output().is_ok_and(|o| o.status.success()) {
         terse_testkit::skip!("weston", "no weston: --drive needs a headless compositor");
         return;
@@ -190,6 +191,7 @@ fn walk(dir: &std::path::Path) -> Vec<PathBuf> {
 /// construction: the host's sound only reads the mixed samples.)
 #[test]
 fn no_output_is_said_once_and_changes_nothing() {
+    terse_testkit::slow!();
     let Some(w) = weston() else {
         terse_testkit::skip!("weston", "no headless weston");
         return;

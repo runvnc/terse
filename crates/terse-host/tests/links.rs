@@ -65,6 +65,7 @@ fn put(dir: &Path, data: &[u8]) -> String {
 /// focus; the window is the shell's.
 #[test]
 fn an_article_link_opens_in_the_reader() {
+    terse_testkit::slow!();
     let _one = ONE_AT_A_TIME.lock().unwrap_or_else(|e| e.into_inner());
     if !have_weston() {
         return;
@@ -87,6 +88,7 @@ fn an_article_link_opens_in_the_reader() {
 /// A link to a built-in program runs it as `terse-host <image>` would.
 #[test]
 fn a_program_link_runs_the_program() {
+    terse_testkit::slow!();
     let _one = ONE_AT_A_TIME.lock().unwrap_or_else(|e| e.into_inner());
     if !have_weston() {
         return;
@@ -126,6 +128,7 @@ fn links_that_cannot_be_opened() {
 /// window delivers a paste (SPEC §events), opens the article.
 #[test]
 fn the_reader_opens_a_pasted_link() {
+    terse_testkit::slow!();
     let _one = ONE_AT_A_TIME.lock().unwrap_or_else(|e| e.into_inner());
     if !have_weston() {
         return;

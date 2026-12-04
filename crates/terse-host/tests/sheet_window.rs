@@ -82,6 +82,7 @@ fn no_gpu(renderer: &str, o: &Output) -> bool {
 /// pictures, legitimately: keys repeat every 2 frames.)
 #[test]
 fn the_example_is_still_and_its_chart_never_blinks_while_typing() {
+    terse_testkit::slow!();
     let _one = ONE_AT_A_TIME.lock().unwrap_or_else(|e| e.into_inner());
     if !have_weston() {
         return;
@@ -138,6 +139,7 @@ fn row_top(page: &str, row: u32) -> Option<u32> {
 /// name on the entry line): the overlay waits for the page's layout.
 #[test]
 fn the_selection_box_is_where_the_page_shows_the_selection() {
+    terse_testkit::slow!();
     let _one = ONE_AT_A_TIME.lock().unwrap_or_else(|e| e.into_inner());
     if !have_weston() {
         return;
@@ -177,6 +179,7 @@ fn the_selection_box_is_where_the_page_shows_the_selection() {
 /// them (Control down, the key, its release, Control up).
 #[test]
 fn control_keys_from_a_keyboard_work() {
+    terse_testkit::slow!();
     let _one = ONE_AT_A_TIME.lock().unwrap_or_else(|e| e.into_inner());
     if !have_weston() {
         return;
@@ -191,6 +194,7 @@ fn control_keys_from_a_keyboard_work() {
 /// and in one smaller than it select the cells under the pointer.
 #[test]
 fn the_pointer_selects_the_cell_under_it_at_any_window_size() {
+    terse_testkit::slow!();
     let _one = ONE_AT_A_TIME.lock().unwrap_or_else(|e| e.into_inner());
     if !have_weston() {
         return;
@@ -234,6 +238,7 @@ fn editing_script(name: &str, lines: &[&str]) {
 /// Shift+Enter moves up; dependents are recalculated.
 #[test]
 fn typing_entries_and_formulas() {
+    terse_testkit::slow!();
     editing_script(
         "typing",
         &[
@@ -287,6 +292,7 @@ fn typing_entries_and_formulas() {
 /// an anchor of the page); Backspace deletes; Esc cancels.
 #[test]
 fn editing_in_place() {
+    terse_testkit::slow!();
     editing_script(
         "edit",
         &[
@@ -338,6 +344,7 @@ fn editing_in_place() {
 /// elsewhere a click on another cell keeps the entry and selects that cell.
 #[test]
 fn pointing_at_cells_in_a_formula() {
+    terse_testkit::slow!();
     editing_script(
         "point",
         &[
@@ -405,6 +412,7 @@ fn pointing_at_cells_in_a_formula() {
 /// redo; Ctrl+X and a paste over a dragged range move the cells.
 #[test]
 fn selecting_copying_and_undoing() {
+    terse_testkit::slow!();
     editing_script(
         "select",
         &[
@@ -463,6 +471,7 @@ fn selecting_copying_and_undoing() {
 /// says what they mean; a circular reference is reported, not a hang.
 #[test]
 fn long_formulas_and_errors() {
+    terse_testkit::slow!();
     let long = "=D3+D4+D5+D6+D7".repeat(7).replace("+D7=", "+D7+") + "-1";
     let typed = format!("type {long}");
     editing_script(
@@ -514,6 +523,7 @@ fn long_formulas_and_errors() {
 /// release, held back until the text is in).
 #[test]
 fn chords_and_pasting() {
+    terse_testkit::slow!();
     editing_script(
         "paste",
         &[
@@ -551,6 +561,7 @@ fn chords_and_pasting() {
 /// Ctrl+Plus inserts a column, undone with Ctrl+Z.
 #[test]
 fn rows_and_columns() {
+    terse_testkit::slow!();
     editing_script(
         "rows",
         &[
@@ -584,6 +595,7 @@ fn rows_and_columns() {
 /// notice of a loaded machine, shown from its start, times out.)
 #[test]
 fn sorting_and_formats() {
+    terse_testkit::slow!();
     editing_script(
         "sort",
         &[
@@ -617,6 +629,7 @@ fn sorting_and_formats() {
 /// File, Open lists it, and a click on it opens it.
 #[test]
 fn menus_save_as_and_open() {
+    terse_testkit::slow!();
     editing_script(
         "menus",
         &[

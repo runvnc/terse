@@ -1,0 +1,29 @@
+#!/bin/sh
+# The fast tier: every workspace test except the slow ones (those that
+# start with terse_testkit::slow!(): windows driven under weston, timing
+# tests), which are skipped and counted in the skip list. For "latest".
+#
+#     scripts/test-fast                 # the whole workspace
+#     scripts/test-fast -p terse-core   # cargo's or nextest's selection
+#
+# With cargo-nextest installed (`cargo nextest`), it runs under nextest
+# (.config/nextest.toml: 4 at a time, tests over 20 s listed at the end);
+# otherwise under `cargo test -- --test-threads 4`. Both through
+# scripts/cargo (throttled, old builds pruned, skip list at the end).
+# Run it like any build: one at a time, under the build lock
+# (flock -o /run/user/$(id -u)/terse-build.lock scripts/test-fast).
+# scripts/test-full is the full tier.
+
+root=$(cd "$(dirname "$0")/.." && pwd)
+cd "$root" || exit 1
+[ $# -eq 0 ] && set -- --workspace
+start=$(date +%s)
+if cargo nextest --version >/dev/null 2>&1; then
+    scripts/cargo nextest run "$@"
+else
+    echo "scripts/test-fast: no cargo-nextest, using cargo test" >&2
+    scripts/cargo test --no-fail-fast "$@" -- --test-threads 4
+fi
+status=$?
+echo "scripts/test-fast: $([ $status = 0 ] && echo passed || echo FAILED) in $(( $(date +%s) - start )) s (the slow tier: scripts/test-full)"
+exit $status

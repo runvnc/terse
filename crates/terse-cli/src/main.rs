@@ -57,7 +57,7 @@ const USAGE: &str = "usage:
   terse replies [--pages <n>|--all] <article>   (the replies to an article that the relays hold)
   terse records list [<owner>] | show <owner> <name> | delete <owner> <name>   [--data <dir>]
   terse manual build|check [--dir <docs/manual>]
-  terse manual site --out <dir> [--dir <docs/manual>]   (the manual as a static website)
+  terse manual site --out <dir> [--dir <docs/manual>] [--latest]   (the manual as a static website)
   terse manual publish   (the manual built into terse, as articles of your feed)
   terse vectors [--dir <vectors>]   (the core test vectors: blobs, entries, profiles, relay messages, articles)
   terse perf [--only machine|client|host] [--runs <n>] [--programs <dir>] [--host <terse-host>] [--reader <tersereader>]

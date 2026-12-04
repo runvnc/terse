@@ -83,6 +83,7 @@ fn kept_in_order(ids: &[Identity]) -> Vec<(FeedKey, u32)> {
 /// entries, which the compacted log keeps.
 #[test]
 fn log_is_compacted_in_batches() {
+    terse_testkit::slow!();
     let dir = tempfile::tempdir().unwrap();
     let (r, ids) = filled(dir.path());
     assert!(4500 > r.arrivals_bound());
@@ -146,6 +147,7 @@ fn log_is_compacted_in_batches() {
 /// that it lacks are recorded again.
 #[test]
 fn crash_during_compaction() {
+    terse_testkit::slow!();
     let dir = tempfile::tempdir().unwrap();
     let (r, ids) = filled(dir.path());
     let before = log(dir.path());

@@ -1,0 +1,45 @@
+#!/bin/sh
+# The full tier, for a stable release (RELEASING.md): every workspace test,
+# the slow ones too (TERSE_TEST_SLOW=1: windows driven under weston, timing
+# tests), then a release build and the tests outside cargo, which use
+# target/release: the C core, the example and experimental drivers and the
+# Go reader. Ends with a line per step and the skip list.
+#
+#     scripts/test-full
+#
+# The workspace's tests run under `cargo test` (one test binary at a time,
+# as the timing tests expect), through scripts/cargo. Run it like any
+# build: under the build lock
+# (flock -o /run/user/$(id -u)/terse-build.lock scripts/test-full).
+# Set TERSE_TEST_NO_SKIP=1 to make every skip a failure.
+
+root=$(cd "$(dirname "$0")/.." && pwd)
+cd "$root" || exit 1
+export TERSE_TEST_SLOW=1
+start=$(date +%s)
+summary=""
+failed=0
+
+step() {
+    name=$1
+    shift
+    t=$(date +%s)
+    echo "== scripts/test-full: $name" >&2
+    if "$@"; then r=ok; else r=FAILED; failed=1; fi
+    summary="$summary
+  $r  $name ($(( $(date +%s) - t )) s)"
+}
+
+step "workspace tests, slow ones included" scripts/cargo test --workspace --no-fail-fast -- --test-threads 4
+# scripts/cargo test emptied the skip log at its start; keep what follows
+# (the Go reader records its skips there too).
+step "release build" scripts/cargo build --release --workspace --bins
+step "C core (native/core-c)" sh -c 'cd native/core-c && make && ./test.sh'
+step "example driver (native/driver-example)" native/driver-example/test.sh
+step "experimental driver (native/driver-experimental)" native/driver-experimental/test.sh
+step "Go reader (native/reader-go)" sh -c "cd native/reader-go && TERSE_BIN_DIR='$root/target/release' go test ./..."
+
+echo
+echo "scripts/test-full: $([ $failed = 0 ] && echo passed || echo FAILED) in $(( $(date +%s) - start )) s$summary"
+python3 scripts/test-skips.py
+exit $failed

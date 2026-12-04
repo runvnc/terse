@@ -95,6 +95,7 @@ fn shot(dir: &Path, image: &Path, args: &[String], renderer: &str, size: &str, o
 /// little more than the light alone does.
 #[test]
 fn the_gpu_and_the_software_renderer_agree_on_paper() {
+    terse_testkit::slow!();
     let _one = ONE_AT_A_TIME.lock().unwrap_or_else(|e| e.into_inner());
     let dir = tempfile::tempdir().unwrap();
     let s = |v: &[&str]| v.iter().map(|x| x.to_string()).collect::<Vec<String>>();
@@ -197,6 +198,7 @@ fn have_weston() -> bool {
 /// changes only the picture near the letters; in both renderers.
 #[test]
 fn still_pictures_stay_still_on_paper() {
+    terse_testkit::slow!();
     let _one = ONE_AT_A_TIME.lock().unwrap_or_else(|e| e.into_inner());
     if !have_weston() {
         return;

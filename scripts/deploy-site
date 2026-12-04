@@ -1,0 +1,46 @@
+#!/bin/sh
+# Deploys the website to Cloudflare Pages (project "terse").
+#
+#     scripts/deploy-site latest   # the current sources, to latest.terse-3y1.pages.dev
+#     scripts/deploy-site stable   # site/ at a release tag, to tersenet.org
+#
+# latest: the site is made afresh from docs/manual with
+#   `terse manual site --latest` into a scratch directory (every page then
+#   says "Latest build, may be broken; stable at tersenet.org") and deployed
+#   to the Pages branch "latest", whose alias is latest.terse-3y1.pages.dev.
+#   site/ is not touched.
+# stable: site/ exactly as checked in, deployed to the production branch
+#   "main" (tersenet.org). Refused unless HEAD is exactly a v* tag and
+#   site/ has no uncommitted change (RELEASING.md).
+#
+# Needs npx (wrangler) logged in to the Cloudflare account.
+
+set -eu
+root=$(cd "$(dirname "$0")/.." && pwd)
+cd "$root"
+project=terse
+
+case "${1:-}" in
+latest)
+    out=$(mktemp -d "${TMPDIR:-/tmp}/terse-site-latest.XXXXXX")
+    trap 'rm -rf "$out"' EXIT INT TERM
+    scripts/cargo run --quiet --release -p terse-cli --bin terse -- manual site --latest --out "$out"
+    npx wrangler pages deploy "$out" --project-name "$project" --branch latest
+    ;;
+stable)
+    tag=$(git describe --exact-match --tags --match 'v*' HEAD 2>/dev/null) || {
+        echo "scripts/deploy-site: HEAD is not a v* tag; stable deploys only a release (git checkout v<version>)" >&2
+        exit 1
+    }
+    if [ -n "$(git status --porcelain -- site)" ]; then
+        echo "scripts/deploy-site: site/ has uncommitted changes; stable deploys site/ as tagged ($tag)" >&2
+        exit 1
+    fi
+    echo "scripts/deploy-site: site/ at $tag to tersenet.org" >&2
+    npx wrangler pages deploy site --project-name "$project" --branch main
+    ;;
+*)
+    echo "usage: scripts/deploy-site latest|stable" >&2
+    exit 2
+    ;;
+esac

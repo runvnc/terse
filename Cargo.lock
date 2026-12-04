@@ -3149,6 +3149,7 @@ dependencies = [
  "terse-core",
  "terse-net",
  "terse-perflog",
+ "terse-testkit",
  "tokio",
  "tungstenite",
 ]

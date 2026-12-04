@@ -172,6 +172,7 @@ fn walk(renderer: &str) {
 
 #[test]
 fn every_page_without_the_command_line_software() {
+    terse_testkit::slow!();
     let _one = ONE_AT_A_TIME.lock().unwrap_or_else(|e| e.into_inner());
     if have_weston() {
         walk("software");
@@ -180,6 +181,7 @@ fn every_page_without_the_command_line_software() {
 
 #[test]
 fn every_page_without_the_command_line_gpu() {
+    terse_testkit::slow!();
     let _one = ONE_AT_A_TIME.lock().unwrap_or_else(|e| e.into_inner());
     if have_weston() {
         walk("gpu");
@@ -249,6 +251,7 @@ fn reply(renderer: &str) {
 
 #[test]
 fn reply_from_the_publish_page_software() {
+    terse_testkit::slow!();
     let _one = ONE_AT_A_TIME.lock().unwrap_or_else(|e| e.into_inner());
     if have_weston() {
         reply("software");
