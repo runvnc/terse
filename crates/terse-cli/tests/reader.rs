@@ -1889,12 +1889,12 @@ fn anchor_rgb(run: &Run, id: u16) -> [u8; 3] {
     run.layout().lines.iter().flat_map(|l| &l.spans).find(|s| s.style.anchor == id).unwrap().style.rgb
 }
 
-/// Alice has a listed profile "Alice", bob is "Bobby" by nickname, carol
+/// Alice has a listed profile "Alice", bob an unlisted one "Bobby", carol
 /// (the host) has none.
 fn named() -> Fixture {
     let mut f = Fixture::populated().with_identity(true);
     f.profile(&alice(), "Alice", true);
-    f.nicknames.push((bob().feed_key(), "Bobby".into()));
+    f.profile(&bob(), "Bobby", false);
     f
 }
 
@@ -1917,7 +1917,6 @@ fn names_in_timeline_and_feeds() {
     assert!(text.contains(&format!("[Alice]{{2}}[  {a}]{{2}}")), "{text}");
     assert!(text.contains(&format!("[Bobby]{{1}}[  {b}]{{1}}")), "{text}");
     assert!(text.contains(&format!("[{c}]")) && text.contains("  you]"), "{text}");
-    assert!(text.contains("[your nickname  ·  highest #"), "{text}");
     // The article's details line.
     run.press("esc");
     run.press("home");
@@ -1927,48 +1926,20 @@ fn names_in_timeline_and_feeds() {
     assert!(run.page_text().contains(&format!("Bobby ({b})  ·  #10")), "{}", run.page_text());
 }
 
-/// N in the feeds view: the nickname entry, allowed and refused, a
-/// malformed one, and removing one.
+/// The reader sets no nicknames (N does nothing), and one the host kept
+/// from elsewhere is not shown: the feed's key stands alone.
 #[test]
-fn nickname_flow() {
-    let f = named();
+fn no_nicknames() {
+    let mut f = named();
+    f.nicknames.push((alice().feed_key(), "Ally".into()));
     // Key order: bob (0b51…), alice (66be…), carol.
     let mut run = Run::with_consent(&f, "10 press f\n12 press down\n14 press n\n", Consent::Allow);
     run.frames(16);
-    assert!(row(&run.screen(), 28).starts_with(&format!(" Nickname for {}:", short(&alice().feed_key()))), "{}", run.screen());
-    run.text(" Al");
-    run.press("enter");
-    assert_eq!(run.status(), " A nickname cannot start or end with a space");
-    for _ in 0..3 {
-        run.press("backspace");
-    }
-    run.text("Ally ✓");
-    golden("nickname-entry", &run.view());
-    run.press("enter");
-    run.frames(3);
-    assert_eq!(run.status(), format!(" Nickname for {} set to “Ally ✓”", short(&alice().feed_key())));
-    assert!(row(&run.screen(), 28).trim().is_empty());
+    assert!(row(&run.screen(), 28).trim().is_empty(), "{}", run.screen());
     let text = run.page_text();
-    assert!(text.contains(&format!("[Ally ✓]{{2}}[  {}]{{2}}", short(&alice().feed_key()))), "{text}");
-    // Empty removes it: the declared name is back.
-    run.press("n");
-    run.press("enter");
-    run.frames(3);
-    assert_eq!(run.status(), format!(" Nickname for {} removed", short(&alice().feed_key())));
-    assert!(run.page_text().contains(&format!("[Alice]{{2}}[  {}]{{2}}", short(&alice().feed_key()))), "{}", run.page_text());
-    // Too long.
-    run.press("n");
-    run.text(&"x".repeat(49));
-    run.press("enter");
-    assert_eq!(run.status(), " A nickname has at most 48 bytes of UTF-8; this one has 49");
-    // Refused.
-    let mut run = Run::with_consent(&f, "10 press f\n14 press n\n", Consent::Deny);
-    run.frames(16);
-    run.text("Nope");
-    run.press("enter");
-    run.frames(3);
-    assert_eq!(run.status(), format!(" Nickname for {}: refused", short(&bob().feed_key())));
-    assert!(run.page_text().contains(&format!("[Bobby]{{1}}[  {}]{{1}}", short(&bob().feed_key()))), "{}", run.page_text());
+    assert!(!text.contains("Ally"), "{text}");
+    assert!(text.contains(&format!("[{}]{{2}}", short(&alice().feed_key()))), "{text}");
+    assert!(text.contains(&format!("[Bobby]{{1}}[  {}]{{1}}", short(&bob().feed_key()))), "{text}");
 }
 
 /// P in the feeds view: the public name, the listing question, allowed
@@ -2165,16 +2136,12 @@ fn search_finds_feeds_and_articles() {
     golden("search", &view);
     let text = run.page_text();
     assert!(text.contains("Feeds\n1 found\n"), "{text}");
-    // The name found, then the nickname bob has though not subscribed
-    // (names records list it, flagged); bob's article under the nickname.
-    let bob_row = 3 + text.lines().filter(|l| l.contains("   Alice (") || l.contains("   Bobby (") || l.contains("   carol")).count();
-    assert!(
-        text.contains(&format!("[Bob the baker]{{{bob_row}}}\n[{}  ·  your nickname: Bobby]{{{bob_row}}}", short(&bob().feed_key()))),
-        "{text}"
-    );
+    // The name found, with bob's key; bob's article under that name.
+    let bob_row = 3 + text.lines().filter(|l| l.contains("   Alice (") || l.contains("   Bob the baker (") || l.contains("   carol")).count();
+    assert!(text.contains(&format!("[Bob the baker]{{{bob_row}}}\n[{}]{{{bob_row}}}", short(&bob().feed_key()))), "{text}");
     assert!(text.contains("Articles on your relays\n"), "{text}");
     assert!(text.contains("[A big article (over 48 KiB)]"), "{text}");
-    assert!(text.contains(&format!("[Bobby ({})  ·  2026-11-17 19:40  ·  6 bytes]", short(&bob().feed_key()))), "{text}");
+    assert!(text.contains(&format!("[Bob the baker ({})  ·  2026-11-17 19:40  ·  6 bytes]", short(&bob().feed_key()))), "{text}");
     assert_eq!(run.status(), " 1 feed and 2 articles found on your relays");
     // The relays answered before this host's first match was found: the
     // feed is selected, and stays so as this host's results come in above.
@@ -2190,7 +2157,7 @@ fn search_finds_feeds_and_articles() {
     // Enter: the feed's page; S subscribes.
     run.press("enter");
     let page = run.page_text();
-    assert!(page.starts_with("Bobby\nyour nickname for the feed"), "{page}");
+    assert!(page.starts_with("Bob the baker\nthe name the feed gives itself"), "{page}");
     assert!(page.contains("You are not subscribed to this feed."), "{page}");
     run.press("s");
     run.frames(4);
@@ -2468,13 +2435,8 @@ fn reading_profile() {
     run.frames(2);
     assert_eq!(run.status(), " Relay search refused (busy relays, or not on this host): your articles only");
     run.press("esc");
-    // Nickname and public name: refused.
+    // Public name: refused.
     run.press("f");
-    run.press("n");
-    run.text("Nope");
-    run.press("enter");
-    run.frames(2);
-    assert_eq!(run.status(), format!(" Nickname for {}: refused", short(&bob().feed_key())));
     run.press("p");
     run.text("Carol");
     run.press("enter");
@@ -2652,7 +2614,7 @@ fn following_links_and_back() {
     let view = run.view();
     golden("feed-page", &view);
     let text = run.page_text();
-    assert!(text.starts_with(&format!("Bobby\nyour nickname for the feed  ·  {}", short(&bob().feed_key()))), "{text}");
+    assert!(text.starts_with(&format!("Bobby\nthe name the feed gives itself  ·  {}", short(&bob().feed_key()))), "{text}");
     assert!(text.contains("You are subscribed to this feed."), "{text}");
     run.press("esc");
     run.frames(2);
@@ -3598,6 +3560,7 @@ fn measure_search(label: &str, n: usize, len: usize, big: usize) {
 /// with --ignored, best with --release) measures 5,000 articles.
 #[test]
 fn local_search_budget() {
+    terse_testkit::slow!();
     measure_search("1,000 x 3 KB", 1000, 3000, 0);
     measure_search("6 x 48 KiB in 100 x 3 KB", 100, 3000, 6);
     // Responsive while it runs: Down moves the selection, and its list is

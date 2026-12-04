@@ -5,6 +5,7 @@
 
 use std::collections::{HashMap, VecDeque};
 use std::sync::mpsc::{self, Receiver, RecvTimeoutError, Sender};
+use std::sync::{Arc, Mutex};
 use std::thread;
 use std::time::{Duration, Instant};
 
@@ -17,7 +18,7 @@ use terse_core::{
 };
 
 use crate::identity::{FeedKey, valid_feed_key};
-use crate::node::{Done, Draft, FeedEvent, Node, Token};
+use crate::node::{Done, Draft, FeedEvent, Node, RelayLink, Token};
 use crate::protocol::{SCOPE_ENTRIES, SCOPE_FEEDS, SCOPE_PROGRAMS};
 use crate::search::SCOPE_REPLIES;
 use crate::records::{Owner, Saved};
@@ -64,6 +65,43 @@ enum Work {
     Listed(Vec<terse_core::image::ListedBlob>),
     /// [`ContentService::set_local_delay`].
     LocalDelay(Duration),
+    /// [`ContentService::set_log_connections`], with its prefix.
+    LogConnections(String),
+}
+
+/// How often the worker copies the relay connections out for
+/// [`ContentService::connections`].
+pub const CONNECTIONS_EVERY: Duration = Duration::from_millis(250);
+
+/// The lines `--log-connections` writes for what changed between two looks
+/// at the relay connections: a connection made (its transport, and why not
+/// QUIC if not), lost, an attempt failed, a relay no longer used.
+pub fn connection_log(before: &[RelayLink], now: &[RelayLink]) -> Vec<String> {
+    let mut out = Vec::new();
+    for n in now {
+        let o = before.iter().find(|o| o.url == n.url);
+        let (connections, was_connected, error) =
+            o.map_or((0, false, None), |o| (o.stats.connections, o.connected, o.stats.last_error.as_ref()));
+        let s = &n.stats;
+        let error_new = s.last_error.as_ref().is_some_and(|e| Some(e) != error);
+        if s.connections > connections {
+            let took = s.connect_took.map_or(String::new(), |d| format!(" in {} ms", d.as_millis()));
+            let why = s.fallback.as_ref().map_or(String::new(), |w| format!(" ({w})"));
+            out.push(format!("relay {}: connected over {}{took}{why}", n.url, s.transport));
+        }
+        match &s.last_error {
+            Some((e, _)) if error_new && !n.connected && !e.starts_with("connection") && !e.starts_with("sending") => {
+                out.push(format!("relay {}: cannot connect: {e}", n.url))
+            }
+            Some((e, _)) if error_new => out.push(format!("relay {}: {e}", n.url)),
+            _ if was_connected && !n.connected && s.connections == connections => out.push(format!("relay {}: disconnected", n.url)),
+            _ => {}
+        }
+    }
+    for o in before.iter().filter(|o| !now.iter().any(|n| n.url == o.url)) {
+        out.push(format!("relay {}: no longer used", o.url));
+    }
+    out
 }
 
 /// The key of a machine's search of a scope in the node: a find replaces
@@ -176,6 +214,8 @@ pub struct ContentService {
     timed: HashMap<(u32, u8), (Instant, bool)>,
     /// Requests completed since the last [`ContentService::take_timings`].
     timings: Vec<Timing>,
+    /// The relay connections, as the worker last copied them out.
+    connections: Arc<Mutex<Vec<RelayLink>>>,
 }
 
 /// How long a content request took, from its submit to its completion
@@ -244,9 +284,11 @@ impl ContentService {
         let (jobs, job_rx) = mpsc::channel();
         let (done_tx, finished) = mpsc::channel();
         let (event_tx, events) = mpsc::channel();
+        let connections = Arc::new(Mutex::new(node.relay_links()));
+        let shared = connections.clone();
         thread::Builder::new()
             .name("terse-content".into())
-            .spawn(move || worker(node, consent, job_rx, done_tx, event_tx))
+            .spawn(move || worker(node, consent, job_rx, done_tx, event_tx, shared))
             .expect("spawn content thread");
         ContentService {
             jobs,
@@ -264,6 +306,7 @@ impl ContentService {
             started: HashMap::new(),
             timed: HashMap::new(),
             timings: Vec::new(),
+            connections,
         }
     }
 
@@ -537,6 +580,20 @@ impl ContentService {
     /// first, as a slow store would (for the tests of PERFORMANCE.md R20).
     pub fn set_local_delay(&mut self, delay: Duration) {
         let _ = self.jobs.send(Work::LocalDelay(delay));
+    }
+
+    /// The relay connections as the worker last saw them (at most
+    /// [`CONNECTIONS_EVERY`] old): for a screen that shows them. Cheap: a
+    /// copy of a few lines, taken under a lock the worker holds only to
+    /// replace them.
+    pub fn connections(&self) -> Vec<RelayLink> {
+        self.connections.lock().map(|c| c.clone()).unwrap_or_default()
+    }
+
+    /// Writes a line on stderr, starting with `prefix`, whenever a relay
+    /// connection is made, lost or fails ([`connection_log`]).
+    pub fn set_log_connections(&self, prefix: &str) {
+        let _ = self.jobs.send(Work::LogConnections(prefix.to_string()));
     }
 
     /// Completions finished so far; never blocks.
@@ -1162,11 +1219,36 @@ fn feed_request(
     }
 }
 
-fn worker(mut node: Node, consent: Consent, jobs: Receiver<Work>, finished: Sender<Finished>, events: Sender<FeedEvent>) {
+fn worker(
+    mut node: Node,
+    consent: Consent,
+    jobs: Receiver<Work>,
+    finished: Sender<Finished>,
+    events: Sender<FeedEvent>,
+    connections: Arc<Mutex<Vec<RelayLink>>>,
+) {
     let mut pending: HashMap<Token, (u32, Job)> = HashMap::new();
     let mut next: Token = 0;
     let mut local_delay = Duration::ZERO;
+    // The relay connections, copied out every CONNECTIONS_EVERY (and
+    // logged with their prefix if asked).
+    let (mut seen, mut seen_at, mut log): (Vec<RelayLink>, Option<Instant>, Option<String>) = (Vec::new(), None, None);
     loop {
+        if seen_at.is_none_or(|t| t.elapsed() >= CONNECTIONS_EVERY) {
+            seen_at = Some(Instant::now());
+            let now = node.relay_links();
+            if let Some(prefix) = &log {
+                for line in connection_log(&seen, &now) {
+                    eprintln!("{prefix}{line}");
+                }
+            }
+            if now != seen {
+                if let Ok(mut c) = connections.lock() {
+                    c.clone_from(&now);
+                }
+                seen = now;
+            }
+        }
         // Block for work only when nothing is waiting on the relay and no
         // feed is followed.
         let wait = if node.busy() || node.connected() || node.connecting() {
@@ -1206,6 +1288,7 @@ fn worker(mut node: Node, consent: Consent, jobs: Receiver<Work>, finished: Send
             }
             Some(Work::Listed(listed)) => node.fetch_blobs(listed),
             Some(Work::LocalDelay(d)) => local_delay = d,
+            Some(Work::LogConnections(prefix)) => log = Some(prefix),
             Some(Work::Fetch(tag, id)) => {
                 pending.insert(next, (tag, Job::Fetch));
                 node.start_get(next, id);
@@ -1558,6 +1641,45 @@ mod tests {
     use super::*;
     use crate::blob::blob_id;
     use crate::store::BlobStore;
+
+    /// `--log-connections`: a line for a connection made (its transport,
+    /// how long it took, why not QUIC), a failed attempt, a lost
+    /// connection and a relay no longer used; nothing when nothing changed.
+    #[test]
+    fn connection_log_says_what_changed() {
+        use crate::relay::LinkStats;
+        let link = |url: &str, stats: LinkStats| RelayLink { url: url.into(), own: true, hint: false, connected: stats.connected, stats, retry_at: None };
+        let at = Instant::now();
+        let none = vec![link("wss://a", LinkStats::default()), link("wss://b", LinkStats::default())];
+        let quic = LinkStats { connected: true, transport: "QUIC".into(), connect_took: Some(Duration::from_millis(42)), connections: 1, ..Default::default() };
+        let ws = LinkStats {
+            connected: true,
+            transport: "WebSocket over TLS (TCP)".into(),
+            fallback: Some("QUIC: no answer within 300 ms".into()),
+            connect_took: Some(Duration::from_millis(310)),
+            connections: 1,
+            ..Default::default()
+        };
+        let up = vec![link("wss://a", quic.clone()), link("wss://b", ws)];
+        assert_eq!(
+            connection_log(&none, &up),
+            [
+                "relay wss://a: connected over QUIC in 42 ms",
+                "relay wss://b: connected over WebSocket over TLS (TCP) in 310 ms (QUIC: no answer within 300 ms)"
+            ]
+        );
+        assert!(connection_log(&up, &up).is_empty());
+        let lost = LinkStats { connected: false, last_error: Some(("connection lost: timed out".into(), at)), ..quic.clone() };
+        let failed = LinkStats { last_error: Some(("Connection refused (os error 111)".into(), at)), ..LinkStats::default() };
+        assert_eq!(
+            connection_log(&up, &[link("wss://a", lost), link("wss://c", failed)]),
+            [
+                "relay wss://a: connection lost: timed out",
+                "relay wss://c: cannot connect: Connection refused (os error 111)",
+                "relay wss://b: no longer used"
+            ]
+        );
+    }
 
     #[test]
     fn serves_ranges_from_the_store() {

@@ -52,6 +52,8 @@ struct State {
     ws_out_buf: Vec<u8>,
     consent_buf: Vec<u8>,
     feed_key_buf: [u8; 32],
+    /// The own feed's name or the identity's seed, for the page (tw_own_name, tw_seed).
+    own_buf: Vec<u8>,
     tz_offset_secs: i32,
 }
 
@@ -73,12 +75,18 @@ impl Default for State {
             ws_out_buf: Vec::new(),
             consent_buf: Vec::new(),
             feed_key_buf: [0; 32],
+            own_buf: Vec::new(),
             tz_offset_secs: 0,
         }
     }
 }
 
 impl State {
+    /// [`State::content`], to read.
+    fn content_ref(&self) -> Option<&content::Content> {
+        self.host.as_ref().map(|h| &h.content).or(self.loader.as_ref().map(|l| &l.bundled.content))
+    }
+
     /// The content device's state: the host's, or the loader's before it.
     fn content(&mut self) -> Option<&mut content::Content> {
         match (&mut self.host, &mut self.loader) {
@@ -469,6 +477,31 @@ pub extern "C" fn tw_ensure_identity() -> *const u8 {
         }
         s.feed_key_buf.as_ptr()
     })
+}
+
+/// The display name of the own feed's profile in force, as UTF-8 at
+/// `tw_own_ptr`; its length (0: none yet).
+#[unsafe(no_mangle)]
+pub extern "C" fn tw_own_name() -> usize {
+    with(|s| {
+        s.own_buf = s.content_ref().and_then(|c| c.own_name()).map(String::into_bytes).unwrap_or_default();
+        s.own_buf.len()
+    })
+}
+
+/// The identity's 32-byte secret seed at `tw_own_ptr` (the page's key
+/// backup); 32, or 0 if there is no identity.
+#[unsafe(no_mangle)]
+pub extern "C" fn tw_seed() -> usize {
+    with(|s| {
+        s.own_buf = s.content_ref().and_then(|c| c.identity_seed()).map(|k| k.to_vec()).unwrap_or_default();
+        s.own_buf.len()
+    })
+}
+
+#[unsafe(no_mangle)]
+pub extern "C" fn tw_own_ptr() -> *const u8 {
+    with(|s| s.own_buf.as_ptr())
 }
 
 /// # Safety: pointers name memory from `tw_alloc`.

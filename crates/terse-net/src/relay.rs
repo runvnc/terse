@@ -52,6 +52,53 @@ pub trait Transport: Send {
     fn describe(&self) -> String {
         String::new()
     }
+
+    /// What carries it, without why it is not QUIC ([`Self::fallback`]).
+    fn carrier(&self) -> String {
+        self.describe()
+    }
+
+    /// For a `wss://` relay reached over the WebSocket: why not over QUIC.
+    fn fallback(&self) -> Option<String> {
+        None
+    }
+
+    /// The round-trip time the transport itself measures (QUIC), if it does.
+    fn rtt(&self) -> Option<Duration> {
+        None
+    }
+}
+
+/// What is known of a relay connection, for people (the host's
+/// Connections page, `--log-connections`). Taken from the client as it
+/// goes, without asking the relay anything (NETWORK is unchanged).
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct LinkStats {
+    pub connected: bool,
+    /// An attempt to connect is in progress.
+    pub connecting: bool,
+    /// What carries the connection ("QUIC", "WebSocket over TLS (TCP)",
+    /// ...): the current one's, else the last one's; empty if none was made.
+    pub transport: String,
+    /// For a `wss://` relay reached over the WebSocket: why not over QUIC.
+    pub fallback: Option<String>,
+    /// When the current connection was made.
+    pub connected_at: Option<Instant>,
+    /// How long making the last connection took.
+    pub connect_took: Option<Duration>,
+    /// The round-trip time QUIC measures (none over the WebSocket).
+    pub rtt: Option<Duration>,
+    /// How long the last request answered took, from sending to the reply.
+    pub last_reply: Option<Duration>,
+    /// Relay messages received and sent, in bytes (their payloads), over
+    /// every connection of this client.
+    pub bytes_in: u64,
+    pub bytes_out: u64,
+    /// Connections made so far.
+    pub connections: u64,
+    /// The last thing that went wrong (a failed attempt, a lost
+    /// connection), and when.
+    pub last_error: Option<(String, Instant)>,
 }
 
 pub fn websocket_config() -> WebSocketConfig {
@@ -427,6 +474,27 @@ impl Transport for RelayLink {
             (Carrier::Ws(t), Some(why)) => format!("{} ({why})", t.describe()),
         }
     }
+
+    fn carrier(&self) -> String {
+        match &self.carrier {
+            Carrier::Quic(_) => "QUIC".into(),
+            Carrier::Ws(t) => t.describe(),
+        }
+    }
+
+    fn fallback(&self) -> Option<String> {
+        match &self.carrier {
+            Carrier::Quic(_) => None,
+            Carrier::Ws(_) => self.fallback.clone(),
+        }
+    }
+
+    fn rtt(&self) -> Option<Duration> {
+        match &self.carrier {
+            Carrier::Quic(l) => Some(l.rtt()),
+            Carrier::Ws(_) => None,
+        }
+    }
 }
 
 /// The outcome of one relay request.
@@ -456,7 +524,8 @@ pub enum RelayReply {
 }
 
 type Connector = Box<dyn FnMut() -> io::Result<Box<dyn Transport>> + Send>;
-type Attempt = (Connector, io::Result<Box<dyn Transport>>);
+/// The connector back, the outcome and how long it took.
+type Attempt = (Connector, io::Result<Box<dyn Transport>>, Duration);
 
 pub struct RelayClient {
     /// `None` while a background attempt has it.
@@ -481,6 +550,21 @@ pub struct RelayClient {
     /// Counts successful connections, so callers can tell a new one (and
     /// renew subscriptions, which a relay forgets on disconnect).
     generation: u64,
+    /// What [`Self::stats`] reports beyond the state above.
+    stats: Counters,
+}
+
+/// The parts of [`LinkStats`] a client keeps as it goes.
+#[derive(Default)]
+struct Counters {
+    transport: String,
+    fallback: Option<String>,
+    connected_at: Option<Instant>,
+    connect_took: Option<Duration>,
+    last_reply: Option<Duration>,
+    bytes_in: u64,
+    bytes_out: u64,
+    last_error: Option<(String, Instant)>,
 }
 
 impl RelayClient {
@@ -500,6 +584,7 @@ impl RelayClient {
             ready: Vec::new(),
             pushed: Vec::new(),
             generation: 0,
+            stats: Counters::default(),
         }
     }
 
@@ -601,20 +686,62 @@ impl RelayClient {
     /// Connects now if not connected, waiting for an attempt in progress.
     pub fn connect(&mut self) -> io::Result<()> {
         if let Some(rx) = self.attempt.take() {
-            let (connect, result) = rx.recv().map_err(|_| io::Error::other("connect thread lost"))?;
+            let (connect, result, took) = rx.recv().map_err(|_| io::Error::other("connect thread lost"))?;
             self.connect = Some(connect);
-            return result.map(|t| {
-                self.transport = Some(t);
-                self.generation += 1;
-            });
+            return match result {
+                Ok(t) => {
+                    self.made(t, took);
+                    Ok(())
+                }
+                Err(e) => {
+                    self.stats.last_error = Some((e.to_string(), Instant::now()));
+                    Err(e)
+                }
+            };
         }
         self.failure = None;
         if self.transport.is_none() {
             let connect = self.connect.as_mut().ok_or_else(|| io::Error::other("no connector"))?;
-            self.transport = Some(connect()?);
-            self.generation += 1;
+            let started = Instant::now();
+            match connect() {
+                Ok(t) => self.made(t, started.elapsed()),
+                Err(e) => {
+                    self.stats.last_error = Some((e.to_string(), Instant::now()));
+                    return Err(e);
+                }
+            }
         }
         Ok(())
+    }
+
+    /// A connection made, in `took`.
+    fn made(&mut self, t: Box<dyn Transport>, took: Duration) {
+        self.stats.transport = t.carrier();
+        self.stats.fallback = t.fallback();
+        self.stats.connected_at = Some(Instant::now());
+        self.stats.connect_took = Some(took);
+        self.transport = Some(t);
+        self.generation += 1;
+    }
+
+    /// What is known of the connection now ([`LinkStats`]).
+    pub fn stats(&self) -> LinkStats {
+        let s = &self.stats;
+        let connected = self.transport.is_some();
+        LinkStats {
+            connected,
+            connecting: self.attempt.is_some(),
+            transport: s.transport.clone(),
+            fallback: s.fallback.clone(),
+            connected_at: s.connected_at.filter(|_| connected),
+            connect_took: s.connect_took,
+            rtt: self.transport.as_ref().and_then(|t| t.rtt()),
+            last_reply: s.last_reply,
+            bytes_in: s.bytes_in,
+            bytes_out: s.bytes_out,
+            connections: self.generation,
+            last_error: s.last_error.clone(),
+        }
     }
 
     /// Starts connecting if not connected and no attempt is in progress: on
@@ -627,15 +754,17 @@ impl RelayClient {
         }
         let Some(mut connect) = self.connect.take() else { return };
         if !self.background {
+            let started = Instant::now();
             let result = connect();
             self.connect = Some(connect);
-            return self.finish(result);
+            return self.finish(result, started.elapsed());
         }
         let (tx, rx) = mpsc::channel();
         self.attempt = Some(rx);
         std::thread::spawn(move || {
+            let started = Instant::now();
             let result = connect();
-            let _ = tx.send((connect, result));
+            let _ = tx.send((connect, result, started.elapsed()));
         });
     }
 
@@ -649,15 +778,15 @@ impl RelayClient {
         self.failure.take()
     }
 
-    fn finish(&mut self, result: io::Result<Box<dyn Transport>>) {
+    fn finish(&mut self, result: io::Result<Box<dyn Transport>>, took: Duration) {
         match result {
             Ok(t) => {
-                self.transport = Some(t);
-                self.generation += 1;
+                self.made(t, took);
                 self.last_failure = None;
             }
             Err(e) => {
                 self.last_failure = Some(e.to_string());
+                self.stats.last_error = Some((e.to_string(), Instant::now()));
                 self.failure = Some(e);
             }
         }
@@ -673,10 +802,10 @@ impl RelayClient {
     fn check_attempt(&mut self, wait: Duration) {
         let Some(rx) = &self.attempt else { return };
         match rx.recv_timeout(wait) {
-            Ok((connect, result)) => {
+            Ok((connect, result, took)) => {
                 self.attempt = None;
                 self.connect = Some(connect);
-                self.finish(result);
+                self.finish(result, took);
             }
             Err(mpsc::RecvTimeoutError::Timeout) => {}
             Err(mpsc::RecvTimeoutError::Disconnected) => {
@@ -722,11 +851,18 @@ impl RelayClient {
         if !connected {
             return self.ready.push((req, RelayReply::Failed));
         }
+        let size = message.len() as u64;
         match self.transport.as_mut().map(|t| t.send(message)) {
             Some(Ok(())) => {
+                self.stats.bytes_out += size;
                 self.waiting.insert(req, Instant::now() + self.timeout);
             }
-            _ => {
+            Some(Err(e)) => {
+                self.stats.last_error = Some((format!("sending failed: {e}"), Instant::now()));
+                self.ready.push((req, RelayReply::Failed));
+                self.disconnect();
+            }
+            None => {
                 self.ready.push((req, RelayReply::Failed));
                 self.disconnect();
             }
@@ -758,10 +894,12 @@ impl RelayClient {
                     if e.kind() == io::ErrorKind::ConnectionRefused {
                         self.last_failure = Some(e.to_string());
                     }
+                    self.stats.last_error = Some((format!("connection lost: {e}"), Instant::now()));
                     self.disconnect();
                     break;
                 }
             };
+            self.stats.bytes_in += message.len() as u64;
             let (req, reply) = match protocol::decode_reply(&message) {
                 Some(Reply::Get { req, status: status::DONE, data }) => (req, RelayReply::Got(data)),
                 Some(Reply::Put { req, status: status::DONE, id: Some(id) }) => (req, RelayReply::Put(id)),
@@ -783,12 +921,16 @@ impl RelayClient {
                     continue;
                 }
                 None => {
+                    self.stats.last_error =
+                        Some(("connection dropped: the relay sent a message this client cannot read".into(), Instant::now()));
                     self.disconnect();
                     break;
                 }
             };
             // A reply to an expired request is dropped.
-            if self.waiting.remove(&req).is_some() {
+            if let Some(deadline) = self.waiting.remove(&req) {
+                // It was sent at its deadline less the timeout.
+                self.stats.last_reply = Some(self.timeout.saturating_sub(deadline.saturating_duration_since(Instant::now())));
                 self.ready.push((req, reply));
             }
         }

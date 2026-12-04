@@ -45,6 +45,7 @@ quit
 
 #[test]
 fn applications_lists_and_starts_the_program_feeds_programs() {
+    terse_testkit::slow!();
     if !have_weston() {
         return;
     }

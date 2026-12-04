@@ -1,6 +1,6 @@
 # Profiles, names and search
 
-Feeds have no names but their keys. A feed declares a display name in its profile, people give feeds nicknames of their own, and relays answer searches by name and title and lookups of programs by name. This article is part of the network's description; NETWORK.md 4.6 to 4.8 are exact.
+Feeds have no names but their keys. A feed declares a display name in its profile, a client may let its user give feeds nicknames of their own, and relays answer searches by name and title and lookups of programs by name. This article is part of the network's description; NETWORK.md 4.6 to 4.8 are exact.
 
 ## Profiles, display names and nicknames
 
@@ -15,7 +15,7 @@ The profile document is UTF-8 text of at most 4,096 bytes, lines ending with `0A
 | `listed` | `yes`: search may find the name; anything else, or no line, means not listed |
 | `relay` | a `wss://` URL of a relay where the author publishes; 0 to 4 lines; readers take the first four that are URLs; a plain `ws://` line is invalid and skipped |
 
-A client writing its user's profile adds a `relay` line for each of its encrypted, non-loopback relays; a plain relay is never listed. Names are self-declared and not unique, so a feed's name is always shown with its key or a short form of it (first and last six hex digits). A nickname is a name the user gives a feed (same rules), kept in the client's configuration, never sent anywhere, and shown in preference to the declared name.
+A client writing its user's profile adds a `relay` line for each of its encrypted, non-loopback relays; a plain relay is never listed. Names are self-declared and not unique, so a feed's name is always shown with its key or a short form of it (first and last six hex digits). Nicknames are optional: a client may let its user give a feed a nickname (same rules); if it does, it keeps it in its own configuration, never sends it anywhere, and shows it in place of the declared name, still with the key.
 
 ## Search
 

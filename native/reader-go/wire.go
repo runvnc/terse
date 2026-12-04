@@ -21,7 +21,12 @@ import (
 	"tersereader/internal/localnode"
 	"tersereader/internal/node"
 	"tersereader/internal/nodeapi"
+	"tersereader/internal/ws"
 )
+
+// buildHasQUIC says whether this build reaches wss:// relays over QUIC
+// (go build -tags quic -modfile=go.quic.mod).
+func buildHasQUIC() bool { return ws.HasQUIC() }
 
 func openNode(cfg *config) (nodeapi.Node, error) {
 	if cfg.nodeMode != "in-process" {

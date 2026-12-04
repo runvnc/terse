@@ -145,6 +145,10 @@ fn find_merges_two_relays() {
     let got: Vec<(_, &str, u32)> = found.iter().map(|s| (s.entry.feed, s.entry.title.as_str(), s.entry.seq)).collect();
     assert_eq!(got, want);
     assert!(found.iter().all(|s| s.entry.blob == blob_id(b"listed: yes\n\nAbout.")));
+    // An empty query (NETWORK 4.7) finds every listed feed of both relays.
+    let Done::Found(every) = node.find(SCOPE_FEEDS, b"") else { panic!() };
+    let got: Vec<(_, &str, u32)> = every.iter().map(|s| (s.entry.feed, s.entry.title.as_str(), s.entry.seq)).collect();
+    assert_eq!(got, want);
 }
 
 /// A connection that searches more than 4 times a second is refused

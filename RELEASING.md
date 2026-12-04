@@ -9,7 +9,7 @@ The downloads are built by `.github/workflows/release.yml`, which runs
 | `terse-<v>-linux-aarch64.tar.gz` | ubuntu-22.04-arm | the same for 64-bit ARM |
 | `terse-<v>-macos.zip` | macos-15 | `Terse.app`, `terse-host`, `terse`, `terse-relay`, `bus/`: universal (Apple silicon and Intel), macOS 11+ |
 | `terse-<v>-windows-x86_64.zip` | windows-latest | `terse-host.exe` (no console window), `terse.exe`, `terse-relay.exe`, `bus\` (Windows 10 1803+), C runtime linked in |
-| `tersereader-<v>-{linux,macos}-{amd64,arm64}.tar.gz` | ubuntu-24.04 | the Go terminal reader (`native/reader-go`), static |
+| `tersereader-<v>-{linux,macos}-{amd64,arm64}.tar.gz` | ubuntu-24.04 | the Go terminal reader (`native/reader-go`), static, built with QUIC (`-tags quic -modfile=go.quic.mod`); quic-go's and golang.org/x's licences in `third_party/` |
 | `SHA256SUMS.txt` | | the SHA-256 of every file above |
 
 Each archive also has `LICENSE`, `NOTICE.txt`, `TLS-LICENSES.txt` (the
@@ -54,13 +54,32 @@ there are listed in the run's skip list (no `/proc/self/schedstat`, no
 graphics adapter, no CJK font, and on Windows no `AF_UNIX` in Python and no
 C compiler, clang, Go or the RISC-V tools unless installed).
 
-Locally, before a release: `scripts/cargo test --workspace` (it builds every
+The workflow sets `TERSE_TEST_SLOW=1`, so it runs the slow tests too (the
+windows driven under weston, the timing tests), which a plain `cargo test`
+skips.
+
+## Latest and stable
+
+There are two tracks. **Latest** is `main`: each change is checked with the
+fast tier (`scripts/test-fast`: every test but the slow ones) and may be put
+on the latest site, `scripts/deploy-site latest` (latest.terse-3y1.pages.dev,
+every page marked "Latest build, may be broken"), for trying. **Stable** is a
+tagged release, which the owner decides on. Before one, run the full tier
+locally:
+
+    flock -o /run/user/$(id -u)/terse-build.lock scripts/test-full
+
+It runs every workspace test with `TERSE_TEST_SLOW=1` (it builds every
 program the tests run, from the current sources; no build is needed first),
 then `scripts/cargo build --release --workspace --bins` and the tests outside
 cargo, which use `target/release` and refuse programs older than their
 sources: `native/core-c` (`make && ./test.sh`), `native/driver-example/test.sh`,
 `native/driver-experimental/test.sh` and `go test ./...` in
-`native/reader-go`.
+`native/reader-go`; it ends with a line per step and the skip list. Also run
+the "test" workflow on the three systems. After the release is published
+(below), deploy the site from the tag: `git checkout v<version> &&
+scripts/deploy-site stable` (it refuses anything but a commit tagged `v*`,
+and deploys `site/` as checked in to tersenet.org).
 
 ## Cutting a release
 

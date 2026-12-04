@@ -11,7 +11,7 @@ The machine is the optional third layer of Tersenet: the network and the
 article format are the core, and a reader can implement them without
 it. Which devices a host provides (the reading and the program profile)
 and how a program does without some is in
-[the system device](terse:b0a975081bf2fd90309d509eac319f94fabe5085a5817a172eb63ef254a47201).
+[the system device](terse:af5da0fcdb1109763bd83dcf8d440ef51394e5af43936282a64934f027879f73).
 
 ## CPU
 
@@ -201,7 +201,7 @@ and the inline functions `terse_call`, `terse_call4`, `terse_call5` and
 
 ## Call table
 
-Every call of every device, with its number, arguments, result and class, is in [the call table](terse:e106f6d7704f894ba419914de2da92f8a8d49dec1713091b4f0f411a3d39cbf5).
+Every call of every device, with its number, arguments, result and class, is in [the call table](terse:1d9dcd74a4ac27b83119d9ae4ae6b2be9132047fb7eef1d193cb874d66ac2473).
 
 ## Screen units
 

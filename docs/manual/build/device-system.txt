@@ -148,7 +148,7 @@ the request is its own policy, and the machine is not told. The built-in
 shell, for example, takes requests only from the machine with the
 keyboard, asks the user before starting a program that is not built in,
 and opens a blob according to its first bytes. See [the machines
-device](terse:ef33562004f018366e1fbe550c5b1188c76847eaae350f3e2e17cfd68be5cfe5).
+device](terse:58d94a354a6f1f177c3d6a20ed7e89249eb1796c4ebf4401f89e1e520c2c2c14).
 
 In C, `terse_open(request)` with the kinds `OPEN_BLOB` and `OPEN_PROGRAM`:
 
@@ -220,7 +220,7 @@ these devices, and `--without S` withholds one more.
 
 Events, the latched Unix time, the random bytes and the controller state
 are the only inputs from this device. With the content completions (see
-[blobs](terse:35c6a7e80799eaba6c1064fe05c8d4843b49f5f5649f0ff5dc404c8e9b31ac23)), they are what a host records per frame to
+[blobs](terse:7b455b615c3f88fea0112f3476748446f45138f7f6fc394dc80f92a186aec293)), they are what a host records per frame to
 replay a run exactly. For a machine a shell started, whether `open` passes
 a request on depends on whether the shell has read the previous one, and
 is an input like a completion.

@@ -14,6 +14,9 @@ import (
 	"tersereader/internal/nodeapi"
 )
 
+// buildHasQUIC: a thin reader reaches no relay itself.
+func buildHasQUIC() bool { return false }
+
 func openNode(cfg *config) (nodeapi.Node, error) {
 	if cfg.nodeMode == "in-process" {
 		return nil, errors.New("this is a thin reader: it has no node of its own")

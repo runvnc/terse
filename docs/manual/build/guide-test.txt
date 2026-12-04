@@ -54,4 +54,4 @@ The same script runs headless, `terse run line.terse --events line.drive --frame
 
 ## What you have now
 
-A test that sees what the user sees. `type`, `click`, `hold` and `resize` give other input; `dump page` prints the page as laid out; `expect no-slow` fails if a frame was late. Every command is in [Testing a program](terse:f7aeade403ed6510347ea8850e4c6a3fedd8c04392064b24d8c714a371cea75e). Next, a bigger step: [Make a host, step 1: run a program to its end](terse:4fca322673d37b018553893bce70c25b79aa4924727c66a3ea03f089c52e7d69).
+A test that sees what the user sees. `type`, `click`, `hold` and `resize` give other input; `dump page` prints the page as laid out; `expect no-slow` fails if a frame was late. Every command is in [Testing a program](terse:21a6204de2dc8be03e8f3e45bb6f7d59491c5168013a58c990793e6736803e3e). Next, a bigger step: [Make a host, step 1: run a program to its end](terse:7089a4dc6e33a24d39410f5189e5c3a319a38922b0d145cf9e8dcaa694189517).

@@ -48,9 +48,9 @@ Ana
 
 Enter on the feed shows its page; S subscribes. In a terminal, `terse find Ana` lists the feeds of that name with their keys, 16 at a time (`--all` lists every page). Names are not unique, so check the key with the person.
 
-## Nicknames, unsubscribing, syncing
+## Unsubscribing, syncing
 
-On the Follow page (F10), Enter or Delete on a feed you follow stops following it, after asking. In the reader's feeds view (F), N gives the selected feed a nickname that only you see, such as "Ana from choir"; an empty one removes it. U unsubscribes. In a terminal: `terse feed nickname <key> "Ana from choir"` and `terse feed unsubscribe <key>`.
+On the Follow page (F10), Enter or Delete on a feed you follow stops following it, after asking. In the simple reader's feeds view (F), U unsubscribes. In a terminal: `terse feed unsubscribe <key>`.
 
 While the window is open it keeps up by itself. From a terminal, `terse feed sync` fetches what is new in every feed you follow, and `terse feed list` lists the entries, one a line: date, feed, entry number, size, whether it is downloaded, and title.
 

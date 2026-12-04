@@ -24,13 +24,27 @@ the desktop, so do not bypass it. Run one heavy build at a time.
 
 ## Running the tests
 
-`scripts/cargo test --workspace` alone runs the whole suite correctly: no
-build is needed before it.
+Two tiers. **Fast** (the default, for `main` and the latest site):
+`scripts/test-fast` (cargo-nextest when installed, else `cargo test`; extra
+arguments select, e.g. `-p terse-core`), or `scripts/cargo test --workspace`,
+or `scripts/cargo nextest run --workspace`. **Full** (before a stable
+release): `scripts/test-full` (`TERSE_TEST_SLOW=1`, then a release build and
+the tests outside cargo). No build is needed before either.
+
+- **Slow tests are gated.** A test that drives a window (`--drive`, weston),
+  times something, or takes over ~20 s starts with
+  `terse_testkit::slow!();` and is skipped (need `slow`, counted in the skip
+  list) unless `TERSE_TEST_SLOW=1` (or `TERSE_TEST_NO_SKIP=1`). Run a slow
+  test you changed: `TERSE_TEST_SLOW=1 scripts/cargo test -p terse-host
+  --test drive`.
+- **Nextest** runs each test in its own process: per-binary statics such
+  as `ONE_AT_A_TIME` do not serialise there, so a binary that relies on one
+  must be in the `one-at-a-time` group of `.config/nextest.toml`.
 
 - **Programs are never stale.** A test that runs another package's program
   (`terse-bus`, `terse`, the drivers) gets it from
   `terse_testkit::program(name)`, which runs `cargo build --workspace --bin
-  <name>` first (once per test binary; nothing happens when it is up to
+  <name>` first (once per test process; nothing happens when it is up to
   date, and `terse-testkit: built ...` is printed when it was not). Never
   find such a program by path (`target/debug/...`, beside
   `CARGO_BIN_EXE_*`): cargo builds only the programs of the package being

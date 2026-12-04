@@ -93,10 +93,28 @@ type Feed struct {
 
 // Relay is one connection.
 type Relay struct {
-	URL       string
-	Own       bool
-	Hint      bool
-	Connected bool
+	URL        string
+	Own        bool
+	Hint       bool
+	Connected  bool
+	Connecting bool
+
+	// What carries the connection, or carried the last one, in words
+	// ("QUIC", "WebSocket over TLS (TCP) (QUIC: <why>)", ...); "" if none
+	// was made, or not known (a running node reached over its socket
+	// does not say: LOCAL.md is unchanged).
+	Transport   string
+	Since       time.Time     // when the current connection was made
+	ConnectTook time.Duration // how long making the last one took
+	LastError   string
+	LastErrorAt time.Time
+}
+
+// LastTransport is what carried a relay's last connection, kept across
+// runs (`tersereader relay list`).
+type LastTransport struct {
+	Transport string
+	At        time.Time
 }
 
 // Node is everything the reader asks of the network side.
@@ -142,6 +160,9 @@ type Node interface {
 	Relays() []Relay
 	ConfiguredRelays() []string
 	SetRelays(urls []string) error
+	// LastTransports: what carried each relay's last connection, by URL,
+	// kept across runs; nil when this node does not keep it.
+	LastTransports() map[string]LastTransport
 
 	Close()
 }

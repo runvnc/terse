@@ -486,8 +486,8 @@ pub fn own_address(node: &Node) -> Option<(String, bool)> {
 /// Search (NETWORK 4.7) of every relay of `node` (`relays`, the URLs it
 /// was opened with), in `scope`.
 pub fn find(node: &mut Node, relays: &[String], scope: u8, text: &str) -> Result<Vec<SignedEntry>, String> {
-    if !(1..=profile::MAX_NAME).contains(&text.len()) {
-        return Err("the text to find is 1 to 48 bytes".into());
+    if text.len() > profile::MAX_NAME {
+        return Err("the text to find is at most 48 bytes".into());
     }
     if relays.is_empty() {
         return Err("no relay to ask: give --relay, or add one with `terse relay add <url>`".into());

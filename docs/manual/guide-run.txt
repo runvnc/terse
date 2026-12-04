@@ -16,7 +16,7 @@ A relay is where articles are kept and passed on; this one keeps them in the fol
 
 ## The desktop
 
-The window opens on the desktop: a blue-grey backdrop and, along the bottom, the front panel, in the style of a 1990s Unix workstation. From the left: a clock and the date, then buttons that start programs (Manual, Reader, Soft reader), the workspace buttons One to Four, more programs (Sheet, Low Bell, Stillwind), Programs, which lists them all, and the Style Manager. Click Reader: the reader opens in a window and gets the keyboard. Drag a window by its title bar, resize it from a corner, and use the buttons at the ends of the title bar to minimise, maximise or close it.
+The window opens on the desktop: a blue-grey backdrop and, along the bottom, the front panel, in the style of a 1990s Unix workstation. From the left: a clock and the date, then buttons that start programs (Manual, Simple reader, Reader), the workspace buttons One to Four, more programs (Sheet, Low Bell, Stillwind), Programs, which lists them all, and the Style Manager. Click Reader: the Reader opens in a window and gets the keyboard. Drag a window by its title bar, resize it from a corner, and use the buttons at the ends of the title bar to minimise, maximise or close it.
 
 F12 is the home key: it takes the keyboard from the window you are using and gives it to the desktop; no program ever sees it. Alt+Tab goes to the next window and Alt+F4 closes one.
 

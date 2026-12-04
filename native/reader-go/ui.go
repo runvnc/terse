@@ -4,9 +4,11 @@ import (
 	"fmt"
 	"os"
 	"os/signal"
+	"slices"
 	"strconv"
 	"strings"
 	"syscall"
+	"time"
 
 	"tersereader/internal/article"
 	"tersereader/internal/nodeapi"
@@ -25,6 +27,7 @@ const (
 	scFeed
 	scFeeds
 	scHelp
+	scRelays
 )
 
 type item struct {
@@ -104,6 +107,9 @@ func runInteractive(cfg *config, n nodeapi.Node) error {
 			keys <- parseKeys(buf[:k])
 		}
 	}()
+	// The relays screen and the timeline's title follow the connections.
+	tick := time.NewTicker(time.Second)
+	defer tick.Stop()
 	winch := make(chan os.Signal, 1)
 	signal.Notify(winch, syscall.SIGWINCH)
 	defer signal.Stop(winch)
@@ -114,8 +120,12 @@ func runInteractive(cfg *config, n nodeapi.Node) error {
 	u.w, u.h = termSize(1)
 	u.stack = []*screen{u.timeline()}
 	u.status = "? for help"
+	same := false // nothing on screen changed: not drawn again
 	for !u.quit {
-		u.draw()
+		if !same {
+			u.draw()
+		}
+		same = false
 		select {
 		case ks, ok := <-keys:
 			if !ok {
@@ -126,6 +136,12 @@ func runInteractive(cfg *config, n nodeapi.Node) error {
 			}
 		case <-n.Changed():
 			u.refresh()
+		case <-tick.C:
+			if k := u.cur().kind; (k != scTimeline && k != scRelays) || u.prompt != nil {
+				same = true
+				continue
+			}
+			u.refreshRelays()
 		case m := <-n.Log():
 			u.status = m
 		case r := <-u.async:
@@ -305,6 +321,86 @@ func (u *ui) fillFeeds(s *screen) {
 	}
 }
 
+func (u *ui) relaysScreen() *screen {
+	s := &screen{kind: scRelays}
+	u.fillRelays(s)
+	return s
+}
+
+// fillRelays lists the relay connections: state, what carries each
+// (QUIC, or the WebSocket and why not QUIC), times and the last error.
+func (u *ui) fillRelays(s *screen) {
+	s.items = nil
+	s.head = []string{"Relay connections (updated every second; Esc goes back)"}
+	if !buildHasQUIC() {
+		s.head = append(s.head, "This build has no QUIC: wss:// relays are reached over the WebSocket over TLS (TCP).")
+	}
+	now := time.Now()
+	for _, r := range u.n.Relays() {
+		state := "not connected"
+		switch {
+		case r.Connected && !r.Since.IsZero():
+			state = "connected for " + roughly(now.Sub(r.Since))
+			if r.ConnectTook > 0 {
+				state += ", connected in " + roughly(r.ConnectTook)
+			}
+		case r.Connected:
+			state = "connected"
+		case r.Connecting:
+			state = "connecting…"
+		}
+		kind := "your relay"
+		if !r.Own {
+			kind = "feed relay"
+		}
+		s.items = append(s.items, item{text: r.URL, note: kind + " · " + state})
+		transport := r.Transport
+		switch {
+		case transport == "" && r.Connected:
+			transport = "not known here (a running node's connection; LOCAL.md does not say)"
+		case transport == "":
+			transport = "none yet"
+		case !r.Connected:
+			transport += " (the last connection)"
+		}
+		s.items = append(s.items, item{text: "  transport  " + transport})
+		if r.LastError != "" {
+			s.items = append(s.items, item{text: "  last error " + r.LastError + " (" + roughly(now.Sub(r.LastErrorAt)) + " ago)"})
+		}
+	}
+	if len(s.items) == 0 {
+		s.items = append(s.items, item{text: "no relay (tersereader relay add <host>)"})
+	}
+	if s.sel >= len(s.items) {
+		s.sel = max(0, len(s.items)-1)
+	}
+}
+
+// roughly is a time for people: "42 ms", "3.2 s", "4 min 10 s".
+func roughly(d time.Duration) string {
+	switch {
+	case d < time.Second:
+		return fmt.Sprintf("%d ms", d.Milliseconds())
+	case d < 10*time.Second:
+		return fmt.Sprintf("%.1f s", d.Seconds())
+	case d < time.Minute:
+		return fmt.Sprintf("%d s", int(d.Seconds()))
+	case d < time.Hour:
+		return fmt.Sprintf("%d min %d s", int(d.Minutes()), int(d.Seconds())%60)
+	}
+	return fmt.Sprintf("%d h %d min", int(d.Hours()), int(d.Minutes())%60)
+}
+
+// refreshRelays fills the relays screens again (the timeline's title is
+// drawn from the connections each time).
+func (u *ui) refreshRelays() {
+	for _, s := range u.stack {
+		if s.kind == scRelays {
+			u.fillRelays(s)
+		}
+	}
+}
+
 func (u *ui) refresh() {
 	for _, s := range u.stack {
 		switch s.kind {
@@ -314,6 +410,8 @@ func (u *ui) refresh() {
 			u.fillFeed(s)
 		case scFeeds:
 			u.fillFeeds(s)
+		case scRelays:
+			u.fillRelays(s)
 		}
 	}
 }
@@ -501,6 +599,11 @@ func (u *ui) key(k string) {
 			u.push(u.feedsScreen())
 		}
 		return
+	case "r":
+		if s.kind != scRelays {
+			u.push(u.relaysScreen())
+		}
+		return
 	}
 	if s.kind == scArticle {
 		u.articleKey(s, k)
@@ -680,6 +783,20 @@ func clip(s string, w int) string {
 	return out.String()
 }
 
+// shortTransport names a transport for the title: "QUIC", "WebSocket/TLS",
+// "WebSocket" (plain), "" if not known.
+func shortTransport(t string) string {
+	switch {
+	case t == "":
+		return ""
+	case t == "QUIC":
+		return "QUIC"
+	case strings.HasPrefix(t, "WebSocket over TLS"):
+		return "WebSocket/TLS"
+	}
+	return "WebSocket"
+}
+
 func row(b *strings.Builder, y int, content string) {
 	fmt.Fprintf(b, "\x1b[%d;1H%s\x1b[0m\x1b[K", y, content)
 }
@@ -691,13 +808,23 @@ func (u *ui) draw() {
 	switch s.kind {
 	case scTimeline:
 		con, total := 0, 0
+		var over []string // what carries the connections, each once
 		for _, r := range u.n.Relays() {
 			total++
 			if r.Connected {
 				con++
+				t := shortTransport(r.Transport)
+				if t != "" && !slices.Contains(over, t) {
+					over = append(over, t)
+				}
 			}
 		}
 		title = fmt.Sprintf("Tersenet — timeline · %d feeds · relays %d/%d connected", len(u.n.Subscriptions()), con, total)
+		if len(over) > 0 {
+			title += " over " + strings.Join(over, ", ") + " (r: relays)"
+		}
+	case scRelays:
+		title = "Relays"
 	case scArticle:
 		title = s.art.title
 	case scFeed:

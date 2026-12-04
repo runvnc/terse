@@ -3149,6 +3149,7 @@ dependencies = [
  "terse-core",
  "terse-net",
  "terse-perflog",
+ "terse-testkit",
  "tokio",
  "tungstenite",
 ]
@@ -3171,6 +3172,8 @@ dependencies = [
  "tempfile",
  "terse-core",
  "terse-host",
+ "terse-net",
+ "terse-relay",
  "terse-testkit",
  "tersenet",
 ]

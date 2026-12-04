@@ -45,4 +45,4 @@ M on the timeline opens the first page of this manual. It is part of every Terse
 
 The timeline, articles, links and search. The timeline is only as good as the feeds you follow, so next: [Subscribe to someone's feed](terse:{guide-subscribe}).
 
-Every view and key of the reader is in [Using the reader](terse:{using-reader}).
+Every view and key of the reader is in [Using the simple reader](terse:{using-reader}).

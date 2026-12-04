@@ -48,14 +48,14 @@ Ana
 
 Enter on the feed shows its page; S subscribes. In a terminal, `terse find Ana` lists the feeds of that name with their keys, 16 at a time (`--all` lists every page). Names are not unique, so check the key with the person.
 
-## Nicknames, unsubscribing, syncing
+## Unsubscribing, syncing
 
-On the Follow page (F10), Enter or Delete on a feed you follow stops following it, after asking. In the reader's feeds view (F), N gives the selected feed a nickname that only you see, such as "Ana from choir"; an empty one removes it. U unsubscribes. In a terminal: `terse feed nickname <key> "Ana from choir"` and `terse feed unsubscribe <key>`.
+On the Follow page (F10), Enter or Delete on a feed you follow stops following it, after asking. In the simple reader's feeds view (F), U unsubscribes. In a terminal: `terse feed unsubscribe <key>`.
 
 While the window is open it keeps up by itself. From a terminal, `terse feed sync` fetches what is new in every feed you follow, and `terse feed list` lists the entries, one a line: date, feed, entry number, size, whether it is downloaded, and title.
 
 ## What you have now
 
-Someone else's articles in your timeline, and yours in theirs once they subscribe to you. Next, answering them: [Reply to an article](terse:ad872797439ac8809fd4c19b052f5c62e7f52d202e9b3dae98f7ebe514b41f87).
+Someone else's articles in your timeline, and yours in theirs once they subscribe to you. Next, answering them: [Reply to an article](terse:d5be15853b7d3c8eea27882493ea175c3e9139fd566636dcc6a51cb39355d9ad).
 
-Relays, addresses and how feeds are kept in sync are in [The network](terse:39818dd4261fa76fcd301ba47eacc80bdb7682353d383d3b40ac00f316038191).
+Relays, addresses and how feeds are kept in sync are in [The network](terse:9f28a784d13fa1bd2a8e6b7de7ad504578ceae9833bf1aa156c9354a87a703d6).

@@ -14,7 +14,7 @@ A blob reached without an entry (by a link) tells what it is by its first four b
 
 ## Relay protocol
 
-Relay URLs are `wss://` (TLS) or `ws://` (plain): [Relays: encryption and trust](terse:1d0e59227a093e2b0b936046ee3a23a121309391b703bc9c5832babaef6f28cd) says when each is used. All messages are binary WebSocket messages; multi-byte integers are little-endian. `req` is a 32-bit number chosen by the client and echoed in the reply; replies may come in any order.
+Relay URLs are `wss://` (TLS) or `ws://` (plain): [Relays: encryption and trust](terse:e84b810773df89bba9c125a5e38755e6358161a3030634fb2f013b4c9aa67e6d) says when each is used. All messages are binary WebSocket messages; multi-byte integers are little-endian. `req` is a 32-bit number chosen by the client and echoed in the reply; replies may come in any order.
 
 | Message | Direction | Layout |
 |---|---|---|
@@ -112,7 +112,7 @@ A client keeps the hints with the subscription. If none of its own relays holds 
 
 ## Profiles, names and search
 
-A feed's profile (a kind 2 entry) gives it a display name and the relays it publishes on; a user may give a feed a nickname; search finds feeds by name, articles and documents by title and programs by name, and lookup finds a feed's program by its name. All of it is in [profiles, names and search](terse:f27f1ad7a4a71111b7c7bbc85b81d98a8a3ca663550920cb27a5609ba9e0ebf6).
+A feed's profile (a kind 2 entry) gives it a display name and the relays it publishes on; a user may give a feed a nickname; search finds feeds by name, articles and documents by title and programs by name, and lookup finds a feed's program by its name. All of it is in [profiles, names and search](terse:4c63e30f1345452fa52d9b76ac82aec1cac9e6255219a5a563ce48cf3cc0acb2).
 
 ## Several relays
 

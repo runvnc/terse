@@ -112,7 +112,7 @@ impl Desk {
     }
 }
 
-/// Three programs from the front panel's launchers: Reader, Editor (Soft reader), Soft reader.
+/// Three programs from the front panel's launchers: Simple reader, Editor (the Reader), Reader.
 fn three() -> String {
     format!("2 click {} {}\n30 click {} {}\n60 click {} {}\n", READER.0, READER.1, EDITOR.0, EDITOR.1, SOFT_READER.0, SOFT_READER.1)
 }
@@ -172,7 +172,7 @@ fn windows_stack_and_raise() {
     assert_eq!((d.rect(2), d.frame(2)), ((64, 66, 320, 240), (60, 42, 328, 268)));
     assert_eq!((d.rect(3), d.frame(3)), ((100, 98, 320, 240), (96, 74, 328, 268)));
     // The titles on the title bars, each on its own row.
-    for (row, title) in [(1, "reader"), (3, "soft-reader"), (5, "soft-reader")] {
+    for (row, title) in [(1, "Simple reader"), (3, "Reader"), (5, "Reader")] {
         assert!(d.text().lines().nth(row).unwrap().contains(title), "{}", d.text());
     }
     // A click on what shows of the reader's picture raises it.
@@ -560,12 +560,12 @@ fn hover_on_the_front_panel() {
     let base = d.list();
     let launcher = |x: f64| (x, 424.0, 44.0, 50.0);
     let steps: [(usize, &str, (f64, f64, f64, f64)); 6] = [
-        (20, "Reader", launcher(192.0)),
-        (30, "UI Reader", launcher(404.0)),
+        (20, "Simple reader", launcher(192.0)),
+        (30, "Reader", launcher(404.0)),
         (40, "workspace Two", (324.0, 414.0, 76.0, 26.0)),
         (50, "the programs' drawer tab", (500.0, 412.0, 36.0, 10.0)),
         (60, "the clock", (6.0, 418.0, 44.0, 56.0)),
-        (70, "Reader again", launcher(192.0)),
+        (70, "Simple reader again", launcher(192.0)),
     ];
     let mut worst = 0;
     for (frame, what, r) in steps {
@@ -577,11 +577,11 @@ fn hover_on_the_front_panel() {
     }
     eprintln!("desktop budget: hovering across the panel: {worst} units ({:.1}%)", common::pct(worst));
     assert!(worst < 10_000, "a change of hover costs {worst}");
-    // Still on the Reader launcher: its name shows under it after a while;
+    // Still on the Simple reader launcher: its name shows under it after a while;
     // then nothing is drawn.
-    assert!(!d.line(29).contains("Reader"), "{}", d.text());
+    assert!(!d.line(29).contains("Simple reader"), "{}", d.text());
     d.run(40);
-    assert!(d.line(29).contains("Reader"), "the tip: {}", d.text());
+    assert!(d.line(29).contains("Simple reader"), "the tip: {}", d.text());
     let g = d.generation();
     d.run(15);
     assert_eq!(d.generation(), g, "the pointer still: nothing drawn");
@@ -589,7 +589,7 @@ fn hover_on_the_front_panel() {
     // Off the panel: nothing lit, the name gone.
     d.run(5);
     assert_eq!(d.list(), base);
-    assert!(!d.line(29).contains("Reader"), "{}", d.text());
+    assert!(!d.line(29).contains("Simple reader"), "{}", d.text());
 }
 
 /// In a drawer the item under the pointer is chosen and lit in the

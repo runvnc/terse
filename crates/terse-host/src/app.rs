@@ -223,6 +223,7 @@ pub fn run(
         you_setup: program.you.clone(),
         you: None,
         you_open: false,
+        connections_at: None,
     };
     // The test hooks of R20: a slow store, slow figures.
     match app.slow {
@@ -873,7 +874,13 @@ struct App {
     you_setup: Option<crate::you::Setup>,
     you: Option<crate::you::You>,
     you_open: bool,
+    /// When the Connections page was last given the relay connections.
+    connections_at: Option<Instant>,
 }
+
+/// How often the Connections page is given the relay connections while
+/// it is shown (a copy of a few lines, and the screens drawn again).
+const CONNECTIONS_SHOWN_EVERY: Duration = Duration::from_millis(500);
 
 use terse_net::service::image_from;
 
@@ -931,6 +938,16 @@ impl App {
         self.coalesced_input();
         // The host's screens take in what their thread finished.
         if self.you_open && self.you.as_mut().is_some_and(crate::you::You::poll) {
+            self.show_you();
+        }
+        // The Connections page, live while it is shown.
+        if self.you_open
+            && let Some(you) = &mut self.you
+            && you.wants_connections()
+            && (!you.has_connections() || self.connections_at.is_none_or(|t| t.elapsed() >= CONNECTIONS_SHOWN_EVERY))
+        {
+            self.connections_at = Some(Instant::now());
+            you.set_connections(self.content.as_ref().map(ContentService::connections).unwrap_or_default());
             self.show_you();
         }
         let mut controllers = self.gamepads.poll();

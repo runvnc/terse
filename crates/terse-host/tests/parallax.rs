@@ -55,6 +55,7 @@ fn text(o: &Output) -> String {
 /// rests), by both renderers.
 #[test]
 fn the_eye_rests_over_a_3d_program() {
+    terse_testkit::slow!();
     let _one = ONE_AT_A_TIME.lock().unwrap_or_else(|e| e.into_inner());
     if !have_weston() {
         return;
@@ -78,6 +79,7 @@ fn the_eye_rests_over_a_3d_program() {
 /// a cell, where it is drawn, selects that cell.
 #[test]
 fn a_click_hits_the_cell_drawn_under_the_pointer() {
+    terse_testkit::slow!();
     let _one = ONE_AT_A_TIME.lock().unwrap_or_else(|e| e.into_inner());
     if !have_weston() {
         return;

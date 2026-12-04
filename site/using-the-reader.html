@@ -1,0 +1,46 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Using the Reader - the Tersenet manual</title>
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<header class="site"><nav><a href="index.html" class="home">Tersenet</a> <a href="index.html#download">Download</a> <a href="manual.html" aria-current="page">Manual</a> <a href="try.html">Try in browser</a> <a href="https://github.com/runvnc/terse">Source on GitHub</a></nav></header>
+<main>
+<article>
+<h1 id="using-the-reader">Using the Reader</h1>
+<p>The Reader (the image title <code>soft-reader</code>; Reader in the desktop&#39;s front panel) is where you read what people publish, find people, and publish under your own name, with buttons for the mouse or a finger and keys for everything. It is what the website&#39;s try page runs. <a href="using-reader.html">Using the simple reader</a> describes the other reader, a plain one driven by the keyboard.</p>
+<h2 id="the-top-bar">The top bar</h2>
+<ul>
+<li>**Home**, **Discover**, **Following**: the three lists (keys 1, 2, 3).</li>
+<li>**Your name** (P): your profile. Once you have chosen a name it shows the name.</li>
+<li>**Write** (W): write a post.</li>
+<li>**?** (M): this manual.</li>
+</ul>
+<p>In an article or a feed&#39;s page the three lists give way to **Back** (Esc).</p>
+<h2 id="your-name-and-your-posts">Your name and your posts</h2>
+<p>The first Write asks for your name first. The profile dialog has:</p>
+<ul>
+<li>your public name, 1 to 48 characters, shown beside your key with your posts;</li>
+<li>**Listed**: whether others find you in Discover and in search (on unless you turn it off);</li>
+<li>**Dark theme**;</li>
+<li>your feed&#39;s short key. The key is made by the host and stays there: only it can publish as you.</li>
+</ul>
+<p>Publish (or Next, when Write asked) publishes the name. The host asks you first, at the bottom of the screen: Y allows, N or Esc refuses.</p>
+<p>The write dialog has a title and the text. Tab moves between them; Enter in the text starts a new line, and a blank line a new paragraph. Publish, or Ctrl+Enter, publishes the post; the host asks first. The post is in Home at once and on your relays for everyone: people who follow you get it as you publish. If the host has no relay at that moment, it sends the post when one connects. Reply (R) in an article writes a reply to it.</p>
+<h2 id="the-lists">The lists</h2>
+<p>Home: your posts and those of the feeds you follow, newest first. With nothing yet it shows the three steps: choose your name, write your first post, open Discover.</p>
+<p>Discover: the newest posts on your relays and the people on them, those whose profile is listed, asked again every 10 seconds while it is shown. Type to search titles and names instead (Enter or Search); Esc goes back to what is new, and Esc again to Home. A relay of an earlier version cannot list everything and says so.</p>
+<p>Following: the feeds you follow. **Follow an address** (F) follows a feed by its address (<code>terse:feed/</code> and the key, with relays after <code>@</code>).</p>
+<p>A click or a tap on a post opens it; on a person or a feed, its page, with **Follow** or **Unfollow** (F) and its address. Drag the page, or use the wheel, to scroll; a drag that starts on a link only scrolls. The arrows move a selection in a list (the first press shows it) and Enter opens it.</p>
+<h2 id="in-an-article">In an article</h2>
+<p>The scrubber at the bottom shows and sets the place. PgUp, PgDn, Space, Home, End and the arrows scroll; Tab and Shift+Tab move between the links and Enter follows one; Back or Esc returns. Replies are listed under the article (O shows or hides those of feeds you do not follow).</p>
+<p>D switches the dark theme anywhere outside a text field.</p>
+</article>
+<nav class="pn"><a rel="prev" href="using.html">← Using the shell</a><a rel="next" href="using-tiles.html">The tiling shell →</a></nav>
+</main>
+<footer class="site"><p>Tersenet is free software under the <a href="https://github.com/runvnc/terse/blob/main/LICENSE">Apache License 2.0</a>. <a href="https://github.com/runvnc/terse">Source on GitHub</a>. Public relay: <code>relay.tersenet.org</code>. No cookies, no tracking.</p></footer>
+</body>
+</html>

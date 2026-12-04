@@ -294,7 +294,7 @@ pub enum RequestKind {
     Names { offset: u32, length: u16 },
     /// Search the relays: `scope` 1 (feeds), 2 (articles and documents) or
     /// 3 (programs), the query
-    /// (1 to 48 bytes of UTF-8, copied at submit), results in at most
+    /// (0 to 48 bytes of UTF-8, empty matching everything, copied at submit), results in at most
     /// `length` bytes (SPEC §content.feeds).
     Find { scope: u8, query: Vec<u8>, length: u16 },
     /// The next results of the machine's last find of `scope`, in at most
@@ -591,7 +591,7 @@ impl Content {
                 })
             }
             OP_FIND => ((FIND_FEEDS as u32..=FIND_PROGRAMS as u32).contains(&offset)
-                && (1..=MAX_NAME as u32).contains(&size)
+                && size <= MAX_NAME as u32
                 && (1..=MAX_GET_LENGTH as u32).contains(&length)
                 && in_ram(length as usize)
                 && ram_range(ram.len(), addr, size as usize).is_some_and(|q| std::str::from_utf8(&ram[q..q + size as usize]).is_ok()))
@@ -1989,10 +1989,11 @@ mod tests {
             find(0, 4, 100, DATA),                    // no scope
             find(4, 4, 100, DATA),                    // unknown scope
             find(0x101, 4, 100, DATA),                // only scope 1, 2 or 3, not low bits
-            find(1, 0, 100, DATA),                    // empty query
             find(1, 49, 100, DATA),                   // query over 48 bytes
             find(1, 2, 100, DATA + 100),              // not UTF-8
             find(1, 4, 0, DATA),                      // empty buffer
+            find(2, 0, 0, DATA),                      // empty query, empty buffer
+            find(2, 0, 1, ROM_BASE),                  // empty query, buffer in ROM
             find(1, 4, MAX_GET_LENGTH as u32 + 1, DATA),
             find(1, 4, 5, ram_end - 4),               // buffer past the end of RAM
             find(1, 5, 5, ram_end - 4),               // query and buffer past the end
@@ -2007,8 +2008,12 @@ mod tests {
         assert!(rig.content.pending_handles().is_empty());
         // The boundaries: a 48-byte query, a buffer at the end of RAM, a
         // buffer shorter than the query (the query is read from the same
-        // address), a 16,384-byte buffer.
+        // address), a 16,384-byte buffer; an empty query of each scope
+        // (NETWORK 4.7: it matches every name or title).
         for b in [
+            find(1, 0, 100, DATA),
+            find(2, 0, 100, DATA),
+            find(3, 0, 1, ram_end - 1),
             find(1, 48, 100, DATA),
             find(2, 4, 4, ram_end - 4),
             find(1, 48, 1, DATA),

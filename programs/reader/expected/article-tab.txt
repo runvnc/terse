@@ -30,7 +30,7 @@
  Link 1: terse:2c3d70…77a524  (an article)   Enter: open
 -- page: height 454, scroll 0 (stored 0), region 64 0 512 464 --
    14  33     0   sans26b |Links
-   53  15     0   sans12 |Alice (66be7e…0c473a)  ·  #13  ·  2026-11-17 20:10 UTC  ·  504 bytes
+   53  15     0   sans12 |Alice (66be7e…0c473a)  ·  #14  ·  2026-11-17 20:20 UTC  ·  504 bytes
    78   8     0  -- rule --
    96  19     0   sans15 |Links of every kind.
   125  19     0   sans15 |The sourdough article: [terse:2c3d70…77a524]{1}

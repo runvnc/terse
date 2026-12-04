@@ -76,6 +76,7 @@ fn next(state: &mut u64) -> u64 {
 
 #[test]
 fn soak() {
+    terse_testkit::slow!();
     let dir = tempfile::tempdir().unwrap();
     let big = Rate::new(1e9, Duration::from_secs(60));
     let policy = Policy {

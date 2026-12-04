@@ -1,0 +1,41 @@
+# Using the Reader
+
+The Reader (the image title `soft-reader`; Reader in the desktop's front panel) is where you read what people publish, find people, and publish under your own name, with buttons for the mouse or a finger and keys for everything. It is what the website's try page runs. [Using the simple reader](terse:9120794493801d680364e28485ff2486148e53f2a3956dc2a3c5352294ed9e6c) describes the other reader, a plain one driven by the keyboard.
+
+## The top bar
+
+- **Home**, **Discover**, **Following**: the three lists (keys 1, 2, 3).
+- **Your name** (P): your profile. Once you have chosen a name it shows the name.
+- **Write** (W): write a post.
+- **?** (M): this manual.
+
+In an article or a feed's page the three lists give way to **Back** (Esc).
+
+## Your name and your posts
+
+The first Write asks for your name first. The profile dialog has:
+
+- your public name, 1 to 48 characters, shown beside your key with your posts;
+- **Listed**: whether others find you in Discover and in search (on unless you turn it off);
+- **Dark theme**;
+- your feed's short key. The key is made by the host and stays there: only it can publish as you.
+
+Publish (or Next, when Write asked) publishes the name. The host asks you first, at the bottom of the screen: Y allows, N or Esc refuses.
+
+The write dialog has a title and the text. Tab moves between them; Enter in the text starts a new line, and a blank line a new paragraph. Publish, or Ctrl+Enter, publishes the post; the host asks first. The post is in Home at once and on your relays for everyone: people who follow you get it as you publish. If the host has no relay at that moment, it sends the post when one connects. Reply (R) in an article writes a reply to it.
+
+## The lists
+
+Home: your posts and those of the feeds you follow, newest first. With nothing yet it shows the three steps: choose your name, write your first post, open Discover.
+
+Discover: the newest posts on your relays and the people on them, those whose profile is listed, asked again every 10 seconds while it is shown. Type to search titles and names instead (Enter or Search); Esc goes back to what is new, and Esc again to Home. A relay of an earlier version cannot list everything and says so.
+
+Following: the feeds you follow. **Follow an address** (F) follows a feed by its address (`terse:feed/` and the key, with relays after `@`).
+
+A click or a tap on a post opens it; on a person or a feed, its page, with **Follow** or **Unfollow** (F) and its address. Drag the page, or use the wheel, to scroll; a drag that starts on a link only scrolls. The arrows move a selection in a list (the first press shows it) and Enter opens it.
+
+## In an article
+
+The scrubber at the bottom shows and sets the place. PgUp, PgDn, Space, Home, End and the arrows scroll; Tab and Shift+Tab move between the links and Enter follows one; Back or Esc returns. Replies are listed under the article (O shows or hides those of feeds you do not follow).
+
+D switches the dark theme anywhere outside a text field.

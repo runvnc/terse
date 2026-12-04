@@ -14,7 +14,7 @@
 <p>Everything you do with your own side of Tersenet, the window does on screens of its own: make the key that signs what you publish, give yourself a name, publish an article, follow other people&#39;s feeds and choose relays. No terminal is needed. The next pages show the same steps as commands too, and say more about each.</p>
 <h2 id="open-your-screens">Open your screens</h2>
 <p>With the window open on the desktop (or the launcher), press F10. The window draws its own screens over everything under the bar at the top:</p>
-<pre> You ·  Signature   Profile   Publish   Follow   Relays
+<pre> You ·  Signature   Profile   Publish   Follow   Relays   Connections
 
   You have no signature yet.
 
@@ -27,9 +27,9 @@
 
   It will be kept in /home/me/.config/terse/identity.key.
 
- ←→ or 1-5 choose a page   ↓ Enter go in   Esc or F10 closes</pre>
+ ←→ or 1-6 choose a page   ↓ Enter go in   Esc or F10 closes</pre>
 <p>These screens belong to the window, not to a program: no program can see them or what you type into them, and none ever gets your secret key. F10 again, Esc or F12 closes them; the programs go on as they were.</p>
-<p>Along the top are five pages. On that top row Left and Right change the page; elsewhere 1 to 5 do, or a click on the page&#39;s name. Up, Down and Tab move from one thing to the next, Enter (or Space, or a click) does it, and in a text field you type, and Ctrl+V pastes. Whatever goes out to the network or cannot be undone asks first, and Y goes ahead, N or Esc does nothing. The last lines of the screen say what happened, in plain words.</p>
+<p>Along the top are six pages. On that top row Left and Right change the page; elsewhere 1 to 6 do, or a click on the page&#39;s name. Up, Down and Tab move from one thing to the next, Enter (or Space, or a click) does it, and in a text field you type, and Ctrl+V pastes. Whatever goes out to the network or cannot be undone asks first, and Y goes ahead, N or Esc does nothing. The last lines of the screen say what happened, in plain words.</p>
 <h2 id="your-signature">Your signature</h2>
 <p>On a first run the screens open on Signature. Down to &quot;Create my signature&quot;, Enter, and it is made:</p>
 <pre>  Your signature (public key):
@@ -112,6 +112,25 @@
   it too to keep using it.</pre>
 <p>As the last lines say, your list replaces the relay on this computer: add <code>ws&#58;//127.0.0.1:7878</code> too if you still want it.</p>
 <p>Enter or Delete on a relay of the list takes it out, after asking. The list is used from the window&#39;s next start.</p>
+<h2 id="connections">Connections</h2>
+<p>Page 6, Connections, shows how the window is connected to each relay, as it is now (it changes as you watch). An encrypted relay (<code>wss&#58;//</code>) is reached over QUIC when it can be; where QUIC does not get through (a network that blocks it, or a relay that does not offer it) the window uses the WebSocket over TLS on TCP instead, and says why:</p>
+<pre>  wss&#58;//relay.example.org  (your relay)
+   State       connected for 3.8 s, connected in 48 ms
+   Transport   QUIC
+   Round trip  21 ms (QUIC&#39;s measure)
+   Traffic     2.4 KB in, 310 bytes out
+   Last error  none
+
+  ws&#58;//127.0.0.1:7878  (your relay)
+   State       connected for 3.9 s, connected in 2 ms
+   Transport   WebSocket (TCP, not encrypted)
+   Not QUIC    a plain ws&#58;// relay is reached over the WebSocket only
+   Traffic     1.1 KB in, 310 bytes out
+   Last error  none</pre>
+<p>A relay where QUIC did not get through says, for example:</p>
+<pre>   Transport   WebSocket over TLS (TCP)
+   Not QUIC    no answer within 300 ms</pre>
+<p>Each relay says whether it is connected and for how long, what carries it (&quot;Transport&quot;), why not QUIC if it is not (&quot;Not QUIC&quot;), the round trip (QUIC measures it; &quot;last reply&quot; is how long the last answer took), the bytes it has carried and the last thing that went wrong. Up and Down go through the relays when there are more than fit. A relay that is not connected says when the window tries again.</p>
 <h2 id="what-you-have-now">What you have now</h2>
 <p>Your key, your name, an article in your feed and someone to follow, without a terminal. Next, the same steps as commands, and more about keys, names and addresses: <a href="guide-profile.html">Create your profile</a>.</p>
 <p>Every key of these screens and of the shell is in <a href="using.html">Using the shell</a>.</p>

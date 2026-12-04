@@ -232,10 +232,12 @@ fn beside(renderer: &str) {
 
 #[test]
 fn a_picture_is_the_same_beside_an_animated_program_software() {
+    terse_testkit::slow!();
     beside("software");
 }
 
 #[test]
 fn a_picture_is_the_same_beside_an_animated_program_gpu() {
+    terse_testkit::slow!();
     beside("gpu");
 }

@@ -614,7 +614,7 @@ received first is kept.
 The article format, and what a reader must show for it, is defined in
 `ARTICLE.md`.
 
-### 4.6 Profiles and nicknames
+### 4.6 Profiles (and optional nicknames)
 
 A **profile** is an entry of kind `2` in a feed. Its title is the feed's
 **display name**; its blob is the **profile document**. The profile in
@@ -648,10 +648,11 @@ Names are self-declared and **not unique**: anyone can declare any name.
 Anything shown to a user that names a feed shows the feed key (or a short
 form of it, for example its first and last six hex digits) beside the name.
 
-A **nickname** is a name the user gives a feed (the same rules as a display
-name). The client keeps nicknames in its own configuration and never
-sends them anywhere. When showing a feed, a nickname takes precedence over the
-declared name.
+A client may let the user give a feed a **nickname** (the same rules as a
+display name); nicknames are optional. A client that has them keeps them in
+its own configuration and never sends them anywhere, and when showing a
+feed a nickname takes precedence over the declared name (still beside the
+key).
 
 ### 4.7 Search
 
@@ -661,7 +662,7 @@ declared name.
 | relay → client | Find reply | `86h`, `req` (4), `status` (1), `count` (1), then `count` times: `length` (2), entry (`length` bytes, complete with its signature); then `c` (1), cursor (`c` bytes) |
 
 - `scope` `1` searches feeds by display name; `2` searches article and
-  document titles; `3` searches program names. The query is 1 to 48 bytes
+  document titles; `3` searches program names. The query is 0 to 48 bytes
   of UTF-8. A find with another scope or a bad query is refused (status
   `3`, `count` 0).
 - A find the relay carries out is answered with status `1` (done) and
@@ -670,6 +671,14 @@ declared name.
 - **Matching:** the query must occur as a contiguous run of bytes in the
   name or title, after the ASCII letters A–Z are changed to a–z on both
   sides. Nothing else is folded.
+- **An empty query** matches every name and title: scope 1 returns the
+  profile in force of every listed feed, scope 2 every article and
+  document entry of the listed feeds, scope 3 every current program of
+  the listed feeds, each in the order the scope's rule below gives, in
+  pages like any find and counted like any find. Before this revision
+  the query was 1 to 48 bytes: a relay of an earlier revision refuses an
+  empty query (status `3`), and the client has no results from it, as for
+  any refused find.
 - **Scope 1** returns the profile in force of each feed whose profile
   document says `listed: yes` and whose display name matches: names that
   start with the query (same folding) first, then the others, each group in

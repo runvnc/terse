@@ -711,7 +711,7 @@ mod imp {
                 // cursor names the search the node keeps, and the find.
                 Request::Find { req, scope, query, cursor } => {
                     let paged = cursor.is_some();
-                    if !(1..=3).contains(&scope) || !(1..=profile::MAX_NAME).contains(&query.len()) || std::str::from_utf8(&query).is_err() {
+                    if !(1..=3).contains(&scope) || query.len() > profile::MAX_NAME || std::str::from_utf8(&query).is_err() {
                         return Some(found_reply(req, REFUSED, &[], paged.then_some(&[])));
                     }
                     match cursor.as_deref() {

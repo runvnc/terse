@@ -601,6 +601,13 @@ uint8_t sui_input_key(sui_input_state *st, const terse_event *ev)
 
 void sui_input_2d(sui_rect r, uint8_t focused)
 {
+    /* The field itself, recessed (seen where a host does not fill 3D faces). */
+    int16_t x0 = (int16_t)(r.x + 6), y0 = (int16_t)(r.y + 7);
+    int16_t x1 = (int16_t)(r.x + r.w - 6), y1 = (int16_t)(r.y + r.h - 7);
+    if (sui_dark) vec_colour(30, 34, 42, 255);
+    else          vec_colour(232, 234, 238, 255);
+    sui_fill_pill(x0, y0, x1, y1, 0);
+    cde_bevel_2d(x0, y0, x1, y1, 1);
     if (focused) {
         /* Subtle blue focus accent along bottom interior */
         vec_colour(SUI_ACC_R, SUI_ACC_G, SUI_ACC_B, 180);

@@ -16,7 +16,7 @@ A relay is where articles are kept and passed on; this one keeps them in the fol
 
 ## The desktop
 
-The window opens on the desktop: a blue-grey backdrop and, along the bottom, the front panel, in the style of a 1990s Unix workstation. From the left: a clock and the date, then buttons that start programs (Manual, Reader, Soft reader), the workspace buttons One to Four, more programs (Sheet, Low Bell, Stillwind), Programs, which lists them all, and the Style Manager. Click Reader: the reader opens in a window and gets the keyboard. Drag a window by its title bar, resize it from a corner, and use the buttons at the ends of the title bar to minimise, maximise or close it.
+The window opens on the desktop: a blue-grey backdrop and, along the bottom, the front panel, in the style of a 1990s Unix workstation. From the left: a clock and the date, then buttons that start programs (Manual, Simple reader, Reader), the workspace buttons One to Four, more programs (Sheet, Low Bell, Stillwind), Programs, which lists them all, and the Style Manager. Click Reader: the Reader opens in a window and gets the keyboard. Drag a window by its title bar, resize it from a corner, and use the buttons at the ends of the title bar to minimise, maximise or close it.
 
 F12 is the home key: it takes the keyboard from the window you are using and gives it to the desktop; no program ever sees it. Alt+Tab goes to the next window and Alt+F4 closes one.
 
@@ -69,10 +69,10 @@ Press ? in the reader for every key of every view. Esc on the timeline stops the
 
 ## Quit
 
-Close the window. Nothing needs saving: what you publish and follow is kept as you go. (To keep the programs you have open for next time, press S in the launcher first: [Find and play a game](terse:6cda0e0d30fb5dfb903d24b1813649864edcf838ccdc89a44ec7d389248e9ccd) shows how.)
+Close the window. Nothing needs saving: what you publish and follow is kept as you go. (To keep the programs you have open for next time, press S in the launcher first: [Find and play a game](terse:b013be39dd2d807b3c1509df4fed9d43614122ea65d28169c625064339dc265b) shows how.)
 
 ## What you have now
 
-Tersenet running, the launcher, and the reader with this manual in it. Next, make the key that is your identity, with F10 in this window: [Your feed without the command line](terse:e9b66c9442f499f6cbd1da11694a5dccd02c284f793db14a1e9def95d1e6103a).
+Tersenet running, the launcher, and the reader with this manual in it. Next, make the key that is your identity, with F10 in this window: [Your feed without the command line](terse:6c139b08bfaaa50e903dac6aa0c94d3b3f50c689a868d3aea46ad598c27c545c).
 
-Every key of the desktop, the launcher, the layouts and the tiles is in [Using the shell](terse:0a35d768eedf80e416cc0104c9432a6d16c82355f660f18e58ad43d44b33e4f8).
+Every key of the desktop, the launcher, the layouts and the tiles is in [Using the shell](terse:0ec2f99d476db07fe49ab268fc417866fbbb7af6490f4f8db0c0268588019927).

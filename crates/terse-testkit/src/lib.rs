@@ -22,6 +22,13 @@
 //! at the end of a `scripts/cargo test` run. With `TERSE_TEST_NO_SKIP=1` a
 //! skip is a failure instead, except for the needs listed (comma-separated)
 //! in `TERSE_TEST_ALLOW_SKIP`: for runs meant to cover everything.
+//!
+//! **Slow tests.** A test that takes long (a window driven in real time
+//! under weston, a timing test, anything over about 20 seconds) starts with
+//! [`slow!`]: it runs only with `TERSE_TEST_SLOW=1`, or when
+//! `TERSE_TEST_NO_SKIP` demands everything (unless `TERSE_TEST_ALLOW_SKIP`
+//! lists `slow`). Otherwise it is skipped with the need `slow`, so a plain
+//! `cargo test --workspace` is the fast tier and says how much it left out.
 
 use std::collections::BTreeMap;
 use std::io::Write;
@@ -304,6 +311,31 @@ macro_rules! skip {
     };
 }
 
+/// Returns from the calling test unless slow tests run here (see the
+/// crate's documentation): put it first in a slow test.
+#[macro_export]
+macro_rules! slow {
+    () => {
+        if !$crate::slow_runs() {
+            $crate::skip!("slow", "a slow test: TERSE_TEST_SLOW=1 runs it");
+            return;
+        }
+    };
+}
+
+/// Whether slow tests run: `TERSE_TEST_SLOW` is set (and not `0`), or
+/// `TERSE_TEST_NO_SKIP` would refuse a skip for `slow`.
+pub fn slow_runs() -> bool {
+    let env = |v: &str| std::env::var(v).ok();
+    slow_on(env("TERSE_TEST_SLOW").as_deref(), env("TERSE_TEST_NO_SKIP").as_deref(), env("TERSE_TEST_ALLOW_SKIP").as_deref())
+}
+
+/// [`slow_runs`], given the values of `TERSE_TEST_SLOW`,
+/// `TERSE_TEST_NO_SKIP` and `TERSE_TEST_ALLOW_SKIP`.
+pub fn slow_on(slow: Option<&str>, no_skip: Option<&str>, allow: Option<&str>) -> bool {
+    slow.is_some_and(|v| !v.is_empty() && v != "0") || refuses(no_skip, allow, "slow")
+}
+
 /// [`skip!`], with where it was called from given.
 pub fn skipped(package: &str, module: &str, need: &str, why: &str) {
     let test = test_name(module);
@@ -372,6 +404,17 @@ mod tests {
         assert!(refuses(Some("1"), None, "gpu"));
         assert!(refuses(Some("1"), Some("go"), "gpu"));
         assert!(!refuses(Some("1"), Some("go, gpu"), "gpu"));
+    }
+
+    #[test]
+    fn running_slow_tests() {
+        assert!(!slow_on(None, None, None));
+        assert!(!slow_on(Some("0"), None, None));
+        assert!(slow_on(Some("1"), None, None));
+        assert!(slow_on(None, Some("1"), None));
+        assert!(slow_on(None, Some("1"), Some("gpu,weston")));
+        assert!(!slow_on(None, Some("1"), Some("gpu,slow")));
+        assert!(slow_on(Some("1"), Some("1"), Some("slow")));
     }
 
     #[test]

@@ -6,7 +6,7 @@
  * blocks, figures and links), all on the page device (SPEC §page) in the sans
  * face. The terminal shows only the status row (29: key hints, the reading
  * position, the outcome of a request) and, while something is being typed
- * (a feed key, a nickname, a public name, a search), the entry row (28).
+ * (a feed key, a public name, a search), the entry row (28).
  * The rows under the page are blank, in the colour of the page's
  * background (xterm 234, (28, 28, 28)), which is opaque.
  *
@@ -31,12 +31,11 @@
  * Names: wherever a feed is shown (the timeline's details line, the feeds
  * list, an article's details line, a feed's page, search results) it is
  * its name, then its short key in brackets (the key alone if no name is
- * known). The name is the user's nickname, else the feed's declared name,
- * from the names records (op 09h, one per subscribed feed and per feed with
- * a nickname, read with the subscriptions), else the profile's name among
- * the search results. Names are not unique, so a name is never shown
- * without the key. A feed found by search shows the name it declares, and
- * the user's nickname for it beside the key.
+ * known). The name is the feed's declared name, from the names records
+ * (op 09h, one per subscribed feed, read with the subscriptions; a record
+ * holding a nickname the host kept from elsewhere is passed over), else
+ * the profile's name among the search results. Names are not unique, so a
+ * name is never shown without the key. The reader sets no nicknames.
  *
  * Every frame it handles the queued events, rebuilds and submits the page's
  * document if what it shows changed, does a bounded share of the work in
@@ -227,18 +226,17 @@
  * key or address (typed or pasted: "terse:feed/" optional, the key, then
  * optionally "@" and hints; whitespace is ignored; Enter subscribes, op
  * 05h with the hints), U unsubscribes from
- * the selected feed (op 06h), Enter opens its page. N types a nickname
- * for the selected feed (op 0Ch; empty removes it), P the user's public
- * name, then asks on the status row whether search may find it (Y/N; op
- * 0Bh); both are checked against the display name rules first. T (in
+ * the selected feed (op 06h), Enter opens its page. P types the user's
+ * public name, then asks on the status row whether search may find it
+ * (Y/N; op 0Bh); it is checked against the display name rules first. T (in
  * every view but the article) publishes a test article: put (02h),
  * publish (07h), identity again (08h) and, if the own feed is not
  * subscribed, subscribe to it, so that the article shows in the timeline.
  * The help page shows the own feed address: the key, then the hints of
  * op 08h (with a buffer), or says that without public relays only people
  * on the same relay find the feed.
- * The host asks the user about each subscribe, unsubscribe, publish,
- * profile and nickname; the status row says what came of it.
+ * The host asks the user about each subscribe, unsubscribe, publish and
+ * profile; the status row says what came of it.
  *
  * Search (/ from the timeline or feeds): Enter searches the articles on
  * this host itself (below) and sends two finds at once (op 0Ah: feeds by
@@ -486,20 +484,18 @@ static uint8_t cnt_done, cnt_again;
 static uint8_t own_key[32], own_known;
 
 /* The request that changes something (one at a time). */
-enum { OP_IDLE, OP_PUT, OP_PUBLISH, OP_IDENT, OP_SELF_SUB, OP_SUB, OP_UNSUB, OP_NICK, OP_PROFILE };
+enum { OP_IDLE, OP_PUT, OP_PUBLISH, OP_IDENT, OP_SELF_SUB, OP_SUB, OP_UNSUB, OP_PROFILE };
 static uint8_t op_state;
 static uint8_t op_key[32];
 static char test_title[24];
 static uint8_t test_tlen;
 static uint32_t test_seq, tests;
-/* A name being set (nickname or public name) and, for the public name,
- * whether it is to be listed. */
+/* The public name being set and whether it is to be listed. */
 static uint8_t op_name[48], op_nlen, op_listed;
 /* The Y/N question about listing the public name is shown. */
 static uint8_t asking;
 
-/* Names (op 09h) of the subscribed feeds and of those with a nickname:
- * the records and where each starts, in key order. */
+/* Names (op 09h) of the subscribed feeds: the records and where each starts, in key order. */
 #define NAMES_LEN 16384
 static content_req nm_req;
 static uint8_t nm_handle, nm_again;
@@ -508,17 +504,16 @@ static uint8_t nm_buf[NAMES_LEN];
 static uint16_t nm_at[NM_MAX], nm_n;
 
 /* The text being typed on row 28: a feed key (the non-blank characters,
- * ASCII, anything else as 0x80; entry_n counts them), or a nickname, a
- * public name or a search (UTF-8; entry_n counts the bytes, also those
+ * ASCII, anything else as 0x80; entry_n counts them), or a public name
+ * or a search (UTF-8; entry_n counts the bytes, also those
  * past ENTRY_CAP). The character of the key that opened the entry is
  * not typed if its text arrives by the next frame (entry_eat). */
 #define ENTRY_CAP 240 /* a feed link with two hints is 237 */
-enum { E_OFF, E_KEY, E_NICK, E_NAME, E_SEARCH, E_LINK };
+enum { E_OFF, E_KEY, E_NAME, E_SEARCH, E_LINK };
 static uint8_t entry, entry_buf[ENTRY_CAP];
 static uint16_t entry_n;
 static uint8_t entry_eat;
 static uint32_t entry_eat_until;
-static uint8_t nick_key[32]; /* the feed a nickname is typed for */
 
 /* Search (op 0Ah): the query, the two requests (feeds, articles), their
  * results (timeline records) and where each starts, and their status (0
@@ -972,25 +967,24 @@ static void tb_name(const uint8_t *p, uint8_t n)
     }
 }
 
-/* The name to show for a feed: its nickname or declared name (names of
- * the subscribed feeds, op 09h), else the name of its profile among the
- * search results; its length, 0 if none is known. *nick is set if it is
- * the user's nickname. */
+/* The name to show for a feed: its declared name (names of the
+ * subscribed feeds, op 09h; a nickname is not shown), else the name of its
+ * profile among the search results; its length, 0 if none is known. */
 static uint8_t name_flags; /* the names record's flags of the last name_of, 0 if none */
-static const uint8_t *name_of(const uint8_t *key, uint8_t *len, uint8_t *nick)
+static const uint8_t *name_of(const uint8_t *key, uint8_t *len)
 {
     int32_t lo = 0, hi = (int32_t)nm_n - 1, mid, c;
     uint8_t k, *r;
-    *nick = 0;
     name_flags = 0;
     while (lo <= hi) {
         mid = (lo + hi) >> 1;
         r = nm_buf + nm_at[mid];
         c = memcmp(r + 2, key, 32);
         if (!c) {
-            *len = r[0] - 33;
             name_flags = r[1];
-            *nick = r[1] & NAME_NICKNAME;
+            if (r[1] & NAME_NICKNAME)
+                break;
+            *len = r[0] - 33;
             return r + 34;
         }
         if (c < 0)
@@ -1013,8 +1007,8 @@ static const uint8_t *name_of(const uint8_t *key, uint8_t *len, uint8_t *nick)
  * the short key alone. */
 static void tb_feed(const uint8_t *key)
 {
-    uint8_t n, nick;
-    const uint8_t *name = name_of(key, &n, &nick);
+    uint8_t n;
+    const uint8_t *name = name_of(key, &n);
     if (n) {
         tb_name(name, n);
         tb_s(" (");
@@ -4030,7 +4024,7 @@ static void feeds_doc(void)
     int32_t own = own_index();
     const uint8_t *r, *name;
     uint32_t seq;
-    uint8_t s, n, nick;
+    uint8_t s, n;
     ldoc_begin();
     tb_n = 0;
     tb_u(subs_total);
@@ -4058,7 +4052,7 @@ static void feeds_doc(void)
         s = i == fdp.sel;
         slot_begin(s ? rgb_sel : rgb_entry, 0, i + 1);
         tb_n = 0;
-        name = name_of(r, &n, &nick);
+        name = name_of(r, &n);
         if (n) {
             tb_name(name, n);
             doc_text(tb, tb_n);
@@ -4074,8 +4068,6 @@ static void feeds_doc(void)
         }
         slot_meta(s ? rgb_sel_meta : rgb_meta);
         tb_n = 0;
-        if (nick)
-            tb_s("your nickname  \xC2\xB7  ");
         if (name_flags & NAME_HINTED)
             tb_s("@ through a relay its address names  \xC2\xB7  ");
         seq = get32(r + 32);
@@ -4915,13 +4907,7 @@ static void search_doc(void)
         slot_meta(s ? rgb_sel_meta : rgb_meta);
         tb_n = 0;
         if (s_section(i) == 1) {
-            uint8_t nn, nick;
-            const uint8_t *nm = name_of(r + R_FEED, &nn, &nick);
             tb_key(r + R_FEED);
-            if (nick) {
-                tb_s("  \xC2\xB7  your nickname: ");
-                tb_name(nm, nn);
-            }
             if (own_known && !memcmp(r + R_FEED, own_key, 32))
                 tb_s("  \xC2\xB7  you");
             if (find_sub(r + R_FEED) >= 0)
@@ -4945,8 +4931,8 @@ static void search_doc(void)
 
 static void feed_doc(void)
 {
-    uint8_t n, nick, g;
-    const uint8_t *name = name_of(fp_key, &n, &nick);
+    uint8_t n, g;
+    const uint8_t *name = name_of(fp_key, &n);
     int32_t k = find_sub(fp_key);
     ldoc_begin();
     doc_paragraph(DOC_START, 0, 16, 0);
@@ -4965,7 +4951,7 @@ static void feed_doc(void)
     doc_rgb(rgb_meta);
     tb_n = 0;
     if (n) {
-        tb_s(nick ? "your nickname for the feed  \xC2\xB7  " : "the name the feed gives itself  \xC2\xB7  ");
+        tb_s("the name the feed gives itself  \xC2\xB7  ");
         tb_key(fp_key);
     } else {
         tb_s("no name known  \xC2\xB7  ");
@@ -5094,7 +5080,6 @@ static const char *const help_keys[] = {
     "S", "subscribe: type or paste a feed key or address (key@relay, or a terse:feed/ link), then Enter (Esc "
          "cancels)",
     "U", "unsubscribe from the selected feed",
-    "N", "a nickname for the selected feed, which only you see (empty removes it)",
     "P", "your public name, shown beside your key; you choose whether search may find it",
     "/, O, T, ? or F1", "as in the timeline",
     "Esc, Backspace, \xE2\x86\x90", "back to the timeline",
@@ -5175,8 +5160,8 @@ static void help_doc(void)
     doc_size(13);
     doc_rgb(rgb_meta);
     doc_s("Subscribing, unsubscribing, publishing and setting names need your consent: the host asks you with "
-          "its own prompt, and the status row says what came of it. Names are chosen by the feeds themselves (or "
-          "by you, as nicknames) and are not unique, so the reader shows the short key beside every name.");
+          "its own prompt, and the status row says what came of it. Names are chosen by the feeds themselves "
+          "and are not unique, so the reader shows the short key beside every name.");
     column_submit();
     doc_state = 2;
     page_h_known = 0;
@@ -6360,24 +6345,6 @@ static void op_done(uint8_t st)
         say(st == STATUS_DONE ? C_OK : C_ERROR);
         reload();
         break;
-    case OP_NICK:
-        tb_s("Nickname for ");
-        tb_key(op_key);
-        if (st == STATUS_DONE) {
-            if (op_nlen) {
-                tb_s(" set to \xE2\x80\x9C");
-                tb_bytes(op_name, op_nlen);
-                tb_s("\xE2\x80\x9D");
-            } else {
-                tb_s(" removed");
-            }
-            say(C_OK);
-            load_names();
-        } else {
-            tb_s(st == STATUS_REFUSED ? ": refused" : ": failed");
-            say(C_ERROR);
-        }
-        break;
     case OP_PROFILE:
         if (st == STATUS_DONE) {
             tb_s("Your public name is now \xE2\x80\x9C");
@@ -6415,7 +6382,7 @@ static void op_done(uint8_t st)
 
 /* --- Typing on row 28 ---------------------------------------------------- */
 
-/* Opens (mode E_KEY, E_NICK, E_NAME, E_SEARCH) or closes (E_OFF) the
+/* Opens (mode E_KEY, E_NAME, E_SEARCH) or closes (E_OFF) the
  * entry row; `eat`: the character of the key that opened it. */
 static void entry_open(uint8_t mode, uint8_t eat)
 {
@@ -6588,7 +6555,7 @@ static uint8_t is_space(uint32_t c)
 }
 
 /* Checks the typed text as a display name (NETWORK 4.6); says what is
- * wrong and returns 0 if it is not one. `what`: "A nickname", "A name". */
+ * wrong and returns 0 if it is not one. `what`: "A name". */
 static uint8_t name_ok(const char *what)
 {
     uint16_t i = 0, last = 0;
@@ -6621,24 +6588,6 @@ static uint8_t name_ok(const char *what)
         return 0;
     }
     return 1;
-}
-
-static void entry_submit_nick(void)
-{
-    if (entry_n && !name_ok("A nickname"))
-        return;
-    if (op_busy())
-        return;
-    memcpy(op_key, nick_key, 32);
-    op_nlen = entry_n;
-    memcpy(op_name, entry_buf, op_nlen);
-    entry_open(E_OFF, 0);
-    op_start(OP_NICK, content_set_nickname(&op_req, op_key, op_name, op_nlen));
-    tb_n = 0;
-    tb_s(op_nlen ? "Setting the nickname for " : "Removing the nickname of ");
-    tb_key(op_key);
-    tb_s("\xE2\x80\xA6 (the host asks you)");
-    say(C_INFO);
 }
 
 static void entry_submit_name(void)
@@ -6923,24 +6872,10 @@ static void entry_submit(void)
 {
     switch (entry) {
     case E_KEY: entry_submit_key(); break;
-    case E_NICK: entry_submit_nick(); break;
     case E_NAME: entry_submit_name(); break;
     case E_SEARCH: search_run(); break;
     case E_LINK: entry_submit_link(); break;
     }
-}
-
-/* N in the feeds view: a nickname for the selected feed. */
-static void nickname(void)
-{
-    if (!subs_n) {
-        tb_n = 0;
-        tb_s("No feed to give a nickname to");
-        say(C_ERROR);
-        return;
-    }
-    memcpy(nick_key, sub_buf + fdp.sel * 36, 32);
-    entry_open(E_NICK, 'n');
 }
 
 /* --- Terminal rows ------------------------------------------------------- */
@@ -6970,16 +6905,7 @@ static void draw_entry_row(void)
         for (i = from; i < n; i++)
             put1(entry_buf[i] < 0x80 ? entry_buf[i] : 0xFFFD);
     } else {
-        if (entry == E_NICK) {
-            tb_n = 0;
-            tb_s(" Nickname for ");
-            tb_key(nick_key);
-            tb_s(": ");
-            tb[tb_n] = 0;
-            puts_(tb);
-        } else {
-            puts_(entry == E_NAME ? " Your public name: " : " Search: ");
-        }
+        puts_(entry == E_NAME ? " Your public name: " : " Search: ");
         /* Not cut inside a character. */
         while (n < entry_n && n && (entry_buf[n] & 0xC0) == 0x80)
             n--;
@@ -7068,8 +6994,6 @@ static void draw_status(void)
         puts_(" Paste or type a terse: link (article, feed, program)  Enter: open  Esc: cancel");
     } else if (entry == E_KEY) {
         puts_(" Type or paste it (a key, or key@relay)   Enter: subscribe   Esc: cancel");
-    } else if (entry == E_NICK) {
-        puts_(" Type a nickname (only you see it; empty removes it)   Enter: set   Esc: cancel");
     } else if (entry == E_NAME) {
         puts_(" Type the name others see beside your key   Enter: next   Esc: cancel");
     } else if (entry == E_SEARCH) {
@@ -7086,7 +7010,7 @@ static void draw_status(void)
             put_title((const uint8_t *)tb, tb_n, tb_n);
         }
     } else if (view == FEEDS) {
-        puts_(" \xE2\x86\x91\xE2\x86\x93 move  S subscribe  U unsub  N nickname  P your name  / search  Esc back");
+        puts_(" \xE2\x86\x91\xE2\x86\x93 move  S subscribe  U unsub  P your name  / search  Esc back");
     } else if (view == SEARCH) {
         puts_(" \xE2\x86\x91\xE2\x86\x93 select  Enter open  / new search  Esc back");
     } else if (view == FEED) {
@@ -7294,10 +7218,6 @@ static uint8_t key(uint8_t code, uint8_t mods)
         case KEY_U:
             if (view == FEEDS)
                 unsubscribe();
-            return 0;
-        case KEY_N:
-            if (view == FEEDS)
-                nickname();
             return 0;
         case KEY_P:
             if (view == FEEDS && !op_busy())

@@ -127,13 +127,15 @@ pub fn feed(args: &[String]) -> Result<ExitCode, String> {
 /// relay list in the config directory's `relays` file (NETWORK 5).
 /// `terse manual build|check [--dir <d>]`: resolves the manual's links and
 /// writes (or checks) `<d>/build`; `terse manual site --out <o>` writes
-/// the manual as a static website to `<o>`; `terse manual publish`: publishes the
+/// the manual as a static website to `<o>` (with `--latest`, every page
+/// says it is the latest build, not the stable site); `terse manual
+/// publish`: publishes the
 /// manual built into terse as article entries of the user's feed, the
 /// articles linked to before those that link to them, so the index last.
 pub fn manual(args: &[String]) -> Result<ExitCode, String> {
     use terse_net::manual;
     let (command, rest) = args.split_first().ok_or(USAGE)?;
-    let args = Args::parse(rest, &[])?;
+    let args = Args::parse(rest, &["--latest"])?;
     match command.as_str() {
         "build" | "check" => {
             args.check_known(&["--dir"])?;
@@ -166,13 +168,13 @@ pub fn manual(args: &[String]) -> Result<ExitCode, String> {
             }
         }
         "site" => {
-            args.check_known(&["--dir", "--out"])?;
+            args.check_known(&["--dir", "--out", "--latest"])?;
             if !args.positional.is_empty() {
                 return Err(USAGE.into());
             }
             let dir = PathBuf::from(args.get("--dir").unwrap_or("docs/manual"));
             let out = PathBuf::from(args.require("--out")?);
-            let files = terse_net::manual_site::site_dir(&dir, &out)?;
+            let files = terse_net::manual_site::site_dir_as(&dir, &out, args.has("--latest"))?;
             let bytes: usize = files.iter().map(|(_, d)| d.len()).sum();
             println!("{} files, {bytes} bytes, in {}", files.len(), out.display());
             Ok(ExitCode::SUCCESS)
@@ -992,8 +994,8 @@ pub fn find(args: &[String]) -> Result<ExitCode, String> {
         None => 1,
     };
     let text = args.one_positional()?;
-    if !(1..=profile::MAX_NAME).contains(&text.len()) {
-        return Err("the text to find is 1 to 48 bytes".into());
+    if text.len() > profile::MAX_NAME {
+        return Err("the text to find is at most 48 bytes".into());
     }
     let relays = relay_urls(&args, true)?;
     let mut node = open_node(&args, &relays)?;

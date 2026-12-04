@@ -46,6 +46,7 @@ fn screen_box(path: &Path) -> ((u32, u32), (u32, u32), (u32, u32)) {
 
 #[test]
 fn the_screen_fills_the_window_and_zooms() {
+    terse_testkit::slow!();
     if !have_weston() {
         return;
     }

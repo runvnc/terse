@@ -16,11 +16,13 @@
 
 use std::path::{Path, PathBuf};
 use std::sync::mpsc::{Receiver, Sender, TryRecvError, channel};
+use std::time::Instant;
 
 use terse_core::{COLS, ROWS, Terminal};
 use terse_net::account::{self, Said};
 use terse_net::article_parse::{self, Block, Inline, Parsed};
 use terse_net::profile::{self, Nicknames};
+use terse_net::node::RelayLink;
 use terse_net::relay::DEFAULT_TIMEOUT;
 use terse_net::{FeedKey, Node, to_hex};
 
@@ -478,10 +480,18 @@ pub enum Tab {
     Publish,
     Follow,
     Relays,
+    /// The relay connections as they are now (transport, times, bytes).
+    Connections,
 }
 
-const TABS: [(Tab, &str); 5] =
-    [(Tab::Signature, "Signature"), (Tab::Profile, "Profile"), (Tab::Publish, "Publish"), (Tab::Follow, "Follow"), (Tab::Relays, "Relays")];
+const TABS: [(Tab, &str); 6] = [
+    (Tab::Signature, "Signature"),
+    (Tab::Profile, "Profile"),
+    (Tab::Publish, "Publish"),
+    (Tab::Follow, "Follow"),
+    (Tab::Relays, "Relays"),
+    (Tab::Connections, "Connections"),
+];
 
 /// What can have the focus.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -510,6 +520,8 @@ enum Item {
     Options,
     Add,
     Relay(usize),
+    /// A relay connection on the Connections page (its lines scroll with it).
+    Connection(usize),
 }
 
 impl Item {
@@ -705,6 +717,9 @@ pub struct You {
     message: Option<(bool, Vec<String>)>,
     /// Something changed since the last `render`.
     changed: bool,
+    /// The relay connections the window gave last ([`You::set_connections`]);
+    /// `None` before it gave any.
+    connections: Option<Vec<RelayLink>>,
 }
 
 impl You {
@@ -747,9 +762,27 @@ impl You {
             busy: None,
             message: None,
             changed: true,
+            connections: None,
         };
         you.start(Job::Load);
         you
+    }
+
+    /// Whether the Connections page is shown: the window then gives the
+    /// connections ([`Self::set_connections`]) about twice a second.
+    pub fn wants_connections(&self) -> bool {
+        self.tab == Tab::Connections && self.modal.is_none()
+    }
+
+    /// The relay connections as they are now (`ContentService::connections`;
+    /// none for a window without the network).
+    pub fn set_connections(&mut self, links: Vec<RelayLink>) {
+        self.connections = Some(links);
+    }
+
+    /// Whether the window has given the connections yet.
+    pub fn has_connections(&self) -> bool {
+        self.connections.is_some()
     }
 
     /// The Publish page, to write a reply to the article whose blob ID is
@@ -943,8 +976,8 @@ impl You {
         if c == ' ' {
             return self.activate(self.focus);
         }
-        // On anything but a field, 1 to 5 choose a page.
-        if let Some(d) = c.to_digit(10).filter(|d| (1..=5).contains(d)) {
+        // On anything but a field, 1 to 6 choose a page.
+        if let Some(d) = c.to_digit(10).filter(|d| (1..=TABS.len() as u32).contains(d)) {
             self.show_tab(TABS[d as usize - 1].0, false);
         }
         Effect::None
@@ -1190,6 +1223,8 @@ impl You {
                     }));
                 }
             }
+            // Only looked at: Up and Down scroll through them.
+            Item::Connection(_) => {}
         }
         Effect::None
     }
@@ -1353,6 +1388,10 @@ impl You {
 
     fn body(&self) -> Vec<Line> {
         let mut b = Body { lines: Vec::new(), focus: self.focus };
+        if self.tab == Tab::Connections {
+            self.connections(&mut b);
+            return b.lines;
+        }
         let Some(s) = &self.state else {
             b.text(FG_DIM, "Reading your settings…");
             return b.lines;
@@ -1363,8 +1402,75 @@ impl You {
             Tab::Publish => self.publish(&mut b, s),
             Tab::Follow => self.follow(&mut b, s),
             Tab::Relays => self.relays(&mut b, s),
+            Tab::Connections => {}
         }
         b.lines
+    }
+
+    /// The relay connections as they are now: for each, its state, what
+    /// carries it (QUIC, or the WebSocket and why not QUIC), how long it
+    /// took, round trips, bytes and the last error.
+    fn connections(&self, b: &mut Body) {
+        let Some(links) = &self.connections else {
+            b.text(FG_DIM, "Looking at the connections…");
+            return;
+        };
+        b.para(FG_DIM, "This window's relay connections, as they are now. An encrypted (wss://) relay is reached over QUIC first, else over the WebSocket over TLS (TCP).");
+        b.blank();
+        if links.is_empty() {
+            b.para(FG_TEXT, "No relay connection: this window was started without relays (--relay none, or a run without the network).");
+            return;
+        }
+        let now = Instant::now();
+        let ago = |at: Instant| duration_text(now.saturating_duration_since(at));
+        for (i, l) in links.iter().enumerate() {
+            let item = Item::Connection(i);
+            let s = &l.stats;
+            let kind = match (l.own, l.hint) {
+                (true, _) => "your relay",
+                (false, true) => "feed relay, from a hint",
+                (false, false) => "feed relay, from a profile",
+            };
+            b.row(item, &format!("{}  ({kind})", l.url));
+            let took = s.connect_took.map_or(String::new(), |d| format!(", connected in {}", duration_text(d)));
+            let state = match (s.connected, s.connecting, l.retry_at) {
+                (true, ..) => format!("connected for {}{took}", s.connected_at.map_or("a moment".into(), ago)),
+                (false, true, _) => "connecting…".into(),
+                (false, false, Some(at)) if at > now => format!("not connected; trying again in {}", duration_text(at - now)),
+                _ => "not connected".into(),
+            };
+            b.detail(item, FG_TEXT, "State", &state);
+            let transport = match (s.transport.is_empty(), s.connected) {
+                (true, _) => "none yet".to_string(),
+                (false, true) => s.transport.clone(),
+                (false, false) => format!("{} (the last connection)", s.transport),
+            };
+            let quic = s.transport == "QUIC";
+            b.detail(item, if quic { FG_KEY } else { FG_TEXT }, "Transport", &transport);
+            if let Some(why) = &s.fallback {
+                b.detail(item, FG_TEXT, "Not QUIC", why.strip_prefix("QUIC: ").unwrap_or(why));
+            } else if l.url.starts_with("ws://") {
+                b.detail(item, FG_DIM, "Not QUIC", "a plain ws:// relay is reached over the WebSocket only");
+            }
+            let mut times = Vec::new();
+            if let Some(rtt) = s.rtt {
+                times.push(format!("{} (QUIC's measure)", duration_text(rtt)));
+            }
+            if let Some(r) = s.last_reply {
+                times.push(format!("last reply {}", duration_text(r)));
+            }
+            if !times.is_empty() {
+                b.detail(item, FG_TEXT, "Round trip", &times.join("; "));
+            }
+            let connections = match s.connections {
+                0 | 1 => String::new(),
+                n => format!(" over {n} connections"),
+            };
+            b.detail(item, FG_TEXT, "Traffic", &format!("{} in, {} out{connections}", bytes_text(s.bytes_in), bytes_text(s.bytes_out)));
+            let error = s.last_error.as_ref().map_or("none".into(), |(e, at)| format!("{e} ({} ago)", ago(*at)));
+            b.detail(item, FG_TEXT, "Last error", &error);
+            b.blank();
+        }
     }
 
     fn signature(&self, b: &mut Body, s: &State) {
@@ -1614,7 +1720,7 @@ impl You {
                 }
                 self.message_rows(&mut t, self.message.as_ref());
                 keys = if self.focus == Item::Tabs {
-                    " ←→ or 1-5 choose a page   ↓ Enter go in   Esc or F10 closes"
+                    " ←→ or 1-6 choose a page   ↓ Enter go in   Esc or F10 closes"
                 } else if self.focus.is_field() {
                     " Type, Ctrl+V pastes   Enter does it   ↑↓ Tab move   Esc or F10 closes"
                 } else {
@@ -1749,6 +1855,28 @@ fn plain_error(e: &str) -> String {
     s
 }
 
+/// A time for people: "42 ms", "3.2 s", "4 min 10 s", "2 h 5 min".
+fn duration_text(d: std::time::Duration) -> String {
+    let (ms, s) = (d.as_millis(), d.as_secs());
+    match s {
+        _ if ms < 1000 => format!("{ms} ms"),
+        0..10 => format!("{:.1} s", d.as_secs_f64()),
+        10..60 => format!("{s} s"),
+        60..3600 => format!("{} min {} s", s / 60, s % 60),
+        _ => format!("{} h {} min", s / 3600, s / 60 % 60),
+    }
+}
+
+/// A byte count for people: "512 bytes", "12.3 KB", "4.1 MB".
+fn bytes_text(n: u64) -> String {
+    match n {
+        0..1000 => format!("{n} bytes"),
+        1000..1_000_000 => format!("{:.1} KB", n as f64 / 1e3),
+        1_000_000..1_000_000_000 => format!("{:.1} MB", n as f64 / 1e6),
+        _ => format!("{:.2} GB", n as f64 / 1e9),
+    }
+}
+
 /// The body as it is built: lines, and the item each lets the user act on.
 struct Body {
     lines: Vec<Line>,
@@ -1779,6 +1907,16 @@ impl Body {
         let (fg, bg) = if self.focus == item { (FG_INK, BG_KEY) } else { (FG_TEXT, BG_BASE) };
         let mark = if on { "[x]" } else { "[ ]" };
         self.lines.push(Line { spans: vec![span(fg, bg, format!("{mark} {label}")), span(FG_DIM, BG_BASE, "   Space switches it")], item: Some(item) });
+    }
+
+    /// A labelled line of `item` (not marked when it has the focus), its
+    /// text wrapped under itself.
+    fn detail(&mut self, item: Item, fg: u8, label: &str, text: &str) {
+        const LABEL: usize = 12;
+        for (i, l) in wrap(text, BODY_WIDTH - LABEL - 2).into_iter().enumerate() {
+            let label = if i == 0 { label } else { "" };
+            self.lines.push(Line { spans: vec![span(FG_DIM, BG_BASE, format!("  {label:<LABEL$}")), span(fg, BG_BASE, l)], item: Some(item) });
+        }
     }
 
     /// A list row.
@@ -1914,6 +2052,74 @@ mod tests {
         let text: Vec<&str> = lines.iter().map(|(_, l)| l.as_str()).collect();
         assert_eq!(text, ["HI THERE", "", "Some words here.", "", "• one", "• two"]);
         assert_eq!(lines[0].0, FG_KEY);
+    }
+
+    /// The Connections page (6): each relay's state, its transport and
+    /// why not QUIC, times, bytes and the last error; Up and Down scroll
+    /// through the relays; no relay said in words.
+    #[test]
+    fn the_connections_page() {
+        use terse_net::relay::LinkStats;
+        let dir = tempfile::tempdir().unwrap();
+        let mut y = You::new(setup(dir.path()));
+        settle(&mut y);
+        y.text('6');
+        assert!(y.wants_connections() && !y.has_connections());
+        assert!(y.screen_text().contains("Looking at the connections…"));
+        y.set_connections(Vec::new());
+        assert!(y.screen_text().contains("No relay connection"), "{}", y.screen_text());
+        let now = Instant::now();
+        let link = |url: &str, own: bool, stats: LinkStats| RelayLink { url: url.into(), own, hint: false, connected: stats.connected, stats, retry_at: None };
+        let quic = LinkStats {
+            connected: true,
+            transport: "QUIC".into(),
+            connected_at: Some(now - Duration::from_secs(75)),
+            connect_took: Some(Duration::from_millis(42)),
+            rtt: Some(Duration::from_millis(12)),
+            last_reply: Some(Duration::from_millis(15)),
+            bytes_in: 12_345,
+            bytes_out: 678,
+            connections: 1,
+            ..Default::default()
+        };
+        let ws = LinkStats {
+            connected: true,
+            transport: "WebSocket over TLS (TCP)".into(),
+            fallback: Some("QUIC: no answer within 300 ms".into()),
+            connected_at: Some(now),
+            connections: 2,
+            last_error: Some(("connection lost: timed out".into(), now - Duration::from_secs(5))),
+            ..Default::default()
+        };
+        let down = LinkStats { transport: "QUIC".into(), last_error: Some(("Connection refused (os error 111)".into(), now)), ..Default::default() };
+        let mut links = vec![link("wss://q.example", true, quic), link("wss://w.example", true, ws), link("wss://down.example", false, down)];
+        links[2].retry_at = Some(now + Duration::from_secs(8));
+        y.set_connections(links);
+        let t = y.screen_text();
+        for want in [
+            "wss://q.example  (your relay)",
+            "State       connected for 1 min 15 s, connected in 42 ms",
+            "Transport   QUIC",
+            "Round trip  12 ms (QUIC's measure); last reply 15 ms",
+            "Traffic     12.3 KB in, 678 bytes out",
+            "Last error  none",
+            "Transport   WebSocket over TLS (TCP)",
+            "Not QUIC    no answer within 300 ms",
+            "over 2 connections",
+            "connection lost: timed out (5.0 s ago)",
+        ] {
+            assert!(t.contains(want), "want {want:?} in:\n{t}");
+        }
+        // The third relay is below: Down goes through the relays.
+        for _ in 0..4 {
+            y.key(Key::Down);
+        }
+        let t = y.screen_text();
+        for want in ["wss://down.example  (feed relay, from a profile)", "not connected; trying again in", "QUIC (the last connection)", "Connection refused"] {
+            assert!(t.contains(want), "want {want:?} in:\n{t}");
+        }
+        assert_eq!((duration_text(Duration::from_millis(3200)), duration_text(Duration::from_secs(7300))), ("3.2 s".into(), "2 h 1 min".into()));
+        assert_eq!((bytes_text(999), bytes_text(4_100_000)), ("999 bytes".into(), "4.1 MB".into()));
     }
 
     #[test]

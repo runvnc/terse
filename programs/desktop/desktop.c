@@ -35,8 +35,8 @@
  * to maximise or restore; the title bar's buttons: the window menu (left),
  * minimise, maximise and close (right). A minimised window is an icon on
  * the desktop showing its live picture; a click restores it, a drag moves
- * it. The front panel: the clock and the date, launchers (Manual, Reader,
- * Soft reader, Sheet, Low Bell, Stillwind, all programs, the style
+ * it. The front panel: the clock and the date, launchers (Manual, Simple reader,
+ * Reader, Sheet, Low Bell, Stillwind, all programs, the style
  * manager), the workspace buttons One to Four, and drawers (the tabs above
  * three launchers) that pop up lists: reading, all programs (and the
  * programs of the feeds the user follows, and states Tersenet saved), and
@@ -251,6 +251,27 @@ static uint8_t prog_named(const char *t)
     return MAX_PROGS;
 }
 
+/* The name shown for a program, by its image's title: the two readers
+ * have names of their own ("soft-reader" is the Reader, "reader" the
+ * Simple reader); others their title. NUL-terminated within 16 bytes, as
+ * titles are (title_len). */
+static const uint8_t *shown_title(const uint8_t *t)
+{
+    uint32_t n = title_len(t);
+    if (n == 11 && !memcmp(t, "soft-reader", 11))
+        return (const uint8_t *)"Reader";
+    if (n == 6 && !memcmp(t, "reader", 6))
+        return (const uint8_t *)"Simple reader";
+    return t;
+}
+
+static const uint8_t *prog_display_name(const uint8_t *t, uint8_t *out_len)
+{
+    const uint8_t *d = shown_title(t);
+    *out_len = (uint8_t)title_len(d);
+    return d;
+}
+
 static const uint8_t *title_of(uint8_t h)
 {
     static const uint8_t unknown[] = "?";
@@ -258,7 +279,7 @@ static const uint8_t *title_of(uint8_t h)
         return (const uint8_t *)(h == W_APPS ? "Applications" : "Shared Files");
     uint8_t p = prog_ix[h];
     if (p < MAX_PROGS && prog_known[p])
-        return prog_title[p];
+        return shown_title(prog_title[p]);
     if (mtitle_state[h] == 2 && mtitle[h][0])
         return mtitle[h];
     return mname[h][0] ? mname[h] : unknown;
@@ -715,8 +736,8 @@ static void edges(rect r, int16_t z, uint8_t in, const uint8_t c[3], uint8_t sun
 enum { L_FILES, L_EDITOR, L_READER, L_SOFT, L_STYLE, L_PROGRAMS, L_HELP, L_TRASH, LAUNCHERS };
 static const int16_t launcher_x[LAUNCHERS] = { 100, 146, 192, 404, 450, 496, 544, 590 };
 static const char *const launcher_name[LAUNCHERS] = {
-    "File Manager", "Text Editor", "Reader",
-    "UI Reader", "Style Manager", "Applications", "Help", "Trash"
+    "File Manager", "Text Editor", "Simple reader",
+    "Reader", "Style Manager", "Applications", "Help", "Trash"
 };
 static const char *const launcher_prog[LAUNCHERS] = {
     0, 0, "reader",
@@ -2077,17 +2098,6 @@ static uint8_t pop_is_draggable(uint8_t p)
     return p == POP_CLOCK || p == POP_CAL || p == POP_STYLE || p == POP_FILE_ACT;
 }
 
-static const uint8_t *prog_display_name(const uint8_t *t, uint8_t *out_len)
-{
-    uint32_t n = title_len(t);
-    if (n == 11 && !memcmp(t, "soft-reader", 11)) {
-        *out_len = 8;
-        return (const uint8_t *)"uireader";
-    }
-    *out_len = (uint8_t)n;
-    return t;
-}
-
 /* A built-in's name as the lists show it: with "…" while the host is
  * still getting it (the program feed's, NETWORK.md 4.4). */
 static const uint8_t *prog_label_of(uint8_t p, uint8_t max, uint8_t *out_len)
@@ -3121,10 +3131,10 @@ static void drawer_items(uint8_t d)
         item_s(A_MANUAL, 0, "Manual");
         uint8_t p = prog_named("reader");
         if (p < MAX_PROGS)
-            item(A_PROG, p, "Reader", 6);
+            item(A_PROG, p, "Simple reader", 13);
         p = prog_named("soft-reader");
         if (p < MAX_PROGS)
-            item(A_PROG, p, "UI Reader", 9);
+            item(A_PROG, p, "Reader", 6);
     } else if (d == D_PROGRAMS) {
         item_s(A_MANUAL, 0, "Manual");
         for (uint8_t i = 0; i < prog_n && pop_n < MAX_ITEMS - 2; i++) {
@@ -3270,6 +3280,24 @@ static rect grid_cell(uint8_t h, uint8_t i)
     return s;
 }
 
+/* The span x0 to x1 (screen units) where an item's label `t` (n bytes) is
+ * centred: its cell's, or, for a label longer than the cell holds
+ * ("Simple reader"), a column further on each side, into the cells
+ * beside it, whose labels are centred and so short enough not to meet it. */
+static void grid_label_span(const uint8_t *t, uint32_t n, int16_t *x0, int16_t *x1)
+{
+    uint32_t k = 0;
+    const uint8_t *p = t, *e = t + n;
+    while (p < e && *p) {
+        utf8_next(&p);
+        k++;
+    }
+    if (k > (uint32_t)(*x1 / 8 - (*x0 + 7) / 8)) {
+        *x0 -= 10;
+        *x1 += 10;
+    }
+}
+
 /* The ink of item i's name: lit when it is selected in the window with
  * the keyboard or under the pointer. */
 static uint8_t grid_fg(uint8_t h, uint8_t i)
@@ -3330,8 +3358,9 @@ static void sw_text(uint8_t h)
         end = g->n;
     for (uint8_t i = first; i < end; i++) {
         uint8_t k = i - first;
-        int16_t cx = x0 + k % cols * GRID_CW;
-        text_centred(cx + 2, cx + GRID_CW - 2, row0 + k / cols * 3 + 2, g->text[i], g->len[i], grid_fg(h, i));
+        int16_t cx = x0 + k % cols * GRID_CW, l0 = cx + 2, l1 = cx + GRID_CW - 2;
+        grid_label_span(g->text[i], g->len[i], &l0, &l1);
+        text_centred(l0, l1, row0 + k / cols * 3 + 2, g->text[i], g->len[i], grid_fg(h, i));
     }
 }
 
@@ -3744,8 +3773,8 @@ static void shared_file_menu(uint8_t idx)
     memcpy(sh_file_title, sh_cur_path, k);
     sh_file_title[k] = 0;
     pop_title = sh_file_title;
-    item_s(A_SH_OPEN, 0, "Open in Reader");
-    item_s(A_SH_OPEN_SOFT, 0, "Open in UI Reader");
+    item_s(A_SH_OPEN, 0, "Open in Simple reader");
+    item_s(A_SH_OPEN_SOFT, 0, "Open in Reader");
     item_s(A_SH_COPY_DATA, 0, "Copy contents to clipboard");
     item_s(A_SH_COPY_PATH, 0, "Copy path to clipboard");
     item_s(A_SH_DELETE, 0, "Delete file");
@@ -4637,6 +4666,7 @@ static uint8_t grid_item_write(uint8_t h, uint8_t i, uint8_t go)
     if (!s.w)
         return 1;
     int16_t x0 = s.x, x1 = s.x + s.w, row = s.y / 16 + 2;
+    grid_label_span(grid_of(h)->text[i], grid_of(h)->len[i], &x0, &x1);
     int16_t c0 = (x0 + 7) / 8, c1 = x1 / 8;
     if (c0 < 0)
         c0 = 0;

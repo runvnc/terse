@@ -180,6 +180,7 @@ pub fn run(args: Vec<String>) -> Result<ExitCode, String> {
     let mut perf_rule: Option<bool> = None;
     let (mut relays, mut store, mut config, mut events) = (Vec::new(), None, None, None);
     let (mut feed_relays, mut prefetch, mut program_download, mut data) = (true, true, true, None);
+    let mut log_connections = false;
     let (mut consent, mut demo) = (None, false);
     let (mut shell_flag, mut extra_builtins) = (false, Vec::new());
     let (mut renderer, mut threads, mut bench, mut warmup, mut sweep) = (RendererChoice::Auto, 0usize, false, None, false);
@@ -291,6 +292,7 @@ pub fn run(args: Vec<String>) -> Result<ExitCode, String> {
             "--relay-authority" => local::add_relay_authority(Path::new(&it.next().ok_or_else(usage)?)),
             "--no-feed-relays" => feed_relays = false,
             "--no-prefetch" => prefetch = false,
+            "--log-connections" => log_connections = true,
             "--no-program-download" => program_download = false,
             "--data" => data = Some(PathBuf::from(it.next().ok_or_else(usage)?)),
             "--store" => store = Some(PathBuf::from(it.next().ok_or_else(usage)?)),
@@ -607,6 +609,9 @@ pub fn run(args: Vec<String>) -> Result<ExitCode, String> {
             node.set_identity_path(config.join("identity.key"))?;
             node.set_nicknames(terse_net::profile::Nicknames::load_from_config(&config)?);
             let mut content = ContentService::start_with_consent(node, consent);
+            if log_connections {
+                content.set_log_connections("terse-host: ");
+            }
             // SPEC §image.blobs: the blobs it lists, if not held, while it starts.
             content.fetch_listed(&image);
             Some(content)

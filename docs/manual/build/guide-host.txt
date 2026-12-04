@@ -11,8 +11,8 @@ Each step is a small working program in the Tersenet sources, built and checked 
 
 ## Two tracks
 
-- In Go, in `examples/host/go`: [Make a host in Go, step 1: run a program to its end](terse:e609636742de6b4eb30077773b0628cee0cdd3518abb9eefdfd1ce58f160be9a).
-- In Rust, in `examples/host/rust`: [Make a host in Rust, step 1: run a program to its end](terse:80497c9a9f214a12b71a2d1f9c887468e8d154118f316d6f3cbef4a34dac8931).
+- In Go, in `examples/host/go`: [Make a host in Go, step 1: run a program to its end](terse:c19f2e6bc435634a13277b333a27fe7488cf8d41a3a968d58933d912103ae1d0).
+- In Rust, in `examples/host/rust`: [Make a host in Rust, step 1: run a program to its end](terse:4e16371367817a2308fdc9d03de803373ebdff44e238af07e0f8560b2b37e689).
 
 The two have the same design, so either explains the other. Each is a package that gains a file per step (the processor, then frames, the bus, the state) with a short program per step on top, `step1` to `step4`. The pages list every file in full or its important part, exactly as it is in the sources. Lines of code below are counted with blank lines.
 
@@ -27,4 +27,4 @@ They run `programs/hello` exactly, prove it, and stop there: no input events, fo
 - `native/core-c`: `tcore`, an independent core in C, about 1,580 lines, which passes the conformance program with the reference drivers;
 - `crates/terse-core`: the reference machine in Rust, which `terse run` and `terse-host` use; `crates/terse-bus`, the reference core on the device bus.
 
-The specification is [The Terse32 machine](terse:76e56a7cb854c6409d54109e78ae27b41bc4a97f37194e237e848bcaf90be252) and the pages after it.
+The specification is [The Terse32 machine](terse:be0ed9ecae2106c69af20b994ae9b2266b50de4f08127c07aa0665273db1762b) and the pages after it.

@@ -170,9 +170,40 @@ pub fn other_files(dir: &Path, built: &[Built]) -> Result<Vec<(String, Vec<u8>)>
 /// of [`other_files`]; `.html` files of articles no longer listed are
 /// removed. Returns the files written.
 pub fn site_dir(dir: &Path, out: &Path) -> Result<Vec<(String, Vec<u8>)>, String> {
+    site_dir_as(dir, out, false)
+}
+
+/// The note at the top of every page of the latest build's site
+/// (`terse manual site --latest`, deployed by `scripts/deploy-site latest`),
+/// so that it cannot be taken for the stable site. The stable site
+/// (`site/`) never has it.
+pub const LATEST_NOTE: &str = "<p class=\"latest\" style=\"margin:0;padding:0.4em 1em;background:#fff3c4;color:#3a3000;\
+     text-align:center\">Latest build \u{2014} may be broken; stable at <a href=\"https://tersenet.org/\">tersenet.org</a></p>\n";
+
+/// Puts [`LATEST_NOTE`] at the start of the body of every page in `files`.
+pub fn mark_latest(files: &mut [(String, Vec<u8>)]) {
+    for (name, data) in files.iter_mut() {
+        if !name.ends_with(".html") {
+            continue;
+        }
+        if let Ok(text) = std::str::from_utf8(data) {
+            if let Some(i) = text.find("<body>\n") {
+                let at = i + "<body>\n".len();
+                *data = format!("{}{LATEST_NOTE}{}", &text[..at], &text[at..]).into_bytes();
+            }
+        }
+    }
+}
+
+/// [`site_dir`], each page marked as the latest build's when `latest`
+/// ([`mark_latest`]).
+pub fn site_dir_as(dir: &Path, out: &Path, latest: bool) -> Result<Vec<(String, Vec<u8>)>, String> {
     let built = crate::manual::build(&crate::manual::read_sources(dir)?)?;
     let mut files: Vec<(String, Vec<u8>)> = site(&built).into_iter().map(|(n, d)| (n, d.into_bytes())).collect();
     files.extend(other_files(dir, &built)?);
+    if latest {
+        mark_latest(&mut files);
+    }
     std::fs::create_dir_all(out).map_err(|e| format!("{}: {e}", out.display()))?;
     for entry in std::fs::read_dir(out).map_err(|e| format!("{}: {e}", out.display()))?.flatten() {
         let name = entry.file_name().to_string_lossy().into_owned();
@@ -515,5 +546,16 @@ mod tests {
         assert!(page.contains("<style>\np { x: y; }\n</style>\n</head>"), "{page}");
         assert!(page.contains("<main>\n<h1>About</h1>\n</main>\n"), "{page}");
         assert!(page.contains(&format!("{}<script src=\"a.js\"></script>\n</body>", footer())), "{page}");
+    }
+
+    #[test]
+    fn the_latest_builds_note() {
+        let page = page_shell("T", "", Section::Other, "", "<p>x</p>", "");
+        let mut files = vec![("a.html".to_string(), page.clone().into_bytes()), ("b.css".to_string(), b"<body>\n".to_vec())];
+        mark_latest(&mut files);
+        let marked = String::from_utf8(files[0].1.clone()).unwrap();
+        assert_eq!(marked, page.replacen("<body>\n", &format!("<body>\n{LATEST_NOTE}"), 1));
+        assert!(marked.contains("Latest build") && marked.contains("https://tersenet.org/"));
+        assert_eq!(files[1].1, b"<body>\n");
     }
 }
