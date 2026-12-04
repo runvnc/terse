@@ -218,11 +218,12 @@ static uint16_t index_tl_records(const uint8_t *buf, uint32_t len, uint16_t *at,
     uint32_t i = 0;
     uint16_t n = 0;
     while (i < len && n < max) {
+        /* L, then the L bytes that follow it (SPEC §content.feeds). */
         uint8_t rl = buf[i];
-        if (rl < RC_R_TITLE || i + rl > len)
+        if (rl < RC_R_TITLE - 1 || i + 1u + rl > len)
             break;
         at[n++] = (uint16_t)i;
-        i += rl;
+        i += 1u + rl;
     }
     return n;
 }
@@ -233,10 +234,10 @@ static uint16_t index_name_records(const uint8_t *buf, uint32_t len, uint16_t *a
     uint16_t n = 0;
     while (i < len && n < max) {
         uint8_t rl = buf[i];
-        if (rl < 34 || i + rl > len)
+        if (rl < 33 || i + 1u + rl > len)
             break;
         at[n++] = (uint16_t)i;
-        i += rl;
+        i += 1u + rl;
     }
     return n;
 }
@@ -416,6 +417,9 @@ uint8_t rc_poll(rc_store *s)
         if (s->req_sf.status == STATUS_DONE) {
             s->sf_n = index_tl_records(s->sf_buf, s->req_sf.length, s->sf_at, RC_MAX_FIND);
             s->sf_has_more = content_find_has_more(&s->req_sf);
+            s->sf_err = 0;
+        } else {
+            s->sf_err = s->req_sf.status == STATUS_REFUSED ? 2 : 1;
         }
         chg |= RC_CHG_SEARCH;
     }
@@ -425,6 +429,9 @@ uint8_t rc_poll(rc_store *s)
         if (s->req_se.status == STATUS_DONE) {
             s->se_n = index_tl_records(s->se_buf, s->req_se.length, s->se_at, RC_MAX_FIND);
             s->se_has_more = content_find_has_more(&s->req_se);
+            s->se_err = 0;
+        } else {
+            s->se_err = s->req_se.status == STATUS_REFUSED ? 2 : 1;
         }
         chg |= RC_CHG_SEARCH;
     }
@@ -436,8 +443,8 @@ uint8_t rc_poll(rc_store *s)
                 /* Put done -> now publish */
                 memcpy(s->pub_blob, s->req_mut.id, 32);
                 s->mut_kind = 6;
-                const char *t = s->pub_title_len ? s->pub_title : "Soft Reader Article";
-                uint8_t tl = s->pub_title_len ? s->pub_title_len : 19;
+                const char *t = s->pub_title_len ? s->pub_title : "Untitled";
+                uint8_t tl = s->pub_title_len ? s->pub_title_len : 8;
                 /* A reply: its reply-to follows the title (SPEC §content.feeds). */
                 if (s->pub_is_reply ? content_publish_reply(&s->req_mut, s->pub_blob, s->pub_title, s->pub_title_len)
                                     : content_publish(&s->req_mut, s->pub_blob, t, tl))
@@ -447,16 +454,17 @@ uint8_t rc_poll(rc_store *s)
             const char *ok_msg = "Done";
             if (s->mut_kind == 1) ok_msg = "Subscribed to feed";
             else if (s->mut_kind == 2) ok_msg = "Unsubscribed from feed";
-            else if (s->mut_kind == 3) ok_msg = "Nickname updated";
-            else if (s->mut_kind == 4) ok_msg = "Public profile published";
-            else if (s->mut_kind == 6) ok_msg = s->pub_is_reply ? "Reply published" : "Article published";
+            else if (s->mut_kind == 4) ok_msg = "Your name is published";
+            else if (s->mut_kind == 6) ok_msg = s->pub_is_reply ? "Reply published" : "Post published";
             set_status(s, 0, ok_msg);
             rc_refresh_all(s);
         } else if (st == STATUS_REFUSED) {
             set_status(s, 0, "Cancelled");
         } else {
-            set_status(s, 1, "Request failed");
+            set_status(s, 1, "That did not work: no relay took it");
         }
+        s->mut_done = s->mut_kind;
+        s->mut_ok = st == STATUS_DONE;
         chg |= RC_CHG_STATUS | RC_CHG_FEEDS | RC_CHG_TIMELINE;
     }
     return chg;
@@ -469,9 +477,9 @@ const uint8_t *rc_feed_name(const rc_store *s, const uint8_t *key, uint8_t *len,
     if (is_nick) *is_nick = 0;
     for (uint16_t i = 0; i < s->nm_n; i++) {
         const uint8_t *r = s->nm_buf + s->nm_at[i];
-        if (memcmp(r + 2, key, 32) == 0) {
+        /* A nickname is not shown: only the name the feed declares. */
+        if (memcmp(r + 2, key, 32) == 0 && !(r[1] & NAME_NICKNAME) && r[0] > 33) {
             *len = (uint8_t)(r[0] - 33);
-            if (is_nick) *is_nick = r[1] & NAME_NICKNAME;
             return r + 34;
         }
     }
@@ -685,11 +693,15 @@ void rc_search_start(rc_store *s, const char *q, uint8_t qlen)
     memcpy(s->query, q, qlen);
     s->query[qlen] = 0;
     s->query_len = qlen;
-    s->sf_n = 0; s->sf_has_more = 0;
-    s->se_n = 0; s->se_has_more = 0;
+    s->sf_n = 0; s->sf_has_more = 0; s->sf_err = 0;
+    s->se_n = 0; s->se_has_more = 0; s->se_err = 0;
     run_local_filter(s);
-    if (!qlen)
-        return;
+    rc_search_refresh(s);
+}
+
+void rc_search_refresh(rc_store *s)
+{
+    uint8_t qlen = s->query_len;
     if (!s->pend_sf && content_find(&s->req_sf, FIND_FEEDS, s->query, qlen, s->sf_buf, sizeof(s->sf_buf))) {
         s->pend_sf = 1;
         s->sf_loading = 1;
@@ -738,20 +750,6 @@ void rc_unsubscribe(rc_store *s, const uint8_t key[32])
         set_status(s, 1, "Could not unsubscribe");
 }
 
-void rc_set_nickname(rc_store *s, const uint8_t key[32], const char *nick, uint32_t len)
-{
-    if (s->pend_mut) { set_status(s, 1, "Another request is pending"); return; }
-    if (len > 0 && !rc_valid_name((const uint8_t *)nick, len)) {
-        set_status(s, 1, "Invalid nickname");
-        return;
-    }
-    s->mut_kind = 3;
-    if (content_set_nickname(&s->req_mut, key, nick, len))
-        s->pend_mut = 1;
-    else
-        set_status(s, 1, "Could not set nickname");
-}
-
 void rc_set_profile(rc_store *s, const char *name, uint32_t len, uint8_t listed)
 {
     if (s->pend_mut) { set_status(s, 1, "Another request is pending"); return; }
@@ -764,17 +762,6 @@ void rc_set_profile(rc_store *s, const char *name, uint32_t len, uint8_t listed)
         s->pend_mut = 1;
     else
         set_status(s, 1, "Could not publish profile");
-}
-
-void rc_publish_test(rc_store *s)
-{
-    static const char title[] = "Soft Reader Test Article";
-    static const char sample[] =
-        "This test article was published from Terse's Soft-UI Reader.\n\n"
-        "- Clean tactile light theme\n"
-        "- Moulded 3D SDF rounded surfaces\n"
-        "- Shared `reader_core` engine\n";
-    rc_publish_article(s, title, sizeof(title) - 1, sample, sizeof(sample) - 1);
 }
 
 void rc_publish_article(rc_store *s, const char *title, uint8_t title_len,
