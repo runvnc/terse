@@ -10,7 +10,7 @@ This guide builds a small reader in three steps, each a complete program you can
 
 The programs are in the Tersenet sources, in `examples/reader`, in Go and in Rust. Each step is a page or two of code, with a well-known library for each of WebSocket, BLAKE3 and Ed25519. Pick a language:
 
-- [Make a reader in Go, step 1: show an article](terse:92bb89bfe022c90e61cb4248330b0ff8df0700f73c17df5be68cc7b891d3ae37)
-- [Make a reader in Rust, step 1: show an article](terse:0bf6bd1134acfa593b0e16b1a3990fdef0e7f7148bcb5465f19722eb61cde40f)
+- [Make a reader in Go, step 1: show an article](terse:1361052eddd1e5d8c3a28178faa1715640053b0f202ce27f5621ebc7483a24c3)
+- [Make a reader in Rust, step 1: show an article](terse:cc0b4e5691bae85f8dda290f3379dfb50b1a7202761e9bf114735f107efb28e2)
 
 These programs are a start, not a whole reader: each page says what its program leaves out and where the complete readers do it.

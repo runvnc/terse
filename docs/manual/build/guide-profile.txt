@@ -50,7 +50,7 @@ Without a terminal: the Profile page (F10) has your name, a description and whet
 terse feed address
 ```
 
-prints the address to give to people (the Signature page shows it too, with a button that copies it): your key, and after an `@` the relays where others can find you. For now it is the key alone, with a note that only people on the same relay will find your feed: your relay is on your own computer. [Subscribe to someone's feed](terse:0016ce45e699203be0ec55974cd2b85d581d190b2702d541b9e615f02ac365d6) says how to share a relay. The reader's help page (?) shows the address too.
+prints the address to give to people (the Signature page shows it too, with a button that copies it): your key, and after an `@` the relays where others can find you. For now it is the key alone, with a note that only people on the same relay will find your feed: your relay is on your own computer. [Subscribe to someone's feed](terse:bbc65045714e8b95f21a51d535c9c1305b7108cf3e6ddae97319eaf15ca34f52) says how to share a relay. The reader's help page (?) shows the address too.
 
 ## What is kept where
 
@@ -64,6 +64,6 @@ On macOS the first is `~/Library/Application Support/terse`, the second the fold
 
 ## What you have now
 
-A key, a name and an address: an identity no one issued and no one can take away. Next, put something in your feed: [Write and publish an article](terse:c1759fd4010fd1296eff40764fcfe2d87e5f6094b7707fbbaf9c8af88ed9ae91).
+A key, a name and an address: an identity no one issued and no one can take away. Next, put something in your feed: [Write and publish an article](terse:1ed7839f1aa687cbade6978188c9ed883b24b2751cf2e8a75ddaeddbac834d90).
 
-Profiles, names and addresses in full are in [The network](terse:d78d4d737ab047901e72c20a4c66c00ec394a235fe6219f3b8ae58191f66766e).
+Profiles, names and addresses in full are in [The network](terse:b9da129228c492b70e918bfefca7d1fc5f02e064a4023e93e2a727f8e3232f6e).

@@ -363,12 +363,12 @@ prints `hello`'s screen after 30 frames, 30 lines, which begins
 
 and is the reference's exactly: from the top folder, `terse run programs/hello/hello.terse --frames 30 --dump` prints the same 30 lines.
 
-The driver can be any program that speaks the bus. [Make a device in Go](terse:08c8d891ba718189a03e89ca45c9dafd9e2d591afac3b208a54ea0fe481e1478) writes a terminal of 257 lines that is enough for `hello`; give its path instead of the reference's.
+The driver can be any program that speaks the bus. [Make a device in Go](terse:02e7391692498b121ddcee93e19ce45992ae0d8c23f49bc899c6d9c6ff003c42) writes a terminal of 257 lines that is enough for `hello`; give its path instead of the reference's.
 
 ## What you have now
 
-A core that shows `hello` through a driver: `bus.go`, 289 lines, and `step3/main.go`, 71. What it leaves out: input events and writes from drivers (the terminal has none), more than one driver, READ (a driver asking for guest memory; the content driver does), sending deferred calls in batches (only faster), and timeouts. Next: [Make a host in Go, step 4: prove it exact](terse:8a1ed577ae2f5fbcb0ed6cab1bd1a663215987030dce95be3a42e70404f4e110).
+A core that shows `hello` through a driver: `bus.go`, 289 lines, and `step3/main.go`, 71. What it leaves out: input events and writes from drivers (the terminal has none), more than one driver, READ (a driver asking for guest memory; the content driver does), sending deferred calls in batches (only faster), and timeouts. Next: [Make a host in Go, step 4: prove it exact](terse:3b6523cdb3304638558219ceabe92af6ea9310db141bdd5f697587c32cd73e8f).
 
-- The same step in Rust: [Make a host in Rust, step 3: a driver shows hello](terse:7961acee2fb6bca769f822abd848d9bedd6c22513cb21e0c058c487852d1d48e).
+- The same step in Rust: [Make a host in Rust, step 3: a driver shows hello](terse:fe76acc751cbb568b96f145420b258aa66bde8ef187dd6dc058f0c3b036d1e4b).
 - Full implementations: `native/core-c/bus.c` (every reference driver, batching, 663 lines of C) and `crates/terse-bus`.
 - The rules: DEVICES.md sections 1 (the messages), 2 and 3 (starting a driver, the socket), 5 (the call table) and 12 (a minimal core); [The terminal (device 2)](terse:d9ed1fbdf8f898532f0c272f1dedf216d8dabfc444578af9c16cf5313ac26fa2).
