@@ -8,7 +8,8 @@
 //! publishes the consent question it waits on (DEVICES.md 7.2) for the
 //! core to show and answer. Options: those of `terse run` for content
 //! (`--store`, `--config`, `--data`, `--relay`, `--consent allow|deny|ask`,
-//! `--profile reading`, `--no-feed-relays`, `--no-program-download`).
+//! `--profile reading`, `--no-feed-relays`, `--no-program-download`), and
+//! `--program-feed`, which terse-bus gives for a shell (NETWORK.md 4.4).
 //!
 //! The device reads and writes guest memory it has no buffer for (a put's
 //! data, a completion's delivered bytes): it keeps a shadow of RAM, fills

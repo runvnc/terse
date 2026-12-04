@@ -127,19 +127,22 @@ impl Driver for WebDriver<'_> {
         result
     }
 
+    /// The image from the page's blobs, else from the relay (delivered by
+    /// [`Host::frame`] when it comes).
     fn want_image(&mut self, serial: u32, image: [u8; 32]) {
-        let got = match self.content.get(&image) {
-            Some(bytes) => load_image(bytes),
-            None => Err(StartFailure::not_found("image not found")),
-        };
-        self.images.push((serial, got));
+        if let Some(bytes) = self.content.want_image(serial, image) {
+            self.images.push((serial, load_image(&bytes)));
+        }
     }
 
+    /// A built-in (SPEC §machines.calls): carried by the bundle, or the
+    /// program feed's (its image from the relay if the page has not got it
+    /// yet). Programs of other feeds are not looked up from the page.
     fn want_program(&mut self, serial: u32, program: &ProgramId, builtins: &[[u8; 32]]) {
         let found = program.is_builtin().then(|| self.content.find_builtin(&program.name, builtins)).flatten();
         match found {
             Some(id) => self.want_image(serial, id),
-            None => self.images.push((serial, Err(StartFailure::not_found("program not found (no network in the page)")))),
+            None => self.images.push((serial, Err(StartFailure::not_found("program not found (not on the relay yet?)")))),
         }
     }
 
@@ -312,10 +315,20 @@ fn look_code(image: &Image) -> u8 {
     }
 }
 
-impl Host {
-    /// A host for the content `bundle` (see [`bundle`]), running `start`.
-    pub fn new(bundle_bytes: &[u8], start: Start) -> Result<Host, String> {
+/// What a bundle gives (see [`bundle`]): the content with its blobs, the
+/// shell's image, the carried programs' IDs and the manual's index.
+pub struct Bundled {
+    pub content: Content,
+    shell: Option<Vec<u8>>,
+    builtins: Vec<[u8; 32]>,
+    index: Option<[u8; 32]>,
+}
+
+impl Bundled {
+    pub fn new(bundle_bytes: &[u8]) -> Result<Bundled, String> {
         let mut content = Content::default();
+        // NETWORK 4.4: the page's program feed is the project's.
+        content.program_feed = Some(terse_core::content::PROGRAM_FEED);
         let (mut shell, mut builtins, mut index) = (None, Vec::new(), None);
         for (kind, data) in bundle::decode(bundle_bytes)? {
             match kind {
@@ -327,6 +340,62 @@ impl Host {
                 }
             }
         }
+        Ok(Bundled { content, shell, builtins, index })
+    }
+
+    /// Whether the program `title` can start alone now: carried, or the
+    /// program feed's with its image and listed blobs in the page.
+    pub fn ready(&self, title: &str) -> bool {
+        self.content.find_builtin(title.as_bytes(), &self.builtins).is_some_and(|id| self.builtins.contains(&id))
+            || self.content.has_program(title.as_bytes()).is_some()
+    }
+}
+
+/// A program started alone that the bundle does not carry (try.html#lowbell):
+/// the page gets it from the program feed first (NETWORK 4.4), then starts it.
+pub struct Loader {
+    pub bundled: Bundled,
+    pub title: String,
+    since: Option<u32>,
+}
+
+/// How long a [`Loader`] waits for its program, in seconds.
+const LOAD_WAIT: u32 = 30;
+
+impl Loader {
+    pub fn new(bundled: Bundled, title: &str) -> Loader {
+        Loader { bundled, title: title.to_string(), since: None }
+    }
+
+    /// One step at `unix_time`: the host once the program is here (its
+    /// image and every blob it lists), an error once it has waited too long.
+    pub fn poll(&mut self, unix_time: u32) -> Option<Result<(), String>> {
+        let content = &mut self.bundled.content;
+        content.tick();
+        content.download_programs();
+        if let Some(id) = content.find_builtin(self.title.as_bytes(), &[])
+            && let Some(image) = content.get(&id).map(<[u8]>::to_vec)
+        {
+            content.fetch_listed(&image);
+        }
+        if self.bundled.ready(&self.title) {
+            return Some(Ok(()));
+        }
+        let since = *self.since.get_or_insert(unix_time);
+        (unix_time.saturating_sub(since) > LOAD_WAIT)
+            .then(|| Err(format!("could not get {} from the relay (is it connected, and does it hold the program feed?)", self.title)))
+    }
+}
+
+impl Host {
+    /// A host for the content `bundle` (see [`bundle`]), running `start`.
+    pub fn new(bundle_bytes: &[u8], start: Start) -> Result<Host, String> {
+        Host::start(Bundled::new(bundle_bytes)?, start)
+    }
+
+    /// A host for what a bundle gave, running `start`.
+    pub fn start(bundled: Bundled, start: Start) -> Result<Host, String> {
+        let Bundled { content, shell, builtins, index } = bundled;
         let (system, identity, hints, root_look, screen) = match start {
             Start::Shell => {
                 let image = load_image(&shell.ok_or("the bundle has no shell")?).map_err(|e| e.message)?;
@@ -337,7 +406,7 @@ impl Host {
             }
             Start::Alone(title) => {
                 let id = content.find_builtin(title.as_bytes(), &builtins).ok_or(format!("no built-in program {title}"))?;
-                let image = load_image(content.get(&id).unwrap()).map_err(|e| e.message)?;
+                let image = load_image(content.get(&id).ok_or(format!("{title}: not downloaded yet"))?).map_err(|e| e.message)?;
                 let identity = ProgramId { publisher: [0; 32], name: image.title.clone() };
                 let screen = image.screen_hint().unwrap_or((terse_core::SCREEN_WIDTH, terse_core::SCREEN_HEIGHT));
                 let mut system = System::new_with_screen(&image, false, Vec::new(), screen);
@@ -377,6 +446,10 @@ impl Host {
     pub fn frame(&mut self, unix_time: u32, tz_offset_secs: i32) -> bool {
         if self.system.stopped().is_some() {
             return false;
+        }
+        // Images got from the relay for machines waiting to start.
+        for (serial, got) in self.content.take_images() {
+            self.images.push((serial, got.map_err(StartFailure::not_found).and_then(|b| load_image(&b))));
         }
         for (serial, image) in self.images.drain(..) {
             if let Ok(ref img) = image {

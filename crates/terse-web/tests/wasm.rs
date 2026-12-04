@@ -103,9 +103,10 @@ fn site() -> tempfile::TempDir {
 }
 
 /// The site has the page, its script, the module and the content, which
-/// holds the shell, the programs and the manual; the page names neither
-/// the module nor the content (its script loads them), and what it loads
-/// is under 2 MB compressed.
+/// holds the shell, the readers and the manual (the other programs are the
+/// program feed's, got from the relay: NETWORK.md 4.4); the page names
+/// neither the module nor the content (its script loads them), and what it
+/// loads is under 2 MB compressed.
 #[test]
 fn site_has_the_try_page() {
     let tmp = site();
@@ -129,7 +130,7 @@ fn site_has_the_try_page() {
     let bundle = miniz_oxide::inflate::decompress_to_vec_zlib(&content).unwrap();
     let entries = terse_web::bundle::decode(&bundle).unwrap();
     assert_eq!(entries.iter().filter(|e| e.0 == terse_web::bundle::SHELL).count(), 1);
-    assert_eq!(entries.iter().filter(|e| e.0 == terse_web::bundle::PROGRAM).count(), 13);
+    assert_eq!(entries.iter().filter(|e| e.0 == terse_web::bundle::PROGRAM).count(), 2, "the readers");
     assert_eq!(entries.iter().filter(|e| e.0 == terse_web::bundle::MANUAL_INDEX).count(), 1);
     let wasm_gz = miniz_oxide::deflate::compress_to_vec(&wasm, 9).len();
     eprintln!("try page: terse-web.wasm {} bytes ({wasm_gz} compressed), try-content.bin {} bytes ({} uncompressed)", wasm.len(), content.len(), bundle.len());
@@ -312,6 +313,16 @@ fn runs_in_a_headless_browser() {
         return;
     }
     let tmp = site();
+    // The page follows a scratch program feed on a local relay (as the
+    // project's on relay.tersenet.org): the programs it does not carry
+    // (sparks, holo, ...) come from there.
+    let feed = terse_testkit::ProgramFeed::start();
+    let html = tmp.path().join("try.html");
+    let page = std::fs::read_to_string(&html).unwrap();
+    let demo = "<div class=\"terse-demo\">";
+    assert!(page.contains(demo));
+    let page = page.replace(demo, &format!("<div class=\"terse-demo\" data-relay=\"{}\" data-program-feed=\"{}\">", feed.url, feed.key));
+    std::fs::write(&html, page).unwrap();
     let port = serve(tmp.path().to_path_buf());
     let shots = root().join("target/try-browser");
     std::fs::create_dir_all(&shots).unwrap();

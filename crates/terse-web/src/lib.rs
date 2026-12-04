@@ -12,9 +12,11 @@
 //!
 //! What runs is what a window runs: the built-in shell and its programs
 //! (or one program alone), each machine with its 125,000 units a frame
-//! (SPEC §frames), deterministic given its input. What the page leaves
-//! out: the network (no relay, no feed key; the content device answers
-//! from the blobs the page brought), sound, game controllers, snapshots,
+//! (SPEC §frames), deterministic given its input. The bundle carries the
+//! shell, the readers and the manual; the other programs are the program
+//! feed's (NETWORK.md 4.4), which the content device follows on the
+//! page's relay (a WebSocket the script opens) and keeps in the browser's
+//! storage. What the page leaves out: sound, game controllers, snapshots,
 //! the phosphor look of terse-host (the canvas draws plain lines with a
 //! glow), and the host's own page typesetting: pages are laid out with
 //! the reference layout (SPEC §page.reference) and drawn in the browser's
@@ -31,10 +33,12 @@ pub mod net;
 use std::cell::RefCell;
 use std::collections::HashMap;
 
-pub use host::{Host, Start};
+pub use host::{Bundled, Host, Loader, Start};
 
 struct State {
     host: Option<Host>,
+    /// A program alone the bundle does not carry, being got (NETWORK 4.4).
+    loader: Option<Loader>,
     last: HashMap<u32, Vec<u8>>,
     ops: draw::Ops,
     error: String,
@@ -57,6 +61,7 @@ impl Default for State {
     fn default() -> Self {
         State {
             host: None,
+            loader: None,
             last: HashMap::new(),
             ops: draw::Ops::default(),
             error: String::new(),
@@ -72,6 +77,22 @@ impl Default for State {
             feed_key_buf: [0; 32],
             own_buf: Vec::new(),
             tz_offset_secs: 0,
+        }
+    }
+}
+
+impl State {
+    /// [`State::content`], to read.
+    fn content_ref(&self) -> Option<&content::Content> {
+        self.host.as_ref().map(|h| &h.content).or(self.loader.as_ref().map(|l| &l.bundled.content))
+    }
+
+    /// The content device's state: the host's, or the loader's before it.
+    fn content(&mut self) -> Option<&mut content::Content> {
+        match (&mut self.host, &mut self.loader) {
+            (Some(h), _) => Some(&mut h.content),
+            (None, Some(l)) => Some(&mut l.bundled.content),
+            _ => None,
         }
     }
 }
@@ -110,7 +131,10 @@ pub unsafe extern "C" fn tw_free(ptr: *mut u8, len: usize) {
 
 /// Starts a system from the bundle at `bundle`: the built-in shell if
 /// `title` is empty, else the built-in program with that title alone.
-/// Returns 1, or 0 with the reason in [`tw_error`].
+/// Returns 1, or 0 with the reason in [`tw_error`], or 2 for a program the
+/// bundle does not carry: the page gets it from the relay first (its
+/// program feed, NETWORK 4.4) while [`tw_loading`] says so, and
+/// [`tw_frame`] starts it once it is here.
 ///
 /// # Safety
 /// The pointers and lengths name memory the module gave out.
@@ -121,7 +145,20 @@ pub unsafe extern "C" fn tw_start(bundle: *const u8, bundle_len: usize, title: *
     let start = if title.is_empty() { Start::Shell } else { Start::Alone(&title) };
     with(|s| {
         s.last.clear();
-        match Host::new(bundle, start) {
+        s.loader = None;
+        let bundled = match Bundled::new(bundle) {
+            Ok(b) => b,
+            Err(e) => {
+                s.error = e;
+                return 0;
+            }
+        };
+        if !title.is_empty() && !bundled.ready(&title) {
+            s.host = None;
+            s.loader = Some(Loader::new(bundled, &title));
+            return 2;
+        }
+        match Host::start(bundled, start) {
             Ok(h) => {
                 s.host = Some(h);
                 1
@@ -290,10 +327,64 @@ pub extern "C" fn tw_screen_h() -> u32 {
 }
 
 /// Runs the next frame at `unix_time` (seconds). Returns 1 while the
-/// system runs, 0 once it has stopped.
+/// system runs (or its program is being got, [`tw_loading`]), 0 once it
+/// has stopped, or the program could not be got (the reason in
+/// [`tw_error`]).
 #[unsafe(no_mangle)]
 pub extern "C" fn tw_frame(unix_time: f64) -> u32 {
-    with(|s| match s.host.as_mut() {
+    with(|s| {
+        if let Some(l) = s.loader.as_mut() {
+            s.has_audio = false;
+            match l.poll(unix_time as u32) {
+                None => return 1,
+                Some(Err(e)) => {
+                    s.error = e;
+                    s.loader = None;
+                    return 0;
+                }
+                Some(Ok(())) => {
+                    let l = s.loader.take().unwrap();
+                    let title = l.title.clone();
+                    match Host::start(l.bundled, Start::Alone(&title)) {
+                        Ok(h) => s.host = Some(h),
+                        Err(e) => {
+                            s.error = e;
+                            return 0;
+                        }
+                    }
+                }
+            }
+        }
+        frame(s, unix_time)
+    })
+}
+
+/// 1 while the program started alone is being got from the relay (no
+/// frame of it has run yet, [`tw_start`]), else 0.
+#[unsafe(no_mangle)]
+pub extern "C" fn tw_loading() -> u32 {
+    with(|s| s.loader.is_some() as u32)
+}
+
+/// Makes the page's program feed (NETWORK 4.4, "The program feed") the
+/// feed key at `key` (32 bytes) instead of the project's; called before
+/// the relay is connected (try.js, from the page's `data-program-feed`).
+///
+/// # Safety
+/// The pointer names 32 bytes the module gave out.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn tw_set_program_feed(key: *const u8, len: usize) {
+    let b = unsafe { bytes(key, len) };
+    let Ok(key) = <[u8; 32]>::try_from(b) else { return };
+    with(|s| {
+        if let Some(c) = s.content() {
+            c.program_feed = Some(key);
+        }
+    });
+}
+
+fn frame(s: &mut State, unix_time: f64) -> u32 {
+    match s.host.as_mut() {
         Some(h) => {
             let ok = h.frame(unix_time as u32, s.tz_offset_secs);
             s.has_audio = h.take_audio(&mut s.audio);
@@ -303,7 +394,7 @@ pub extern "C" fn tw_frame(unix_time: f64) -> u32 {
             s.has_audio = false;
             0
         }
-    })
+    }
 }
 
 /// Interleaved stereo 48 kHz PCM samples (`i16`) from the last frame.
@@ -368,8 +459,8 @@ pub extern "C" fn tw_copied() -> *const u8 {
 #[unsafe(no_mangle)]
 pub extern "C" fn tw_set_consent_interactive(on: u32) {
     with(|s| {
-        if let Some(h) = &mut s.host {
-            h.content.consent_interactive = on != 0;
+        if let Some(c) = s.content() {
+            c.consent_interactive = on != 0;
         }
     });
 }
@@ -381,8 +472,8 @@ pub extern "C" fn tw_ensure_identity() -> *const u8 {
     with(|s| {
         let mut seed = [0u8; 32];
         host::fill_random(&mut seed);
-        if let Some(h) = &mut s.host {
-            s.feed_key_buf = h.content.ensure_identity(seed);
+        if let Some(key) = s.content().map(|c| c.ensure_identity(seed)) {
+            s.feed_key_buf = key;
         }
         s.feed_key_buf.as_ptr()
     })
@@ -393,7 +484,7 @@ pub extern "C" fn tw_ensure_identity() -> *const u8 {
 #[unsafe(no_mangle)]
 pub extern "C" fn tw_own_name() -> usize {
     with(|s| {
-        s.own_buf = s.host.as_ref().and_then(|h| h.content.own_name()).map(String::into_bytes).unwrap_or_default();
+        s.own_buf = s.content_ref().and_then(|c| c.own_name()).map(String::into_bytes).unwrap_or_default();
         s.own_buf.len()
     })
 }
@@ -403,7 +494,7 @@ pub extern "C" fn tw_own_name() -> usize {
 #[unsafe(no_mangle)]
 pub extern "C" fn tw_seed() -> usize {
     with(|s| {
-        s.own_buf = s.host.as_ref().and_then(|h| h.content.identity_seed()).map(|k| k.to_vec()).unwrap_or_default();
+        s.own_buf = s.content_ref().and_then(|c| c.identity_seed()).map(|k| k.to_vec()).unwrap_or_default();
         s.own_buf.len()
     })
 }
@@ -427,8 +518,8 @@ pub unsafe extern "C" fn tw_hydrate_record(
     let n = unsafe { bytes(name, name_len) }.to_vec();
     let d = unsafe { bytes(data, data_len) }.to_vec();
     with(|s| {
-        if let Some(h) = &mut s.host {
-            h.content.hydrate_record(o, n, d);
+        if let Some(c) = s.content() {
+            c.hydrate_record(o, n, d);
         }
     });
 }
@@ -438,8 +529,8 @@ pub unsafe extern "C" fn tw_hydrate_record(
 pub unsafe extern "C" fn tw_hydrate_blob(data: *const u8, data_len: usize) {
     let d = unsafe { bytes(data, data_len) }.to_vec();
     with(|s| {
-        if let Some(h) = &mut s.host {
-            h.content.hydrate_blob(d);
+        if let Some(c) = s.content() {
+            c.hydrate_blob(d);
         }
     });
 }
@@ -454,8 +545,8 @@ pub unsafe extern "C" fn tw_hydrate_identity(seed: *const u8, seed_len: usize) {
     let mut arr = [0u8; 32];
     arr.copy_from_slice(b);
     with(|s| {
-        if let Some(h) = &mut s.host {
-            h.content.hydrate_identity(arr);
+        if let Some(c) = s.content() {
+            c.hydrate_identity(arr);
             s.feed_key_buf = net::public_key(&arr);
         }
     });
@@ -471,8 +562,8 @@ pub unsafe extern "C" fn tw_hydrate_sub(feed: *const u8, feed_len: usize) {
     let mut arr = [0u8; 32];
     arr.copy_from_slice(b);
     with(|s| {
-        if let Some(h) = &mut s.host {
-            h.content.hydrate_sub(arr);
+        if let Some(c) = s.content() {
+            c.hydrate_sub(arr);
         }
     });
 }
@@ -482,8 +573,8 @@ pub unsafe extern "C" fn tw_hydrate_sub(feed: *const u8, feed_len: usize) {
 pub unsafe extern "C" fn tw_hydrate_entry(entry: *const u8, entry_len: usize) {
     let d = unsafe { bytes(entry, entry_len) }.to_vec();
     with(|s| {
-        if let Some(h) = &mut s.host {
-            h.content.hydrate_entry(d);
+        if let Some(c) = s.content() {
+            c.hydrate_entry(d);
         }
     });
 }
@@ -499,8 +590,8 @@ pub unsafe extern "C" fn tw_hydrate_nick(feed: *const u8, feed_len: usize, name:
     arr.copy_from_slice(f);
     let n = String::from_utf8_lossy(unsafe { bytes(name, name_len) }).into_owned();
     with(|s| {
-        if let Some(h) = &mut s.host {
-            h.content.hydrate_nick(arr, n);
+        if let Some(c) = s.content() {
+            c.hydrate_nick(arr, n);
         }
     });
 }
@@ -509,7 +600,7 @@ pub unsafe extern "C" fn tw_hydrate_nick(feed: *const u8, feed_len: usize, name:
 #[unsafe(no_mangle)]
 pub extern "C" fn tw_persist_take() -> usize {
     with(|s| {
-        s.persist_buf = s.host.as_mut().map_or_else(Vec::new, |h| h.content.take_persist());
+        s.persist_buf = s.content().map_or_else(Vec::new, |c| c.take_persist());
         s.persist_buf.len()
     })
 }
@@ -524,8 +615,8 @@ pub extern "C" fn tw_persist_ptr() -> *const u8 {
 #[unsafe(no_mangle)]
 pub extern "C" fn tw_ws_state(connected: u32) {
     with(|s| {
-        if let Some(h) = &mut s.host {
-            h.content.ws_set_connected(connected != 0);
+        if let Some(c) = s.content() {
+            c.ws_set_connected(connected != 0);
         }
     });
 }
@@ -535,8 +626,8 @@ pub extern "C" fn tw_ws_state(connected: u32) {
 pub unsafe extern "C" fn tw_ws_recv(ptr: *const u8, len: usize) {
     let data = unsafe { bytes(ptr, len) };
     with(|s| {
-        if let Some(h) = &mut s.host {
-            h.content.ws_recv(data);
+        if let Some(c) = s.content() {
+            c.ws_recv(data);
         }
     });
 }
@@ -545,7 +636,7 @@ pub unsafe extern "C" fn tw_ws_recv(ptr: *const u8, len: usize) {
 #[unsafe(no_mangle)]
 pub extern "C" fn tw_ws_poll() -> usize {
     with(|s| {
-        s.ws_out_buf = s.host.as_mut().and_then(|h| h.content.poll_ws_out()).unwrap_or_default();
+        s.ws_out_buf = s.content().and_then(|c| c.poll_ws_out()).unwrap_or_default();
         s.ws_out_buf.len()
     })
 }
@@ -564,7 +655,9 @@ pub extern "C" fn tw_consent_prompt() -> usize {
         s.consent_buf = s
             .host
             .as_ref()
-            .and_then(|h| h.content.consent_prompt())
+            .map(|h| &h.content)
+            .or(s.loader.as_ref().map(|l| &l.bundled.content))
+            .and_then(|c| c.consent_prompt())
             .map(|p| p.as_bytes().to_vec())
             .unwrap_or_default();
         s.consent_buf.len()
@@ -579,8 +672,8 @@ pub extern "C" fn tw_consent_ptr() -> *const u8 {
 #[unsafe(no_mangle)]
 pub extern "C" fn tw_consent_reply(allow: u32) {
     with(|s| {
-        if let Some(h) = &mut s.host {
-            h.content.consent_reply(allow != 0);
+        if let Some(c) = s.content() {
+            c.consent_reply(allow != 0);
         }
     });
 }

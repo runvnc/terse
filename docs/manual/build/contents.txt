@@ -4,67 +4,67 @@ The manual has three parts. The user guide gets you from installing Tersenet to 
 
 ## User guide
 
-- [Install Tersenet](terse:8739c33d2de1494edd0c77d3a7a0dd9db4edf7ec80bccdcc6b7ebd8eda4aa1b8): one command on Linux and macOS, a zip on Windows, or from the source.
-- [Run Tersenet](terse:35a1ec0a951e61dcb93c6ad9003a310c6732214ff6a18e53660050f3c5a34da2): the window, the launcher, the reader and this manual.
-- [Your feed without the command line](terse:d62b1529f9e396d3933ef273a83097d29b66d07c897fa0adc87414e455ce6fa8): the window's own screens (F10): your key, your name, publishing, following, relays and how they are connected.
-- [Create your profile](terse:333e1dbcf1e933ed7c4b9eb22ebf11d382b4878aa46456a1353c4e1b6bdb786b): your key, your name and your address, in a terminal; no account needed.
-- [Write and publish an article](terse:7c60dcedda5303f14b9abf95b7aa114bde86be0a8a10bc2c2fc6acef71b73b67): a plain text file, how it compares with Markdown, and your feed.
-- [Read articles and follow links](terse:a04590b340930abd565d5f991e03f27b46e612f1430eeaffdde346907c8b9e4e): the timeline, links and search.
-- [Subscribe to someone's feed](terse:0fa37a1718e8fd5688e170f727f075570d17522f26273760bf100d86b0a1efdc): a shared relay, by address or by name.
-- [Reply to an article](terse:935267d3e4eab915dc58a1c8e56e148733f75221fa76bb8599cc7edcde6318d6): read the replies under an article, write one from the reader or a terminal.
-- [Find and play a game](terse:b887d2d934f0b72fcb5042675445abb5d96954a65ac0beb5cf3a5fcae504e92e): the built-in game, programs from feeds and links, saving your place.
+- [Install Tersenet](terse:dd0ffcf697c610288579560f7cbf7ddc9e667d594b159e8e3fb6302c6b8d4457): one command on Linux and macOS, a zip on Windows, or from the source.
+- [Run Tersenet](terse:89ce8ea80cf4c8d558fbbea63eb7cb4de1da90cf56198031e249cd8175cedf0b): the window, the launcher, the reader and this manual.
+- [Your feed without the command line](terse:6c139b08bfaaa50e903dac6aa0c94d3b3f50c689a868d3aea46ad598c27c545c): the window's own screens (F10): your key, your name, publishing, following, relays and how they are connected.
+- [Create your profile](terse:77d1c65dd26304980fe5be301ed2454e6e01f534b61d2892a195e7d3b30312b1): your key, your name and your address, in a terminal; no account needed.
+- [Write and publish an article](terse:83da4797841d2c6de9c6cbbec36aa1450cc0f88fe58a364b0250a9f304653462): a plain text file, how it compares with Markdown, and your feed.
+- [Read articles and follow links](terse:5cec4d79e8003d18e1041f99583857ac6f8d525afb7753f050a226ce4995926a): the timeline, links and search.
+- [Subscribe to someone's feed](terse:9054351ee936bdc6fdc86771991746b065bb49d8ec32981246a6e0820df697af): a shared relay, by address or by name.
+- [Reply to an article](terse:d5be15853b7d3c8eea27882493ea175c3e9139fd566636dcc6a51cb39355d9ad): read the replies under an article, write one from the reader or a terminal.
+- [Find and play a game](terse:b013be39dd2d807b3c1509df4fed9d43614122ea65d28169c625064339dc265b): the built-in game, programs from feeds and links, saving your place.
 
 ## Implementation guide
 
-- [Make a reader](terse:91dce87bfa05c3b47c1eb4c0d11be8f6563c95f85d65da6aa88c59f4cc8457cb): what a reader does, and a small one built in three steps, in Go or in Rust.
-- [Make a reader in Go, step 1: show an article](terse:93898a02e67a497e986e776e3261a42e124d1f3da3a283d0240218b458ce1405): an article file's headings and paragraphs, with the standard library alone.
-- [Make a reader in Rust, step 1: show an article](terse:1e26d166742093e36084e6c261e994420e470ef21c20e29919d7545c83c69e08): the same program in Rust.
-- [Make a reader in Go, step 2: fetch an article](terse:2261fe06757a117511881fd3d93097fca167b128f6a1cb6fdbb35b2b6727a409): get an article from a relay by its ID and check its BLAKE3 hash.
-- [Make a reader in Rust, step 2: fetch an article](terse:61df5471cb236a65dcc3226eea3eaab87e0f4e80e79343728a03bd1a6e1a0b9d): the same in Rust.
-- [Make a reader in Go, step 3: follow a feed](terse:9eae6fa529d700f8492b6e7a33d25198cdbe36f11b083588734532ff2008ecbd): subscribe to a feed, check its entries' signatures strictly, open an article.
-- [Make a reader in Rust, step 3: follow a feed](terse:81132ae067b0fcd755dd518486aa3f8f0462524196926eb5dd3ed227cc399f7c): the same in Rust.
-- [Write a program in C](terse:d8b48b02cb650f0189c038a5c367b4484990b661b6419565dbc108cfaeba8d14): hello on the text grid, built, run in a window and tested without one; Go has no compiler for Terse32, so the program pages are in C and Rust.
-- [Write a program in Rust](terse:8e4b1c77e9b3a115a05c24b3d0adb578440749dd37b21586c4391c5174e0b8ca): the same program with the Rust runtime.
-- [Draw a line and read a key](terse:8614f159263bec0357c0fc3fb1180c71dba64d68844e7bb44d743ae3a2033855): a line on the 2D vector display that the arrow keys move, in C.
-- [Draw a line and read a key in Rust](terse:e8a7ec0bcfd7bfa56a3f9212851c845b76f692cdd1558a76d8a8bc5f13e9d545): the same with `VecList`.
-- [Make a small game](terse:02595d405516e89546cd7316f407b0a2d3bee5691a3539f6ffe79539e879d452): steer a dot to a ring, keep score; the way to sparks and Lumen Reef, in C.
-- [Make a small game in Rust](terse:7052023a79d0d0b8a2689751a3ed33d32897780fbec44dd5a81c0ed81a4e996a): the same game in Rust.
-- [Test your program in its window](terse:ee74857508c62a613c448f9f6419e4716a3e7827ec07a968a68b1cf4fcb059e7): a script drives a C or Rust program in its real window and checks what it shows.
-- [Make a host](terse:f9ea851f32bc8cc299b8eddf349c33a6b567b9bb46ee76ba6314e677e627c872): what a host is, and the four steps in Go and in Rust.
-- [Make a host in Go, step 1: run a program to its end](terse:07739a61a3bbfaa2337eb6a4b50a4b3a4570ad02866947e19170eb4b1966b234): the program file, memory and the processor, until `exit`.
-- [Make a host in Rust, step 1: run a program to its end](terse:dd125faebef78650fb1e72b890415aa95c62633c8d277e6cd9ccd14ca5678ee8): the same in Rust.
-- [Make a host in Go, step 2: frames and the budget](terse:13aee8cc28444239ea77c1636addf12c9a92a719b24e02c392bdf2559c6d8ce7): 125,000 units a frame, `wait_frame` and the carry rule.
-- [Make a host in Rust, step 2: frames and the budget](terse:57173d24134708bf2323bc25f8ded0b671af328173d7d192e8727ce19f42f990): the same in Rust.
-- [Make a host in Go, step 3: a driver shows hello](terse:8566de9111503d9c4b381228a0548f1112fbc9df4a37d310ff12643d8b91440e): the reference terminal over the device bus.
-- [Make a host in Rust, step 3: a driver shows hello](terse:d4466134baadff317d189d5102317aedac62d5f5e208234792f29c9c6b1fbf9e): the same in Rust.
-- [Make a host in Go, step 4: prove it exact](terse:fe3fc43cdfb9447eaf9c74493dee8f42a4577db9c357610806ad0b3ef008cb6c): the state hash, equal to the reference's.
-- [Make a host in Rust, step 4: prove it exact](terse:4698de1ad09a1ac22cbbef1a73a0bfebf07afd73ef0ee90ed7ce50d83c8e1eca): the same in Rust.
-- [Make a device](terse:8174976c9ec92b5631fcac47ff6b13d01c917690118b031d332a77e791124df8): a device as a separate program on the device bus.
-- [Make a device in Go](terse:3ddc7d6f926e5ed6ffb1e29f400fab7317743d52a9d1fca6a274f2fc653f9234): a terminal driver enough for `hello`, under the reference core and the example hosts.
-- [Make a device in Rust](terse:663b4c7bf9c258ec6e2c4713f17e1649c44fcce91dcf9d314694737434b06f14): the same in Rust.
-- [Swap in your own part](terse:ccf7af490ef8d469abf09b6d53c3f0db41e49f98fbab1ec85e48188eb2520bbc): your reader, core or device with the reference for everything else.
-- [Make a shell](terse:50dbe38e0120c7c9ebaf6281b1a4a920543b0b5783b57503b9bc0a35f32f344c): a program that starts another machine and shows it (device 8), in C.
-- [Make a shell in Rust](terse:377c41dcc82c6a2d361462657b399d7f4dc3355ceb2a1dd5ff70b67a7e6721e3): the same shell with the runtime's calls of device 8.
-- [Invent a device](terse:9ef1fe3e610212bbb95cf8324229e8143f472e688bd48da48a4afd702e0c0072): an experimental device, its driver in C and a program in C that uses it.
-- [Invent a device: the program in Rust](terse:4dcf0fd09b5e532a5b50cad53dc310918a3bd4c2da8f66c7cb02260153b1035e): the same program in Rust, with raw calls.
+- [Make a reader](terse:2af05dd2325465bcd29d3e00abf2ce6b210ceaf83e59ef64dc2141aca35bb385): what a reader does, and a small one built in three steps, in Go or in Rust.
+- [Make a reader in Go, step 1: show an article](terse:218932450e0135f8b06a615b58ff32f9cd01ed7bd24f92ecd97ad1318477bfeb): an article file's headings and paragraphs, with the standard library alone.
+- [Make a reader in Rust, step 1: show an article](terse:1c31cae143759706d4874c7fc8824831f583e1d0e889c2b6894c84cac290b823): the same program in Rust.
+- [Make a reader in Go, step 2: fetch an article](terse:8cc22a13e33607ef16a19072901896a12be95f95aebcbfda721f96f55b697428): get an article from a relay by its ID and check its BLAKE3 hash.
+- [Make a reader in Rust, step 2: fetch an article](terse:cda983c0a442d97bea2c7c444b1092d852b7fd5ebb7f0b6d52eaef3c66a538e6): the same in Rust.
+- [Make a reader in Go, step 3: follow a feed](terse:6c1faa3dd3ddda4c02e9019cb50ded6587f955560f7454b9567ab6929a08afc7): subscribe to a feed, check its entries' signatures strictly, open an article.
+- [Make a reader in Rust, step 3: follow a feed](terse:2201cf73f0e08f78916fdfad7ee44a3bf1195ac7119fa1f82870a5e99df35e73): the same in Rust.
+- [Write a program in C](terse:ab98ec28b31c07e86529ae1c64891dac836f88b3fc828c808f4e8323fb872d53): hello on the text grid, built, run in a window and tested without one; Go has no compiler for Terse32, so the program pages are in C and Rust.
+- [Write a program in Rust](terse:323e36c966d741a6a0cecc07eaa6e8d69cfaec13d6265a4d436fa41087a450d4): the same program with the Rust runtime.
+- [Draw a line and read a key](terse:d72a05c0b6626e9dcb7a9df3e9da740be01e79ddec240d17acc4fe7ba3197955): a line on the 2D vector display that the arrow keys move, in C.
+- [Draw a line and read a key in Rust](terse:3e9ee0622276ffcdff4aa5835cb1bbd1183e5523f69f1411f65d00a26b76f916): the same with `VecList`.
+- [Make a small game](terse:a038173138a4c91a4bd024395756a7a60287aec9c4e61958f507b340022b730f): steer a dot to a ring, keep score; the way to sparks and Lumen Reef, in C.
+- [Make a small game in Rust](terse:77349e33d82239e25d6990c991de2bf6e16464f59d1de58fb25260b2f87fc910): the same game in Rust.
+- [Test your program in its window](terse:622961a44f48f5206d1f447be2e98faff4f1aa4cc814da2310639d4ef810e034): a script drives a C or Rust program in its real window and checks what it shows.
+- [Make a host](terse:7089a4dc6e33a24d39410f5189e5c3a319a38922b0d145cf9e8dcaa694189517): what a host is, and the four steps in Go and in Rust.
+- [Make a host in Go, step 1: run a program to its end](terse:c19f2e6bc435634a13277b333a27fe7488cf8d41a3a968d58933d912103ae1d0): the program file, memory and the processor, until `exit`.
+- [Make a host in Rust, step 1: run a program to its end](terse:4e16371367817a2308fdc9d03de803373ebdff44e238af07e0f8560b2b37e689): the same in Rust.
+- [Make a host in Go, step 2: frames and the budget](terse:de0f93034e95ed17ba52bf288e57f46d1ee41aca7ed4cd67b8fc60c2f26ca551): 125,000 units a frame, `wait_frame` and the carry rule.
+- [Make a host in Rust, step 2: frames and the budget](terse:328f0f0be2ff8c41d198aaebcbdfe31b4025914fe7741144b97c95d548bd27f3): the same in Rust.
+- [Make a host in Go, step 3: a driver shows hello](terse:1faa4545192fa9b19cc8e287642b255d0deeda4e03b3904ddc0d8c00834e68c0): the reference terminal over the device bus.
+- [Make a host in Rust, step 3: a driver shows hello](terse:db164513b92f5cab3126d12d54905f71c9bc297e729c87a3a7da03dabe259c28): the same in Rust.
+- [Make a host in Go, step 4: prove it exact](terse:6f4c63e993a8c33fd26d8015d2aeedddc4209493c26ed994e40dbf7991786571): the state hash, equal to the reference's.
+- [Make a host in Rust, step 4: prove it exact](terse:f089aafac34b14fdbdeb8f224d031cba4df3cd2409e703121085dc42a9f6b1c7): the same in Rust.
+- [Make a device](terse:fd7a5c7701a03f0660f9ec00753bbf7b6f1b2a73adc72c9d52c5fee580bdc348): a device as a separate program on the device bus.
+- [Make a device in Go](terse:db7896a8cb53277ce90252fe3a445a7124fc099618b09c00b278360e37c96cfa): a terminal driver enough for `hello`, under the reference core and the example hosts.
+- [Make a device in Rust](terse:1b1eb0319c62c73eb96d355ab382e613464753f056693104c816c859ad795e67): the same in Rust.
+- [Swap in your own part](terse:dd59840c78611097cdc3855b0b94e4fe37251cb5443c0e821884693781caca14): your reader, core or device with the reference for everything else.
+- [Make a shell](terse:78315d0408c472eb9ca16ed9207e0d2342a608a7f39f4e6fca1f27a60e63b9db): a program that starts another machine and shows it (device 8), in C.
+- [Make a shell in Rust](terse:03e1a8abd523af17ae8c67284a3f173a7d89d1cae2f52eaac4ed91eb57c9aa7b): the same shell with the runtime's calls of device 8.
+- [Invent a device](terse:7f79262b544e133e48ce713c57bc245dad6a1270f859a53b713c018e10df5ade): an experimental device, its driver in C and a program in C that uses it.
+- [Invent a device: the program in Rust](terse:e424fd4918a8d3b64120ed5655b42fd59cec77f3da3df0b20e0418451741c977): the same program in Rust, with raw calls.
 
 ## Reference
 
 Tersenet as a whole:
 
-- [How Tersenet works](terse:fd245fab806e9f88c3245f107414a7cc5dcce6f7b3e301ca69c93d7af04983bc): sharing articles and programs, the network, the machine, the devices, determinism and the shell.
-- [Using the shell](terse:2cdb5bfd32284dc2287c6385bd2d145ffd2de86be9c03c61dc73f060567cc6c0): the desktop, its windows and keys, sessions, halted machines, open requests and consent prompts.
-- [Using the Reader](terse:8ec951e852a4da2c3b99f387b7893363048be6b5ea86dc3c6f8ce0c25db89f79): your name, writing and publishing, Home, Discover and Following.
-- [The tiling shell](terse:faac85a41905fc0565bd961252498e270723b246afe1cb9d54d64c6495ab0e24): `--shell tiles`: the bar, the launcher, the tiles, layouts and the gallery.
-- [Using the simple reader](terse:5c2eb1be7a8b6e42efb195cd534c5993ac656ce6331a5f9e36a0c5d6f9405f4f): the timeline, feeds, search and reading an article, with every key.
+- [How Tersenet works](terse:5ec8c09d9fab8920769529673d77efb5ac4d4cb74c862aab4d9e065be9b00437): sharing articles and programs, the network, the machine, the devices, determinism and the shell.
+- [Using the shell](terse:0ec2f99d476db07fe49ab268fc417866fbbb7af6490f4f8db0c0268588019927): the desktop, its windows and keys, sessions, halted machines, open requests and consent prompts.
+- [Using the Reader](terse:7a27be16d51ebfa2bff22e60be2fc47204bcbe0b22101ec30d8f3f7252d8330b): your name, writing and publishing, Home, Discover and Following.
+- [The tiling shell](terse:e9aed7df0c4698e55eca3d47e24b1819b7876945eded35a54ffe70e0f2ca1dfd): `--shell tiles`: the bar, the launcher, the tiles, layouts and the gallery.
+- [Using the simple reader](terse:9120794493801d680364e28485ff2486148e53f2a3956dc2a3c5352294ed9e6c): the timeline, feeds, search and reading an article, with every key.
 - [Fonts](terse:c358ff53138db8c83b9f0db2cfe5b4a2499e7347d776b10267044cd8da572dd1): the fonts the host draws with, which characters they show, and adding one.
 - [Performance reports](terse:b5adcd4cb75346bb44fc077458adf68f5be027308dbc221932991f467bc176d9): what a report of your host's record holds, publishing one, and reading many.
 
 Articles and the network:
 
 - [Writing an article](terse:ad604c76925b06905339e394abf53f8bc81da849bac271d6f2a3a750bbee5743): the article format, every construct shown as source and as shown.
-- [Writing a reader without the machine](terse:c4d3d383f19814064f13666c09d16cdc3a31ada264520220ed8eb7b18288f9f8): what a native reader must do to be a complete Tersenet client.
-- [The network](terse:7003d3233acb9863a7dade12f609ec6becbbc45e1f11d607ccba2f518ac9aa5d): blobs and relays, feeds and entries, feed addresses, several relays, mirroring relays.
+- [Writing a reader without the machine](terse:32c7494c4ab61779192810f03d4c70df6bc64fc32fc89567861f1ca1e68e8553): what a native reader must do to be a complete Tersenet client.
+- [The network](terse:9f28a784d13fa1bd2a8e6b7de7ad504578ceae9833bf1aa156c9354a87a703d6): blobs and relays, feeds and entries, feed addresses, several relays, mirroring relays.
 - [Profiles, names and search](terse:4c63e30f1345452fa52d9b76ac82aec1cac9e6255219a5a563ce48cf3cc0acb2): profiles and display names, nicknames, search and lookup.
 - [Replies](terse:b0953b872c49572ecd72052bfe6d45ad2efa89cf871abc16cc00504f54c5fdaf): an article in reply to another, how relays index and page them, how clients merge and show them.
 - [Relays: encryption and trust](terse:e84b810773df89bba9c125a5e38755e6358161a3030634fb2f013b4c9aa67e6d): encrypted unless written otherwise, plain relays, private authorities and pinned keys.
@@ -72,34 +72,34 @@ Articles and the network:
 
 Programs:
 
-- [Building a program](terse:1a4cbb97781e6ce11027ec198a1048e51ebd5cc040e7c3cade54fa2079a4a3e6): `terse build` and `terse new`, every option, what they run and why, the devices an image lists.
-- [The C library](terse:21505398b9aa446beab4716c5b5af958c9e428fdbb3dd354ec7a721ad3f5c3cd): the start code, the linker script, terse.h, and the hello program in assembly and C.
-- [Rust programs](terse:0e7e0139554d8be08ef2c49729a433e59435be281839bb07a1993350a0504fcf): the Rust runtime, what things cost, a larger program with cargo.
-- [Building by hand, and other languages](terse:490914df2ba2a80d71c667170a6394eb606d9a74e327addc237c2b27ad63d22a): the build without `terse build`, and what any compiler must do.
-- [Running and publishing a program](terse:0fab0bd3feed75cc5209281fbed56588137a117e3ee94d8c279d0c91cc1c50f9): headless runs, scripted input, the state hash, the window, costs, publishing.
-- [Testing a program](terse:fda3651c96caf9a83f0e701afc01eeebc6c504d9ba7b4ff2354301e5f789af39): `terse run`'s dumps and hashes, and `terse-host --drive`: the window driven by a script, every command and expectation.
+- [Building a program](terse:b4a13628c9aae08ba3addb11d2dd6b036b8bff57180effa327e106daa59a7574): `terse build` and `terse new`, every option, what they run and why, the devices an image lists.
+- [The C library](terse:da978e2187cc878615e49a062ed84f9bebee5a80a44cd29ef5af1eea32f141b8): the start code, the linker script, terse.h, and the hello program in assembly and C.
+- [Rust programs](terse:2c7e41f6b1bd2b246520a1e8ab3592308af69e3346df57dbfe00fac5aed783a4): the Rust runtime, what things cost, a larger program with cargo.
+- [Building by hand, and other languages](terse:7d88b69cd57fb39e3efa677525c68ad1878d2894cecc53b5a514fb7f76a18dda): the build without `terse build`, and what any compiler must do.
+- [Running and publishing a program](terse:2a925476362efa56788cb06c51ea3bc780acd9e1bc47c967ad1f524111552a3c): headless runs, scripted input, the state hash, the window, costs, publishing.
+- [Testing a program](terse:21a6204de2dc8be03e8f3e45bb6f7d59491c5168013a58c990793e6736803e3e): `terse run`'s dumps and hashes, and `terse-host --drive`: the window driven by a script, every command and expectation.
 
 The Terse32 machine:
 
-- [The Terse32 machine](terse:b8ef01d60ea8124c5c853befe5eb3b2b416ed3d196a077c41b108bd067964e93): the CPU, the memory map, frames and the budget, faults, the image format, calls.
-- [The call table](terse:78bea7eede4424129f4ef01bf607d3d3422313995e9c9f78fea63b3cb73da359): every call of every device, its number, arguments, result and class.
+- [The Terse32 machine](terse:be0ed9ecae2106c69af20b994ae9b2266b50de4f08127c07aa0665273db1762b): the CPU, the memory map, frames and the budget, faults, the image format, calls.
+- [The call table](terse:1d9dcd74a4ac27b83119d9ae4ae6b2be9132047fb7eef1d193cb874d66ac2473): every call of every device, its number, arguments, result and class.
 - [Events and input](terse:16404311dfb34118805880c7e71a51d3e899e2eac3946b719b9bd80c64fad5a5): every event, the queue, keys, text, the pointer, the wheel and controllers.
 - [Charges and limits](terse:25a50b1b1476f6033488115ef6190ca099729f5d577a38d2e53318532bba2484): every charge and every numeric limit on one page.
-- [State, replay and conformance](terse:dedd1f0134413c9cbfcab601e5fa304ce4aabc4fd4ad8f007a0a8b5180d3b579): the machine's state, its hash, snapshots and the conformance image.
+- [State, replay and conformance](terse:d22b8b06aebb2974618d8afba2ffaaf3baafa67c5f334d4c2399737f8838f511): the machine's state, its hash, snapshots and the conformance image.
 
 The devices:
 
-- [The system device (device 1)](terse:0254c03fc4c73db64f0a2c26ae035c95d0227189882df8003fb97faf538ce409): frames, events, time, random bytes, controllers, exit, opening things.
+- [The system device (device 1)](terse:af5da0fcdb1109763bd83dcf8d440ef51394e5af43936282a64934f027879f73): frames, events, time, random bytes, controllers, exit, opening things.
 - [The terminal (device 2)](terse:d9ed1fbdf8f898532f0c272f1dedf216d8dabfc444578af9c16cf5313ac26fa2): an 80 by 30 grid of character cells.
 - [The 2D vector display (device 3)](terse:03f27242475c829681e567bb843d0fd42cf67232de62d38adb29dd9df813046d): lines and filled shapes from a display list, clean or phosphor.
-- [Content: blobs, requests and statuses (device 4)](terse:e72ef5ce053ebfe4efa03668c536bba7a3b0e9f8a0205eacaa66134cb0da699f): fetching and publishing blobs by hash.
-- [Content: feeds, names, search and publishing](terse:e80126806857cda1a03980c93270ff7089c8efaff32d6c49263c861fac3b373f): the feeds the host follows, names and search.
+- [Content: blobs, requests and statuses (device 4)](terse:7b455b615c3f88fea0112f3476748446f45138f7f6fc394dc80f92a186aec293): fetching and publishing blobs by hash.
+- [Content: feeds, names, search and publishing](terse:51d0372c7ceaf680db32ad27bc1b19597230d91a798c58d3135e3a25954154af): the feeds the host follows, names and search.
 - [Content: replies](terse:778c1d312abd12092b16536a0e9b5bdd95036a0f89fcdddc7fdcc00d0a8422c6): the replies to an article, the article a reply answers, writing and publishing a reply.
 - [Content: named records](terse:aebc16d1366641463e42d3c117f85020411ce55d536901930fe6328d5f40ce92): small named records a program keeps on the host.
 - [The sound device (device 6)](terse:fceac87e067291ad20f3582fd337cc5936863f8a036b06b680a21fcf05058b0f): a 16-voice wavetable synthesizer, optional and bit-exact.
 - [The page (device 7)](terse:078acc2d4b31c3cba3d58062b379381cbf708ea99ac6c5f468aff278bf4dc535): typeset proportional text and tables in a rectangle of the screen.
 - [Figures on the page](terse:0901b3be5c371baaa1c18f11d4de725247283d94a8ed4f1b9474c8cc0cbfdbe5): drawings within the page's text.
-- [The Machines device (device 8)](terse:90978eeb966b3681b9f5a9f1a95880ac159bd77477349276344d04c1a161d5a8): the shell's device, which starts other machines.
+- [The Machines device (device 8)](terse:58d94a354a6f1f177c3d6a20ed7e89249eb1796c4ebf4401f89e1e520c2c2c14): the shell's device, which starts other machines.
 - [The system frame, snapshots and state (device 8)](terse:99c0760c5391b2607cf6da5c9a33393a52901f40655a74a07fe2fb1b867566cf): the order of a system's frame, snapshots, determinism and charges.
 - [Screens, panels and input (device 8)](terse:dea5becb7c694a174e81c10b1f1616c710d35126e9f1279a77acb4e76abe249c): where machines' screens go, flat or as panels in 3D.
 - [The 3D vector display (device 9)](terse:23703994af8381f1f48116da6dc4a077f3428576d27858456a6fc349481ca4c7): lines, points and circles in a box, seen from the host's eye.

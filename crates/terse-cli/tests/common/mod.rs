@@ -187,3 +187,17 @@ pub fn terse_command() -> Command {
     cmd.env(terse_net::local::PORT_ENV, port.to_string());
     cmd
 }
+
+/// Every program the hosts used to carry, in that order, as the shell's
+/// built-ins, then `extra` (the shell's lists as the tests have always
+/// read them; terse_testkit::every_program), with their blobs and the
+/// manual in `store`. The hosts themselves carry only the readers; the
+/// rest come from the program feed (NETWORK.md 4.4).
+pub fn every_builtin(store: &terse_net::BlobStore, extra: &[Vec<u8>]) -> Vec<[u8; 32]> {
+    terse_net::builtin::install_data(store).unwrap();
+    let (images, blobs) = terse_testkit::every_program();
+    for b in &blobs {
+        store.put_unsynced(b).unwrap();
+    }
+    images.iter().chain(extra).map(|i| store.put_unsynced(i).unwrap()).collect()
+}

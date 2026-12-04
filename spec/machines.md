@@ -72,7 +72,12 @@ borders included, in its screen and stack them with its machines'.
 
 A program's **identity** is its publisher's feed key and its name: the
 (feed key, title) of a program entry (`NETWORK.md` section 4.2). The
-host's built-in programs have the identity (32 zero bytes, image title). A
+host's **built-in programs** are the programs it carries, which `builtin`
+lists, and the current versions of the programs of its **program feed**,
+if it has one: a feed it is built to take its programs from (`NETWORK.md`
+section 4.4). A built-in program has the identity (32 zero bytes, its
+name): a carried one's name is its image title, a program feed's the name
+of its entry; a carried one comes first when both have a name. A
 machine started with `start_program` has that identity for its whole life,
 whatever version of the program it runs; one started with `start` (by blob
 ID), and an image a host runs from a file, have none; a restored machine
@@ -123,8 +128,9 @@ starts as its own built-in shell has the identity of a built-in. §content.recor
   becomes loading, with the run flag set, the rectangle (0, 0, 0, 0), image
   ID zero and that identity, and the call returns it. The host then finds
   the current version of the program that it holds (`NETWORK.md` section
-  4.2; for the zero key, the first built-in program whose image title is
-  the name), gets its image as for `start` and checks it; a later frame
+  4.2; for the zero key, the first carried program whose image title is
+  the name, else the program feed's current version of the program of that
+  name), gets its image as for `start` and checks it; a later frame
   takes the result into account: the handle becomes running or paused,
   with the record's image ID that of the version started, or failed, with
   reason 1 if the host holds no such program or cannot get its image. The
@@ -205,12 +211,16 @@ starts as its own built-in shell has the identity of a built-in. §content.recor
   experimental device (§experimental.grants) returns 1 for every entry.
   The entries are not part of device 8's state (`STATE.md` 1.10): they
   follow from the machine's image and grants.
-- **`builtin`** writes the image ID of the host's built-in program number
+- **`builtin`** writes the image ID of the host's carried program number
   `a0` to the buffer, 32 bytes wholly in RAM (else `FFFF_FFFEh`), and
   returns 1; past the last program it writes nothing and returns 0. The
-  built-in programs are images the host has in its store, in an order it
+  carried programs are images the host has in its store, in an order it
   chooses, the same for the whole run. A shell learns a program's title by
-  getting the first 32 bytes of its image with the content device.
+  getting the first 32 bytes of its image with the content device. The
+  program feed's programs, which arrive and change with the network, are
+  not listed here: the content device's programs operation delivers them,
+  each record marked as a built-in's (§content.feeds), and a shell starts
+  one by the zero key and its name.
 - **`request`** reads the open request (§system, `open`) machine `a0`
   made: if one waits and the shell has been told of it (an open requested
   event, §machines.input), it writes 82 bytes to the buffer, which must lie

@@ -163,6 +163,12 @@ static uint32_t prog_size[MAX_PROGS];
 static uint8_t prog_n, prog_known[MAX_PROGS], prog_asked[MAX_PROGS];
 static content_req prog_req[MAX_PROGS];
 static uint8_t prog_hdr[MAX_PROGS][32];
+/* The built-ins: first those the host carries (`builtin`, prog_base of
+ * them), then the program feed's (programs records with PROGRAM_BUILTIN,
+ * SPEC §content.feeds), which the host gets from the relays: prog_local
+ * says whether its image is here yet. */
+static uint8_t prog_base, prog_local[MAX_PROGS];
+static uint8_t prog_label[MAX_PROGS][24];
 
 /* Custom program icons from SPEC §image.hints (`icon-blob=<n>`) + §image.blobs. */
 #define PICON_POOL 4096
@@ -182,7 +188,7 @@ typedef struct {
 } feed_prog;
 static feed_prog fprog[MAX_FEED_PROGS];
 static uint8_t fprog_n;
-static uint8_t progs_buf[MAX_FEED_PROGS * 160];
+static uint8_t progs_buf[(MAX_PROGS + MAX_FEED_PROGS) * 160];
 static content_req progs_req;
 static uint8_t progs_handle, progs_again = 1;
 
@@ -1819,6 +1825,14 @@ static void panel_text(void)
 
 /* --- Windows: drawing ---------------------------------------------------- */
 
+/* Machine h was started by the name of a built-in of the program feed
+ * whose image the host does not hold yet. */
+static uint8_t not_here(uint8_t h)
+{
+    uint8_t p = mname[h][0] ? prog_named((const char *)mname[h]) : MAX_PROGS;
+    return p < MAX_PROGS && !prog_local[p];
+}
+
 static const char *failure_name(uint8_t f)
 {
     static const char *const n[] = { "could not start", "not found", "not a valid image",
@@ -2021,6 +2035,10 @@ static void window_text(uint8_t h)
     int16_t row = (pic.y + pic.h / 2) / 16 - 1, col = (pic.x + 15) / 8, end = (pic.x + pic.w) / 8;
     if (s == MACH_LOADING) {
         str_at(col, row, end, "Starting\xE2\x80\xA6", C_INK);
+    } else if (s == MACH_FAILED && info[h].failure == 1 && not_here(h)) {
+        str_at(col, row, end, "Not downloaded yet:", C_INK);
+        str_at(col, row + 1, end, "Tersenet gets it from a relay.", C_INK);
+        str_at(col, row + 2, end, "Connect, then open it again.", C_INK);
     } else if (s == MACH_FAILED) {
         str_at(col, row, end, "Could not start:", C_INK);
         str_at(col, row + 1, end, failure_name(info[h].failure), C_INK);
@@ -2078,6 +2096,26 @@ static uint8_t pop_is_dialog(uint8_t p) { return p == POP_ASK || p == POP_OFFER 
 static uint8_t pop_is_draggable(uint8_t p)
 {
     return p == POP_CLOCK || p == POP_CAL || p == POP_STYLE || p == POP_FILE_ACT;
+}
+
+/* A built-in's name as the lists show it: with "…" while the host is
+ * still getting it (the program feed's, NETWORK.md 4.4). */
+static const uint8_t *prog_label_of(uint8_t p, uint8_t max, uint8_t *out_len)
+{
+    uint8_t dl;
+    const uint8_t *dn = prog_display_name(prog_title[p], &dl);
+    if (dl > max)
+        dl = max;
+    if (prog_local[p]) {
+        *out_len = dl;
+        return dn;
+    }
+    if (dl > max - 1)
+        dl = max - 1;
+    memcpy(prog_label[p], dn, dl);
+    memcpy(prog_label[p] + dl, "\xE2\x80\xA6", 3);
+    *out_len = dl + 3;
+    return prog_label[p];
 }
 
 static void item(uint8_t act, uint8_t arg, const void *text, uint8_t len)
@@ -3102,7 +3140,7 @@ static void drawer_items(uint8_t d)
         for (uint8_t i = 0; i < prog_n && pop_n < MAX_ITEMS - 2; i++) {
             if (prog_known[i]) {
                 uint8_t dl;
-                const uint8_t *dn = prog_display_name(prog_title[i], &dl);
+                const uint8_t *dn = prog_label_of(i, 20, &dl);
                 item(A_PROG, i, dn, dl);
             } else {
                 item(A_NONE, i, "\xE2\x80\xA6", 3);
@@ -3425,7 +3463,8 @@ static void sw_show(uint8_t h)
     focus_window(h);
 }
 
-/* Applications: the manual, the built-in programs, the programs of the
+/* Applications: the manual, the built-in programs (the host's, then the
+ * program feed's, "…" while they are on their way), the programs of the
  * feeds followed and the states Tersenet saved; made again before each
  * drawing, as titles and pictures arrive. */
 static void apps_items(void)
@@ -3436,7 +3475,7 @@ static void apps_items(void)
     for (uint8_t i = 0; i < prog_n && g->n < 18; i++) {
         if (prog_known[i]) {
             uint8_t dl;
-            const uint8_t *dn = prog_display_name(prog_title[i], &dl);
+            const uint8_t *dn = prog_label_of(i, 14, &dl);
             g_item(g, A_PROG, i, dn, dl);
         } else {
             g_item(g, A_NONE, i, "\xE2\x80\xA6", 3);
@@ -5094,21 +5133,74 @@ static void key(uint8_t k, uint8_t mods)
 
 /* --- Feeds' programs and names ------------------------------------------- */
 
+/* One of the program feed's programs (a built-in, SPEC §content.feeds) at
+ * prog index p: its name, image ID and size from its entry `e`; its icon
+ * kept if the image is the one it had. */
+static void take_builtin(uint8_t p, const uint8_t *e, uint8_t local, const uint8_t (*old_id)[32],
+                         const uint16_t *old_off, const uint16_t *old_len, const uint8_t *old_state, uint8_t old_n)
+{
+    uint8_t n = e[108] > 16 ? 16 : e[108];
+    memcpy(prog_title[p], e + 109, n);
+    prog_title[p][n] = 0;
+    memcpy(prog_id[p], e + 44, 32);
+    prog_size[p] = (uint32_t)e[41] | (uint32_t)e[42] << 8 | (uint32_t)e[43] << 16;
+    prog_known[p] = 1;
+    prog_asked[p] = 0;
+    prog_local[p] = local;
+    picon_off[p] = picon_len[p] = 0;
+    picon_state[p] = local ? 1 : 0;
+    for (uint8_t i = prog_base; i < old_n; i++) {
+        if (!memcmp(old_id[i], prog_id[p], 32) && (old_state[i] == 2 || !local)) {
+            picon_off[p] = old_off[i];
+            picon_len[p] = old_len[i];
+            picon_state[p] = local ? old_state[i] : 0;
+        }
+    }
+}
+
 static void take_programs(void)
 {
+    static uint8_t old_id[MAX_PROGS][32], old_state[MAX_PROGS];
+    static uint16_t old_off[MAX_PROGS], old_len[MAX_PROGS];
+    uint8_t old_n = prog_n, cur[32], busy = picon_h && picon_cur < MAX_PROGS;
+    if (busy)
+        memcpy(cur, prog_id[picon_cur], 32);
+    for (uint8_t i = 0; i < old_n; i++) {
+        memcpy(old_id[i], prog_id[i], 32);
+        old_off[i] = picon_off[i];
+        old_len[i] = picon_len[i];
+        /* One being fetched now is fetched again. */
+        old_state[i] = busy && i == picon_cur ? 1 : picon_state[i];
+    }
     uint32_t at = 0, len = progs_req.length;
     fprog_n = 0;
-    while (at + 2 + 109 <= len && fprog_n < MAX_FEED_PROGS) {
+    prog_n = prog_base;
+    while (at + 2 + 109 <= len) {
         const uint8_t *r = progs_buf + at;
         const uint8_t *e = r + 2;
+        uint8_t local = r[1] & TIMELINE_LOCAL;
+        at += 1 + r[0];
+        if (r[1] & PROGRAM_BUILTIN) {
+            if (prog_n < MAX_PROGS)
+                take_builtin(prog_n++, e, local, old_id, old_off, old_len, old_state, old_n);
+            continue;
+        }
+        if (fprog_n >= MAX_FEED_PROGS)
+            continue;
         uint8_t n = e[108];
         feed_prog *f = &fprog[fprog_n++];
         memcpy(f->key, e, 32);
         f->len = n > 48 ? 48 : n;
         memcpy(f->name, e + 109, f->len);
-        f->local = r[1] & TIMELINE_LOCAL;
-        at += 1 + r[0];
+        f->local = local;
     }
+    if (busy)
+        picon_cur = prog_of(cur);
+    for (uint8_t h = 1; h <= MACH_MAX; h++)
+        prog_ix[h] = prog_of(info[h].image);
+    for (uint8_t d = 0; d < DRAWERS; d++)
+        dblk[d].n = 0xFF;
+    picon_pump();
     draw_dirty = 1; /* Applications lists them */
 }
 
@@ -5260,7 +5352,9 @@ static void handle(void)
         } else if (ev.a == picon_h && picon_req.status != STATUS_PENDING) {
             picon_h = 0;
             uint8_t i = picon_cur;
-            if (picon_phase == 1) {
+            if (i >= MAX_PROGS) {
+                /* Its program went from the list meanwhile. */
+            } else if (picon_phase == 1) {
                 uint8_t bid[32];
                 if (picon_req.status == STATUS_DONE && parse_icon_blob_id(picon_tail, picon_req.length, bid)) {
                     uint32_t room = PICON_POOL - picon_used;
@@ -5362,7 +5456,8 @@ int main(void)
     vec_style(VEC_STYLE_CLEAN);
     set_palette();
     while (prog_n < MAX_PROGS && mach_builtin(prog_n, prog_id[prog_n]))
-        prog_n++;
+        prog_local[prog_n++] = 1;
+    prog_base = prog_n;
     style_handle = record_load(&style_req, "style", 0, 2, style_buf);
     sess_handle = record_load(&sess_req, "session", 0, sizeof sess_buf, sess_buf);
     if (terse_argument(oj_req + 1)) {

@@ -2,7 +2,7 @@
 
 Besides articles, Tersenet can carry small programs. Each runs on its own Terse32 machine, a tiny virtual computer: at most 1 MiB of memory, a fixed amount of work per frame at 60 frames a second, and a few devices to talk to, such as an 80 by 30 grid of text and a display for lines. A program cannot see your files. Programs are optional: nothing in the reader depends on them.
 
-The program pages come in pairs, C and then Rust, the two languages with a runtime library for Terse32; Go, used on other pages of this guide, has no compiler for the machine's 32-bit RISC-V processor. This one is in C; [the same in Rust](terse:8e4b1c77e9b3a115a05c24b3d0adb578440749dd37b21586c4391c5174e0b8ca) comes next.
+The program pages come in pairs, C and then Rust, the two languages with a runtime library for Terse32; Go, used on other pages of this guide, has no compiler for the machine's 32-bit RISC-V processor. This one is in C; [the same in Rust](terse:323e36c966d741a6a0cecc07eaa6e8d69cfaec13d6265a4d436fa41087a450d4) comes next.
 
 ## The program
 
@@ -68,6 +68,6 @@ It prints one line per frame, the frame's number and the machine's state hash, a
 
 ## What you have now
 
-A program that you build, run in a window and test without one. It is `examples/program/c/hello.c` in the Tersenet sources; `programs/hello/hello.c` is a fuller one, the built-in hello, with typed text and Unicode. Next: [the same in Rust](terse:8e4b1c77e9b3a115a05c24b3d0adb578440749dd37b21586c4391c5174e0b8ca), or, staying with C, [Draw a line and read a key](terse:8614f159263bec0357c0fc3fb1180c71dba64d68844e7bb44d743ae3a2033855).
+A program that you build, run in a window and test without one. It is `examples/program/c/hello.c` in the Tersenet sources; `programs/hello/hello.c` is a fuller one, the built-in hello, with typed text and Unicode. Next: [the same in Rust](terse:323e36c966d741a6a0cecc07eaa6e8d69cfaec13d6265a4d436fa41087a450d4), or, staying with C, [Draw a line and read a key](terse:d72a05c0b6626e9dcb7a9df3e9da740be01e79ddec240d17acc4fe7ba3197955).
 
-Every option of `terse build` is in [Building a program](terse:1a4cbb97781e6ce11027ec198a1048e51ebd5cc040e7c3cade54fa2079a4a3e6), the library in [The C library](terse:21505398b9aa446beab4716c5b5af958c9e428fdbb3dd354ec7a721ad3f5c3cd), and running, testing and publishing a program in [Running and publishing a program](terse:0fab0bd3feed75cc5209281fbed56588137a117e3ee94d8c279d0c91cc1c50f9).
+Every option of `terse build` is in [Building a program](terse:b4a13628c9aae08ba3addb11d2dd6b036b8bff57180effa327e106daa59a7574), the library in [The C library](terse:da978e2187cc878615e49a062ed84f9bebee5a80a44cd29ef5af1eea32f141b8), and running, testing and publishing a program in [Running and publishing a program](terse:2a925476362efa56788cb06c51ea3bc780acd9e1bc47c967ad1f524111552a3c).

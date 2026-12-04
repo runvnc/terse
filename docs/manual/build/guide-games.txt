@@ -4,7 +4,7 @@ Reading is the heart of Tersenet; programs are the optional part. A program is s
 
 ## The games that come with Tersenet
 
-The launcher lists the programs built into the window. Two of them are games. Choose reef, Lumen Reef, and press Enter.
+The launcher lists the window's built-in programs: the readers it carries, and the programs of the Tersenet project's feed, which it gets from the public relay in the background the first time (they are kept, so they start without a network after that). Two of them are games. Choose reef, Lumen Reef, and press Enter.
 
 You fly a lamp skiff at the edge of the Reef, drawn in glowing wireframe lines, and hold it against what comes out of the deep: kites that weave and fire sparks, rolling wheels, diving prongs and, every fourth stage, a Warden, a cube in a ring of four nodes. Between swarms you steer between slabs and through gates of light. Aiming is flying: the arrow keys or W A S D move the sight, and the skiff goes where it points, which is also how you dodge. Space, Z or Ctrl fires, as does the mouse button (the pointer aims); a game controller works too, the left stick aiming and A firing. Fire, or Enter, starts a game. Firing heats the guns. P or Esc pauses, V switches the display style. The game ends when your shields are gone.
 
@@ -53,6 +53,6 @@ Enter restores it; D discards it. Nothing is saved without S, except what a prog
 
 ## What you have now
 
-The whole of Tersenet from the user's side: your own feed, other people's, and the programs. That is the end of the user guide. If you want to see how it works by building a piece yourself, the implementation guide starts with a reader: [Make a reader](terse:91dce87bfa05c3b47c1eb4c0d11be8f6563c95f85d65da6aa88c59f4cc8457cb).
+The whole of Tersenet from the user's side: your own feed, other people's, and the programs. That is the end of the user guide. If you want to see how it works by building a piece yourself, the implementation guide starts with a reader: [Make a reader](terse:2af05dd2325465bcd29d3e00abf2ce6b210ceaf83e59ef64dc2141aca35bb385).
 
-The launcher, sessions and every prompt are in [Using the shell](terse:2cdb5bfd32284dc2287c6385bd2d145ffd2de86be9c03c61dc73f060567cc6c0); publishing a program of your own is in [Running and publishing a program](terse:0fab0bd3feed75cc5209281fbed56588137a117e3ee94d8c279d0c91cc1c50f9).
+The launcher, sessions and every prompt are in [Using the shell](terse:0ec2f99d476db07fe49ab268fc417866fbbb7af6490f4f8db0c0268588019927); publishing a program of your own is in [Running and publishing a program](terse:2a925476362efa56788cb06c51ea3bc780acd9e1bc47c967ad1f524111552a3c).

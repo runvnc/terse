@@ -1,7 +1,8 @@
 // Tersenet in the browser (try.html): loads terse-web.wasm (terse-core
 // compiled to WebAssembly, crates/terse-web) and the content bundle
-// try-content.bin (the built-in shell and programs and the manual, written
-// by `terse manual site`), runs a frame every 1/60 s and draws what the
+// try-content.bin (the built-in shell, the readers and the manual, written
+// by `terse manual site`; the other programs come from the relay, NETWORK.md
+// 4.4), runs a frame every 1/60 s and draws what the
 // machines show on a canvas. The page starts the Reader (soft-reader) at
 // once; try.html#desktop starts the desktop shell, try.html#<title> one
 // built-in program alone. ?relay=<url> uses that relay for this visit.
@@ -382,16 +383,21 @@
     const statusEl = root.querySelector(".status");
     const status = (t) => { statusEl.textContent = t; };
     const bundle = await load(status);
+    const wasmError = () => dec.decode(bytes().slice(wasm.tw_error(), wasm.tw_error() + wasm.tw_error_len()));
     {
       const b = put(bundle), t = put(enc.encode(title || ""));
       const ok = wasm.tw_start(b[0], b[1], t[0], t[1]);
       free(b); free(t);
-      if (!ok) throw new Error(dec.decode(bytes().slice(wasm.tw_error(), wasm.tw_error() + wasm.tw_error_len())));
+      if (!ok) throw new Error(wasmError());
+    }
+    // The program feed: data-program-feed, else the project's.
+    if (root.dataset.programFeed && wasm.tw_set_program_feed) {
+      const p = put(fromHex(root.dataset.programFeed)); wasm.tw_set_program_feed(p[0], p[1]); free(p);
     }
 
     // ---- Hydrate IndexedDB (records, blobs, identity, subs, entries, nicks) -
     const db = await openDB();
-    let savedRelay = DEFAULT_RELAY;
+    let savedRelay = root.dataset.relay || DEFAULT_RELAY;
     const relayParam = new URLSearchParams(location.search).get("relay");
     if (db && wasm.tw_hydrate_record) {
       const meta = new Map(await idbGetAll(db, "meta"));
@@ -542,6 +548,16 @@
       }
     }
     connectRelay(wsUrl);
+
+    // Not in the bundle (tw_start gave 2): from the relay first (NETWORK.md 4.4).
+    while (wasm.tw_loading && wasm.tw_loading()) {
+      if (!wasm.tw_frame(Date.now() / 1000)) throw new Error(wasmError());
+      const pn = wasm.tw_persist_take();
+      if (pn) applyPersistOps(db, bytes().slice(wasm.tw_persist_ptr(), wasm.tw_persist_ptr() + pn));
+      for (let n; ws && ws.readyState === 1 && (n = wasm.tw_ws_poll()) > 0;) ws.send(bytes().slice(wasm.tw_ws_out_ptr(), wasm.tw_ws_out_ptr() + n));
+      status(`Getting ${title} from the relay…`);
+      await new Promise((r) => setTimeout(r, 50));
+    }
 
     const netPanel = root.querySelector("details.more");
     const savedEl = root.querySelector(".saved-list");

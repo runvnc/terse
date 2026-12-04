@@ -220,7 +220,7 @@ fn the_bus_draws_the_system_ink_as_the_host_does() {
     let tmp = tempdir();
     let all = tmp.path().join("all.terse");
     std::fs::write(&all, combined_image()).unwrap();
-    for s in system_scenarios(terse_net::builtin::PROGRAMS.len() as u32) {
+    for s in system_scenarios(13) {
         let img = tmp.path().join(format!("{}.terse", s.id));
         std::fs::write(&img, &s.shell).unwrap();
         let args: Vec<String> = [img.to_str().unwrap(), "--shell", "--builtin", all.to_str().unwrap(), "--frames", "8", "--size", "800x600"].map(String::from).to_vec();

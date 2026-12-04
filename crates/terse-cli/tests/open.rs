@@ -28,7 +28,7 @@ fn bob() -> Identity {
 /// hello under the title "greeter": Bob's program "Greeter", and the
 /// unpublished image a link names by its ID.
 fn greeter() -> Vec<u8> {
-    let hello = Image::parse(builtin::PROGRAMS[3]).unwrap();
+    let hello = Image::parse(&terse_testkit::image("hello")).unwrap();
     Image::build("greeter", hello.ram_pages, &hello.devices, &hello.rom)
 }
 
@@ -135,7 +135,7 @@ impl Sys {
             node.add_relay(url, RelayClient::websocket(url, DEFAULT_TIMEOUT));
         }
         node.set_records(terse_net::Records::in_data_dir(&data_dir));
-        let ids = builtin::install(node.store(), &setup.extra).unwrap();
+        let ids = common::every_builtin(node.store(), &setup.extra);
         let shell = Image::parse(builtin::TILES).unwrap();
         let identity = ProgramId { publisher: [0; 32], name: shell.title.clone() };
         // A session that publishes to a live relay hears its own entry
@@ -384,7 +384,7 @@ fn article_opens_a_reader() {
 /// hello under the title "dicer", its image listing the experimental
 /// device example.dice on slot 240 (spec/experimental.md).
 fn dicer() -> Vec<u8> {
-    let hello = Image::parse(builtin::PROGRAMS[3]).unwrap();
+    let hello = Image::parse(&terse_testkit::image("hello")).unwrap();
     let mut rom = hello.rom.clone();
     rom.extend(terse_core::image::experimental_table(&[(240, "example.dice".to_string())]));
     let mut devices = hello.devices.clone();
@@ -500,7 +500,7 @@ fn sketch_round_trip_between_hosts() {
     node.add_relay(&url, RelayClient::websocket(&url, DEFAULT_TIMEOUT));
     node.set_subscriptions(Subscriptions::in_memory([alice().feed_key()]));
     node.set_records(terse_net::Records::in_data_dir(b_data.path()));
-    let ids = builtin::install(node.store(), &[]).unwrap();
+    let ids = common::every_builtin(node.store(), &[]);
     let mut content = ContentService::start_with_consent(node, Consent::Deny);
     content.wait_caught_up(Duration::from_secs(10)).unwrap();
     let shell = Image::parse(builtin::TILES).unwrap();

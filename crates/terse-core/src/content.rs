@@ -94,6 +94,18 @@ pub const MAX_TITLE: usize = 120;
 pub const MAX_TIMELINE_RECORD: usize = 2 + ENTRY_HEAD + MAX_TITLE;
 /// Timeline record flag: the article blob is in the host's store.
 pub const FLAG_LOCAL: u8 = 0x01;
+/// Programs record flag: the program is of the host's program feed, a
+/// built-in that `start_program` starts by the all-zero key (SPEC
+/// §content.feeds, §machines.calls).
+pub const FLAG_BUILTIN: u8 = 0x02;
+/// The program feed the reference hosts are built with: the Tersenet
+/// project's feed, which publishes the programs a host offers besides those
+/// it carries (NETWORK.md 4.4, "The program feed"). A host may be built
+/// with another, or none.
+pub const PROGRAM_FEED: [u8; 32] = [
+    0xca, 0x8d, 0x7b, 0x8d, 0x76, 0x43, 0x96, 0x9c, 0x67, 0xda, 0x73, 0xcf, 0x20, 0x24, 0xbf, 0x08, 0xbd, 0xa0, 0xcf, 0xb2, 0xbe,
+    0x93, 0x21, 0x22, 0x12, 0x0a, 0x39, 0xa7, 0xe3, 0x55, 0x93, 0x25,
+];
 /// Longest display name, nickname or search query, in bytes (SPEC §content.feeds).
 pub const MAX_NAME: usize = 48;
 /// Bytes of a names record after `L` and flags: the feed key (SPEC §content.feeds).
@@ -468,7 +480,9 @@ pub fn records_fit(op: u8, offset: u32, length: u16, total: u32, data: &[u8]) ->
         } else {
             // L counts the flags byte and the entry; byte 108 of the entry is `n`.
             let Some(&n) = data.get(at + 2 + ENTRY_HEAD - 1) else { return false };
-            if n as usize > MAX_TITLE || l != 1 + ENTRY_HEAD + n as usize || flags & !FLAG_LOCAL != 0 {
+            // The built-in flag only in a programs record (SPEC §content.feeds).
+            let allowed = if op == OP_PROGRAMS { FLAG_LOCAL | FLAG_BUILTIN } else { FLAG_LOCAL };
+            if n as usize > MAX_TITLE || l != 1 + ENTRY_HEAD + n as usize || flags & !allowed != 0 {
                 return false;
             }
         }

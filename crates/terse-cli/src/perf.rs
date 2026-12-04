@@ -27,6 +27,14 @@ use terse_net::{
     to_hex,
 };
 
+/// The programs the scenarios run besides the carried reader: published
+/// as content (NETWORK.md 4.4), so a host does not carry them; `terse perf`
+/// brings its own copies, as fixtures.
+const FETCH: &[u8] = include_bytes!("../../../programs/fetch/fetch.terse");
+const HELLO: &[u8] = include_bytes!("../../../programs/hello/hello.terse");
+/// The blob `fetch` gets (it lists it, SPEC §image.blobs).
+const FETCH_MESSAGE: &[u8] = include_bytes!("../../../programs/fetch/message.txt");
+
 /// A frame at 60 frames a second (SPEC §system `wait_frame`).
 const FRAME: Duration = Duration::from_micros(16_667);
 
@@ -283,7 +291,7 @@ fn paced(mut frame: impl FnMut(u32) -> bool) -> Option<u32> {
 /// `fetch` (programs/fetch) in a real-time loop: the frame in which its
 /// get's status is on the screen (it submits the get in frame 0).
 fn fetch_frames(content: ContentService) -> Result<(Option<u32>, String), String> {
-    let image = Image::parse(builtin::PROGRAMS[2]).map_err(|e| e.to_string())?;
+    let image = Image::parse(FETCH).map_err(|e| e.to_string())?;
     let mut machine = Machine::new(&image);
     let mut headless = terse_net::service::Headless::new(Some(content), Script::default()).realtime();
     let at = paced(|_| {
@@ -328,17 +336,18 @@ fn spread(mut v: Vec<f64>, unit: &str) -> String {
     if v.len() == 1 { format!("{mid:.1} {unit}") } else { format!("{mid:.1} {unit} ({:.1}–{:.1})", v[0], v[v.len() - 1]) }
 }
 
-/// A store holding the built-in programs' data (fetch's message) and the
+/// A store holding the carried programs' data, fetch's message and the
 /// manual.
 fn held_store(tmp: &Tmp) -> Result<PathBuf, String> {
     let dir = tmp.path("store");
     let store = BlobStore::open(&dir, None).map_err(|e| e.to_string())?;
     builtin::install(&store, &[])?;
+    store.put_unsynced(FETCH_MESSAGE).map_err(|e| e.to_string())?;
     Ok(dir)
 }
 
 fn machine_rows(rows: &mut Vec<Row>, runs: usize) -> Result<(), String> {
-    let message = include_bytes!("../../../programs/fetch/message.txt");
+    let message = FETCH_MESSAGE;
     let relay = LocalRelay::start()?;
     let silent = SilentRelay::start()?;
 
@@ -464,7 +473,9 @@ fn shell_rows(rows: &mut Vec<Row>, runs: usize) -> Result<(), String> {
         let tmp = Tmp::new("shell")?;
         let dir = tmp.path("store");
         let store = BlobStore::open(&dir, None).map_err(|e| e.to_string())?;
-        let builtins = builtin::install(&store, &[])?;
+        // `fetch` among the built-ins, where the shell's launcher has it.
+        let builtins = builtin::install(&store, &[FETCH.to_vec()])?;
+        store.put_unsynced(FETCH_MESSAGE).map_err(|e| e.to_string())?;
         let content = service(&dir, &Net::None, None)?;
         let image = Image::parse(builtin::TILES).map_err(|e| e.to_string())?;
         let mut system = System::new(&image, true, builtins);
@@ -881,8 +892,8 @@ fn host_rows(rows: &mut Vec<Row>, runs: usize, host: Option<PathBuf>, programs: 
         std::fs::write(&p, bytes).map_err(|e| e.to_string())?;
         Ok(p)
     };
-    let fetch = image("fetch.terse", builtin::PROGRAMS[2])?;
-    let hello = image("hello.terse", builtin::PROGRAMS[3])?;
+    let fetch = image("fetch.terse", FETCH)?;
+    let hello = image("hello.terse", HELLO)?;
     let store = held_store(&home)?;
     let bench = |img: &Path, extra: &[&str]| {
         let mut c = isolated(&host, &home);

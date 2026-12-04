@@ -69,7 +69,7 @@ fn render(image: Option<&[u8]>, events: &str, frames: u64, consent: Consent) -> 
         let draft = Draft { data: text.as_bytes().to_vec(), title: title.to_string(), reply_to: None, time: T0 + 600 * i as u32 };
         assert!(matches!(node.publish_article(&draft), terse_net::Done::Published { .. }));
     }
-    let builtins = builtin::install(node.store(), &[]).unwrap();
+    let builtins = every_builtin(node.store());
     node.set_subscriptions(Subscriptions::in_memory([alice.feed_key()]));
     node.set_identity_path(dir.path().join("identity.key")).unwrap();
     let (bytes, shell) = match image {
@@ -228,6 +228,19 @@ fn shell_gallery_flying() {
     check("shell-gallery-flying", None, &format!("{GALLERY}200 press enter\n"), 209, Consent::Deny);
 }
 
+/// The shell's built-ins as these pictures have them: every program the
+/// hosts used to carry, in that order (terse_testkit::every_program; the
+/// hosts carry only the readers now, NETWORK.md 4.4), with their blobs and
+/// the manual.
+fn every_builtin(store: &BlobStore) -> Vec<[u8; 32]> {
+    builtin::install_data(store).unwrap();
+    let (images, blobs) = terse_testkit::every_program();
+    for b in &blobs {
+        store.put_unsynced(b).unwrap();
+    }
+    images.iter().map(|i| store.put_unsynced(i).unwrap()).collect()
+}
+
 /// A system run headless with the built-in shell and `events`, for tests
 /// that look at the system as well as the picture.
 fn system_after(events: &str, frames: u32) -> terse_core::System {
@@ -238,7 +251,7 @@ fn system_after(events: &str, frames: u32) -> terse_core::System {
 fn system_with(shell: &[u8], events: &str, frames: u32) -> terse_core::System {
     let dir = tempfile::tempdir().unwrap();
     let node = Node::new(BlobStore::open(dir.path().join("store"), None).unwrap(), None);
-    let builtins = builtin::install(node.store(), &[]).unwrap();
+    let builtins = every_builtin(node.store());
     let mut node = node;
     node.set_records(terse_net::Records::in_data_dir(dir.path()));
     let content = ContentService::start_with_consent(node, Consent::Deny);

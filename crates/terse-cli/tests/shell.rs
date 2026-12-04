@@ -61,7 +61,14 @@ struct Setup {
     programs: Vec<(String, Vec<u8>, bool)>,
     /// The data directory for named records (default: a new one).
     data: Option<std::path::PathBuf>,
+    /// The built-ins as `terse run --shell --builtin <each of OTHERS>`
+    /// has them: the carried readers first, then the others.
+    carried: bool,
 }
+
+/// The programs the hosts used to carry, but the readers: what
+/// `terse run --shell` is given with `--builtin` to list what [`Sys`] lists.
+const OTHERS: [&str; 11] = ["sparks", "fetch", "hello", "sketch", "holo", "reports", "reef", "sheet", "stillwind", "arcelite", "lowbell"];
 
 impl Sys {
     fn new(script: &str, setup: Setup) -> Self {
@@ -91,7 +98,14 @@ impl Sys {
         let data_dir = setup.data.clone().unwrap_or_else(|| data.as_ref().unwrap().path().to_path_buf());
         node.set_records(terse_net::Records::in_data_dir(&data_dir));
         let extra: Vec<Vec<u8>> = if setup.crash { vec![crash_image()] } else { Vec::new() };
-        let mut ids = builtin::install(node.store(), &extra).unwrap();
+        let mut ids = if setup.carried {
+            let others: Vec<Vec<u8>> = OTHERS.iter().map(|n| terse_testkit::image(n)).chain(extra).collect();
+            // The manual, as `terse run` has it (no program's blobs).
+            builtin::install_data(node.store()).unwrap();
+            builtin::install(node.store(), &others).unwrap()
+        } else {
+            common::every_builtin(node.store(), &extra)
+        };
         if setup.unknown {
             ids.push(UNKNOWN);
         }
@@ -279,7 +293,7 @@ fn launcher_at_start() {
 /// its title) like the others, and it runs.
 #[test]
 fn reports_is_a_built_in() {
-    let reports = Image::parse(builtin::PROGRAMS[6]).unwrap();
+    let reports = Image::parse(&terse_testkit::image("reports")).unwrap();
     assert_eq!(reports.title, b"reports");
     let script: String = (1..8).map(|f| format!("{} press down\n", f.max(2))).collect::<String>() + "8 press enter\n";
     let mut s = Sys::new(&script, Setup::default());
@@ -287,7 +301,7 @@ fn reports_is_a_built_in() {
     assert_eq!((s.state(1), s.system.child(1).unwrap().title.as_str()), (state::RUNNING, "reports"));
     let child = s.system.child(1).unwrap();
     assert_eq!(child.identity, Some(ProgramId { publisher: [0; 32], name: b"reports".to_vec() }));
-    assert_eq!(s.machine(1).image_id(), &terse_net::blob_id(builtin::PROGRAMS[6]));
+    assert_eq!(s.machine(1).image_id(), &terse_net::blob_id(&terse_testkit::image("reports")));
     assert_eq!(s.system.focus(), 1);
     assert!(s.bar().contains("1 reports"), "{}", s.bar());
     assert!(s.machine(1).stopped().is_none());
@@ -297,7 +311,7 @@ fn reports_is_a_built_in() {
 /// started by its identity like the others, and it runs.
 #[test]
 fn sheet_is_a_built_in() {
-    let sheet = Image::parse(builtin::PROGRAMS[8]).unwrap();
+    let sheet = Image::parse(&terse_testkit::image("sheet")).unwrap();
     assert_eq!(sheet.title, b"sheet");
     let script: String = (1..10).map(|f| format!("{} press down\n", f.max(2))).collect::<String>() + "10 press enter\n";
     let mut s = Sys::new(&script, Setup::default());
@@ -305,7 +319,7 @@ fn sheet_is_a_built_in() {
     assert_eq!((s.state(1), s.system.child(1).unwrap().title.as_str()), (state::RUNNING, "sheet"));
     let child = s.system.child(1).unwrap();
     assert_eq!(child.identity, Some(ProgramId { publisher: [0; 32], name: b"sheet".to_vec() }));
-    assert_eq!(s.machine(1).image_id(), &terse_net::blob_id(builtin::PROGRAMS[8]));
+    assert_eq!(s.machine(1).image_id(), &terse_net::blob_id(&terse_testkit::image("sheet")));
     assert_eq!(s.system.focus(), 1);
     assert!(s.machine(1).stopped().is_none());
 }
@@ -623,9 +637,11 @@ fn cli_dump_matches() {
     let dir = tempfile::tempdir().unwrap();
     let events = dir.path().join("four.events");
     std::fs::write(&events, FOUR).unwrap();
+    let others: Vec<String> = OTHERS.iter().map(|n| common::programs().join(format!("{n}/{n}.terse")).to_str().unwrap().to_string()).collect();
     let out = common::terse_command()
         .args(["run", "--shell", "tiles", "--frames", "45", "--dump", "--hash-all", "--events"])
         .arg(&events)
+        .args(others.iter().flat_map(|o| ["--builtin", o.as_str()]))
         .arg("--store")
         .arg(dir.path().join("store"))
         .arg("--config")
@@ -635,7 +651,7 @@ fn cli_dump_matches() {
         .output()
         .unwrap();
     assert!(out.status.success(), "{}", String::from_utf8_lossy(&out.stderr));
-    let mut s = Sys::new(FOUR, Setup::default());
+    let mut s = Sys::new(FOUR, Setup { carried: true, ..Setup::default() });
     s.run(45);
     let want = format!("{}\n{}", s.hashes().join("\n"), s.dump());
     assert_eq!(String::from_utf8_lossy(&out.stdout), want);
@@ -665,11 +681,11 @@ fn image_is_up_to_date() {
 /// "Greeter" is hello under another title (downloaded), "Racer" is sparks,
 /// whose image the store does not hold (and there is no relay).
 fn feed_programs() -> Vec<(String, Vec<u8>, bool)> {
-    let hello = Image::parse(builtin::PROGRAMS[3]).unwrap();
+    let hello = Image::parse(&terse_testkit::image("hello")).unwrap();
     let greeter = Image::build("greeter", hello.ram_pages, &hello.devices, &hello.rom);
     let mut broken = Image::build("broken", 1, &[terse_core::DeviceReq::new(2, 0)], &[0x6F, 0, 0, 0]);
     broken[32] = 5;
-    let sparks = Image::parse(builtin::PROGRAMS[1]).unwrap();
+    let sparks = Image::parse(&terse_testkit::image("sparks")).unwrap();
     let racer = Image::build("racer", sparks.ram_pages, &sparks.devices, &sparks.rom);
     vec![
         ("Greeter".into(), greeter, true),
@@ -751,7 +767,7 @@ fn programs_from_feeds() {
 /// device example.dice on slot 240 (spec/experimental.md): its table at
 /// the end of the ROM.
 fn dicer() -> Vec<u8> {
-    let hello = Image::parse(builtin::PROGRAMS[3]).unwrap();
+    let hello = Image::parse(&terse_testkit::image("hello")).unwrap();
     let mut rom = hello.rom.clone();
     rom.extend(terse_core::image::experimental_table(&[(240, "example.dice".to_string())]));
     let mut devices = hello.devices.clone();

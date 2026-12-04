@@ -124,7 +124,9 @@ fn myshell_shows_hello() {
     for lang in languages() {
         let dir = tempfile::tempdir().unwrap();
         let image = build(dir.path(), lang, "myshell", &["--device", "8:0"]);
-        let out = ok(terse(dir.path(), &["run", "--shell", &image, "--frames", "30", "--dump"]), "myshell");
+        // hello is the program feed's (NETWORK.md 4.4), none here: given as a built-in.
+        let hello = common::programs().join("hello/hello.terse");
+        let out = ok(terse(dir.path(), &["run", "--shell", &image, "--builtin", hello.to_str().unwrap(), "--frames", "30", "--dump"]), "myshell");
         let lines = shown(&out);
         assert_eq!(lines[..2], ["-- machine 1 running 0 0 640 480 hello --", " Tersenet · hello"], "{lang}: {out}");
     }

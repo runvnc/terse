@@ -1,6 +1,6 @@
 # Content: blobs, requests and statuses (device 4)
 
-The content device, slot 4, version 0, is how a program reaches data outside its machine: blobs fetched from or published to the network, the user's feeds, and small named records kept on the host. Everything goes through one call, `submit` (`400h`), and one 52-byte request block. The program never hashes, verifies or transports anything; the host does all of that and only ever hands the program bytes that match the hash it asked for. How the host finds blobs is in [the network](terse:7003d3233acb9863a7dade12f609ec6becbbc45e1f11d607ccba2f518ac9aa5d). The exact rules are in spec/content.md.
+The content device, slot 4, version 0, is how a program reaches data outside its machine: blobs fetched from or published to the network, the user's feeds, and small named records kept on the host. Everything goes through one call, `submit` (`400h`), and one 52-byte request block. The program never hashes, verifies or transports anything; the host does all of that and only ever hands the program bytes that match the hash it asked for. How the host finds blobs is in [the network](terse:9f28a784d13fa1bd2a8e6b7de7ad504578ceae9833bf1aa156c9354a87a703d6). The exact rules are in spec/content.md.
 
 An image gets the device by listing slot 4, version 0 in its header's device requirements (`terse pack ... --device 4:0`). If the image does not list it, `submit` returns `FFFF_FFFFh` and does nothing else. At reset no request is pending.
 
@@ -61,22 +61,22 @@ Fields an op does not use are ignored.
 |---|---|---|
 | `01h` | Get | below |
 | `02h` | Put | below |
-| `03h` | Subscriptions | [feeds](terse:e80126806857cda1a03980c93270ff7089c8efaff32d6c49263c861fac3b373f) |
-| `04h` | Timeline | [feeds](terse:e80126806857cda1a03980c93270ff7089c8efaff32d6c49263c861fac3b373f) |
-| `05h` | Subscribe | [feeds](terse:e80126806857cda1a03980c93270ff7089c8efaff32d6c49263c861fac3b373f) |
-| `06h` | Unsubscribe | [feeds](terse:e80126806857cda1a03980c93270ff7089c8efaff32d6c49263c861fac3b373f) |
-| `07h` | Publish | [feeds](terse:e80126806857cda1a03980c93270ff7089c8efaff32d6c49263c861fac3b373f) |
-| `08h` | Identity | [feeds](terse:e80126806857cda1a03980c93270ff7089c8efaff32d6c49263c861fac3b373f) |
-| `09h` | Names | [feeds](terse:e80126806857cda1a03980c93270ff7089c8efaff32d6c49263c861fac3b373f) |
-| `0Ah` | Find | [feeds](terse:e80126806857cda1a03980c93270ff7089c8efaff32d6c49263c861fac3b373f) |
-| `0Bh` | Set profile | [feeds](terse:e80126806857cda1a03980c93270ff7089c8efaff32d6c49263c861fac3b373f) |
-| `0Ch` | Set nickname | [feeds](terse:e80126806857cda1a03980c93270ff7089c8efaff32d6c49263c861fac3b373f) |
-| `0Dh` | Programs | [feeds](terse:e80126806857cda1a03980c93270ff7089c8efaff32d6c49263c861fac3b373f) |
+| `03h` | Subscriptions | [feeds](terse:51d0372c7ceaf680db32ad27bc1b19597230d91a798c58d3135e3a25954154af) |
+| `04h` | Timeline | [feeds](terse:51d0372c7ceaf680db32ad27bc1b19597230d91a798c58d3135e3a25954154af) |
+| `05h` | Subscribe | [feeds](terse:51d0372c7ceaf680db32ad27bc1b19597230d91a798c58d3135e3a25954154af) |
+| `06h` | Unsubscribe | [feeds](terse:51d0372c7ceaf680db32ad27bc1b19597230d91a798c58d3135e3a25954154af) |
+| `07h` | Publish | [feeds](terse:51d0372c7ceaf680db32ad27bc1b19597230d91a798c58d3135e3a25954154af) |
+| `08h` | Identity | [feeds](terse:51d0372c7ceaf680db32ad27bc1b19597230d91a798c58d3135e3a25954154af) |
+| `09h` | Names | [feeds](terse:51d0372c7ceaf680db32ad27bc1b19597230d91a798c58d3135e3a25954154af) |
+| `0Ah` | Find | [feeds](terse:51d0372c7ceaf680db32ad27bc1b19597230d91a798c58d3135e3a25954154af) |
+| `0Bh` | Set profile | [feeds](terse:51d0372c7ceaf680db32ad27bc1b19597230d91a798c58d3135e3a25954154af) |
+| `0Ch` | Set nickname | [feeds](terse:51d0372c7ceaf680db32ad27bc1b19597230d91a798c58d3135e3a25954154af) |
+| `0Dh` | Programs | [feeds](terse:51d0372c7ceaf680db32ad27bc1b19597230d91a798c58d3135e3a25954154af) |
 | `0Eh` | Save | [named records](terse:aebc16d1366641463e42d3c117f85020411ce55d536901930fe6328d5f40ce92) |
 | `0Fh` | Load | [named records](terse:aebc16d1366641463e42d3c117f85020411ce55d536901930fe6328d5f40ce92) |
 | `10h` | Delete | [named records](terse:aebc16d1366641463e42d3c117f85020411ce55d536901930fe6328d5f40ce92) |
 | `11h` | Records | [named records](terse:aebc16d1366641463e42d3c117f85020411ce55d536901930fe6328d5f40ce92) |
-| `12h` | Find more | [feeds](terse:e80126806857cda1a03980c93270ff7089c8efaff32d6c49263c861fac3b373f) |
+| `12h` | Find more | [feeds](terse:51d0372c7ceaf680db32ad27bc1b19597230d91a798c58d3135e3a25954154af) |
 | `13h` | Shared save | [shared records](terse:aebc16d1366641463e42d3c117f85020411ce55d536901930fe6328d5f40ce92) |
 | `14h` | Shared load | [shared records](terse:aebc16d1366641463e42d3c117f85020411ce55d536901930fe6328d5f40ce92) |
 | `15h` | Shared delete | [shared records](terse:aebc16d1366641463e42d3c117f85020411ce55d536901930fe6328d5f40ce92) |

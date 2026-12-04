@@ -503,7 +503,9 @@ fn run(args: Vec<String>) -> Result<ExitCode, String> {
         return in_process(&opts, &mut core, &script, startup);
     }
 
-    // SPEC §machines.calls: the built-in programs, in the store for the shell.
+    // SPEC §machines.calls: the built-in programs, in the store for the shell;
+    // the content device follows the program feed for the rest.
+    opts.content.program_feed = opts.shell;
     let builtins = if opts.shell {
         let store = BlobStore::open(store_dir.as_ref().ok_or("no store directory (use --store)")?, None).map_err(|e| e.to_string())?;
         let extra = opts.builtins.iter().map(|p| read(Path::new(p))).collect::<Result<Vec<_>, _>>()?;

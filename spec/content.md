@@ -225,7 +225,7 @@ has unsubscribed from are not included. Each record is:
 | Offset | Size | Field |
 |---|---|---|
 | 0 | 1 | `L`: number of bytes that follow in this record |
-| 1 | 1 | Flags. Bit 0: the entry's blob is in the host's store, so a get will complete without the network. Other bits are zero. |
+| 1 | 1 | Flags. Bit 0: the entry's blob is in the host's store, so a get will complete without the network. Bit 1 (programs records only): the program is the program feed's, a built-in. Other bits are zero. |
 | 2 | `L − 1` | The entry without its signature (`NETWORK.md` section 4.2, bytes 0 to 108 + `n`) |
 
 The host has already verified every entry it delivers. When new entries
@@ -233,11 +233,15 @@ arrive, the program is told by a feeds-updated event (§events) and can
 read the timeline again.
 
 **Programs** (`0Dh`) delivers the current version of each program
-(`NETWORK.md` section 4.2) of the subscribed feeds, in increasing order of
-feed key, then of name (byte order), one record per program in the
-timeline's record format; flag bit 0 is set when the image is in the host's
-store. The name is the entry's title. A program is started by its identity
-with device 8's `start_program` (§machines.calls). A host that offers only the machine's reading profile (§profiles) may complete every programs
+(`NETWORK.md` section 4.2) of the subscribed feeds and of the host's
+program feed (`NETWORK.md` section 4.4), in increasing order of feed key,
+then of name (byte order), one record per program in the timeline's record
+format; flag bit 0 is set when the image is in the host's store, and flag
+bit 1 when the program is the program feed's: a built-in, started by the
+all-zero key and its name (§machines.calls). Only a record of this
+operation has bit 1. The name is the entry's title. A program is started
+by its identity with device 8's `start_program` (§machines.calls); a shell
+shows a program of another feed as that feed's, never as the host's own. A host that offers only the machine's reading profile (§profiles) may complete every programs
 request with status `05h`.
 
 **Subscribe** (`05h`) adds the feed whose key is `id` to the host's

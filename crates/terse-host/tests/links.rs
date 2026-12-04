@@ -85,7 +85,7 @@ fn an_article_link_opens_in_the_reader() {
     }
 }
 
-/// A link to a built-in program runs it as `terse-host <image>` would.
+/// A link to a built-in program (a carried one) runs it as `terse-host <image>` would.
 #[test]
 fn a_program_link_runs_the_program() {
     terse_testkit::slow!();
@@ -96,11 +96,11 @@ fn a_program_link_runs_the_program() {
     let dir = tempfile::tempdir().unwrap();
     let script = dir.path().join("script.txt");
     std::fs::write(&script, "settle max 600\ndump state\nquit\n").unwrap();
-    let link = format!("terse:program/{}/hello", "0".repeat(64));
+    let link = format!("terse:program/{}/reader", "0".repeat(64));
     let o = host(dir.path(), &[&link, "--drive", script.to_str().unwrap(), "--renderer", "software"]);
     assert!(o.status.success(), "{}", text(&o));
     let out = String::from_utf8_lossy(&o.stdout);
-    assert!(out.contains("hello"), "the hello machine: {}", text(&o));
+    assert!(out.contains("reader"), "the reader machine: {}", text(&o));
 }
 
 /// What cannot be opened says why, and no window is opened.

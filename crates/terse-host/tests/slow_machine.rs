@@ -202,9 +202,16 @@ fn a_slow_machine_of_the_shell_is_halted_not_the_shell() {
     let _one = ONE_AT_A_TIME.lock().unwrap_or_else(|e| e.into_inner());
     let Some((w, dir)) = ready() else { return };
     let events = dir.path().join("start-hello.events");
-    std::fs::write(&events, "2 press down\n2 press down\n3 press down\n4 press down\n5 press enter\n").unwrap();
+    // hello, the program feed's (none here), given as the first built-in
+    // after the two readers the host carries: three down from Manual.
+    std::fs::write(&events, "2 press down\n3 press down\n4 press down\n5 press enter\n").unwrap();
     let events_s = events.display().to_string();
-    let out = w.host(dir.path(), &["--selftest", "--shell", "tiles", "--frames", "450", "--events", &events_s], &[("TERSE_HOST_SLOW", "machine1:40:120")]);
+    let hello = program("hello");
+    let out = w.host(
+        dir.path(),
+        &["--selftest", "--shell", "tiles", "--builtin", &hello, "--frames", "450", "--events", &events_s],
+        &[("TERSE_HOST_SLOW", "machine1:40:120")],
+    );
     let err = text(&out.stderr);
     let lines = record_lines(dir.path());
     assert!(out.status.success(), "the shell is not stopped: {err}");

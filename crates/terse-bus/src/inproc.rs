@@ -132,12 +132,16 @@ pub struct ContentOptions {
     pub reading: bool,
     pub no_feed_relays: bool,
     pub no_program_download: bool,
+    /// Follow the host's program feed (NETWORK 4.4): for a shell, whose
+    /// built-ins its programs are (SPEC §machines.calls).
+    pub program_feed: bool,
 }
 
 impl ContentOptions {
     /// Takes `--store`, `--config`, `--data`, `--relay`, `--consent`,
-    /// `--profile reading`, `--no-feed-relays`, `--no-program-download`
-    /// from `args` (returning true) or not (false: not one of them).
+    /// `--profile reading`, `--no-feed-relays`, `--no-program-download`,
+    /// `--program-feed` from `args` (returning true) or not (false: not one
+    /// of them).
     pub fn take(&mut self, arg: &str, value: &mut dyn FnMut() -> Result<String, String>) -> Result<bool, String> {
         match arg {
             "--store" => self.store = Some(value()?.into()),
@@ -154,6 +158,7 @@ impl ContentOptions {
             },
             "--no-feed-relays" => self.no_feed_relays = true,
             "--no-program-download" => self.no_program_download = true,
+            "--program-feed" => self.program_feed = true,
             _ => return Ok(false),
         }
         Ok(true)
@@ -185,6 +190,9 @@ impl ContentOptions {
         if self.no_program_download {
             v.push("--no-program-download".into());
         }
+        if self.program_feed {
+            v.push("--program-feed".into());
+        }
         v
     }
 
@@ -210,6 +218,9 @@ impl ContentOptions {
         node.set_records(Records::in_data_dir(&data));
         node.set_snapshots(terse_net::Snapshots::in_data_dir(&data));
         node.set_program_download(!self.no_program_download);
+        if self.program_feed {
+            builtin::follow_program_feed(&mut node);
+        }
         let consent = self.consent.unwrap_or(terse_net::Consent::Deny);
         let mut content = ContentService::start_with_consent(node, consent);
         content.set_reading_profile(self.reading);

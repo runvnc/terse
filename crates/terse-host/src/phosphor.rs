@@ -1143,7 +1143,7 @@ mod tests {
     #[test]
     fn bundled_scenes_keep_the_whole_look() {
         use terse_core::{Event, FrameInput, Image, Machine};
-        for (name, image, key) in [("sparks", terse_net::builtin::PROGRAMS[1], None), ("holo", terse_net::builtin::PROGRAMS[5], Some(0x2Cu8))] {
+        for (name, image, key) in [("sparks", &terse_testkit::image("sparks"), None), ("holo", &terse_testkit::image("holo"), Some(0x2Cu8))] {
             let mut m = Machine::new(&Image::parse(image).unwrap());
             let (mut most, mut shapes, mut opcodes) = (0u64, Vec::new(), Vec::new());
             for f in 0..1200u32 {
