@@ -34,9 +34,20 @@ when QUIC is unavailable), which needs quic-go and Go 1.25:
     CGO_ENABLED=0 go build -tags quic -modfile=go.quic.mod -o tersereader .
 
 `go.quic.mod` is the module file of that build only, so the default build
-keeps no third-party dependency. `TERSEREADER_VERBOSE=1` logs which
-transport each relay was reached over. Its interoperability test:
+keeps no third-party dependency. Its interoperability test:
 `GOFLAGS=-modfile=go.quic.mod go test -tags quic -run TestInteropQUIC .`
+
+To see whether a connection uses QUIC: `tersereader relay list` writes
+under each relay what carried its last connection (`last connected
+2026-12-04 10:15 UTC over QUIC`, or `over WebSocket over TLS (TCP) (QUIC:
+<why>)`; a build without QUIC says `WebSocket over TLS (TCP) — this build
+has no QUIC`), kept in the file `transports` of `--dir`. In the
+interactive reader the timeline's title says what carries the connections
+(`relays 1/1 connected over QUIC`), and `r` lists each connection: its
+state, transport and last error. `TERSEREADER_VERBOSE=1` logs
+`connected to <relay> (<transport>)` for each connection on stderr. A
+reader using a running node (`tersereader node`) does not know its
+transports: the local protocol (LOCAL.md) does not carry them.
 
 ## Use
 
@@ -57,8 +68,8 @@ every entry kept in arrival order, the subscriptions, relays and nicknames.
 Interactive keys: Up/Down (or j/k) move, Enter opens, Tab and Shift-Tab
 select a link, a number then Enter follows link n, Esc or Backspace goes
 back, `s` subscribes (to the selected feed link in an article), `u`
-unsubscribes, `F` shows an entry's feed, `f` lists the feeds, `?` helps,
-`q` quits. Left/Right scroll wide tables and preformatted text sideways.
+unsubscribes, `F` shows an entry's feed, `f` lists the feeds, `r` shows
+the relay connections, `?` helps, `q` quits. Left/Right scroll wide tables and preformatted text sideways.
 
 ### Output
 

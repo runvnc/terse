@@ -82,9 +82,13 @@ func TestInteropQUIC(t *testing.T) {
 	}
 	for _, c := range []struct{ dir, relay, want string }{
 		{"q", quicRelay, "(QUIC)"},
-		{"w", tcpOnly, "(WebSocket over TLS (TCP))"},
+		// The relay serves no QUIC (--no-quic): it does not answer on UDP.
+		{"w", tcpOnly, "(WebSocket over TLS (TCP) (QUIC: "},
 	} {
 		run(c.dir, "relay", "add", c.relay)
+		if list := run(c.dir, "relay", "list"); list != c.relay+"\n  not connected yet\n" {
+			t.Errorf("relay list before: %q", list)
+		}
 		run(c.dir, "subscribe", alice)
 		started := time.Now()
 		out := run(c.dir, "sync", "--timeout", "20s")
@@ -92,6 +96,11 @@ func TestInteropQUIC(t *testing.T) {
 			t.Fatalf("sync from %s: want %s in:\n%s", c.relay, c.want, out)
 		}
 		t.Logf("%s: %v", c.want, time.Since(started))
+		// relay list says what carried the last connection, and why not QUIC.
+		list := run(c.dir, "relay", "list")
+		if !strings.HasPrefix(list, c.relay+"\n  last connected ") || !strings.Contains(list, " over "+strings.Trim(c.want, "()")) {
+			t.Errorf("relay list after: %q", list)
+		}
 	}
 
 	run("u", "relay", "add", untrusted)

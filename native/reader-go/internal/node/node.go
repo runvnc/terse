@@ -6,6 +6,10 @@ import (
 	"encoding/hex"
 	"errors"
 	"fmt"
+	"os"
+	"path/filepath"
+	"sort"
+	"strconv"
 	"strings"
 	"sync"
 	"time"
@@ -50,7 +54,59 @@ func Open(dir string, opt client.Options) (*Node, error) {
 		default:
 		}
 	}
+	n.opt.OnConnect = n.keepTransport
 	return n, nil
+}
+
+// transportsFile keeps what carried each relay's last connection
+// (LastTransports): a line per relay, "<url> TAB <unix time> TAB <words>".
+const transportsFile = "transports"
+
+// transportsMu orders the writes of the transports file in this process.
+var transportsMu sync.Mutex
+
+// keepTransport writes down what carries a connection just made.
+func (n *Node) keepTransport(url, transport string) {
+	transportsMu.Lock()
+	defer transportsMu.Unlock()
+	all := n.LastTransports()
+	all[url] = nodeapi.LastTransport{Transport: transport, At: time.Now()}
+	urls := make([]string, 0, len(all))
+	for u := range all {
+		urls = append(urls, u)
+	}
+	sort.Strings(urls)
+	var b strings.Builder
+	for _, u := range urls {
+		t := all[u]
+		fmt.Fprintf(&b, "%s\t%d\t%s\n", u, t.At.Unix(), t.Transport)
+	}
+	path := filepath.Join(n.st.Dir(), transportsFile)
+	tmp := path + ".tmp"
+	if err := os.WriteFile(tmp, []byte(b.String()), 0o600); err == nil {
+		os.Rename(tmp, path)
+	}
+}
+
+// LastTransports reads the transports file (an empty map if there is none).
+func (n *Node) LastTransports() map[string]nodeapi.LastTransport {
+	out := map[string]nodeapi.LastTransport{}
+	data, err := os.ReadFile(filepath.Join(n.st.Dir(), transportsFile))
+	if err != nil {
+		return out
+	}
+	for _, line := range strings.Split(string(data), "\n") {
+		f := strings.SplitN(line, "\t", 3)
+		if len(f) != 3 || len(out) >= 256 {
+			continue
+		}
+		at, err := strconv.ParseInt(f[1], 10, 64)
+		if err != nil {
+			continue
+		}
+		out[f[0]] = nodeapi.LastTransport{Transport: f[2], At: time.Unix(at, 0)}
+	}
+	return out
 }
 
 // relayLines is the user's relay list in use as written: relays and their
@@ -359,7 +415,8 @@ func (n *Node) Relays() []nodeapi.Relay {
 	}
 	var out []nodeapi.Relay
 	for _, r := range cl.Relays() {
-		out = append(out, nodeapi.Relay{URL: r.URL, Own: r.Own, Hint: r.Hint, Connected: r.Connected})
+		out = append(out, nodeapi.Relay{URL: r.URL, Own: r.Own, Hint: r.Hint, Connected: r.Connected, Connecting: r.Connecting,
+			Transport: r.Transport, Since: r.Since, ConnectTook: r.ConnectTook, LastError: r.LastError, LastErrorAt: r.LastErrorAt})
 	}
 	return out
 }

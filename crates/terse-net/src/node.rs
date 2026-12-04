@@ -384,6 +384,11 @@ pub struct RelayLink {
     /// A feed relay used because of a hint (NETWORK 4.9).
     pub hint: bool,
     pub connected: bool,
+    /// The connection as the client knows it: transport, times, bytes,
+    /// the last error (without the URL).
+    pub stats: crate::relay::LinkStats,
+    /// When the next attempt to connect is due, if one is waiting.
+    pub retry_at: Option<Instant>,
 }
 
 impl Node {
@@ -497,11 +502,22 @@ impl Node {
     /// Every relay connection: the own relays first, in the order they
     /// were added, then the feed relays.
     pub fn relay_links(&self) -> Vec<RelayLink> {
-        let link = |l: &Link| RelayLink {
-            url: l.url.clone(),
-            own: l.feeds.is_none(),
-            hint: l.feeds.is_some() && self.hint_relays.contains_key(&l.url),
-            connected: l.client.connected(),
+        let link = |l: &Link| {
+            let mut stats = l.client.stats();
+            let prefix = format!("{}: ", l.url);
+            if let Some((e, _)) = &mut stats.last_error
+                && let Some(rest) = e.strip_prefix(&prefix)
+            {
+                *e = rest.to_string();
+            }
+            RelayLink {
+                url: l.url.clone(),
+                own: l.feeds.is_none(),
+                hint: l.feeds.is_some() && self.hint_relays.contains_key(&l.url),
+                connected: l.client.connected(),
+                retry_at: l.retry_at.filter(|_| !stats.connected && !stats.connecting),
+                stats,
+            }
         };
         let own = self.links.values().filter(|l| l.feeds.is_none()).map(link);
         own.chain(self.links.values().filter(|l| l.feeds.is_some()).map(link)).collect()

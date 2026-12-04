@@ -39,7 +39,9 @@ usage:
   tersereader show <key> <seq>           the article of a feed's entry
   tersereader --dump <blob-id|file>      an article as text (from the store, the relays or a file)
   tersereader relay add|remove <wss://host | ws://host:port | host> | relay list
-                                         (add takes options: authority=, only-authority=, pin=)
+                                         (add takes options: authority=, only-authority=, pin=;
+                                         list says what carried each relay's last connection:
+                                         QUIC, or the WebSocket over TLS (TCP) and why not QUIC)
   tersereader nickname <key> [<name>]    name a feed for yourself (no name: clear it)
   tersereader node                       run only the network node, serving the local
                                          socket (LOCAL.md) until interrupted
@@ -71,7 +73,12 @@ options:
 
 Interactive keys: arrows or j/k move, Enter opens, Tab/Shift-Tab select a link,
 a number then Enter follows link n, Esc or Backspace goes back, s subscribes,
-u unsubscribes, F shows an entry's feed, f lists feeds, q quits, ? helps.
+u unsubscribes, F shows an entry's feed, f lists feeds, r shows the relay
+connections (what carries each: QUIC or the WebSocket, and why not QUIC),
+q quits, ? helps. The timeline's title says what carries the connections.
+
+TERSEREADER_VERBOSE=1 writes the node's messages on stderr, among them
+"connected to <relay> (<transport>)" for each connection made.
 `
 
 type config struct {
@@ -401,8 +408,23 @@ func cmdSync(cfg *config, n nodeapi.Node) error {
 
 func cmdRelay(n nodeapi.Node, args []string) error {
 	if len(args) == 0 || args[0] == "list" {
-		for _, u := range n.ConfiguredRelays() {
-			fmt.Println(u)
+		// Each relay line, then what carried its last connection (kept
+		// across runs; a running node reached over its socket does not say).
+		last := n.LastTransports()
+		for _, line := range n.ConfiguredRelays() {
+			fmt.Println(line)
+			if last == nil {
+				continue
+			}
+			r, _, _ := terse.SplitRelayLine(line)
+			switch t, ok := last[terse.TypedRelay(r)]; {
+			case ok:
+				fmt.Printf("  last connected %s over %s\n", t.At.UTC().Format("2006-01-02 15:04 UTC"), t.Transport)
+			case strings.HasPrefix(r, "wss://") && !buildHasQUIC():
+				fmt.Println("  not connected yet (it will be WebSocket over TLS (TCP) — this build has no QUIC)")
+			default:
+				fmt.Println("  not connected yet")
+			}
 		}
 		return nil
 	}

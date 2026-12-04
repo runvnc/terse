@@ -14,6 +14,24 @@ import (
 
 func certs() string { return filepath.Join(testenv.Root(), "crates", "terse-testkit", "tls") }
 
+// TestFallbackTransport: the WebSocket used for a wss:// relay instead
+// of QUIC says why, and a build without QUIC says that.
+func TestFallbackTransport(t *testing.T) {
+	c := &Conn{c: &tls.Conn{}}
+	for why, want := range map[string]string{
+		NoQUIC:                    "WebSocket over TLS (TCP) — this build has no QUIC",
+		"no answer within 300 ms": "WebSocket over TLS (TCP) (QUIC: no answer within 300 ms)",
+	} {
+		l := Link(fallback{c, why})
+		if l.Transport() != want || WhyNotQUIC(l) != why {
+			t.Errorf("%q: %q, %q", why, l.Transport(), WhyNotQUIC(l))
+		}
+	}
+	if WhyNotQUIC(c) != "" {
+		t.Errorf("a plain link: %q", WhyNotQUIC(c))
+	}
+}
+
 // echo is a WebSocket server answering each message with itself.
 func echo(w http.ResponseWriter, r *http.Request) {
 	c, err := Accept(w, r)

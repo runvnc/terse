@@ -8,7 +8,7 @@ use std::io::IsTerminal;
 const FORMS: &str = "\
 terse-host [<image|id|link> | --shell <image|id|desktop|tiles>] [--builtin <image|id>]... [--demo] [--relay ws://...|none]...
            [--no-feed-relays] [--no-prefetch] [--no-program-download] [--consent ask|allow|deny] [--store <dir>]
-           [--config <dir>] [--data <dir>] [--no-trails] [--force-phosphor] [--size <W>x<H>]
+           [--config <dir>] [--data <dir>] [--no-trails] [--force-phosphor] [--size <W>x<H>] [--log-connections]
            [--parallax off|pointer|always] [--eye <dx>,<dy>] [--panels perspective|flat|auto] [--volume <0-100>] [--mute]
 terse-host [<image|id> | --shell [<image|id>]] --screenshot <out.png> --frames <N> [--size <W>x<H>] [--eye <dx>,<dy>]
            [--events <file>] [--demo] [--consent ask|allow|deny] [--relay ws://...] [--store <dir>]
@@ -136,7 +136,9 @@ const ENTRIES: &[(&str, Kind, &str)] = &[
          keeps Alt+Tab, Alt+F4, Alt+Space and Ctrl+Alt+Left/Right for the shell: each acts as the home \
          key and its home event carries the key. F10 opens and closes the host's own screens: your \
          signature (key), profile, publishing, the feeds you follow and your relays, without a \
-         terminal (README, Getting started). --shell <image> runs another image as the shell; with \
+         terminal (README, Getting started); their sixth page, Connections (F10 then 6), shows each \
+         relay connection live: its state, its transport (QUIC, or the WebSocket over TLS on TCP and \
+         why not QUIC), how long it took to connect, round trips, bytes and the last error. --shell <image> runs another image as the shell; with \
          --screenshot and --selftest, --shell alone is the built-in shell. <image> alone runs that image \
          as a single machine, as before. A terse: link instead of <image> (README, Links on the command \
          line): terse:<id> runs an image alone and gives any other blob (an article, a document) to the \
@@ -165,6 +167,13 @@ const ENTRIES: &[(&str, Kind, &str)] = &[
          carry options as a line of <config>/relays does (authority=, only-authority=, pin=), and \
          --relay-authority <file> trusts a PEM file's authorities for every relay (README \"Private \
          authorities and pins\").",
+    ),
+    (
+        "--log-connections",
+        Option,
+        "--log-connections: a line on stderr whenever a relay connection is made (with its transport: \
+         QUIC, or the WebSocket over TLS (TCP) and why not QUIC, and how long it took), lost or fails \
+         to be made. The same connections, live, are on the host's Connections page (F10, then 6).",
     ),
     (
         "--no-prefetch, --no-program-download",

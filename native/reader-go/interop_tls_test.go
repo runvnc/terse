@@ -88,6 +88,14 @@ func TestInteropTLS(t *testing.T) {
 	if !strings.Contains(out, "1 new in the timeline") {
 		t.Fatalf("sync over TLS: %s", out)
 	}
+	// This build has no QUIC, and says so with the transport.
+	const noQUIC = "WebSocket over TLS (TCP) — this build has no QUIC"
+	if !strings.Contains(out, "connected to "+secure+" ("+noQUIC+")") {
+		t.Errorf("sync over TLS: want the transport in:\n%s", out)
+	}
+	if list := run("r", nil, "relay", "list"); !strings.HasPrefix(list, secure+"\n  last connected ") || !strings.HasSuffix(list, " over "+noQUIC+"\n") {
+		t.Errorf("relay list: %q", list)
+	}
 	if list := run("r", verbose, "list"); !strings.Contains(list, "Over TLS") {
 		t.Errorf("list: %s", list)
 	}
@@ -122,7 +130,7 @@ func TestInteropTLS(t *testing.T) {
 	if out := run("names", nil, "relay", "add", "relay.example"); !strings.Contains(out, "taken as wss://relay.example") {
 		t.Errorf("relay add: %s", out)
 	}
-	if list := run("names", nil, "relay", "list"); list != "wss://relay.example\n" {
+	if list := run("names", nil, "relay", "list"); list != "wss://relay.example\n  not connected yet (it will be WebSocket over TLS (TCP) — this build has no QUIC)\n" {
 		t.Errorf("relay list: %q", list)
 	}
 }

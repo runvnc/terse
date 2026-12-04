@@ -29,6 +29,35 @@ func (c *Conn) Transport() string {
 	return "WebSocket (TCP, not encrypted)"
 }
 
+// NoQUIC is why a wss:// relay is not reached over QUIC in a build
+// without it.
+const NoQUIC = "this build has no QUIC"
+
+// fallback is the WebSocket over TLS carrying a wss:// relay instead of
+// QUIC, with why.
+type fallback struct {
+	*Conn
+	why string
+}
+
+// Transport: "WebSocket over TLS (TCP) (QUIC: <why>)", or in a build
+// without QUIC "WebSocket over TLS (TCP) — this build has no QUIC".
+func (f fallback) Transport() string {
+	if f.why == NoQUIC {
+		return f.Conn.Transport() + " — " + NoQUIC
+	}
+	return f.Conn.Transport() + " (QUIC: " + f.why + ")"
+}
+
+// WhyNotQUIC says why the wss:// relay of a link is not reached over
+// QUIC ("" if it is, or for a ws:// relay).
+func WhyNotQUIC(l Link) string {
+	if f, ok := l.(fallback); ok {
+		return f.why
+	}
+	return ""
+}
+
 // quicDial opens a QUIC connection to the relay named host at addr
 // (host:port) and its stream. fatal: the relay was reached and the
 // attempt failed for another reason than the transport (a certificate
@@ -53,23 +82,32 @@ const UnavailableFor = 10 * time.Minute
 // WebSocket attempt has failed.
 const quicAfterTCPFailed = time.Second
 
-var (
-	unavailMu sync.Mutex
-	unavail   = map[string]time.Time{}
-)
-
-func quicUnavailable(key string) bool {
-	unavailMu.Lock()
-	defer unavailMu.Unlock()
-	until, ok := unavail[key]
-	if ok && time.Now().After(until) {
-		delete(unavail, key)
-		return false
-	}
-	return ok
+// unavailable is a relay QUIC was unavailable to: until when it is
+// remembered, and why.
+type unavailable struct {
+	until time.Time
+	why   string
 }
 
-func markQUIC(key string, available bool) {
+var (
+	unavailMu sync.Mutex
+	unavail   = map[string]unavailable{}
+)
+
+// quicUnavailable says why QUIC is remembered as unavailable to a relay
+// ("" if it is not).
+func quicUnavailable(key string) string {
+	unavailMu.Lock()
+	defer unavailMu.Unlock()
+	u, ok := unavail[key]
+	if ok && time.Now().After(u.until) {
+		delete(unavail, key)
+		return ""
+	}
+	return u.why
+}
+
+func markQUIC(key string, available bool, why string) {
 	unavailMu.Lock()
 	defer unavailMu.Unlock()
 	if available {
@@ -77,16 +115,19 @@ func markQUIC(key string, available bool) {
 		return
 	}
 	if len(unavail) > 256 {
-		unavail = map[string]time.Time{}
+		unavail = map[string]unavailable{}
 	}
-	unavail[key] = time.Now().Add(UnavailableFor)
+	if why == "" {
+		why = "unavailable"
+	}
+	unavail[key] = unavailable{time.Now().Add(UnavailableFor), why}
 }
 
 // ForgetQUICUnavailable forgets every relay remembered as without QUIC
 // (the network changed; tests).
 func ForgetQUICUnavailable() {
 	unavailMu.Lock()
-	unavail = map[string]time.Time{}
+	unavail = map[string]unavailable{}
 	unavailMu.Unlock()
 }
 
@@ -103,8 +144,11 @@ func DialRelay(rawurl, addr string, timeout time.Duration, stop <-chan struct{})
 	if err != nil {
 		return nil, err
 	}
-	if u.Scheme != "wss" || quicDial == nil {
-		return dialWS(rawurl, addr, timeout, stop)
+	if u.Scheme != "wss" {
+		return dialWS(rawurl, addr, timeout, stop, "")
+	}
+	if quicDial == nil {
+		return dialWS(rawurl, addr, timeout, stop, NoQUIC)
 	}
 	port := u.Port()
 	if port == "" {
@@ -114,8 +158,8 @@ func DialRelay(rawurl, addr string, timeout time.Duration, stop <-chan struct{})
 	if addr == "" {
 		addr = key
 	}
-	if quicUnavailable(key) {
-		return dialWS(rawurl, addr, timeout, stop)
+	if why := quicUnavailable(key); why != "" {
+		return dialWS(rawurl, addr, timeout, stop, why+" (remembered)")
 	}
 	ctx, cancel := context.WithCancel(context.Background())
 	if stop != nil {
@@ -178,14 +222,21 @@ func DialRelay(rawurl, addr string, timeout time.Duration, stop <-chan struct{})
 		case r := <-ch:
 			pending--
 			switch {
-			case r.err == nil:
-				markQUIC(key, r.quic)
+			case r.err == nil && r.quic:
+				markQUIC(key, true, "")
 				return finish(r.link, nil)
+			case r.err == nil:
+				why := fmt.Sprintf("no answer within %d ms", HeadStart.Milliseconds())
+				if quicErr != nil {
+					why = quicErr.Error()
+				}
+				markQUIC(key, false, why)
+				return finish(fallback{r.link.(*Conn), why}, nil)
 			case r.quic && r.fatal:
 				return finish(nil, r.err)
 			case r.quic:
 				quicErr = r.err
-				markQUIC(key, false)
+				markQUIC(key, false, quicErr.Error())
 				if wsErr != nil {
 					return finish(nil, fmt.Errorf("%w (QUIC: %v)", wsErr, quicErr))
 				}
@@ -203,10 +254,15 @@ func DialRelay(rawurl, addr string, timeout time.Duration, stop <-chan struct{})
 	}
 }
 
-func dialWS(rawurl, addr string, timeout time.Duration, stop <-chan struct{}) (Link, error) {
+// dialWS connects over the WebSocket; why, if not "", is why a wss://
+// relay is not reached over QUIC.
+func dialWS(rawurl, addr string, timeout time.Duration, stop <-chan struct{}, why string) (Link, error) {
 	c, err := DialStop(rawurl, addr, timeout, stop)
 	if err != nil {
 		return nil, err
+	}
+	if why != "" {
+		return fallback{c, why}, nil
 	}
 	return c, nil
 }

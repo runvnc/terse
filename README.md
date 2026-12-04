@@ -140,7 +140,7 @@ prompt. Several requests are asked about one at a time.
 **Your feed without a terminal.** With the shell, **F10** opens the host's own
 screens, drawn by `terse-host` itself over everything below the bar (no program
 sees them, nor any key or pointer movement while they are open; F10, Esc or F12
-closes them). Five pages, chosen with Left and Right on the top row, 1 to 5, or a
+closes them). Six pages, chosen with Left and Right on the top row, 1 to 6, or a
 click: **Signature** makes your key with one key press (or takes a key file you
 already have), says where it is kept and that it must be backed up, and shows and
 copies your feed address (the secret key itself is never shown); **Profile**
@@ -153,7 +153,10 @@ address/entry number; the preview starts with "In reply to “Title” by Name (
 and the question is "Publish the reply “…” (size)?"); **Follow** follows a pasted address or a
 feed found by name, and lists and unfollows the feeds you follow; **Relays**
 shows the relays in use and edits the relay list (with `pin=` and authority
-options), taking effect at the next start. Up, Down and Tab move, Enter does
+options), taking effect at the next start; **Connections** shows each relay
+connection live (twice a second): connected or not and for how long, its transport
+(QUIC, or the WebSocket over TLS (TCP) and why not QUIC), how long connecting took,
+round trips, bytes in and out, and the last error. Up, Down and Tab move, Enter does
 what is chosen, Ctrl+V pastes; whatever goes to the network or cannot be undone
 asks first (Y or N). Each page does what the `terse` command does, through the
 same code (`terse_net::account`).
@@ -421,7 +424,7 @@ otherwise"). `--relay` may be given several times, and every command that takes 
 also takes `--no-feed-relays`. The arrival order of entries (the timeline, SPEC §content.feeds) is kept in
 `<store>/feeds/arrivals`.
 
-`terse-host [<image|id|link> | --shell <image|id>] [--builtin <image|id>]... [--demo] [--consent ask|allow|deny] [--no-trails] [--force-phosphor] [--size <W>x<H>] [--relay ws://...|none]... [--no-feed-relays] [--no-prefetch] [--no-program-download] [--store <dir>] [--config <dir>] [--data <dir>] [--parallax off|pointer] [--eye <dx>,<dy>] [--panels perspective|flat|auto]`
+`terse-host [<image|id|link> | --shell <image|id>] [--builtin <image|id>]... [--demo] [--consent ask|allow|deny] [--no-trails] [--force-phosphor] [--size <W>x<H>] [--relay ws://...|none]... [--no-feed-relays] [--no-prefetch] [--no-program-download] [--log-connections] [--store <dir>] [--config <dir>] [--data <dir>] [--parallax off|pointer] [--eye <dx>,<dy>] [--panels perspective|flat|auto]`
 opens a window and runs at 60 frames/s of virtual time. With no image it runs the
 shell built into the binary (the desktop, `programs/desktop/desktop.terse`; `--shell tiles`: the tiling shell, `programs/shell/shell.terse`; see [The shell](#the-shell)),
 which starts the built-in programs (reader, sparks, fetch, hello, sketch, holo, reports, reef and sheet, also built in, and
@@ -443,7 +446,9 @@ in pixels.
 The relays are found or started as Getting started says. `--no-prefetch` turns off
 fetching the `terse:` links of automatically downloaded articles (NETWORK 4.4),
 `--no-program-download` the download of the current versions of the programs of
-followed feeds; `--data` is where named records are kept
+followed feeds; `--log-connections` writes a line on stderr whenever a relay
+connection is made (with its transport and how long it took), lost or fails;
+`--data` is where named records are kept
 ([Named records](#named-records)). `--consent` answers the
 program's requests to subscribe, unsubscribe, publish, set its profile and set a
 nickname: `ask` (the default) shows the
@@ -678,7 +683,11 @@ a proxy that carries no QUIC to it (a Cloudflare Tunnel, most reverse proxies) s
 only the WebSocket: clients still reach it, after the 300 ms wait each time they
 remember, but such a relay does not conform to NETWORK.md as a public relay; it is fine
 for private use. `terse relay info <relay>` says which transport was used, and why not
-QUIC.
+QUIC; in the window, the Connections page of the host's own screens (F10, then 6) says
+it for every connection, live, and `terse-host --log-connections` writes a line on
+stderr per connection made, lost or failed (`terse-host: relay wss://…: connected over
+QUIC in 48 ms`). tersereader's `relay list` says what carried each relay's last
+connection, and its `r` screen the connections now.
 
 **Behind Cloudflare** (or another proxy), every connection comes from the proxy, so
 limits per address need the client's address from the proxy's header:

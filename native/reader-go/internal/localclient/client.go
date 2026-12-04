@@ -390,6 +390,10 @@ func (cl *Client) Relays() []nodeapi.Relay {
 	return r
 }
 
+// LastTransports: LOCAL.md does not carry what carries a node's
+// connections, so a client of a running node does not know.
+func (cl *Client) LastTransports() map[string]nodeapi.LastTransport { return nil }
+
 func (cl *Client) ConfiguredRelays() []string {
 	r, _ := cl.relays()
 	var out []string

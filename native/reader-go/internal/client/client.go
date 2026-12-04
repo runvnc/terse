@@ -31,6 +31,9 @@ type Options struct {
 	FeedRelays   bool     // follow feeds on the relays their profiles name, and on their addresses' hints
 	AllowPrivate bool     // tests only: accept loopback and private hosts in relay lines and hints
 	Logf         func(format string, args ...any)
+	// OnConnect, if set, is told of each connection made: the relay and
+	// what carries it, in words (ws.Link.Transport).
+	OnConnect func(url, transport string)
 }
 
 // DefaultOptions are the defaults of NETWORK.md.
@@ -94,6 +97,15 @@ type conn struct {
 	subs       map[[32]byte]*subState
 	stop       chan struct{}
 	stopped    bool
+
+	// What carries it (of the last connection, kept after it ends), why
+	// not QUIC, when it was made and how long that took; the last error.
+	transport   string
+	whyNotQUIC  string
+	since       time.Time
+	connectTook time.Duration
+	lastErr     string
+	lastErrAt   time.Time
 }
 
 // Client is a reading client's network side.
@@ -328,6 +340,7 @@ func (cn *conn) run() {
 		cn.connecting = !cn.stopped
 		cl.connStateLocked()
 		cl.mu.Unlock()
+		started := time.Now()
 		w, err := cn.dial()
 		if err != nil {
 			select {
@@ -338,6 +351,7 @@ func (cn *conn) run() {
 			cl.mu.Lock()
 			cn.tried = true
 			cn.connecting = false
+			cn.lastErr, cn.lastErrAt = err.Error(), time.Now()
 			cl.work++ // until the hints are worked out again (Idle)
 			cl.connStateLocked()
 			cl.mu.Unlock()
@@ -368,9 +382,14 @@ func (cn *conn) run() {
 			return
 		}
 		cn.ws, cn.connected, cn.tried = w, true, true
+		cn.transport, cn.whyNotQUIC = w.Transport(), ws.WhyNotQUIC(w)
+		cn.since, cn.connectTook = time.Now(), time.Since(started)
 		cl.connStateLocked()
 		cl.mu.Unlock()
 		cl.opt.Logf("connected to %s (%s)", cn.url, w.Transport())
+		if cl.opt.OnConnect != nil {
+			cl.opt.OnConnect(cn.url, w.Transport())
+		}
 		cn.subscribeAll()
 		cn.readLoop(w)
 		cl.mu.Lock()
@@ -503,6 +522,9 @@ func (cn *conn) readLoop(w ws.Link) {
 			case <-cn.stop:
 			default:
 				cn.cl.opt.Logf("%s: connection lost: %v", cn.url, err)
+				cn.cl.mu.Lock()
+				cn.lastErr, cn.lastErrAt = "connection lost: "+err.Error(), time.Now()
+				cn.cl.mu.Unlock()
 			}
 			w.Close()
 			return
@@ -1194,10 +1216,19 @@ func (c *Client) afterConnChange() {
 
 // RelayStatus describes one connection.
 type RelayStatus struct {
-	URL       string
-	Own, Hint bool
-	Connected bool
-	Feeds     int // feeds it serves (feed relays)
+	URL        string
+	Own, Hint  bool
+	Connected  bool
+	Connecting bool
+	Feeds      int // feeds it serves (feed relays)
+	// Transport carries the connection, or carried the last one ("" if
+	// none was made); WhyNotQUIC says why a wss:// relay is not reached
+	// over QUIC.
+	Transport, WhyNotQUIC string
+	Since                 time.Time     // when the current connection was made
+	ConnectTook           time.Duration // how long making the last one took
+	LastError             string
+	LastErrorAt           time.Time
 }
 
 // Relays lists the connections.
@@ -1206,7 +1237,13 @@ func (c *Client) Relays() []RelayStatus {
 	defer c.mu.Unlock()
 	var out []RelayStatus
 	for _, cn := range c.conns {
-		out = append(out, RelayStatus{cn.url, cn.own, cn.hint(), cn.connected, len(cn.feeds)})
+		r := RelayStatus{URL: cn.url, Own: cn.own, Hint: cn.hint(), Connected: cn.connected, Connecting: cn.connecting,
+			Feeds: len(cn.feeds), Transport: cn.transport, WhyNotQUIC: cn.whyNotQUIC, ConnectTook: cn.connectTook,
+			LastError: cn.lastErr, LastErrorAt: cn.lastErrAt}
+		if cn.connected {
+			r.Since = cn.since
+		}
+		out = append(out, r)
 	}
 	sort.SliceStable(out, func(i, j int) bool { return out[i].Own && !out[j].Own })
 	return out
