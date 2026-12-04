@@ -1,6 +1,6 @@
 # Make a shell
 
-When `terse-host` opens, the first thing you see, the launcher with its tiles, is not part of the host. It is a Terse32 program like any other, the shell, with one device the others lack: Machines, device 8, which starts other machines and says where their screens go. You can write your own, in C here or in Rust on [the next page](terse:3bb4d5689872af589970d9256c72fb9979817650ee06930f3d79fdfa27de3a7c).
+When `terse-host` opens, the first thing you see, the launcher with its tiles, is not part of the host. It is a Terse32 program like any other, the shell, with one device the others lack: Machines, device 8, which starts other machines and says where their screens go. You can write your own, in C here or in Rust on [the next page](terse:377c41dcc82c6a2d361462657b399d7f4dc3355ceb2a1dd5ff70b67a7e6721e3).
 
 ## The smallest shell
 
@@ -57,6 +57,6 @@ From here a shell is a matter of taste: a list of programs to choose from (`mach
 
 ## What you have now
 
-A system of machines under your own shell. It is `examples/program/c/myshell.c` in the Tersenet sources. Next, [the same in Rust](terse:3bb4d5689872af589970d9256c72fb9979817650ee06930f3d79fdfa27de3a7c), or a device nobody has specified yet: [Invent a device](terse:e5166081488dcfdc8c63dea6252ed82d8e24d321b3c1250b229494e3690272d0).
+A system of machines under your own shell. It is `examples/program/c/myshell.c` in the Tersenet sources. Next, [the same in Rust](terse:377c41dcc82c6a2d361462657b399d7f4dc3355ceb2a1dd5ff70b67a7e6721e3), or a device nobody has specified yet: [Invent a device](terse:9ef1fe3e610212bbb95cf8324229e8143f472e688bd48da48a4afd702e0c0072).
 
 Every call of device 8 is in [The Machines device](terse:90978eeb966b3681b9f5a9f1a95880ac159bd77477349276344d04c1a161d5a8), and panels, the 3D view and input routing in [Screens, panels and input](terse:dea5becb7c694a174e81c10b1f1616c710d35126e9f1279a77acb4e76abe249c).

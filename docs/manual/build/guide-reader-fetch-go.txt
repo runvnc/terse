@@ -192,12 +192,12 @@ exit status 1
 
 ## What it leaves out
 
-The program asks one relay and keeps nothing. A complete reader keeps every blob it fetched, so that an article opens at once the next time with no network at all, asks several relays, and matches replies to requests by their numbers. In tersereader that is `internal/client/client.go`, with the store in `internal/store/store.go`. A reader may also leave all of the network to a node, a separate program it asks over a local socket; [Writing a reader without the machine](terse:c480015e696b5c297066e7c2ac84fef6af1d4a2227965948dadb05c6fc821ae7) says how.
+The program asks one relay and keeps nothing. A complete reader keeps every blob it fetched, so that an article opens at once the next time with no network at all, asks several relays, and matches replies to requests by their numbers. In tersereader that is `internal/client/client.go`, with the store in `internal/store/store.go`. A reader may also leave all of the network to a node, a separate program it asks over a local socket; [Writing a reader without the machine](terse:c4d3d383f19814064f13666c09d16cdc3a31ada264520220ed8eb7b18288f9f8) says how.
 
 ## What you have now
 
 A reader that fetches an article by its ID and knows it is genuine.
 
-- Next: [Make a reader in Go, step 3: follow a feed](terse:b7e4857d51f226f9cfdfb5c9d239d969850fa249d835bc9d93b2cd8867ac22d7).
-- The same step in Rust: [Make a reader in Rust, step 2: fetch an article](terse:45378381eba2249d37e61f1e36fe6fd68d8a569a1b4f513a6146d828b5b161f9).
-- Every relay message, and why a relay refuses: [The network](terse:b9da129228c492b70e918bfefca7d1fc5f02e064a4023e93e2a727f8e3232f6e).
+- Next: [Make a reader in Go, step 3: follow a feed](terse:9eae6fa529d700f8492b6e7a33d25198cdbe36f11b083588734532ff2008ecbd).
+- The same step in Rust: [Make a reader in Rust, step 2: fetch an article](terse:61df5471cb236a65dcc3226eea3eaab87e0f4e80e79343728a03bd1a6e1a0b9d).
+- Every relay message, and why a relay refuses: [The network](terse:7003d3233acb9863a7dade12f609ec6becbbc45e1f11d607ccba2f518ac9aa5d).

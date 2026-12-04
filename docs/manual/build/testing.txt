@@ -21,7 +21,7 @@ terse run prog.terse --frames 60 --events keys.txt --dump
 | `--without <slot>` | runs without an optional device, as a host that lacks it |
 | `--shell` | runs the image as a shell, with the machines it starts; `--hash-all` hashes each |
 
-A headless run has no clock (the Unix time is 0), no random bytes (`random` gives zeros) and no controllers but the script's, and content requests complete at the start of the next frame: so it is reproducible. The hash covers the whole machine (CPU, RAM, devices); [State, replay and conformance](terse:f2789000c9c59d4611eb1e77c253f1207024121697d30aaf3f14e8e6f7ebac91) says what it holds.
+A headless run has no clock (the Unix time is 0), no random bytes (`random` gives zeros) and no controllers but the script's, and content requests complete at the start of the next frame: so it is reproducible. The hash covers the whole machine (CPU, RAM, devices); [State, replay and conformance](terse:dedd1f0134413c9cbfcab601e5fa304ce4aabc4fd4ad8f007a0a8b5180d3b579) says what it holds.
 
 | Exit status | When |
 |---|---|

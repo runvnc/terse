@@ -82,4 +82,4 @@ On a host without those screens (headless `terse run`, or a host that only reads
 
 ## Where to go next
 
-How articles are written: [Writing an article](terse:ad604c76925b06905339e394abf53f8bc81da849bac271d6f2a3a750bbee5743). How the shell's devices work: [The machines device](terse:90978eeb966b3681b9f5a9f1a95880ac159bd77477349276344d04c1a161d5a8). Feeds and consent from a program's side: [Feeds](terse:f043cc307a92eeff86c25c054b5d060e83a68fa860c97e93d631255eb8cc5793).
+How articles are written: [Writing an article](terse:ad604c76925b06905339e394abf53f8bc81da849bac271d6f2a3a750bbee5743). How the shell's devices work: [The machines device](terse:90978eeb966b3681b9f5a9f1a95880ac159bd77477349276344d04c1a161d5a8). Feeds and consent from a program's side: [Feeds](terse:e80126806857cda1a03980c93270ff7089c8efaff32d6c49263c861fac3b373f).

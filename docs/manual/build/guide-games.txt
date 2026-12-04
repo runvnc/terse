@@ -53,6 +53,6 @@ Enter restores it; D discards it. Nothing is saved without S, except what a prog
 
 ## What you have now
 
-The whole of Tersenet from the user's side: your own feed, other people's, and the programs. That is the end of the user guide. If you want to see how it works by building a piece yourself, the implementation guide starts with a reader: [Make a reader](terse:7e955752d55103ef16427372660b2d6e57685a30b112e9444d1410f0f160f3be).
+The whole of Tersenet from the user's side: your own feed, other people's, and the programs. That is the end of the user guide. If you want to see how it works by building a piece yourself, the implementation guide starts with a reader: [Make a reader](terse:91dce87bfa05c3b47c1eb4c0d11be8f6563c95f85d65da6aa88c59f4cc8457cb).
 
-The launcher, sessions and every prompt are in [Using the shell](terse:670f64d99cec22e705ad26e4d8edc9cec0ecd91c0e16113db1715f843403d690); publishing a program of your own is in [Running and publishing a program](terse:9965d481ea9587e8a6344f1c36a101d580a04d785d2a17506cf7b4633e5c1b36).
+The launcher, sessions and every prompt are in [Using the shell](terse:2cdb5bfd32284dc2287c6385bd2d145ffd2de86be9c03c61dc73f060567cc6c0); publishing a program of your own is in [Running and publishing a program](terse:0fab0bd3feed75cc5209281fbed56588137a117e3ee94d8c279d0c91cc1c50f9).

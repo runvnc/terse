@@ -85,4 +85,4 @@ The heading is the title, so the reader shows it once. A shortcut for trying thi
 
 ## What you have now
 
-A feed with an article in it, and a reader that shows it. Next, the reader itself: [Read articles and follow links](terse:aa397a67a05a112ca87b4d290dc308f843745cdbebd82373aa1e1e4909cecf60).
+A feed with an article in it, and a reader that shows it. Next, the reader itself: [Read articles and follow links](terse:a04590b340930abd565d5f991e03f27b46e612f1430eeaffdde346907c8b9e4e).

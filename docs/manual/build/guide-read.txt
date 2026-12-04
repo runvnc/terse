@@ -27,7 +27,7 @@ Links are in colour. Tab moves to the next one (Shift+Tab to the one before), wh
 
 - another article, which opens in place: Esc comes back, up to 8 articles deep, each where you left it;
 - a feed, whose page shows its name and key and offers to subscribe (the next page);
-- a program, which the launcher starts in a tile of its own, after asking you if it is not one of the built-in ones ([Find and play a game](terse:1d14d12c3b9eb108500b9e1c135f2747d1d72ab2100b1f7e02c65510d174586f)).
+- a program, which the launcher starts in a tile of its own, after asking you if it is not one of the built-in ones ([Find and play a game](terse:b887d2d934f0b72fcb5042675445abb5d96954a65ac0beb5cf3a5fcae504e92e)).
 
 There are no links to web pages: an address such as `https://example.org` in an article is plain text. Links are written `terse:` and a long number, and a reader shows them by their text or shortened.
 
@@ -43,6 +43,6 @@ M on the timeline opens the first page of this manual. It is part of every Terse
 
 ## What you have now
 
-The timeline, articles, links and search. The timeline is only as good as the feeds you follow, so next: [Subscribe to someone's feed](terse:bbc65045714e8b95f21a51d535c9c1305b7108cf3e6ddae97319eaf15ca34f52).
+The timeline, articles, links and search. The timeline is only as good as the feeds you follow, so next: [Subscribe to someone's feed](terse:0fa37a1718e8fd5688e170f727f075570d17522f26273760bf100d86b0a1efdc).
 
-Every view and key of the reader is in [Using the simple reader](terse:4eb6b37f55016896c8c2df0840216a6b130ce351dfffc02c5c5df7edde50a149).
+Every view and key of the reader is in [Using the simple reader](terse:5c2eb1be7a8b6e42efb195cd534c5993ac656ce6331a5f9e36a0c5d6f9405f4f).

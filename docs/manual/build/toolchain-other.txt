@@ -57,4 +57,4 @@ Anything that can produce RV32IMC machine code for a bare machine can make a Ter
 
 Other compilers with a 32-bit RISC-V bare-metal target (Zig, for one) should fit these rules with their own start code and the linker script of "Building a program"; none has been tried.
 
-Next: [Running and publishing a program](terse:9965d481ea9587e8a6344f1c36a101d580a04d785d2a17506cf7b4633e5c1b36).
+Next: [Running and publishing a program](terse:0fab0bd3feed75cc5209281fbed56588137a117e3ee94d8c279d0c91cc1c50f9).

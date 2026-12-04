@@ -243,12 +243,12 @@ in a window (a tile) of its own.
 
 ## Where to go next
 
-- [Building a program](terse:7320440ed3fcaf774ae4a6dd13dd9119e2108e2ce164e2a9bdbc5e39f7844f4c): `terse build`, in C, assembly or Rust; [running and publishing a program](terse:9965d481ea9587e8a6344f1c36a101d580a04d785d2a17506cf7b4633e5c1b36).
-- [Using Tersenet](terse:670f64d99cec22e705ad26e4d8edc9cec0ecd91c0e16113db1715f843403d690): the tools, the shell and the reader.
+- [Building a program](terse:1a4cbb97781e6ce11027ec198a1048e51ebd5cc040e7c3cade54fa2079a4a3e6): `terse build`, in C, assembly or Rust; [running and publishing a program](terse:0fab0bd3feed75cc5209281fbed56588137a117e3ee94d8c279d0c91cc1c50f9).
+- [Using Tersenet](terse:2cdb5bfd32284dc2287c6385bd2d145ffd2de86be9c03c61dc73f060567cc6c0): the tools, the shell and the reader.
 - [Writing articles](terse:ad604c76925b06905339e394abf53f8bc81da849bac271d6f2a3a750bbee5743): the article format, tables and figures.
-- [The machine](terse:2aac4d399116c83b20ed443edda4e23c05c95702185ab3833ca715b3b25d5b84): the CPU, memory, frames, image format and the full call table.
-- [The system device](terse:a39827ff6da261d3cac1bebfb44c22113253704d7589e6a16791e5a48c3aeb7d), [the terminal](terse:d9ed1fbdf8f898532f0c272f1dedf216d8dabfc444578af9c16cf5313ac26fa2), [the 2D vector display](terse:03f27242475c829681e567bb843d0fd42cf67232de62d38adb29dd9df813046d), [the 3D vector display](terse:23703994af8381f1f48116da6dc4a077f3428576d27858456a6fc349481ca4c7), [the page](terse:078acc2d4b31c3cba3d58062b379381cbf708ea99ac6c5f468aff278bf4dc535) and [machines](terse:90978eeb966b3681b9f5a9f1a95880ac159bd77477349276344d04c1a161d5a8).
-- [Blobs](terse:84b4dd860d24e91fb787db6e39e1530b8841f47cfe5e3bea19526d58ee9aa254), [feeds](terse:f043cc307a92eeff86c25c054b5d060e83a68fa860c97e93d631255eb8cc5793) and [named records](terse:aebc16d1366641463e42d3c117f85020411ce55d536901930fe6328d5f40ce92) on the content device.
-- [The network](terse:b9da129228c492b70e918bfefca7d1fc5f02e064a4023e93e2a727f8e3232f6e): relays and feeds as the host sees them.
-- [Machine state](terse:f2789000c9c59d4611eb1e77c253f1207024121697d30aaf3f14e8e6f7ebac91): the state serialization and the state hash.
+- [The machine](terse:b8ef01d60ea8124c5c853befe5eb3b2b416ed3d196a077c41b108bd067964e93): the CPU, memory, frames, image format and the full call table.
+- [The system device](terse:0254c03fc4c73db64f0a2c26ae035c95d0227189882df8003fb97faf538ce409), [the terminal](terse:d9ed1fbdf8f898532f0c272f1dedf216d8dabfc444578af9c16cf5313ac26fa2), [the 2D vector display](terse:03f27242475c829681e567bb843d0fd42cf67232de62d38adb29dd9df813046d), [the 3D vector display](terse:23703994af8381f1f48116da6dc4a077f3428576d27858456a6fc349481ca4c7), [the page](terse:078acc2d4b31c3cba3d58062b379381cbf708ea99ac6c5f468aff278bf4dc535) and [machines](terse:90978eeb966b3681b9f5a9f1a95880ac159bd77477349276344d04c1a161d5a8).
+- [Blobs](terse:e72ef5ce053ebfe4efa03668c536bba7a3b0e9f8a0205eacaa66134cb0da699f), [feeds](terse:e80126806857cda1a03980c93270ff7089c8efaff32d6c49263c861fac3b373f) and [named records](terse:aebc16d1366641463e42d3c117f85020411ce55d536901930fe6328d5f40ce92) on the content device.
+- [The network](terse:7003d3233acb9863a7dade12f609ec6becbbc45e1f11d607ccba2f518ac9aa5d): relays and feeds as the host sees them.
+- [Machine state](terse:dedd1f0134413c9cbfcab601e5fa304ce4aabc4fd4ad8f007a0a8b5180d3b579): the state serialization and the state hash.
 - [Events and input](terse:16404311dfb34118805880c7e71a51d3e899e2eac3946b719b9bd80c64fad5a5) and [charges](terse:25a50b1b1476f6033488115ef6190ca099729f5d577a38d2e53318532bba2484).
