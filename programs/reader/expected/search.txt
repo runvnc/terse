@@ -40,10 +40,10 @@
   180  20     0   sans16b |Feeds
   200  15     0   sans12 |1 found
   223  20     0   sans16 |[Bob the baker]{5}
-  243  15     0   sans12 |[0b513a…e39f2d  ·  your nickname: Bobby]{5}
+  243  15     0   sans12 |[0b513a…e39f2d]{5}
   266  20     0   sans16b |Articles on your relays
   286  15     0   sans12 |2 found
   309  20     0   sans16 |[Emoji 😀 and tabs in a title]{7}
-  329  15     0   sans12 |[Bobby (0b513a…e39f2d)  ·  2026-11-17 19:40  ·  6 bytes]{7}
+  329  15     0   sans12 |[Bob the baker (0b513a…e39f2d)  ·  2026-11-17 19:40  ·  6 bytes]{7}
   352  20     0   sans16 |[A big article (over 48 KiB)]{8}
   372  15     0   sans12 |[Alice (66be7e…0c473a)  ·  2026-11-17 19:30  ·  50.8 KiB]{8}
