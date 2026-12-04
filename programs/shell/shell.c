@@ -101,7 +101,7 @@
 
 #define BUDGET 125000u
 #define MAX_PROGS 20
-#define MAX_FEED_PROGS 16 /* programs of the followed feeds shown */
+#define MAX_FEED_PROGS 16 /* programs of op 0Dh shown: the program feed's and the followed feeds' */
 #define MAX_NAMES 16
 #define AREA_Y 20 /* the tiles' area: below the bar and a gap */
 #define AREA_H (480 - AREA_Y)
@@ -144,14 +144,16 @@ static uint8_t prog_n, prog_known[MAX_PROGS], prog_asked[MAX_PROGS];
 static content_req prog_req[MAX_PROGS];
 static uint8_t prog_hdr[MAX_PROGS][32];
 
-/* The programs of the followed feeds (op 0Dh), by feed key then name. */
+/* The programs of op 0Dh: first the host's program feed's (fprog_b of
+ * them: built-ins, started by the zero key, NETWORK.md 4.4), then those of
+ * the followed feeds, by feed key then name. */
 typedef struct {
     uint8_t key[32];
     uint8_t len, local;
     uint8_t name[48];
 } feed_prog;
 static feed_prog fprog[MAX_FEED_PROGS];
-static uint8_t fprog_n;
+static uint8_t fprog_n, fprog_b;
 static uint8_t progs_buf[MAX_FEED_PROGS * 160];
 static content_req progs_req;
 static uint8_t progs_handle, progs_again = 1;
@@ -984,7 +986,16 @@ static void build_launcher(void)
         else
             doc_str("\xE2\x80\xA6");
     }
-    if (fprog_n) {
+    /* The program feed's: built-ins too, the host still getting some. */
+    for (uint8_t i = 0; i < fprog_b; i++) {
+        line(first() + prog_n + i, 200 + i);
+        doc_text(fprog[i].name, fprog[i].len);
+        if (!fprog[i].local) {
+            doc_colour(150, 160, 180);
+            doc_str(" \xE2\x86\x93"); /* ↓: on its way */
+        }
+    }
+    if (fprog_n > fprog_b) {
         doc_anchor(0);
         doc_font(DOC_SANS, DOC_BOLD);
         doc_size(13);
@@ -992,7 +1003,7 @@ static void build_launcher(void)
         doc_paragraph(DOC_START, 6, 14, 0);
         doc_str("FROM YOUR FEEDS");
         doc_font(DOC_SANS, 0);
-        for (uint8_t i = 0; i < fprog_n; i++) {
+        for (uint8_t i = fprog_b; i < fprog_n; i++) {
             feed_prog *f = &fprog[i];
             doc_size(15);
             line(first() + prog_n + i, 200 + i);
@@ -1224,7 +1235,12 @@ static void start_program(uint8_t p)
 
 static void start_feed_program(uint8_t i)
 {
-    start_named(fprog[i].key, fprog[i].name, fprog[i].len);
+    static const uint8_t zero[32];
+    if (i >= fprog_b) {
+        start_named(fprog[i].key, fprog[i].name, fprog[i].len);
+        return;
+    }
+    start_named(zero, fprog[i].name, fprog[i].len);
 }
 
 
@@ -1830,18 +1846,25 @@ static void press(uint16_t x, uint16_t y)
 /* The programs records (timeline records, SPEC §content.feeds) into fprog. */
 static void take_programs(void)
 {
-    uint32_t at = 0, len = progs_req.length;
-    fprog_n = 0;
-    while (at + 2 + 109 <= len && fprog_n < MAX_FEED_PROGS) {
-        const uint8_t *r = progs_buf + at;
-        const uint8_t *e = r + 2;
-        uint8_t n = e[108];
-        feed_prog *f = &fprog[fprog_n++];
-        memcpy(f->key, e, 32);
-        f->len = n > 48 ? 48 : n;
-        memcpy(f->name, e + 109, f->len);
-        f->local = r[1] & TIMELINE_LOCAL;
-        at += 1 + r[0];
+    fprog_n = fprog_b = 0;
+    /* The program feed's first, then the rest. */
+    for (uint8_t pass = 0; pass < 2; pass++) {
+        uint32_t at = 0, len = progs_req.length;
+        while (at + 2 + 109 <= len && fprog_n < MAX_FEED_PROGS) {
+            const uint8_t *r = progs_buf + at;
+            const uint8_t *e = r + 2;
+            uint8_t n = e[108];
+            at += 1 + r[0];
+            if (((r[1] & PROGRAM_BUILTIN) != 0) == pass)
+                continue;
+            feed_prog *f = &fprog[fprog_n++];
+            memcpy(f->key, e, 32);
+            f->len = n > 48 ? 48 : n;
+            memcpy(f->name, e + 109, f->len);
+            f->local = r[1] & TIMELINE_LOCAL;
+        }
+        if (!pass)
+            fprog_b = fprog_n;
     }
     if (cursor >= nprogs() + machine_count() && cursor)
         cursor = nprogs() + machine_count() - 1;

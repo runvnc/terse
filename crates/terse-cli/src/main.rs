@@ -6,6 +6,7 @@ mod feed;
 mod node;
 mod perf;
 mod perflog;
+mod publish_programs;
 mod report;
 
 use std::io::Write;
@@ -43,6 +44,7 @@ const USAGE: &str = "usage:
              (<article>: terse:<blob id>, a blob id, or <feed address>/<seq>)
   terse feed publish --program <image.terse> [--name <n>]
   terse feed programs [<key>]
+  terse feed publish-programs <list> --relay <url>... [--key <identity.key>] [--store <dir>] [--dry-run]
   terse feed subscribe|unsubscribe <address>
   terse feed address
   terse feed subscriptions
@@ -691,6 +693,8 @@ fn run(args: &[String]) -> Result<ExitCode, String> {
         node.set_records(terse_net::Records::in_data_dir(&data_dir(&args)?));
         if shell {
             node.set_snapshots(terse_net::Snapshots::in_data_dir(&data_dir(&args)?));
+            // SPEC §machines.calls: the program feed's programs are built-ins too.
+            builtin::follow_program_feed(&mut node);
         }
         node.set_program_download(!args.has("--no-program-download"));
         let mut content = ContentService::start_with_consent(node, consent);

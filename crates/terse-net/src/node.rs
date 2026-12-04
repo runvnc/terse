@@ -373,6 +373,12 @@ pub struct Node {
     hint_relays: BTreeMap<String, BTreeSet<FeedKey>>,
     /// The timeout of the own relays' connections ([`Node::set_relays`]).
     relay_timeout: Duration,
+    /// The host's program feed (NETWORK 4.4, "The program feed"): followed
+    /// for its programs whether or not it is subscribed.
+    program_feed: Option<FeedKey>,
+    /// The hints of the program feed's address (NETWORK 4.9), used as a
+    /// subscription's are, but only while the host has a relay of its own.
+    program_feed_hints: Option<String>,
 }
 
 /// One relay connection, for [`Node::relay_links`].
@@ -436,6 +442,8 @@ impl Node {
             hinted: BTreeSet::new(),
             hint_relays: BTreeMap::new(),
             relay_timeout: DEFAULT_TIMEOUT,
+            program_feed: None,
+            program_feed_hints: None,
         };
         if let Some(client) = relay {
             node.add_relay("relay", client);
@@ -644,6 +652,65 @@ impl Node {
     /// (NETWORK 4.4); on by default.
     pub fn set_program_download(&mut self, on: bool) {
         self.program_download = on;
+    }
+
+    /// Follows `feed` as the host's program feed (NETWORK 4.4, "The program
+    /// feed"), with the hints of its address (NETWORK 4.9, a valid hint
+    /// list, else none): its entries are received and its programs
+    /// downloaded as a subscribed feed's, its articles are not downloaded
+    /// or in the timeline unless it is also subscribed, and its programs
+    /// are the built-ins after the carried ones (SPEC §machines.calls).
+    pub fn set_program_feed(&mut self, feed: Option<FeedKey>, hints: Option<&str>) {
+        let hints = hints.filter(|h| !h.is_empty() && h.len() <= crate::address::MAX_HINT_LIST && crate::address::parse_hints(h.as_bytes()).is_ok());
+        let old = self.program_feed;
+        self.program_feed = feed;
+        self.program_feed_hints = hints.map(str::to_string);
+        if old != feed {
+            if let Some(old) = old.filter(|o| !self.subscriptions.contains(o)) {
+                self.follow_removed(&old);
+            }
+            if let Some(feed) = feed.filter(|f| !self.subscriptions.contains(f)) {
+                self.follow_added(feed);
+            }
+        }
+        self.feed_relays_dirty = true;
+    }
+
+    /// The host's program feed, if it has one.
+    pub fn program_feed(&self) -> Option<FeedKey> {
+        self.program_feed
+    }
+
+    /// Whether the node follows `feed`: subscribed, or the program feed.
+    fn follows(&self, feed: &FeedKey) -> bool {
+        self.subscriptions.contains(feed) || self.program_feed.as_ref() == Some(feed)
+    }
+
+    /// The feeds the node follows: the subscriptions, then the program
+    /// feed if it is not among them.
+    fn followed(&self) -> Vec<FeedKey> {
+        let mut feeds: Vec<FeedKey> = self.subscriptions.feeds().copied().collect();
+        if let Some(p) = self.program_feed.filter(|p| !self.subscriptions.contains(p)) {
+            feeds.push(p);
+        }
+        feeds
+    }
+
+    /// The hints of a followed feed's address: its subscription's, else
+    /// the program feed's while the host has a relay of its own (so that a
+    /// host without relays, offline by choice, asks no other).
+    fn feed_hints(&self, feed: &FeedKey) -> Option<&str> {
+        self.subscriptions.hints(feed).or_else(|| {
+            let own = self.links.values().any(|l| l.feeds.is_none());
+            (own && self.program_feed.as_ref() == Some(feed)).then_some(self.program_feed_hints.as_deref()).flatten()
+        })
+    }
+
+    /// The current version of the program `name` of the program feed, if
+    /// the host holds one (SPEC §machines.calls: a built-in after the
+    /// carried ones).
+    pub fn program_feed_program(&self, name: &[u8]) -> Option<Entry> {
+        self.current_program(&self.program_feed?, name)
     }
 
     /// Keeps named records (SPEC §content.records) in `records`.
@@ -1337,7 +1404,9 @@ impl Node {
     pub fn unsubscribe(&mut self, feed: &FeedKey) -> std::io::Result<()> {
         self.follow_subscription_file(true);
         if self.subscriptions.remove(feed)? {
-            self.follow_removed(feed);
+            if self.program_feed.as_ref() != Some(feed) {
+                self.follow_removed(feed);
+            }
             self.events.push(FeedEvent::SubscriptionsChanged);
         }
         Ok(())
@@ -1393,8 +1462,8 @@ impl Node {
         for feed in changes.added {
             self.follow_added(feed);
         }
-        for feed in &changes.removed {
-            self.follow_removed(feed);
+        for feed in changes.removed.iter().filter(|f| self.program_feed.as_ref() != Some(*f)).copied().collect::<Vec<_>>() {
+            self.follow_removed(&feed);
         }
         self.feed_relays_dirty = true;
         self.events.push(FeedEvent::SubscriptionsChanged);
@@ -1433,7 +1502,7 @@ impl Node {
     /// subscribed with hints and none of the own relays holds it (each
     /// connected one said so, or none is configured or reachable).
     fn check_hints(&mut self, feed: &FeedKey) {
-        if self.subscriptions.hints(feed).is_none() || self.held_on_own.contains(feed) || self.hints_wanted.contains(feed) {
+        if self.feed_hints(feed).is_none() || self.held_on_own.contains(feed) || self.hints_wanted.contains(feed) {
             return;
         }
         let own: Vec<(u64, bool, bool)> = self
@@ -1458,9 +1527,10 @@ impl Node {
         !self.waiting.is_empty() || !self.deferred.is_empty() || !self.ready.is_empty()
     }
 
-    /// Whether the node has subscriptions and a relay, so it follows feeds.
+    /// Whether the node follows feeds (subscriptions, or the program feed)
+    /// and has a relay.
     pub fn following(&self) -> bool {
-        !self.links.is_empty() && !self.subscriptions.is_empty()
+        !self.links.is_empty() && !self.followed().is_empty()
     }
 
     /// Whether the node has relays, so it must be polled (to reconnect)
@@ -1597,12 +1667,18 @@ impl Node {
 
     /// The programs records from index `offset` that fit in `length`
     /// bytes, and how many exist (SPEC §content.feeds): the current version of each
-    /// program of the subscribed feeds, by feed key, then name.
+    /// program of the subscribed feeds and of the program feed, by feed
+    /// key, then name; the program feed's with the built-in flag.
     pub fn program_records(&self, offset: u32, length: u16) -> (u32, Vec<u8>) {
-        let list: Vec<SignedEntry> = self.subscriptions.feeds().flat_map(|f| self.current_programs(f)).collect();
+        let feeds: BTreeSet<FeedKey> = self.followed().into_iter().collect();
+        let list: Vec<SignedEntry> = feeds.iter().flat_map(|f| self.current_programs(f)).collect();
         let records = list.iter().skip(offset as usize).map(|s| {
             let unsigned = &s.bytes[..s.bytes.len() - entry::SIGNATURE_LEN];
-            timeline::timeline_record(unsigned, self.held_article(&s.entry) == Some(Article::Local))
+            let mut r = timeline::timeline_record(unsigned, self.held_article(&s.entry) == Some(Article::Local));
+            if self.program_feed == Some(s.entry.feed) {
+                r[1] |= terse_core::content::FLAG_BUILTIN;
+            }
+            r
         });
         (list.len() as u32, timeline::fill(records, length as usize))
     }
@@ -1622,8 +1698,12 @@ impl Node {
     /// changed (NETWORK 5).
     fn maintain(&mut self) {
         self.follow_subscription_file(false);
-        let undecided: Vec<FeedKey> =
+        let mut undecided: Vec<FeedKey> =
             self.subscriptions.hinted().map(|(f, _)| *f).filter(|f| !self.hints_wanted.contains(f) && !self.held_on_own.contains(f)).collect();
+        if let Some(p) = self.program_feed.filter(|p| self.feed_hints(p).is_some() && !self.hints_wanted.contains(p) && !self.held_on_own.contains(p)) {
+            undecided.push(p);
+        }
+        let followed = self.followed();
         for feed in undecided {
             self.check_hints(&feed);
         }
@@ -1678,7 +1758,7 @@ impl Node {
                 link.catching_up.clear();
                 self.settled = false;
                 self.events.push(FeedEvent::Connected(link.url.clone()));
-                let feeds: Vec<FeedKey> = self.subscriptions.feeds().filter(|f| link.serves(f)).copied().collect();
+                let feeds: Vec<FeedKey> = followed.iter().filter(|f| link.serves(f)).copied().collect();
                 for feed in feeds {
                     let after = self.feeds.highest(&feed).unwrap_or(0);
                     let req = link.client.subscribe(&feed, after);
@@ -1701,11 +1781,11 @@ impl Node {
         let mut wanted: BTreeMap<String, BTreeSet<FeedKey>> = BTreeMap::new();
         // Feeds whose relays come from hints, for `hinted`.
         let mut by_hint: BTreeMap<String, BTreeSet<FeedKey>> = BTreeMap::new();
-        let feeds: Vec<FeedKey> = self.subscriptions.feeds().copied().collect();
+        let feeds: Vec<FeedKey> = self.followed();
         // With no own relay at all, nothing could hold a hinted feed.
         if self.links.values().all(|l| l.feeds.is_some()) {
             for feed in &feeds {
-                if self.subscriptions.hints(feed).is_some() {
+                if self.feed_hints(feed).is_some() {
                     self.hints_wanted.insert(*feed);
                 }
             }
@@ -1728,7 +1808,7 @@ impl Node {
                 if !self.hints_wanted.contains(feed) {
                     continue;
                 }
-                let Some(list) = self.subscriptions.hints(feed) else { continue };
+                let Some(list) = self.feed_hints(feed) else { continue };
                 crate::address::parse_hints(list.as_bytes())
                     .unwrap_or_default()
                     .iter()
@@ -1824,7 +1904,7 @@ impl Node {
     /// not being fetched, up to the largest image (NETWORK 4.4); not while
     /// a connection is catching up with the feed.
     fn program_downloads(&mut self, feed: &FeedKey) {
-        if !self.program_download || !self.subscriptions.contains(feed) || self.catching_up(feed) {
+        if !self.program_download || !self.follows(feed) || self.catching_up(feed) {
             return;
         }
         let fetching: BTreeSet<BlobId> =
@@ -1842,13 +1922,17 @@ impl Node {
     }
 
     fn receive_entry(&mut self, bytes: &[u8]) {
-        // Invalid entries, entries for feeds not subscribed and entries
+        // Invalid entries, entries for feeds not followed and entries
         // already received (from this relay or another) are discarded.
         let Ok(signed) = entry::decode(bytes) else { return };
-        if !self.subscriptions.contains(&signed.entry.feed) || self.insert(&signed).ok() != Some(Insert::New) {
+        if !self.follows(&signed.entry.feed) || self.insert(&signed).ok() != Some(Insert::New) {
             return;
         }
         let entry = signed.entry;
+        // The program feed, not subscribed: its programs only (NETWORK 4.4).
+        if !self.subscriptions.contains(&entry.feed) && entry.kind != KIND_PROGRAM {
+            return;
+        }
         if entry.kind == KIND_PROGRAM {
             let (feed, article) = (entry.feed, self.held_article(&entry).unwrap_or(Article::NotFetched));
             self.events.push(FeedEvent::Entry { entry, article });
@@ -1931,13 +2015,13 @@ impl Node {
             (Waiting::Op(op), reply) => self.op_reply(lid, op, reply),
             (Waiting::Subscribe(feed, after), RelayReply::Subscribed { highest }) => {
                 if highest > after
-                    && self.subscriptions.contains(&feed)
+                    && self.follows(&feed)
                     && let Some(link) = self.links.get_mut(&lid)
                 {
                     link.catching_up.insert(feed, highest);
                 }
                 // NETWORK 4.9: what the own relays hold decides on hints.
-                if self.subscriptions.contains(&feed) && self.links.get(&lid).is_some_and(|l| l.feeds.is_none()) {
+                if self.follows(&feed) && self.links.get(&lid).is_some_and(|l| l.feeds.is_none()) {
                     if highest > 0 {
                         self.empty_on_own.remove(&feed);
                         if self.held_on_own.insert(feed) && self.hints_wanted.remove(&feed) {
@@ -1954,7 +2038,7 @@ impl Node {
             (Waiting::Subscribe(feed, _), RelayReply::Refused(_)) => {
                 // NETWORK 4.9: an own relay that refuses the feed holds none
                 // of it for this client.
-                if self.subscriptions.contains(&feed)
+                if self.follows(&feed)
                     && self.links.get(&lid).is_some_and(|l| l.feeds.is_none())
                     && !self.held_on_own.contains(&feed)
                 {
@@ -2141,7 +2225,7 @@ impl Node {
             if std::mem::take(&mut self.settled) {
                 self.events.push(FeedEvent::Busy);
             }
-        } else if current && !self.settled && !self.subscriptions.is_empty() {
+        } else if current && !self.settled && !self.followed().is_empty() {
             self.settled = true;
             self.events.push(FeedEvent::Settled);
         }
@@ -2323,6 +2407,13 @@ impl Node {
         self.connect_all();
         self.start_publish_program(0, image, name, time);
         self.wait_for_all(0)
+    }
+
+    /// Looks a program up on the relays, blocking ([`Self::start_lookup`]):
+    /// afterwards [`Self::current_program`] has it if a relay had it.
+    pub fn lookup(&mut self, feed: FeedKey, name: &[u8]) -> Done {
+        self.start_lookup(0, feed, name);
+        self.wait_for(0)
     }
 
     /// Searches, blocking: one page, no more ([`Self::start_find`]).
@@ -2867,6 +2958,50 @@ mod tests {
         // Unsubscribed: no programs.
         node.set_subscriptions(Subscriptions::in_memory([]));
         assert_eq!(node.program_records(0, 10_000), (0, Vec::new()));
+    }
+
+    /// NETWORK 4.4, "The program feed": followed for its programs without
+    /// being subscribed: their images downloaded, their records flagged as
+    /// built-ins; its articles neither downloaded nor in the timeline, and
+    /// an unsubscribe of it leaves it followed.
+    #[test]
+    fn the_program_feed_is_followed_for_its_programs() {
+        let dir = tempfile::tempdir().unwrap();
+        let (mut node, script) = node_with_fake(dir.path());
+        let author = Identity::from_seed([5; 32]);
+        let feed = author.feed_key();
+        let program = |seq: u32, data: &[u8], name: &str| Entry::program(feed, seq, 100, data, name).sign(&author).unwrap().bytes;
+        let (sparks, sheet) = (vec![1u8; 4_000], vec![2u8; 5_000]);
+        {
+            let mut s = script.lock().unwrap();
+            for data in [&sparks, &sheet] {
+                s.blobs.insert(blob_id(data), data.clone());
+            }
+            s.blobs.insert(blob_id(b"news"), b"news".to_vec());
+            s.held = vec![program(1, &sparks, "sparks"), signed(&author, 2, b"news", "News"), program(3, &sheet, "sheet")];
+        }
+        node.set_program_feed(Some(feed), None);
+        let events = settle(&mut node);
+        let mut downloaded: Vec<u32> = events
+            .iter()
+            .filter_map(|e| match e {
+                FeedEvent::ProgramDownloaded { entry, article: Article::Local } => Some(entry.seq),
+                _ => None,
+            })
+            .collect();
+        downloaded.sort();
+        assert_eq!(downloaded, [1, 3]);
+        assert!(node.store().read(&blob_id(b"news")).unwrap().is_none(), "its articles are not downloaded");
+        assert_eq!(node.timeline(), [], "nor in the timeline");
+        assert_eq!(node.program_feed_program(b"sheet").map(|e| e.blob), Some(blob_id(&sheet)));
+        let (total, data) = node.program_records(0, 10_000);
+        assert_eq!(total, 2);
+        assert_eq!(data[1], terse_core::content::FLAG_LOCAL | terse_core::content::FLAG_BUILTIN);
+        // Subscribed too, then unsubscribed: still followed for its programs.
+        node.subscribe(feed).unwrap();
+        node.unsubscribe(&feed).unwrap();
+        assert_eq!(node.program_records(0, 10_000).0, 2);
+        assert_eq!(node.followed(), [feed]);
     }
 
     /// SPEC §image.blobs: a program's image downloaded from its feed brings

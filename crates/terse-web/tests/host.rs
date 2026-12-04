@@ -217,3 +217,142 @@ fn persistence_and_relay_protocol() {
     c2.hydrate_blob(body.to_vec());
     assert_eq!(c2.get(&blob_id), Some(&body[..]));
 }
+
+/// A relay for the page's content device in a test: answers what the page
+/// sends (subscribe: the feed's entries; get: the blob) from what it holds,
+/// as `terse-relay` would.
+struct FakeRelay {
+    entries: Vec<Vec<u8>>,
+    blobs: HashMap<[u8; 32], Vec<u8>>,
+}
+
+impl FakeRelay {
+    /// Answers every message the page has queued; returns how many.
+    fn serve(&mut self, c: &mut terse_web::content::Content) -> usize {
+        use terse_web::net;
+        let mut n = 0;
+        while let Some(msg) = c.poll_ws_out() {
+            n += 1;
+            let req = &msg[1..5];
+            match msg[0] {
+                net::SUBSCRIBE => {
+                    let feed = msg[5..37].to_vec();
+                    let mut reply = vec![net::SUBSCRIBE_REPLY];
+                    reply.extend_from_slice(req);
+                    reply.push(net::STATUS_DONE);
+                    reply.extend_from_slice(&(self.entries.len() as u32).to_le_bytes());
+                    c.ws_recv(&reply);
+                    for e in self.entries.iter().filter(|e| e[..32] == feed[..]) {
+                        let mut m = vec![net::ENTRY];
+                        m.extend_from_slice(e);
+                        c.ws_recv(&m);
+                    }
+                }
+                net::GET => {
+                    let id: [u8; 32] = msg[5..37].try_into().unwrap();
+                    let mut reply = vec![net::GET_REPLY];
+                    reply.extend_from_slice(req);
+                    match self.blobs.get(&id) {
+                        Some(b) => {
+                            reply.push(net::STATUS_DONE);
+                            reply.extend_from_slice(b);
+                        }
+                        None => reply.push(net::STATUS_NOT_FOUND),
+                    }
+                    c.ws_recv(&reply);
+                }
+                _ => {}
+            }
+        }
+        n
+    }
+}
+
+/// The bundle as `terse manual site` now writes it: the shell and the
+/// readers only (the other programs are the program feed's, NETWORK 4.4).
+fn carried_bundle() -> Vec<u8> {
+    let root = terse_testkit::workspace();
+    let read = |p: &str| std::fs::read(root.join(p)).unwrap_or_else(|e| panic!("{p}: {e}"));
+    let mut entries: Vec<(u8, Vec<u8>)> = vec![(SHELL, read("programs/shell/shell.terse"))];
+    for p in ["reader", "soft-reader"] {
+        entries.push((PROGRAM, read(&format!("programs/{p}/{p}.terse"))));
+    }
+    entries.push((BLOB, read("programs/soft-reader/icon.path")));
+    let refs: Vec<(u8, &[u8])> = entries.iter().map(|(k, d)| (*k, d.as_slice())).collect();
+    bundle::encode(&refs)
+}
+
+/// A relay holding a scratch program feed: every published program, with
+/// the blobs published with it (programs/published), as
+/// scripts/publish-programs publishes the project's.
+fn program_feed_relay(seed: &[u8; 32]) -> FakeRelay {
+    use terse_web::net;
+    let mut relay = FakeRelay { entries: Vec::new(), blobs: HashMap::new() };
+    for (seq, (image, blobs)) in terse_testkit::published().into_iter().enumerate() {
+        let parsed = terse_core::Image::parse(&image).unwrap();
+        let id = *blake3::hash(&image).as_bytes();
+        relay.entries.push(net::sign_entry(seed, seq as u32 + 1, 1_800_000_000, 3, image.len() as u32, &id, &[0; 32], &parsed.title).unwrap());
+        relay.blobs.insert(id, image);
+        for b in blobs {
+            relay.blobs.insert(*blake3::hash(&b).as_bytes(), b);
+        }
+    }
+    relay
+}
+
+/// NETWORK 4.4: the page follows its program feed: on connecting it
+/// subscribes to it and downloads its programs' images in the background
+/// (and the blobs they list); a program the bundle does not carry, started
+/// alone, waits for them and then runs; the shell's launcher lists them
+/// among the built-ins.
+#[test]
+fn programs_come_from_the_program_feed() {
+    use terse_web::{Bundled, Loader};
+    let seed = [0x51u8; 32];
+    let feed = terse_web::net::public_key(&seed);
+    let mut relay = program_feed_relay(&seed);
+
+    // Alone: stillwind, which lists three scenes.
+    let mut bundled = Bundled::new(&carried_bundle()).unwrap();
+    bundled.content.program_feed = Some(feed);
+    assert!(!bundled.ready("stillwind") && bundled.ready("reader"));
+    let mut loader = Loader::new(bundled, "stillwind");
+    assert!(loader.poll(100).is_none(), "nothing without a relay");
+    loader.bundled.content.ws_set_connected(true);
+    let mut t = 100;
+    while loader.poll(t).is_none() {
+        relay.serve(&mut loader.bundled.content);
+        t += 1;
+        assert!(t < 120, "stillwind never came");
+    }
+    assert!(loader.poll(t).unwrap().is_ok());
+    let host = Host::start(loader.bundled, Start::Alone("stillwind")).unwrap();
+    let image = terse_core::Image::parse(&terse_testkit::image("stillwind")).unwrap();
+    for b in image.blob_list() {
+        assert!(host.content.get(&b.id).is_some(), "the scenes it lists came with it");
+    }
+    let mut run = Run { host, last: HashMap::new(), ops: Ops::default() };
+    run.frames(60);
+
+    // Not connected, and not carried: the loader says why after a while.
+    let mut bundled = Bundled::new(&carried_bundle()).unwrap();
+    bundled.content.program_feed = Some(feed);
+    let mut loader = Loader::new(bundled, "sheet");
+    assert!(loader.poll(1000).is_none());
+    assert!(loader.poll(1100).unwrap().unwrap_err().contains("could not get sheet"));
+
+    // The shell: its launcher lists the program feed's programs among the
+    // built-ins once their entries are here, and starts one by its name.
+    let mut r = Run { host: Host::new(&carried_bundle(), Start::Shell).unwrap(), last: HashMap::new(), ops: Ops::default() };
+    r.host.content.program_feed = Some(feed);
+    r.host.content.ws_set_connected(true);
+    for _ in 0..60 {
+        relay.serve(&mut r.host.content);
+        r.frames(1);
+    }
+    let text = r.text();
+    for name in ["sparks", "sheet", "lowbell", "stillwind", "reader"] {
+        assert!(text.contains(name), "the launcher lists {name}:\n{text}");
+    }
+    assert!(!text.contains("FROM YOUR FEEDS"), "as built-ins, not as a feed's:\n{text}");
+}

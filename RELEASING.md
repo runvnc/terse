@@ -173,6 +173,24 @@ The checksums prove a download is the file the workflow built, not who built
 it. Anyone who trusts GitHub's account security can compare them with the
 draft's.
 
+## The program feed
+
+The hosts carry only the shells and the two readers; every other program
+(`programs/published`) is published in the project's feed, which the hosts
+and the try page follow for them (NETWORK.md 4.4, "The program feed"). A
+host or a site built from sources whose programs are not in that feed yet
+lists only what it carries, so **publish first, then release or deploy**:
+
+    scripts/cargo build --release -p terse-cli
+    scripts/publish-programs --key ~/.config/tersenet-project/identity.key --relay wss://relay.tersenet.org --dry-run
+    scripts/publish-programs --key ~/.config/tersenet-project/identity.key --relay wss://relay.tersenet.org
+
+It reads the feed back from the relay first and publishes only what
+changed (a program whose image changed, and the blobs it lists), so it is
+safe to run again; the dry run lists what it would publish. Run it
+whenever a published program's image changes, before the release or the
+site that has the new version. Only the project's key may publish there.
+
 ## The public relay
 
 A public relay runs the Linux `terse-relay` from a release (static, so it

@@ -554,6 +554,22 @@ received first is kept.
   all) that it does not hold, each kept only if its size is the one
   listed; they are not scanned for links. The user may turn this off
   (both). A client that does not run programs does not download them.
+- **The program feed:** a machine host may be built with a **program
+  feed**, a feed it takes the programs it offers from besides those it
+  carries (its built-in programs, `spec/machines.md` §machines.calls),
+  with the hints of its address (section 4.9). The host follows it as if
+  it were subscribed, whether or not it is: it subscribes to it on its
+  relays (and, while it has a relay of its own, on the relays the hints
+  name when its own do not hold it, as for a subscribed feed's hints) and
+  downloads its programs as above. Unless the user subscribes to it, its
+  other entries are stored but their blobs are not downloaded, and they
+  are not in the timeline; unsubscribing from it does not stop the host
+  following it for its programs. Only the key the host was built with is
+  its program feed: no entry, profile or program can make another feed
+  one. The reference hosts' program feed is the Tersenet project's,
+  `ca8d7b8d7643969c67da73cf2024bf08bda0cfb2be932122120a39a7e3559325@relay.tersenet.org`,
+  which publishes the project's programs, each with an attachment entry
+  for each blob its image lists.
 - **Prefetch:** when the client stores an article blob through automatic
   download for an article entry (kind 1) of a subscribed feed, it scans
   the text for article links (`terse:` and 64 lowercase hexadecimal

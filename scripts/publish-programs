@@ -1,0 +1,47 @@
+#!/bin/sh
+# Publishes the programs of programs/published as program entries of a
+# feed (NETWORK.md 4.4, "The program feed"), each image with an attachment
+# entry for every blob it lists. Idempotent: it first reads the feed back
+# from the relays, then publishes only what is not there yet.
+#
+#     scripts/publish-programs --key <identity.key> --relay <url> [--relay <url>]... [--dry-run]
+#
+# --key names the feed's secret key file (`terse key new` writes one:
+# <config>/identity.key); it is read, never copied. The work store is a
+# temporary directory, removed afterwards: nothing in the user's own store
+# or config is read or written. Uses target/release/terse (TERSE names
+# another), which must be at least as new as its sources; build it first:
+#
+#     scripts/cargo build --release -p terse-cli
+#
+# Run it with --dry-run first: it lists what it would publish.
+set -eu
+root=$(cd "$(dirname "$0")/.." && pwd)
+terse=${TERSE:-$root/target/release/terse}
+if [ ! -x "$terse" ]; then
+    echo "scripts/publish-programs: no $terse: scripts/cargo build --release -p terse-cli" >&2
+    exit 1
+fi
+if [ -z "${TERSE:-}" ]; then
+    python3 "$root/scripts/check-built.py" "$(dirname "$terse")" terse
+fi
+key=
+args=
+while [ $# -gt 0 ]; do
+    case "$1" in
+        --key) key=$2; shift 2 ;;
+        --relay) args="$args --relay $2"; shift 2 ;;
+        --dry-run) args="$args --dry-run"; shift ;;
+        *) echo "scripts/publish-programs: unknown argument $1" >&2; exit 2 ;;
+    esac
+done
+if [ -z "$key" ] || [ -z "$args" ]; then
+    echo "usage: scripts/publish-programs --key <identity.key> --relay <url>... [--dry-run]" >&2
+    exit 2
+fi
+tmp=$(mktemp -d)
+trap 'rm -rf "$tmp"' EXIT
+mkdir "$tmp/config" "$tmp/store"
+# shellcheck disable=SC2086
+"$terse" feed publish-programs "$root/programs/published" --key "$key" \
+    --config "$tmp/config" --store "$tmp/store" $args

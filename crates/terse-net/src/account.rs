@@ -381,7 +381,7 @@ pub fn resolve_article(node: &mut Node, text: &str, say: &mut dyn FnMut(Said)) -
 
 /// Follows one feed (with its hints) on `node`'s relays until caught up,
 /// storing its entries and downloading nothing.
-fn follow_once(node: &mut Node, key: FeedKey, hints: Option<&str>) -> Result<(), String> {
+pub fn follow_once(node: &mut Node, key: FeedKey, hints: Option<&str>) -> Result<(), String> {
     if !node.has_relays() && hints.is_none() {
         return Err("no relay to ask: give --relay, or add one with `terse relay add <url>`".into());
     }

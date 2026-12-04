@@ -69,8 +69,16 @@ fn program_title(machine: &Machine) -> String {
     }
 }
 
+/// The largest image (SPEC §image), the most a program download gets
+/// (NETWORK 4.4).
+const MAX_IMAGE: u32 = 262_208;
+
 enum PendingReq {
     Get { serial: u32, handle: u8, id: [u8; 32], offset: u32, length: u16, age: u32 },
+    /// A whole blob the page gets for itself: a program's image (for the
+    /// machine `serial` if it waits to start, NETWORK 4.4) or a blob an
+    /// image lists (SPEC §image.blobs), kept if it has `size` bytes.
+    Fetch { id: [u8; 32], size: Option<u32>, start: Option<u32>, age: u32 },
     Find { serial: u32, handle: u8, scope: u8, query: Vec<u8>, length: u16, age: u32 },
     Publish { serial: u32, handle: u8, seq: u32, entry: Vec<u8>, age: u32 },
 }
@@ -104,6 +112,15 @@ pub struct Content {
     ready: HashMap<u32, Vec<Completion>>,
     ws_out: VecDeque<Vec<u8>>,
     persist_out: Vec<u8>,
+    /// The page's program feed (NETWORK 4.4, "The program feed"): its
+    /// programs are built-ins after those the bundle carries.
+    pub program_feed: Option<[u8; 32]>,
+    /// Images got for machines waiting to start: (serial, the image or
+    /// why not), for the host to deliver.
+    images_ready: Vec<(u32, Result<Vec<u8>, String>)>,
+    /// Counts the changes a feeds-updated event tells (SPEC §content.events):
+    /// a new entry, a program's image downloaded.
+    pub feeds_generation: u64,
 }
 
 impl Content {
@@ -205,11 +222,14 @@ impl Content {
             if let Some(pk) = self.feed_public_key() {
                 feeds.insert(pk);
             }
+            feeds.extend(self.program_feed);
             for feed in feeds {
                 let after = self.highest_seq(&feed);
                 let req = self.alloc_req();
                 self.ws_out.push_back(net::encode_subscribe(req, &feed, after));
             }
+            // The program feed's programs whose images the page lacks.
+            self.download_programs();
         } else if !connected && was {
             // Fail any in-flight relay requests so programs don't wait.
             let pending = std::mem::take(&mut self.pending);
@@ -223,6 +243,21 @@ impl Content {
         let Some(msg) = net::decode_reply(bytes) else { return };
         match msg {
             RelayMsg::GetReply { req, status, data } => {
+                if let Some(PendingReq::Fetch { id, size, start, .. }) = self.pending.get(&req) {
+                    let (id, size, start) = (*id, *size, *start);
+                    self.pending.remove(&req);
+                    let ok = status == net::STATUS_DONE && *blake3::hash(&data).as_bytes() == id && size.is_none_or(|s| s as usize == data.len());
+                    if ok {
+                        self.put_persist(data.clone());
+                        self.fetch_listed(&data);
+                        // A program's image here now: its record's local flag.
+                        self.feeds_generation += 1;
+                    }
+                    if let Some(serial) = start {
+                        self.images_ready.push((serial, if ok { Ok(data) } else { Err("not on the relay".into()) }));
+                    }
+                    return;
+                }
                 let Some(PendingReq::Get { serial, handle, id, offset, length, .. }) = self.pending.remove(&req) else {
                     return;
                 };
@@ -253,7 +288,19 @@ impl Content {
                 }
             }
             RelayMsg::Entry(raw) => {
+                let program = tersenet::verify_entry(&raw)
+                    .ok()
+                    .filter(|e| e.kind == 3 && Some(e.feed) == self.program_feed && e.size <= MAX_IMAGE)
+                    .map(|e| (e.blob, e.size));
                 self.store_verified_entry(raw);
+                // NETWORK 4.4: the program feed's programs are downloaded
+                // (their images, and the blobs those list), in the
+                // background, so that the shell's lists can start them.
+                if let Some((blob, size)) = program
+                    && self.current_program_blob(&blob)
+                {
+                    self.fetch(blob, Some(size), None);
+                }
             }
             RelayMsg::Found { req, status, entries, cursor } => {
                 let Some(PendingReq::Find { serial, handle, scope, query, length, .. }) = self.pending.remove(&req) else {
@@ -478,7 +525,10 @@ impl Content {
         let mut expired = Vec::new();
         for (&req, p) in &mut self.pending {
             let age = match p {
-                PendingReq::Get { age, .. } | PendingReq::Find { age, .. } | PendingReq::Publish { age, .. } => age,
+                PendingReq::Get { age, .. }
+                | PendingReq::Find { age, .. }
+                | PendingReq::Publish { age, .. }
+                | PendingReq::Fetch { age, .. } => age,
             };
             *age += 1;
             if *age >= PENDING_TIMEOUT_FRAMES {
@@ -494,6 +544,8 @@ impl Content {
 
     fn fail_pending(&mut self, p: PendingReq) {
         match p {
+            PendingReq::Fetch { start: Some(serial), .. } => self.images_ready.push((serial, Err("the relay did not answer".into()))),
+            PendingReq::Fetch { .. } => {}
             PendingReq::Get { serial, handle, .. } => self.push_ready(serial, handle, Outcome::NotFound),
             PendingReq::Find { serial, handle, .. } | PendingReq::Publish { serial, handle, .. } => {
                 self.push_ready(serial, handle, Outcome::Failed)
@@ -526,18 +578,122 @@ impl Content {
                 if self.arrivals_seen.insert(key) {
                     self.arrivals.push(key);
                 }
+                self.feeds_generation += 1;
             }
         }
     }
 
-    /// The built-in program `name` among `builtins` (SPEC §machines.calls).
+    /// The built-in program `name` (SPEC §machines.calls): the first of
+    /// `builtins` (those the bundle carries) with that image title, else the
+    /// program feed's current version of the program of that name.
     pub fn find_builtin(&self, name: &[u8], builtins: &[[u8; 32]]) -> Option<[u8; 32]> {
-        builtins.iter().copied().find(|id| {
+        let carried = builtins.iter().copied().find(|id| {
             let Some(bytes) = self.get(id) else { return false };
             let title = bytes.get(16..32).unwrap_or_default();
             let len = title.iter().position(|&b| b == 0).unwrap_or(title.len());
             title[..len] == name[..]
-        })
+        });
+        carried.or_else(|| self.program_feed_programs().into_iter().find(|(n, _)| n.as_bytes() == name).map(|(_, raw)| {
+            tersenet::verify_entry(&raw).map(|e| e.blob).unwrap_or_default()
+        }))
+    }
+
+    /// The current version of each program of `feed` (NETWORK 4.2), by
+    /// name: the name and the entry.
+    fn current_programs(&self, feed: &[u8; 32]) -> BTreeMap<String, Vec<u8>> {
+        let mut latest = BTreeMap::new();
+        for (_, raw) in self.entries.range((*feed, 0)..=(*feed, u32::MAX)) {
+            if let Ok(e) = tersenet::verify_entry(raw)
+                && e.kind == 3
+            {
+                latest.insert(e.title.to_string(), raw.clone());
+            }
+        }
+        latest
+    }
+
+    fn program_feed_programs(&self) -> BTreeMap<String, Vec<u8>> {
+        self.program_feed.map(|f| self.current_programs(&f)).unwrap_or_default()
+    }
+
+    /// Whether `blob` is the image of a current version of a program of the
+    /// program feed, not held and not being fetched.
+    fn current_program_blob(&self, blob: &[u8; 32]) -> bool {
+        !self.blobs.contains_key(blob)
+            && !self.fetching(blob)
+            && self.program_feed_programs().values().any(|raw| tersenet::verify_entry(raw).is_ok_and(|e| e.blob == *blob))
+    }
+
+    fn fetching(&self, blob: &[u8; 32]) -> bool {
+        self.pending.values().any(|p| matches!(p, PendingReq::Fetch { id, .. } if id == blob))
+    }
+
+    /// Gets the whole blob `id` from the relay for the page (see
+    /// [`PendingReq::Fetch`]); `start`: the machine waiting for it as its
+    /// image. Not connected: a waiting machine is told at once.
+    fn fetch(&mut self, id: [u8; 32], size: Option<u32>, start: Option<u32>) {
+        if !self.ws_connected {
+            if let Some(serial) = start {
+                self.images_ready.push((serial, Err("not downloaded yet, and no relay is connected".into())));
+            }
+            return;
+        }
+        let req = self.alloc_req();
+        self.ws_out.push_back(net::encode_get(req, &id));
+        self.pending.insert(req, PendingReq::Fetch { id, size, start, age: 0 });
+    }
+
+    /// Gets the blobs `image` lists (SPEC §image.blobs) that the page does
+    /// not hold.
+    pub fn fetch_listed(&mut self, image: &[u8]) {
+        let Ok(parsed) = terse_core::Image::parse(image) else { return };
+        for b in parsed.blob_list() {
+            if !self.blobs.contains_key(&b.id) && !self.fetching(&b.id) {
+                self.fetch(b.id, Some(b.size), None);
+            }
+        }
+    }
+
+    /// The image `id` for the machine `serial` to start with: at once if the
+    /// page holds it (`Some`), else got from the relay and delivered by
+    /// [`Self::take_images`] (`None`).
+    pub fn want_image(&mut self, serial: u32, id: [u8; 32]) -> Option<Vec<u8>> {
+        if let Some(bytes) = self.blobs.get(&id).cloned() {
+            self.fetch_listed(&bytes);
+            return Some(bytes);
+        }
+        self.fetch(id, None, Some(serial));
+        None
+    }
+
+    /// Images got for machines waiting to start since the last call.
+    pub fn take_images(&mut self) -> Vec<(u32, Result<Vec<u8>, String>)> {
+        std::mem::take(&mut self.images_ready)
+    }
+
+    /// Downloads the program feed's current programs the page does not
+    /// hold (NETWORK 4.4): on connecting, after the entries held came from
+    /// the page's storage.
+    pub fn download_programs(&mut self) {
+        let wanted: Vec<([u8; 32], u32)> = self
+            .program_feed_programs()
+            .values()
+            .filter_map(|raw| tersenet::verify_entry(raw).ok().map(|e| (e.blob, e.size)))
+            .filter(|(b, size)| *size <= MAX_IMAGE && !self.blobs.contains_key(b) && !self.fetching(b))
+            .collect();
+        for (blob, size) in wanted {
+            self.fetch(blob, Some(size), None);
+        }
+    }
+
+    /// Whether the page holds the current version of the program feed's
+    /// program `name` and every blob it lists: what a program started alone
+    /// needs before it starts.
+    pub fn has_program(&self, name: &[u8]) -> Option<[u8; 32]> {
+        let id = self.find_builtin(name, &[])?;
+        let image = self.blobs.get(&id)?;
+        let parsed = terse_core::Image::parse(image).ok()?;
+        parsed.blob_list().iter().all(|b| self.blobs.contains_key(&b.id)).then_some(id)
     }
 
     /// Answers `request` synchronously if possible, or queues an async relay/consent job.
@@ -630,9 +786,11 @@ impl Content {
                 Some(Outcome::Records { total: list.len() as u32, data: net::fill_records(recs, length as usize) })
             }
             RequestKind::Programs { offset, length } => {
+                // SPEC §content.feeds: the subscribed feeds' and the program
+                // feed's, by feed key then name; the program feed's flagged.
                 let mut latest: BTreeMap<([u8; 32], String), Vec<u8>> = BTreeMap::new();
                 for ((feed, _), raw) in &self.entries {
-                    if !self.subscriptions.contains(feed) {
+                    if !self.subscriptions.contains(feed) && self.program_feed != Some(*feed) {
                         continue;
                     }
                     if let Ok(e) = tersenet::verify_entry(raw) {
@@ -646,7 +804,11 @@ impl Content {
                     let e = tersenet::verify_entry(raw).ok()?;
                     let local = self.blobs.contains_key(&e.blob);
                     let unsigned = &raw[..raw.len() - net::ENTRY_SIG_LEN];
-                    Some(net::timeline_record(unsigned, local))
+                    let mut r = net::timeline_record(unsigned, local);
+                    if self.program_feed == Some(e.feed) {
+                        r[1] |= terse_core::content::FLAG_BUILTIN;
+                    }
+                    Some(r)
                 });
                 Some(Outcome::Records { total, data: net::fill_records(recs, length as usize) })
             }

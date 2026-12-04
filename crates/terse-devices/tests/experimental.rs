@@ -232,25 +232,14 @@ fn demos(h: &Home) -> Option<[String; 3]> {
     out.try_into().ok()
 }
 
-/// The launcher's script: the first built-in after the thirteen shipped ones
-/// (dice240), then from the home key the two after it (the cursor is then
-/// on the focused machine's line, below the programs: dice241 is two up,
-/// other242 two up again past the new machine's line).
+/// The launcher's script: the first built-in after the two the host
+/// carries, the readers (dice240), then from the home key the two after it
+/// (the cursor is then on the focused machine's line, below the programs:
+/// dice241 is two up, other242 two up again past the new machine's line).
 const THREE: &str = "\
-2 press down
-2 press down
-2 press down
-2 press down
-2 press down
-2 press down
-2 press down
-2 press down
-2 press down
 2 press down
 3 press down
 4 press down
-5 press down
-6 press down
 8 press enter
 20 home
 21 press up
@@ -473,9 +462,10 @@ fn the_shell_marks_a_granted_program() {
     let opener = h.path("opener.terse");
     let o = Command::new(bin("terse")).args(["build", &src, "--title", "opener", "--device", "2:0", "-o", &opener]).output().unwrap();
     assert!(o.status.success(), "{}", String::from_utf8_lossy(&o.stderr));
-    // The opener is the 17th built-in (after the thirteen shipped ones and
-    // the three demos): 17 down from Manual, where the cursor starts.
-    let mut script: String = (0..17).map(|i: u32| format!("{} press down\n", 2 + i.saturating_sub(1))).collect();
+    // The opener is the 6th built-in (after the two readers the host
+    // carries and the three demos): 6 down from Manual, where the cursor
+    // starts.
+    let mut script: String = (0..6).map(|i: u32| format!("{} press down\n", 2 + i.saturating_sub(1))).collect();
     script += "18 press enter\n30 press space\n";
     let run = |script: &str, frames: u32| {
         let events = h.path("events");

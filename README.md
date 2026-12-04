@@ -291,9 +291,10 @@ images were built with clang and LLD 23.1.4.
 - `run --shell [<image|id>] [--builtin <image|id>]... [--hash-all]` with the options
   below runs a system (SPEC §machines): the image (default: the built-in shell,
   the desktop, `programs/desktop`; `desktop` or `tiles` names a built-in shell,
-  `programs/shell` for `tiles`) is the shell, with device 8. The built-in programs (reader,
-  sparks, fetch, hello, sketch, holo, reports, reef, sheet, then each `--builtin` image) are put into the store
-  (`--store`; use a temporary one for tests) and offered to the shell. The
+  `programs/shell` for `tiles`) is the shell, with device 8. The carried programs (the
+  readers, then each `--builtin` image) are put into the store
+  (`--store`; use a temporary one for tests) and offered to the shell, and the content
+  device follows the program feed for the rest ([The program feed](#the-program-feed)). The
   script's events are the host's input and the system routes them: `home` is the
   home key, pointer positions are in units of the whole screen, keys and text go to
   the machine with the focus. Images the shell starts are loaded between frames, so
@@ -424,8 +425,9 @@ also takes `--no-feed-relays`. The arrival order of entries (the timeline, SPEC 
 `terse-host [<image|id|link> | --shell <image|id>] [--builtin <image|id>]... [--demo] [--consent ask|allow|deny] [--no-trails] [--force-phosphor] [--size <W>x<H>] [--relay ws://...|none]... [--no-feed-relays] [--no-prefetch] [--no-program-download] [--store <dir>] [--config <dir>] [--data <dir>] [--parallax off|pointer] [--eye <dx>,<dy>] [--panels perspective|flat|auto]`
 opens a window and runs at 60 frames/s of virtual time. With no image it runs the
 shell built into the binary (the desktop, `programs/desktop/desktop.terse`; `--shell tiles`: the tiling shell, `programs/shell/shell.terse`; see [The shell](#the-shell)),
-which starts the built-in programs (reader, sparks, fetch, hello, sketch, holo, reports, reef and sheet, also built in, and
-each `--builtin` image), all put into the store at start; `--shell <image>` uses
+which starts the built-in programs: the readers (`reader`, `soft-reader`), built in too, and
+each `--builtin` image, all put into the store at start, and the programs of the program
+feed, fetched from the relays ([The program feed](#the-program-feed)); `--shell <image>` uses
 another image as the shell. With an image named it runs that image alone, as a single
 machine, with every key (F12 included) going to it. Links on the command line: a
 `terse:` link may be given instead of an image (ARTICLE.md's forms, blanks at either
@@ -1015,7 +1017,8 @@ running as in [Trying the relay locally](#trying-the-relay-locally):
                          service thread (with the consent policy and the queue of requests
                          waiting for an answer; requests tagged by machine; HeadlessSystem),
                          local.rs (finding relays: the config file, the local port),
-                         builtin.rs (the shell and built-in programs every host carries)
+                         builtin.rs (the shells and readers every host carries, the
+                         program feed)
     crates/terse-relay/  `terse-relay`: the WebSocket blob and feed relay, with peers and
                          search (a library too: `terse-host` runs one in-process when it
                          finds none)
@@ -1364,8 +1367,10 @@ wasm-bindgen, no npm) with a small host: the built-in shell and its programs (or
 alone, `try.html#sparks`), each machine with its frame budget at 60 frames a second,
 the keys, pointer and wheel mapped as terse-host maps them. The content device
 answers from `try-content.bin`, which `terse manual site` writes (the shell, the
-built-in programs, Low Bell and the manual's articles, zlib-compressed); there is no
-network, no feed key, no sound, and pages are laid out with the reference layout and
+readers and the manual's articles, zlib-compressed), and gets the other programs from
+the program feed on its relay, `wss://relay.tersenet.org` (a program started alone,
+`try.html#lowbell`, is fetched before it starts), keeping them in the browser's storage;
+no sound, and pages are laid out with the reference layout and
 drawn in the browser's fonts. Nothing is loaded until Start is pressed. After
 changing terse-core or terse-web, rebuild the module and commit it with
 `crates/terse-web/wasm.sources` (a test fails while they are stale):
@@ -1457,7 +1462,8 @@ Environment. `--shell tiles` runs `programs/shell`, the earlier tiling shell, be
 - **The front panel**: a clock and the date; launchers (Manual, Reader, Soft reader,
   Sheet, Low Bell, Stillwind, Programs, the Style Manager); the workspace buttons One
   to Four; drawers (the tabs above Reader, Programs and the Style Manager) pop up
-  lists: the readers and the manual; every built-in program, the programs of the
+  lists: the readers and the manual; every built-in program (the program feed's
+  marked "…" until the host has its image), the programs of the
   feeds you follow and the states Tersenet saved; the Style Manager and the session.
   The launchers lie flat on the panel as CDE's do, with coloured pictures in the
   spirit of CDE's icons (books and a question mark, a newspaper, an open book, a
@@ -1488,6 +1494,34 @@ Environment. `--shell tiles` runs `programs/shell`, the earlier tiling shell, be
   `--no-3d-shadows` turn them off, and other hosts may not fill faces): without fill
   the desktop is line art and works the same. Nothing is drawn again unless
   something changed. `terse-bus` runs the tiling shell unless given `--shell desktop`.
+
+### The program feed
+
+The hosts carry only what they need to start and to read: the two shells, the
+two readers (`reader`, `soft-reader`) and the manual. Every other program
+(`programs/published`: sparks, fetch, hello, sketch, holo, reports, reef, sheet,
+stillwind, arcelite, lowbell) is content: a program entry of the Tersenet
+project's feed, `ca8d7b8d…3559325`, with an attachment entry for each blob its
+image lists (NETWORK.md 4.4, "The program feed"). A host that runs a shell
+follows that feed for its programs whether or not you subscribe to it: on your
+relays, and on `relay.tersenet.org` (its address's hint) when yours do not hold
+it; it downloads the programs in the background and keeps them in its store, so
+they start offline after that. Its articles are not downloaded or shown unless
+you subscribe. The shells list these programs among the built-ins (the content
+device's programs records carry a built-in flag, SPEC §content.feeds) and start
+them by the all-zero key, so their named records are the ones they always had;
+the programs of any other feed are listed as that feed's. A program not
+downloaded yet is marked (`…` on the desktop, `↓` in the tiles), and one started
+before it is here says so in its window.
+
+Only the key built into the host is its program feed. `TERSE_PROGRAM_FEED=<key>`
+(or `<key>@<hints>`, or `none`) names another, for tests and for a host built for
+another project; what cargo runs (`cargo test`, `cargo run`) has `none`, from
+`.cargo/config.toml`, so no test reaches the public relay. The try page follows
+the same feed (`data-program-feed` on its `.terse-demo` element names another).
+`scripts/publish-programs --key <identity.key> --relay <url> [--dry-run]`
+publishes the list (`terse feed publish-programs`): it reads the feed back from
+the relay first and publishes only what changed (RELEASING.md "The program feed").
 
 ### The tiling shell
 
@@ -1523,7 +1557,8 @@ each one's screen where the shell placed it, and routes input.
   With the launcher open the ring stands right of it.
 - **The launcher** (on the page, while the shell has the keyboard: at start, and after
   F12, the home key): "Manual" (Enter opens the reader on the manual's index, see
-  [Manual](#manual); the cursor starts on it), the built-in programs by title, then "From your feeds": the
+  [Manual](#manual); the cursor starts on it), the built-in programs by title (the carried ones,
+  then the program feed's, `↓` while not downloaded), then "From your feeds": the
   current version of each program of the feeds you follow, with its publisher's name
   and short key and `↓` while its image is not yet downloaded (read again on every
   feeds-updated event), then the machines with their state (a faulted one with the

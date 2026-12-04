@@ -58,7 +58,7 @@ So `L` is 110 + `n`, and a record is at most 231 bytes. A program tells articles
 
 ## Programs (0Dh)
 
-The current version of each program (kind 3 entry) of the subscribed feeds, in increasing order of feed key, then of name (byte order). The current version is the program entry of that feed and name with the highest `seq`. Records are in the timeline format; the name is the entry's title, and flag bit 0 is set when the image is in the host's store. A shell starts a program by its identity (feed key, name) with device 8's `start_program`.
+The current version of each program (kind 3 entry) of the subscribed feeds and of the host's program feed (the feed it takes its programs from, "The network" in this manual), in increasing order of feed key, then of name (byte order). The current version is the program entry of that feed and name with the highest `seq`. Records are in the timeline format; the name is the entry's title, flag bit 0 is set when the image is in the host's store, and flag bit 1 (`PROGRAM_BUILTIN` in `terse.h`) when the program is the program feed's: a built-in, started by the all-zero key and its name. A shell starts a program by its identity (feed key, name) with device 8's `start_program`, and shows one of another feed as that feed's, never as the host's own.
 
 ## Subscribe (05h) and unsubscribe (06h)
 

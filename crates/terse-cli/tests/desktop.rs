@@ -44,7 +44,7 @@ impl Desk {
         let dir = data.map_or_else(|| own.as_ref().unwrap().path().to_path_buf(), |d| d.to_path_buf());
         node.set_records(terse_net::Records::in_data_dir(&dir));
         node.set_snapshots(terse_net::Snapshots::in_data_dir(&dir));
-        let ids = builtin::install(node.store(), &[]).unwrap();
+        let ids = common::every_builtin(node.store(), &[]);
         let shell = Image::parse(DESKTOP).unwrap();
         let content = ContentService::start_with_consent(node, Consent::Deny);
         let mut system = System::new(&shell, true, ids);

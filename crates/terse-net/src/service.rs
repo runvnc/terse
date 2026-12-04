@@ -1060,16 +1060,18 @@ fn reply_description(node: &mut Node, to: &[u8; 32]) -> String {
 }
 
 /// The blob ID of the current version of `program` the host holds: for
-/// the all-zero key, the first of `builtins` whose image title is the name
+/// the all-zero key, the first of `builtins` whose image title is the name,
+/// else the program feed's current version of the program of that name
 /// (SPEC §machines.calls).
 fn find_program(node: &Node, program: &ProgramId, builtins: &[[u8; 32]]) -> Option<[u8; 32]> {
     if program.is_builtin() {
-        return builtins.iter().copied().find(|id| {
+        let carried = builtins.iter().copied().find(|id| {
             let Ok(Some(bytes)) = node.store().read(id) else { return false };
             let title = bytes.get(16..32).unwrap_or_default();
             let len = title.iter().position(|&b| b == 0).unwrap_or(title.len());
             title[..len] == program.name[..]
         });
+        return carried.or_else(|| node.program_feed_program(&program.name).map(|e| e.blob));
     }
     node.current_program(&program.publisher, &program.name).map(|e| e.blob)
 }
@@ -1218,6 +1220,13 @@ fn worker(mut node: Node, consent: Consent, jobs: Receiver<Work>, finished: Send
                 None if !program.is_builtin() => {
                     pending.insert(next, (tag, Job::Lookup(program.clone())));
                     node.start_lookup(next, program.publisher, &program.name);
+                }
+                // A built-in the host does not hold yet: the program feed's,
+                // looked up on the relays (its entries may not have come).
+                None if let Some(feed) = node.program_feed() => {
+                    let published = ProgramId { publisher: feed, name: program.name.clone() };
+                    pending.insert(next, (tag, Job::Lookup(published.clone())));
+                    node.start_lookup(next, published.publisher, &published.name);
                 }
                 None => {
                     let c = Completion { handle: 0, outcome: Outcome::NotFound };
@@ -1922,7 +1931,7 @@ mod tests {
         assert!(matches!(node.publish_program(&bytes(&v2), "tool", 2), Done::Published { seq: 2, .. }));
         assert!(matches!(node.publish_program(b"not an image", "junk", 3), Done::Published { seq: 3, .. }));
         node.set_subscriptions(crate::Subscriptions::in_memory([author.feed_key()]));
-        let hello = node.store().put(crate::builtin::PROGRAMS[3]).unwrap();
+        let hello = node.store().put(include_bytes!("../../../programs/hello/hello.terse")).unwrap();
         let mut service = ContentService::start(node);
         let key = author.feed_key();
         let fetch = |service: &mut ContentService, publisher: [u8; 32], name: &str, builtins: &[[u8; 32]]| {
@@ -1946,6 +1955,19 @@ mod tests {
         assert_eq!((data[0] as usize, data[1], &data[2 + 32..2 + 36]), (1 + 109 + 4, 1, &3u32.to_le_bytes()[..]));
         assert_eq!(&data[2 + 109..2 + 113], b"junk");
         assert_eq!(&data[2 + 113 + 2 + 32..2 + 113 + 2 + 36], &2u32.to_le_bytes(), "tool, version 2");
+        drop(service);
+
+        // NETWORK 4.4: with that feed as the program feed, its programs are
+        // built-ins after the carried ones (the zero key), flagged in op 0Dh.
+        let mut node = Node::new(BlobStore::open(dir.path(), None).unwrap(), None);
+        node.set_program_feed(Some(key), None);
+        let mut service = ContentService::start(node);
+        assert_eq!(fetch(&mut service, [0; 32], "tool", &[hello]).unwrap().id, v2.id, "the program feed's current version");
+        assert_eq!(fetch(&mut service, [0; 32], "hello", &[hello]).unwrap().id, hello, "a carried one first");
+        assert_eq!(fetch(&mut service, [0; 32], "nope", &[hello]).unwrap_err().reason, terse_core::machines::failure::NOT_FOUND);
+        service.submit(vec![Request { handle: 1, kind: RequestKind::Programs { offset: 0, length: 1000 } }]);
+        let Outcome::Records { total, data } = &service.wait_finished()[0].outcome else { panic!() };
+        assert_eq!((*total, data[1]), (2, terse_core::content::FLAG_LOCAL | terse_core::content::FLAG_BUILTIN));
     }
 
     /// SPEC §content.feeds: a document publish (kind 4) needs a valid document

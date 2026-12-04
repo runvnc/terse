@@ -1,0 +1,18 @@
+# The programs the project's program feed publishes (NETWORK.md 4.4, "The
+# program feed"): every program a host offers besides those it carries
+# (the shells and the two readers, crates/terse-net/src/builtin.rs).
+# One image a line, relative to the repository's root, then the files of
+# any blob the program gets by ID without listing it; the blobs an image
+# lists are found under its directory. All are published with it.
+# scripts/publish-programs publishes them (terse feed publish-programs).
+programs/sparks/sparks.terse
+programs/fetch/fetch.terse programs/fetch/message.txt
+programs/hello/hello.terse
+programs/sketch/sketch.terse
+programs/holo/holo.terse
+programs/reports/reports.terse
+programs/reef/reef.terse
+programs/sheet/sheet.terse
+programs/stillwind/stillwind.terse
+programs/arcelite/arcelite.terse
+programs/lowbell/lowbell.terse

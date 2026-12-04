@@ -234,7 +234,9 @@ their screens where the shell put them, and routes input; layout and
 policy are the shell's. A machine can ask the shell to open a blob or a
 program, and the shell decides what to do. The host's built-in shell shows
 machines in windows on a desktop (another shows them as tiles), with launchers of built-in programs and of programs
-from the feeds the user follows.
+from the feeds the user follows. The host carries only the shells and the readers; the other built-in
+programs are content, published in the Tersenet project's feed, which the host follows for them and
+fetches from the relays.
 
 The reader is the first built-in program: a feed reader that shows the
 timeline of followed feeds and typesets articles on the page device. When

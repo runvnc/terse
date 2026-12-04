@@ -558,6 +558,9 @@ typedef struct {
 } content_req;
 
 #define TIMELINE_LOCAL 0x01
+/* Programs record flag: a program of the host's program feed, a built-in
+ * that mach_start_named starts by the all-zero key (SPEC §content.feeds). */
+#define PROGRAM_BUILTIN 0x02
 
 uint32_t get24(const uint8_t *p);
 
@@ -705,9 +708,10 @@ uint32_t content_set_nickname(content_req *r, const uint8_t *key, const void *na
 #define SHARED_PATH_MAX 64
 #define SHARED_RECORD_SIZE 68
 
-/* The current version of each program of the subscribed feeds, from
- * index `first`, as many as fit in `length` bytes: timeline records (L,
- * flags with TIMELINE_LOCAL if the image is in the host's store, the entry
+/* The current version of each program of the subscribed feeds and of the
+ * host's program feed, from index `first`, as many as fit in `length`
+ * bytes: timeline records (L, flags with TIMELINE_LOCAL if the image is in
+ * the host's store and PROGRAM_BUILTIN for the program feed's, the entry
  * without its signature: the name is the title). By feed key, then name. */
 uint32_t content_programs(content_req *r, uint32_t first, uint32_t length, void *buf);
 /* Named records: data this program keeps on this machine, under its

@@ -234,7 +234,9 @@ their screens where the shell put them, and routes input; layout and
 policy are the shell's. A machine can ask the shell to open a blob or a
 program, and the shell decides what to do. The host's built-in shell shows
 machines in windows on a desktop (another shows them as tiles), with launchers of built-in programs and of programs
-from the feeds the user follows.
+from the feeds the user follows. The host carries only the shells and the readers; the other built-in
+programs are content, published in the Tersenet project's feed, which the host follows for them and
+fetches from the relays.
 
 The reader is the first built-in program: a feed reader that shows the
 timeline of followed feeds and typesets articles on the page device. When
@@ -243,12 +245,12 @@ in a window (a tile) of its own.
 
 ## Where to go next
 
-- [Building a program](terse:069f4915dcd858e1fee6778771fb49ea787c42281fb36ace6177e1daa0d8617e): `terse build`, in C, assembly or Rust; [running and publishing a program](terse:e840c73c52611e44d2f85bae92279e014fc68648793507c06b2df7797f7035ff).
-- [Using Tersenet](terse:71c09b49fffd27d04b6df70a0bdd822f118f881e8321c36d46e376ec9c8d85b8): the tools, the shell and the reader.
+- [Building a program](terse:dd4b51e065df190d457ec7e67a9ac78c08034827a7ddbaa6511bf71ce94301fe): `terse build`, in C, assembly or Rust; [running and publishing a program](terse:3c0ced38d7ec289431c0f1aee0d1f989f87104d4886516f357b0403c28cc82fd).
+- [Using Tersenet](terse:0a35d768eedf80e416cc0104c9432a6d16c82355f660f18e58ad43d44b33e4f8): the tools, the shell and the reader.
 - [Writing articles](terse:ad604c76925b06905339e394abf53f8bc81da849bac271d6f2a3a750bbee5743): the article format, tables and figures.
-- [The machine](terse:587b6911d7340acbdfc1b043410d1d5218e25fa0d4a5ba3d3c60ee3bad70a1d0): the CPU, memory, frames, image format and the full call table.
-- [The system device](terse:9e5719e788743635e8a4b8655f1644baad7cdfda780d7caa0ff4eb4c79307ac5), [the terminal](terse:d9ed1fbdf8f898532f0c272f1dedf216d8dabfc444578af9c16cf5313ac26fa2), [the 2D vector display](terse:03f27242475c829681e567bb843d0fd42cf67232de62d38adb29dd9df813046d), [the 3D vector display](terse:23703994af8381f1f48116da6dc4a077f3428576d27858456a6fc349481ca4c7), [the page](terse:078acc2d4b31c3cba3d58062b379381cbf708ea99ac6c5f468aff278bf4dc535) and [machines](terse:90978eeb966b3681b9f5a9f1a95880ac159bd77477349276344d04c1a161d5a8).
-- [Blobs](terse:4d173178c9be51856f2923d9c75c856bdd0a5799e9e4e097f2b5ca3be36359df), [feeds](terse:4c166fdc516b251c005cb62e1466d0f153c7ea83b2d65dbed9a80652b66dfce3) and [named records](terse:aebc16d1366641463e42d3c117f85020411ce55d536901930fe6328d5f40ce92) on the content device.
-- [The network](terse:d78d4d737ab047901e72c20a4c66c00ec394a235fe6219f3b8ae58191f66766e): relays and feeds as the host sees them.
-- [Machine state](terse:c9135010a5fd27542e14b97a41574a44be2dd4dd69bb40796cc0b9512cb83f04): the state serialization and the state hash.
+- [The machine](terse:76e56a7cb854c6409d54109e78ae27b41bc4a97f37194e237e848bcaf90be252): the CPU, memory, frames, image format and the full call table.
+- [The system device](terse:b0a975081bf2fd90309d509eac319f94fabe5085a5817a172eb63ef254a47201), [the terminal](terse:d9ed1fbdf8f898532f0c272f1dedf216d8dabfc444578af9c16cf5313ac26fa2), [the 2D vector display](terse:03f27242475c829681e567bb843d0fd42cf67232de62d38adb29dd9df813046d), [the 3D vector display](terse:23703994af8381f1f48116da6dc4a077f3428576d27858456a6fc349481ca4c7), [the page](terse:078acc2d4b31c3cba3d58062b379381cbf708ea99ac6c5f468aff278bf4dc535) and [machines](terse:ef33562004f018366e1fbe550c5b1188c76847eaae350f3e2e17cfd68be5cfe5).
+- [Blobs](terse:35c6a7e80799eaba6c1064fe05c8d4843b49f5f5649f0ff5dc404c8e9b31ac23), [feeds](terse:3edf9c6ee9e52a4221e0a0eef5553ccae5197f7a2c692365343e05ce9aa34230) and [named records](terse:aebc16d1366641463e42d3c117f85020411ce55d536901930fe6328d5f40ce92) on the content device.
+- [The network](terse:39818dd4261fa76fcd301ba47eacc80bdb7682353d383d3b40ac00f316038191): relays and feeds as the host sees them.
+- [Machine state](terse:4a3654e0e784855a7f4a86dccc4deeea2d4bbc623f675f78060387ceda87e7b9): the state serialization and the state hash.
 - [Events and input](terse:16404311dfb34118805880c7e71a51d3e899e2eac3946b719b9bd80c64fad5a5) and [charges](terse:25a50b1b1476f6033488115ef6190ca099729f5d577a38d2e53318532bba2484).

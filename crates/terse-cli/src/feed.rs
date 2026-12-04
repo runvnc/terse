@@ -115,6 +115,7 @@ pub fn feed(args: &[String]) -> Result<ExitCode, String> {
         "sync" => sync(rest),
         "list" => list(rest),
         "programs" => programs(rest),
+        "publish-programs" => crate::publish_programs::run(rest),
         "read" => read_article(rest),
         "nickname" => nickname(rest),
         "site" => site(rest),

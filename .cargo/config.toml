@@ -1,0 +1,11 @@
+# What cargo runs (tests, `cargo run`) follows no program feed (NETWORK.md
+# 4.4): a host would otherwise follow the project's feed and, through the
+# hint of its address, reach wss://relay.tersenet.org from a test. A test
+# that wants one gives its own on the command it runs:
+# TERSE_PROGRAM_FEED=<key>@<hints> (a local relay, a scratch key).
+# Binaries run directly (target/release, installed ones) follow the
+# project's. A value already in the environment wins, so
+# `TERSE_PROGRAM_FEED=ca8d7b8d7643969c67da73cf2024bf08bda0cfb2be932122120a39a7e3559325@relay.tersenet.org cargo run ...`
+# follows the project's feed from cargo too.
+[env]
+TERSE_PROGRAM_FEED = "none"

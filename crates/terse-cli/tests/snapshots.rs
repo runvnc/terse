@@ -16,7 +16,7 @@ use std::time::Instant;
 
 use terse_core::machines::{failure, state};
 use terse_core::{Completion, Controller, Event, FrameInput, Image, Machine, PageInput, ProgramId, Script, Snapshot, System};
-use terse_net::{BlobStore, Consent, ContentService, Draft, HeadlessSystem, Identity, Node, Records, Snapshots, Subscriptions, builtin};
+use terse_net::{BlobStore, Consent, ContentService, Draft, HeadlessSystem, Identity, Node, Records, Snapshots, Subscriptions};
 
 const HELLO: &[u8] = include_bytes!("../../../programs/hello/hello.terse");
 const READER: &[u8] = include_bytes!("../../../programs/reader/reader.terse");
@@ -313,7 +313,7 @@ impl Sys {
         node.set_subscriptions(Subscriptions::in_memory([alice().feed_key()]));
         node.set_records(Records::in_data_dir(data));
         node.set_snapshots(Snapshots::in_data_dir(data));
-        let ids = builtin::install(node.store(), &[]).unwrap();
+        let ids = common::every_builtin(node.store(), &[]);
         if let Some(id) = missing {
             node.store().remove(&id).unwrap();
         }

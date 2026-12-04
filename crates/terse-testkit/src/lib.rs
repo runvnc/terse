@@ -61,6 +61,130 @@ pub fn programs(names: &[&str]) -> Vec<PathBuf> {
     names.iter().map(|n| built[*n].clone()).collect()
 }
 
+/// The image of the Terse32 program `name` (`programs/<name>/<name>.terse`).
+/// The hosts carry only the shells and the readers; the other programs
+/// are published by the program feed (NETWORK.md 4.4), so a test that runs
+/// one reads it here.
+pub fn image(name: &str) -> Vec<u8> {
+    let p = workspace().join(format!("programs/{name}/{name}.terse"));
+    std::fs::read(&p).unwrap_or_else(|e| panic!("{}: {e}", p.display()))
+}
+
+/// The programs the program feed publishes (`programs/published`), in its
+/// order: each image, then the blobs published with it (every file under
+/// the program's `blobs/` and the files named after it on its line, which
+/// include those its image lists).
+pub fn published() -> Vec<(Vec<u8>, Vec<Vec<u8>>)> {
+    let root = workspace();
+    let list = std::fs::read_to_string(root.join("programs/published")).unwrap();
+    let mut out = Vec::new();
+    for line in list.lines().map(|l| l.split('#').next().unwrap_or("").trim()).filter(|l| !l.is_empty()) {
+        let mut words = line.split_whitespace();
+        let image = root.join(words.next().unwrap());
+        let mut blobs: Vec<Vec<u8>> = words.map(|w| std::fs::read(root.join(w)).unwrap()).collect();
+        if let Ok(dir) = std::fs::read_dir(image.parent().unwrap().join("blobs")) {
+            let mut files: Vec<PathBuf> = dir.filter_map(|e| e.ok().map(|e| e.path())).filter(|p| p.is_file()).collect();
+            files.sort();
+            blobs.extend(files.iter().map(|f| std::fs::read(f).unwrap()));
+        }
+        out.push((std::fs::read(&image).unwrap(), blobs));
+    }
+    out
+}
+
+/// The programs the hosts carried as built-ins before the program feed, in
+/// that order (the readers among them), and the blobs they need: for the
+/// tests of a shell's lists, which give the shell all of them as built-ins
+/// (as `--builtin` does) so that a launcher reads as it always has. Put
+/// the blobs and the images into the store; the images' IDs, in this order,
+/// are what `builtin` lists.
+pub fn every_program() -> (Vec<Vec<u8>>, Vec<Vec<u8>>) {
+    const FORMER: [&str; 13] =
+        ["reader", "sparks", "fetch", "hello", "sketch", "holo", "reports", "reef", "sheet", "soft-reader", "stillwind", "arcelite", "lowbell"];
+    let images = FORMER.iter().map(|n| image(n)).collect();
+    let mut blobs = vec![std::fs::read(workspace().join("programs/soft-reader/icon.path")).unwrap()];
+    blobs.extend(published().into_iter().flat_map(|(_, b)| b));
+    (images, blobs)
+}
+
+/// A program feed for a test (NETWORK.md 4.4, "The program feed"): a
+/// `terse-relay` on a free loopback port holding every program of
+/// `programs/published`, published under a scratch key by
+/// `terse feed publish-programs`, as scripts/publish-programs publishes the
+/// project's. Give a host `TERSE_PROGRAM_FEED=<address>` (and `--relay
+/// <url>`) to follow it. The relay is stopped when this is dropped.
+pub struct ProgramFeed {
+    child: std::process::Child,
+    /// The relay, `ws://127.0.0.1:<port>`.
+    pub url: String,
+    /// The feed key, 64 hex digits.
+    pub key: String,
+    /// What `terse feed publish-programs` printed.
+    pub published: String,
+    /// The scratch directories: the key's config, the relay's store, the
+    /// publisher's store.
+    pub dir: PathBuf,
+}
+
+impl ProgramFeed {
+    pub fn start() -> ProgramFeed {
+        use std::io::BufRead;
+        let [relay, terse] = programs(&["terse-relay", "terse"]).try_into().unwrap();
+        static N: std::sync::atomic::AtomicU32 = std::sync::atomic::AtomicU32::new(0);
+        let n = N.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+        let dir = std::env::temp_dir().join(format!("terse-program-feed-{}-{n}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        for d in ["key", "relay", "store", "config"] {
+            std::fs::create_dir_all(dir.join(d)).unwrap();
+        }
+        let mut child = Command::new(relay)
+            .args(["--listen", "127.0.0.1:0", "--store"])
+            .arg(dir.join("relay"))
+            .stdout(Stdio::piped())
+            .stderr(Stdio::null())
+            .spawn()
+            .unwrap();
+        let mut line = String::new();
+        std::io::BufReader::new(child.stdout.take().unwrap()).read_line(&mut line).unwrap();
+        let url = line.trim().strip_prefix("listening on ").unwrap().to_string();
+        let run = |args: &[&std::ffi::OsStr]| {
+            let out = Command::new(&terse).args(args).output().unwrap();
+            assert!(out.status.success(), "terse {args:?}: {}", String::from_utf8_lossy(&out.stderr));
+            String::from_utf8(out.stdout).unwrap()
+        };
+        let key_dir = dir.join("key");
+        let key = run(&["key".as_ref(), "new".as_ref(), "--config".as_ref(), key_dir.as_os_str()]).trim().to_string();
+        let published = run(&[
+            "feed".as_ref(),
+            "publish-programs".as_ref(),
+            workspace().join("programs/published").as_os_str(),
+            "--key".as_ref(),
+            key_dir.join("identity.key").as_os_str(),
+            "--relay".as_ref(),
+            url.as_ref(),
+            "--config".as_ref(),
+            dir.join("config").as_os_str(),
+            "--store".as_ref(),
+            dir.join("store").as_os_str(),
+        ]);
+        ProgramFeed { child, url, key, published, dir }
+    }
+
+    /// The feed's address for `TERSE_PROGRAM_FEED`: the key alone (the
+    /// test gives the relay as the host's own).
+    pub fn address(&self) -> &str {
+        &self.key
+    }
+}
+
+impl Drop for ProgramFeed {
+    fn drop(&mut self) {
+        let _ = self.child.kill();
+        let _ = self.child.wait();
+        let _ = std::fs::remove_dir_all(&self.dir);
+    }
+}
+
 /// The directory of a program the tests build, so that a test can use the
 /// programs beside it (terse-bus starts the drivers in its own directory).
 pub fn program_dir(name: &str) -> PathBuf {

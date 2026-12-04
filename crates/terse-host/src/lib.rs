@@ -507,14 +507,27 @@ pub fn run(args: Vec<String>) -> Result<ExitCode, String> {
             terse_net::link::Link::Program { publisher, name } => {
                 let title = |b: &&&[u8]| Image::parse(b).is_ok_and(|i| i.title == name);
                 let bytes = if publisher == [0; 32] {
-                    builtin::PROGRAMS.iter().find(title).map(|b| b.to_vec())
+                    // SPEC §machines.calls: carried, else the program feed's
+                    // (held, or looked up on the relays).
+                    match builtin::PROGRAMS.iter().find(title) {
+                        Some(b) => Some(b.to_vec()),
+                        None => match builtin::program_feed() {
+                            Some((feed, _)) => {
+                                if n.current_program(&feed, &name).is_none() {
+                                    n.lookup(feed, &name);
+                                }
+                                n.current_program(&feed, &name).map(|e| n.fetch_bytes(e.blob)).transpose()?
+                            }
+                            None => None,
+                        },
+                    }
                 } else {
                     n.current_program(&publisher, &name).map(|e| n.fetch_bytes(e.blob)).transpose()?
                 };
                 link_bytes = Some(bytes.ok_or_else(|| {
                     let name = String::from_utf8_lossy(&name);
                     match publisher == [0; 32] {
-                        true => format!("{arg}: no program {name} is built into this host"),
+                        true => format!("{arg}: no program {name} is built into this host or on its relays (its program feed)"),
                         false => format!(
                             "{arg}: this host holds no program {name} of that feed: subscribe to it (terse feed subscribe {}), \
                              let it sync, and try again",
@@ -585,6 +598,10 @@ pub fn run(args: Vec<String>) -> Result<ExitCode, String> {
             if !shell {
                 // The manual, which every host carries.
                 builtin::install_manual(node.store())?;
+            } else {
+                // SPEC §machines.calls: the program feed's programs are the
+                // shell's built-ins after the carried ones (NETWORK 4.4).
+                builtin::follow_program_feed(&mut node);
             }
             node.set_subscriptions(Subscriptions::load(config.join("subscriptions"))?);
             node.set_identity_path(config.join("identity.key"))?;
