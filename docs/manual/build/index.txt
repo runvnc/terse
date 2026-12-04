@@ -7,8 +7,8 @@ websites like Reddit. Secondly, and completely optionally, it can be
 used to share very lightweight programs, at most 1 MiB of memory each,
 that run on tiny isolated virtual machines.
 
-[Install and try Tersenet](terse:3e8964d09c8340a96182ff58a64849bf33fb750eeca8aed73ef0a7f2f62f21c9)
+[Install and try Tersenet](terse:08aa7e549387fd7bcc0a3faa76fee8fe8598d4d8485ca17dc11e68cd85942cf0)
 
-[Write your own Tersenet reader](terse:cd11562f6a28205151b845d04af4d3602907192cff7cc22a03d4d70d5482eb4c)
+[Write your own Tersenet reader](terse:6d67076ed9d986c71082ec34f5f400aa74cfa1f59e250fd9fd9ec1fa6b819c24)
 
-[Contents](terse:02cc3c52e070a208ce7bcd0e20a0a8a1debfbed14e209d46fa82c978b762c45f)
+[Contents](terse:17149297a8aaae7197fd5b734e4b89150a78f391feccf7648deae70aa501592d)

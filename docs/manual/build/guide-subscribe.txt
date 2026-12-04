@@ -56,6 +56,6 @@ While the window is open it keeps up by itself. From a terminal, `terse feed syn
 
 ## What you have now
 
-Someone else's articles in your timeline, and yours in theirs once they subscribe to you. Next, answering them: [Reply to an article](terse:3736b68f82726fbeaad18030ecb39c2dbff805fb3bdc87783182ad04aaba551c).
+Someone else's articles in your timeline, and yours in theirs once they subscribe to you. Next, answering them: [Reply to an article](terse:ebad38045641ff637eb82ee4f0b2d856054d0cc0993d30019a4b70cbc9ffc51d).
 
-Relays, addresses and how feeds are kept in sync are in [The network](terse:d78d4d737ab047901e72c20a4c66c00ec394a235fe6219f3b8ae58191f66766e).
+Relays, addresses and how feeds are kept in sync are in [The network](terse:31bd9a48e67e1a6d3a7b2f6eb38dda9c38ed2c9369b05cca7e1bffad7bb9967c).

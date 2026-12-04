@@ -14,7 +14,7 @@ A blob reached without an entry (by a link) tells what it is by its first four b
 
 ## Relay protocol
 
-Relay URLs are `wss://` (TLS) or `ws://` (plain): [Relays: encryption and trust](terse:1d0e59227a093e2b0b936046ee3a23a121309391b703bc9c5832babaef6f28cd) says when each is used. All messages are binary WebSocket messages; multi-byte integers are little-endian. `req` is a 32-bit number chosen by the client and echoed in the reply; replies may come in any order.
+Relay URLs are `wss://` (TLS) or `ws://` (plain): [Relays: encryption and trust](terse:e84b810773df89bba9c125a5e38755e6358161a3030634fb2f013b4c9aa67e6d) says when each is used. All messages are binary WebSocket messages; multi-byte integers are little-endian. `req` is a 32-bit number chosen by the client and echoed in the reply; replies may come in any order.
 
 | Message | Direction | Layout |
 |---|---|---|

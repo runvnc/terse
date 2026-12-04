@@ -220,7 +220,7 @@ these devices, and `--without S` withholds one more.
 
 Events, the latched Unix time, the random bytes and the controller state
 are the only inputs from this device. With the content completions (see
-[blobs](terse:4d173178c9be51856f2923d9c75c856bdd0a5799e9e4e097f2b5ca3be36359df)), they are what a host records per frame to
+[blobs](terse:844e83d746fe47c569438e3d2a35d955d539040692e0575ddd9d162368c9da81)), they are what a host records per frame to
 replay a run exactly. For a machine a shell started, whether `open` passes
 a request on depends on whether the shell has read the previous one, and
 is an input like a completion.

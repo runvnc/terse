@@ -69,10 +69,10 @@ Press ? in the reader for every key of every view. Esc on the timeline stops the
 
 ## Quit
 
-Close the window. Nothing needs saving: what you publish and follow is kept as you go. (To keep the programs you have open for next time, press S in the launcher first: [Find and play a game](terse:f9cd17d000c75fafbcec648aed69dff85417f1370c0d4d07b569c83c559ed72f) shows how.)
+Close the window. Nothing needs saving: what you publish and follow is kept as you go. (To keep the programs you have open for next time, press S in the launcher first: [Find and play a game](terse:621446d9e0f34e1d3218656d1fbd9d2613ffbca6a480bcea7da62b61a232c456) shows how.)
 
 ## What you have now
 
-Tersenet running, the launcher, and the reader with this manual in it. Next, make the key that is your identity, with F10 in this window: [Your feed without the command line](terse:1085ff0a251941b13eea81556d0934f5b310961f828b72a6f6cb0c0671601921).
+Tersenet running, the launcher, and the reader with this manual in it. Next, make the key that is your identity, with F10 in this window: [Your feed without the command line](terse:aef7b2764368e08bb09f6911d2d53586da07541e41bb88d75cb26972a9e2204c).
 
-Every key of the desktop, the launcher, the layouts and the tiles is in [Using the shell](terse:71c09b49fffd27d04b6df70a0bdd822f118f881e8321c36d46e376ec9c8d85b8).
+Every key of the desktop, the launcher, the layouts and the tiles is in [Using the shell](terse:390b48a1520028a7a6f48f32cfc9e7c08451a616891cce2e481f9d861022e741).
