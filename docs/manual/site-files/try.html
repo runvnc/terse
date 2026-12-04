@@ -53,7 +53,7 @@ main.try { max-width: min(1200px, 100vw); padding-left: max(8px, 1vw); padding-r
 <div class="bar"><span class="status"></span>
 <button type="button" class="kbd-toggle" title="Open the on-screen keyboard">Keyboard</button>
 <button type="button" class="full" title="Fill the screen with the machine">Full screen</button>
-<a href="#desktop" class="desktop-link">Open the desktop demo</a></div>
+<a href="try.html" data-go="desktop" class="desktop-link">Open the desktop demo</a></div>
 <details class="more"><summary>Relay, look and saved data</summary><div>
 <label>Relay: <input type="text" class="relay-url" value="wss://relay.tersenet.org" spellcheck="false"></label>
 <button type="button" class="relay-apply">Connect</button>
@@ -78,8 +78,8 @@ main.try { max-width: min(1200px, 100vw); padding-left: max(8px, 1vw); padding-r
 <p>Your identity is a key made in this browser. It never leaves it unless you back it up; whoever holds it can publish as you, so keep the backup private. Without the backup, clearing this site's data loses the identity (your posts stay on the relays).</p>
 
 <h2>More to try</h2>
-<p><a href="#desktop" class="desktop-link">The desktop demo</a>: a CDE-style desktop with every built-in program and the manual. Programs alone:
-<a href="#reader">Simple reader</a> &#183; <a href="#stillwind">Stillwind</a> &#183; <a href="#arcelite">ArcElite</a> &#183; <a href="#sparks">Sparks</a> &#183; <a href="#sheet">Sheet</a> &#183; <a href="#sketch">Sketch</a> &#183; <a href="#lowbell">Low Bell</a></p>
+<p><a href="try.html" data-go="desktop" class="desktop-link">The desktop demo</a>: a CDE-style desktop with every built-in program and the manual. Programs alone:
+<a href="try.html" data-go="reader">Simple reader</a> &#183; <a href="try.html" data-go="stillwind">Stillwind</a> &#183; <a href="try.html" data-go="arcelite">ArcElite</a> &#183; <a href="try.html" data-go="sparks">Sparks</a> &#183; <a href="try.html" data-go="sheet">Sheet</a> &#183; <a href="try.html" data-go="sketch">Sketch</a> &#183; <a href="try.html" data-go="lowbell">Low Bell</a></p>
 <p>All of it is the real machine: terse-core compiled to WebAssembly, running each program at 60 frames a second within its fixed budget, connected to relays over <code>wss://</code>.</p>
 
 <h2>Why run it locally</h2>

@@ -58,6 +58,8 @@ struct MachineIo {
     /// Random bytes for its next frame; those a frame takes are replaced,
     /// so every byte a program sees is fresh.
     random: Vec<u8>,
+    /// The content's `feeds_gen` this machine was last told about.
+    feeds_seen: u64,
 }
 
 /// Random bytes a machine may take in one frame. SPEC §system allows a
@@ -99,9 +101,14 @@ impl Driver for WebDriver<'_> {
             let layouter = KeptLayouter { layout: Arc::default(), shown: shown.clone() };
             let mut random = vec![0; RANDOM_PER_FRAME];
             fill_random(&mut random);
-            MachineIo { page: PageInput::new(Box::new(layouter)), shown, completions: Vec::new(), random }
+            MachineIo { page: PageInput::new(Box::new(layouter)), shown, completions: Vec::new(), random, feeds_seen: 0 }
         });
-        let events = io.page.events(machine.page(), &events);
+        let mut events = io.page.events(machine.page(), &events);
+        // SPEC §content.feeds: new entries of followed feeds since its last frame.
+        if io.feeds_seen != self.content.feeds_gen {
+            io.feeds_seen = self.content.feeds_gen;
+            events.push(Event::feeds_updated());
+        }
         let mut completions = std::mem::take(&mut io.completions);
         completions.extend(self.content.take_ready(who.serial));
         let input = FrameInput { events: &events, unix_time: self.local_time, random: &io.random, completions: &completions, controllers };

@@ -104,6 +104,9 @@ pub struct Content {
     /// The highest `seq` a relay said it holds of the own feed: a key
     /// brought from elsewhere publishes after it, not over it.
     own_relay_highest: u32,
+    /// Counts the new entries of followed feeds stored (each machine is
+    /// told feeds-updated when it has changed since its last frame).
+    pub feeds_gen: u64,
 
     pub consent_interactive: bool,
     ws_connected: bool,
@@ -572,6 +575,9 @@ impl Content {
         if let Ok(e) = tersenet::verify_entry(&bytes) {
             let key = (e.feed, e.seq);
             if !self.entries.contains_key(&key) {
+                if self.subscriptions.contains(&e.feed) && Some(e.feed) != self.feed_public_key() {
+                    self.feeds_gen += 1;
+                }
                 net::emit_put_entry(&mut self.persist_out, &bytes);
                 self.entries.insert(key, bytes);
                 if self.arrivals_seen.insert(key) {

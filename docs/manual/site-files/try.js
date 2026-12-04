@@ -1102,4 +1102,6 @@
     });
   }
   window.addEventListener("hashchange", () => location.reload());
+  // Links to another program of the page (data-go): its address, and the page again.
+  for (const a of document.querySelectorAll("a[data-go]")) a.addEventListener("click", (e) => { e.preventDefault(); location.hash = a.dataset.go; });
 })();
