@@ -26,7 +26,8 @@ question and the assumption made are in `SPEC-FINDINGS.md`.
 Go 1.22 or later. Linux (and the BSDs and macOS, untested) for the
 interactive mode, which puts the terminal in raw mode with `ioctl`.
 
-That build reaches `wss://` relays over the WebSocket over TLS only. With
+That build reaches `wss://` relays over the WebSocket over TLS only. The
+released reader is built with
 QUIC (`NETWORK.md` section 3, "Transports": QUIC first, the WebSocket
 when QUIC is unavailable), which needs quic-go and Go 1.25:
 

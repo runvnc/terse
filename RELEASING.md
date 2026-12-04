@@ -9,7 +9,7 @@ The downloads are built by `.github/workflows/release.yml`, which runs
 | `terse-<v>-linux-aarch64.tar.gz` | ubuntu-22.04-arm | the same for 64-bit ARM |
 | `terse-<v>-macos.zip` | macos-15 | `Terse.app`, `terse-host`, `terse`, `terse-relay`, `bus/`: universal (Apple silicon and Intel), macOS 11+ |
 | `terse-<v>-windows-x86_64.zip` | windows-latest | `terse-host.exe` (no console window), `terse.exe`, `terse-relay.exe`, `bus\` (Windows 10 1803+), C runtime linked in |
-| `tersereader-<v>-{linux,macos}-{amd64,arm64}.tar.gz` | ubuntu-24.04 | the Go terminal reader (`native/reader-go`), static |
+| `tersereader-<v>-{linux,macos}-{amd64,arm64}.tar.gz` | ubuntu-24.04 | the Go terminal reader (`native/reader-go`), static, built with QUIC (`-tags quic -modfile=go.quic.mod`); quic-go's and golang.org/x's licences in `third_party/` |
 | `SHA256SUMS.txt` | | the SHA-256 of every file above |
 
 Each archive also has `LICENSE`, `NOTICE.txt`, `TLS-LICENSES.txt` (the

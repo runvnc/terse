@@ -156,9 +156,17 @@ reader)
         [ "$goos" = darwin ] && label="macos-$goarch"
         name="tersereader-$VERSION-$label"
         dir=$(stage "$name")
+        # Built with QUIC (quic-go, go.quic.mod); its licences go in the archive.
         (cd native/reader-go && CGO_ENABLED=0 GOOS=$goos GOARCH=$goarch GOMAXPROCS=${GOMAXPROCS:-4} \
-            nice -n 15 go build -p 4 -trimpath -ldflags='-s -w' -o "$dir/tersereader" .)
+            nice -n 15 go build -p 4 -tags quic -modfile=go.quic.mod -trimpath -ldflags='-s -w' -o "$dir/tersereader" .)
         cp LICENSE "$dir/LICENSE"
+        mkdir -p "$dir/third_party"
+        (cd native/reader-go && go list -modfile=go.quic.mod -tags quic -deps -f '{{with .Module}}{{if not .Main}}{{.Path}} {{.Dir}}{{end}}{{end}}' . | sort -u) |
+        while read -r mod moddir; do
+            lic=$(ls "$moddir"/LICENSE* 2>/dev/null | head -1)
+            [ -n "$lic" ] || { echo "no licence file for $mod" >&2; exit 1; }
+            cp "$lic" "$dir/third_party/$(echo "$mod" | tr / _)-LICENSE"
+        done
         cp native/reader-go/README.md "$dir/README.md"
         tar -C "$stage_root" -czf "$out/$name.tar.gz" --owner=0 --group=0 "$name"
     done
