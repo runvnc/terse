@@ -36,7 +36,7 @@
   function choice() {
     const want = params.get("bus");
     const lacks = missing();
-    if (want === "0") return { bus: false, why: "single module (?bus=0)" };
+    if (want === "0") return { bus: false, why: "single module (?bus=0" + (params.get("look") ? ": the paper looks are its own)" : ")") };
     if (lacks) return { bus: false, why: "single module: " + lacks + (want === "1" ? " (?bus=1 asked for workers)" : "") };
     return { bus: true, why: "worker bus: the core and each driver in a Web Worker" + (want === "1" ? " (?bus=1)" : "") };
   }
@@ -84,6 +84,12 @@
   }
 
   // ---- The page's machine on the bus --------------------------------------
+
+  function toSingleNow(look) {
+    const q = new URLSearchParams(location.search);
+    q.set("bus", "0"); q.set("look", String(look));
+    location.replace(location.pathname + "?" + q + location.hash);
+  }
 
   async function run(root, start) {
     const title = start.title || "", offline = "offline" in root.dataset;
@@ -153,6 +159,10 @@
     });
     const info = await started;
     const SW = info.sw, SH = info.sh;
+    // A program alone that asks for a paper look (SPEC §image.hints: Low
+    // Bell's pencil) runs in the single module, which draws it.
+    const paper = info.hints.match(/^look=(pencil|engraving)$/m);
+    if (paper && params.get("bus") !== "1") { for (const w of workers) w.terminate(); toSingleNow({ pencil: 1, engraving: 2 }[paper[1]]); return; }
     root.dataset.screen = SW + "x" + SH;
     root.dataset.drivers = drivers.map((d) => d.name).join(",");
 
@@ -220,7 +230,14 @@
       location.reload();
     });
     const lookSel = root.querySelector(".look");
-    if (lookSel) { lookSel.disabled = true; lookSel.title = "The paper looks are drawn by the single module only (?bus=0)"; }
+    // The paper looks (try-paper.js) are the single module's: choosing one
+    // goes over to it (?bus=0), keeping the look.
+    const toSingle = (look) => {
+      const q = new URLSearchParams(location.search);
+      q.set("bus", "0"); q.set("look", String(look));
+      location.replace(location.pathname + "?" + q + location.hash);
+    };
+    if (lookSel) lookSel.addEventListener("change", () => { if (+lookSel.value) toSingle(+lookSel.value); });
 
     // ---- The stage: each machine's layer canvases, stacked.
     root.classList.add("running");
@@ -526,7 +543,7 @@
     }
 
     // ---- Input: gathered here, sent with the next frame.
-    let inq = [];
+    let inq = [], kbdOn = false;
     const mods = (e) => (e.shiftKey ? 1 : 0) | (e.ctrlKey ? 2 : 0) | (e.altKey ? 4 : 0) | (e.metaKey ? 8 : 0);
     const takes = (code) => /^(Key|Digit|Arrow|Numpad|F\d)/.test(code) || ["Enter", "Tab", "Space", "Backspace", "Escape", "Delete", "Insert", "Home", "End", "PageUp", "PageDown", "Minus", "Equal", "BracketLeft", "BracketRight", "Backslash", "Semicolon", "Quote", "Backquote", "Comma", "Period", "Slash", "ShiftLeft", "ShiftRight", "ControlLeft", "ControlRight", "AltLeft", "AltRight", "MetaLeft", "MetaRight", "CapsLock"].includes(code);
     let pasteKey = null;
@@ -571,7 +588,7 @@
     canvas.addEventListener("pointermove", (e) => { inq.push(["pointer", ...unitPos(e)]); });
     canvas.addEventListener("pointerdown", (e) => {
       unlockAudio();
-      canvas.focus();
+      if (!(e.pointerType === "touch" && kbdOn)) canvas.focus();
       canvas.setPointerCapture(e.pointerId);
       inq.push(["pointer", ...unitPos(e)], ["buttons", buttons(e.buttons)]);
       e.preventDefault();
@@ -589,8 +606,26 @@
       if (!root.requestFullscreen) fullBtn.hidden = true;
       fullBtn.addEventListener("click", () => { root.requestFullscreen().catch(() => {}); canvas.focus(); });
     }
+    // The phone keyboard (try-kbd.js), given the input as functions of the
+    // single module's names that queue it for the core.
     const kbdToggle = root.querySelector(".kbd-toggle");
-    if (kbdToggle) kbdToggle.hidden = true;
+    if (kbdToggle && !matchMedia("(pointer: coarse)").matches) kbdToggle.hidden = true;
+    const shim = {
+      tw_key: (down, code, _n, m) => inq.push(["key", down, code, m]),
+      tw_text: (cp) => inq.push(["text", cp]),
+      tw_paste: (code, _cn, m, text) => inq.push(["paste", dec.decode(code), m, dec.decode(text)]),
+    };
+    const kbdApi = { root, canvas, wasm: shim, withStr: (s, fn) => fn(s, s.length), mods, unlockAudio, put: (b) => [b, b.length], free: () => {}, enc };
+    let setKbd = null;
+    if (kbdToggle && root.querySelector(".kbd-sink")) kbdToggle.addEventListener("click", async () => {
+      unlockAudio();
+      if (!setKbd) {
+        root.querySelector(".kbd-sink").focus();
+        await new Promise((ok, no) => { const el = document.createElement("script"); el.src = "try-kbd.js"; el.onload = ok; el.onerror = no; document.head.appendChild(el); });
+        setKbd = setKbd || window.TerseKbd.attach(kbdApi);
+      }
+      setKbd(kbdOn = !kbdOn);
+    });
     const home = root.querySelector(".home");
     if (home) home.addEventListener("click", () => { inq.push(["home"]); canvas.focus(); });
     const trailBox = root.querySelector(".trails"), fill3dBox = root.querySelector(".fill3d");

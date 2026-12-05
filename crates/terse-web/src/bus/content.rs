@@ -251,9 +251,6 @@ impl Device for ContentDriver {
         };
         let ranges: Vec<(u32, usize)> = data.into_iter().filter(|&(_, l)| l <= 1 << 20).collect();
         fetch(&mut i.shadow, mem, &ranges);
-        if std::env::var("DBG_CONTENT").is_ok() {
-            eprintln!("submit op {:02x} ranges {:?} data {:?}", b[0], ranges, ranges.first().map(|r| mem.read(r.0, r.1.min(16))));
-        }
         let (handle, taken) = i.dev.submit(block, &i.rom, &mut i.shadow);
         if i.shadow[at..at + BLOCK_LEN] != *c.buf {
             mem.write(block, &i.shadow[at..at + BLOCK_LEN]);
@@ -301,9 +298,9 @@ impl Device for ContentDriver {
                 i.completions.push(Completion { handle, outcome });
             }
         }
-        // Once a system frame (the shell's, or the machine's alone, ends
-        // first... last: instance 0 is the first to begin): as the page's
-        // host, after the system's frame.
+        // The relay's requests age once a system frame (at the end of
+        // instance 0's: the shell's, or the machine's alone), as the page's
+        // single module ages them after each system frame.
         if instance == 0 {
             self.content.tick();
         }

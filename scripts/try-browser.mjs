@@ -226,7 +226,20 @@ try {
       await waitFrames(2);
     } else if (s === "wait") await waitFrames(Number(steps.shift()));
     else if (s === "press") { await key(steps.shift()); await waitFrames(2); }
-    else if (s === "look") { const v = steps.shift(); await evaluate(`(() => { const s = TD().querySelector(".look"); s.value = "${v}"; s.dispatchEvent(new Event("change")); })()`); await waitFrames(2); }
+    else if (s === "look") {
+      const v = steps.shift();
+      const before = await evaluate("location.href");
+      await evaluate(`(() => { const s = TD().querySelector(".look"); s.value = "${v}"; s.dispatchEvent(new Event("change")); })()`);
+      // The worker path hands a paper look over to the single module (the
+      // page again, ?bus=0&look=<n>): wait for it to run there.
+      await new Promise((r) => setTimeout(r, 500));
+      if ((await evaluate("location.href").catch(() => "")) !== before) {
+        for (let i = 0; i < 100 && (await evaluate("document.readyState").catch(() => "")) !== "complete"; i++) await new Promise((r) => setTimeout(r, 100));
+        await defineTD();
+        for (let i = 0; i < 300 && (await frames()) === 0; i++) await new Promise((r) => setTimeout(r, 100));
+      }
+      await waitFrames(2);
+    }
     else if (s === "type") { for (const c of steps.shift()) { await send("Input.insertText", { text: c }); } await waitFrames(2); }
     else if (s === "click") {
       const [x, y] = await screenPoint(Number(steps.shift()), Number(steps.shift()));

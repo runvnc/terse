@@ -1049,7 +1049,9 @@
       for (const sc of screens.values()) sc.dirty = sc.blockDirty = sc.glassDirty = sc.paperDirty = true;
     };
     const hint = dec.decode(bytes().slice(wasm.tw_hints(), wasm.tw_hints() + wasm.tw_hints_len())).match(/^look=(\w+)/m);
-    setLook({ pencil: 1, engraving: 2 }[hint && hint[1]] || 0);
+    // ?look=<n> (the worker path hands a paper look over to this module).
+    const lookParam = +new URLSearchParams(location.search).get("look") || 0;
+    setLook(lookParam || { pencil: 1, engraving: 2 }[hint && hint[1]] || 0);
     if (lookSel) lookSel.addEventListener("change", () => { setLook(+lookSel.value); canvas.focus(); });
     const trailBox = root.querySelector(".trails");
     if (trailBox) trailBox.addEventListener("change", () => { trails = trailBox.checked; canvas.focus(); });

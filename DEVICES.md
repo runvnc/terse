@@ -2232,8 +2232,10 @@ Surfaces. A 2D canvas is enough for these (the browser draws it on the
 GPU); nothing needed WebGL.
 
 The phosphor style's afterglow is the vector driver's: it fades its own
-layers. The page's paper looks (try-paper.js) are the single module's
-only.
+layers. The page's paper looks (try-paper.js) are the single module's:
+choosing one, or starting a program alone whose image hints one (Low
+Bell's pencil), runs the page again on the single module
+(`?bus=0&look=<n>`).
 
 ### 16.4 What differs from terse-bus
 
