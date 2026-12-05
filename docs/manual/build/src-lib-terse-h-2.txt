@@ -1,9 +1,9 @@
 # programs/lib/terse.h (2 of 5)
 
-Lines 322 to 566 of the 1137 of `programs/lib/terse.h`, from the repository.
+Lines 325 to 574 of the 1224 of `programs/lib/terse.h`, from the repository.
 A line wider than the column goes on in the next one, after `»`.
 
-In this part, by line: `term_goto` (326), `term_color` (327), `term_cmd` (328), `term_get_cursor` (330), `term_get_colours` (337), `term_size` (344), `term_palette_set` (354), `term_cells_write` (373), `term_cells_read` (377), `vec_submit` (439), `vec_clear` (441), `vec_style` (448), `vec_persistence` (449), `vec_fill` (450), `v3_submit` (523), `v3_clear` (525), `v3_style` (527), `v3_persistence` (528).
+In this part, by line: `term_goto` (329), `term_color` (330), `term_cmd` (331), `term_get_cursor` (333), `term_get_colours` (340), `term_size` (347), `term_palette_set` (357), `term_cells_write` (376), `term_cells_read` (380), `vec_submit` (442), `vec_clear` (444), `vec_style` (451), `vec_persistence` (452), `vec_fill` (453), `v3_submit` (526), `v3_clear` (528), `v3_style` (530), `v3_persistence` (531).
 
 ```c
 /* Put character for each of `len` bytes (SPEC §terminal.put).
@@ -291,45 +291,58 @@ static inline uint8_t v3_style(uint32_t s) { return
 static inline uint8_t v3_persistence(uint32_t p) { return
 » terse_call(CALL_V3_PERSISTENCE, p, 0, 0); }
 
-/* Device 4, content (SPEC §content). */
-#define CONTENT_GET 0x01
-#define CONTENT_PUT 0x02
-#define CONTENT_SUBSCRIPTIONS 0x03
-#define CONTENT_TIMELINE 0x04
-#define CONTENT_SUBSCRIBE 0x05
-#define CONTENT_UNSUBSCRIBE 0x06
-#define CONTENT_PUBLISH 0x07
-#define CONTENT_IDENTITY 0x08
+/* Device 9 version 1 (spec/vector3d.md §vector3d.v1): matrices
+» and a camera
+ * in the list, results the program reads back, kept lists. An
+ » image that
+ * uses these lists `--device 9:1`. The builders append to the
+ » list begun
+ * with v3_begin, as the version 0 ones do. */
+#define V3_OP_MATRIX 0x0F
+#define V3_OP_PLACE 0x10
+#define V3_OP_VIEW 0x11
+#define V3_OP_MARK 0x12
+#define V3_OP_FRAME 0x13
+#define V3_OP_BODY 0x14
+#define V3_OP_RAY 0x15
+#define V3_OP_NEAR 0x16
+#define V3_OP_PICK 0x17
+#define V3_OP_CALL 0x18
+#define V3_OP_FACET 0x19
+#define V3_OP_CLIP 0x1A
+#define V3_ONE 16384          /* 1 in a matrix (Q14) */
+#define V3_SLOTS 128          /* kept lists */
+#define V3_KEPT_BYTES 49152   /* what they hold together */
+#define V3_MAX_RECORDS 256
 
-#define STATUS_PENDING 0x00
-#define STATUS_DONE 0x01
-#define STATUS_NOT_FOUND 0x02
-#define STATUS_FAILED 0x03
-#define STATUS_BAD_REQUEST 0x04
-#define STATUS_REFUSED 0x05
-#define STATUS_NO_ROOM 0x06
-
-/* The 52-byte request block; it must lie in RAM. */
+/* A result record, 32 bytes, written at records[id]. */
+#define V3_KIND_POINT 0
+#define V3_KIND_FRAME 1
+#define V3_KIND_RAY 2
+#define V3_KIND_NEAR 3
+#define V3_KIND_PICK 4
+#define V3_FRONT 0x01         /* beyond the near plane */
+#define V3_ON_SCREEN 0x02     /* in front, and its screen
+» position on the screen */
+#define V3_HIT 0x40           /* a query found a body; `other`
+» is its id */
+#define V3_VALID 0x80         /* the list wrote the record */
 typedef struct {
-    uint8_t op;
-    volatile uint8_t status;
-    uint8_t reserved[2];
-    uint8_t id[32];
-    uint32_t offset;
-    volatile uint32_t length;
-    uint32_t addr; /* a guest address */
-    volatile uint32_t size;
-} content_req;
-
-#define TIMELINE_LOCAL 0x01
-/* Programs record flag: a program of the host's program feed,
-» a built-in
- * that mach_start_named starts by the all-zero key (SPEC
- » §content.feeds). */
-#define PROGRAM_BUILTIN 0x02
-
-uint32_t get24(const uint8_t *p);
+    uint8_t id, kind, flags, other;
+    union {
+        struct { int32_t q[3], sx, sy, depth; uint32_t dist; }
+        » p;     /* Mark, Body */
+        struct { int16_t m[9]; } f;
+        » /* Frame */
+        struct { int32_t along; uint32_t miss; int32_t at[3]; }
+        » ray;  /* Ray */
+        struct { uint32_t dist; int32_t at[3]; } near;
+        » /* Near */
+        struct { int32_t depth; uint32_t off; } pick;
+        » /* Pick */
+    };
+} v3_rec;
 
 ```
 
-Next: [programs/lib/terse.h (3 of 5)](terse:6a9654440b9bc3f870abfd16bde260830dc92211728ce684079d65c6245f6a89), lines 567 to 807.
+Next: [programs/lib/terse.h (3 of 5)](terse:37a6394fefb6483889804ace87132ed5220cb01929b2f8f6f1cafcb910f249b7), lines 575 to 797.

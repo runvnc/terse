@@ -1101,7 +1101,7 @@ Rust runtime (`programs/lib/rust/terse.rs`, the program profile's calls as safe
 functions), cargo for larger Rust programs, and what another language's
 compiler must do. A program may declare its own options (title, RAM,
 devices, hints) on a `terse build:` comment line of its source, so that
-`terse build arcelite.c universe.c math3d.S` alone builds ArcElite; each
+`terse build arcelite.c universe.c` alone builds ArcElite; each
 program's build.sh here is one such `terse build` line (after making any
 generated header; hello-as and hello-verbose instead show GNU as by hand), and the tests check that it gives the checked-in image.
 

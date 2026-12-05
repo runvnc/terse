@@ -241,7 +241,7 @@ fn add_refuses_what_does_not_answer_as_a_driver() {
     // The vector driver, with --slot and a name of the user's.
     let vector = bin("terse-dev-vector").display().to_string();
     let out = home.drivers(&["add", &vector, "--slot", "9", "--name", "my-vector"]);
-    assert!(out.status.success() && text(&out.stdout).contains("slots    3 (version 0), 9 (version 0)"), "{}{}", text(&out.stdout), text(&out.stderr));
+    assert!(out.status.success() && text(&out.stdout).contains("slots    3 (version 0), 9 (version 1)"), "{}{}", text(&out.stdout), text(&out.stderr));
     assert!(std::fs::read_to_string(home.use_file()).unwrap().contains("\n3 my-vector\n"));
     // Asked only for slot 2, it answers for nothing.
     assert!(!home.drivers(&["add", &vector, "--slot", "2"]).status.success());

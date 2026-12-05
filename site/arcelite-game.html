@@ -11,14 +11,14 @@
 <main>
 <article>
 <h1 id="arcelite-the-game-loop-and-screens">ArcElite: the game loop and screens</h1>
-<p><a href="src-arcelite-c.html">arcelite.c</a> is the game: about 1,900 lines of C, one frame of the machine at a time. This page is its outline, its keys, its screens, saving and sound; <a href="arcelite-space.html">the next page</a> is flight and combat. A function named as a link opens the page of the file that holds it.</p>
+<p><a href="src-arcelite-c.html">arcelite.c</a> is the game: about 1,850 lines of C, one frame of the machine at a time. This page is its outline, its keys, its screens, saving and sound; <a href="arcelite-space.html">the next page</a> is flight and combat. A function named as a link opens the page of the file that holds it.</p>
 <h2 id="the-loop">The loop</h2>
-<p><a href="src-arcelite-c-6.html">main</a> sets the terminal&#39;s palette of nine colours and hides its cursor, sets the clean style, loads the sound&#39;s waveforms, makes Commander JAMESON, generates his galaxy and Lave&#39;s market, and loops forever. Each time round it takes every waiting event, runs the frame of the current screen, and ends with <code>terse_wait_frame</code>:</p>
+<p><a href="src-arcelite-c-7.html">main</a> sets the terminal&#39;s palette of nine colours and hides its cursor, sets the clean style, loads the sound&#39;s waveforms, makes Commander JAMESON, generates his galaxy and Lave&#39;s market, and loops forever. Each time round it takes every waiting event, runs the frame of the current screen, and ends with <code>terse_wait_frame</code>:</p>
 <ul>
 <li>A key down calls <code>handle_key(usage, 1)</code>, a key up <code>handle_key(usage, 0)</code>.</li>
 <li>In space, a pointer event sets the trigger from its primary button.</li>
 <li><a href="src-arcelite-c-2.html">tick_sfx</a> moves the sounds playing on by one frame.</li>
-<li>The current screen draws itself. In space, <a href="src-arcelite-c-2.html">step_space</a> first moves everything by one frame, then <a href="src-arcelite-c-4.html">render_space_frame</a> draws it.</li>
+<li>The current screen draws itself. In space, <a href="src-arcelite-c-3.html">step_space</a> first moves everything by one frame, then <a href="src-arcelite-c-4.html">render_space_frame</a> draws it.</li>
 </ul>
 <p>Every screen draws a whole new picture every frame: a 2D list for device 3, a 3D list for device 9 (or <code>v3_clear</code>, on the screens with no model), and the terminal cleared. Nothing is kept between frames but the game&#39;s state.</p>
 <h2 id="keys">Keys</h2>
@@ -37,7 +37,7 @@
 <div class="table"><table>
 <thead><tr><th>Screen</th><th>Drawn by</th><th>What it shows</th></tr></thead>
 <tbody>
-<tr><td>Title</td><td><a href="src-arcelite-c-4.html">render_title</a></td><td>the name, a turning Cobra, the keys</td></tr>
+<tr><td>Title</td><td><a href="src-arcelite-c-5.html">render_title</a></td><td>the name, a turning Cobra, the keys</td></tr>
 <tr><td>Space</td><td><a href="src-arcelite-c-4.html">render_space_frame</a></td><td>the view ahead, the cockpit</td></tr>
 <tr><td>Market</td><td><a href="src-arcelite-c-5.html">render_market</a></td><td>17 goods, price, stock, hold</td></tr>
 <tr><td>Equip</td><td><a href="src-arcelite-c-5.html">render_equip</a></td><td>12 items for sale</td></tr>
@@ -47,8 +47,8 @@
 <tr><td>Status</td><td><a href="src-arcelite-c-6.html">render_status</a></td><td>the commander, rating and equipment</td></tr>
 <tr><td>Encyclopedia</td><td><a href="src-arcelite-c-5.html">render_encyclopedia</a></td><td>each of the 80 models, turning</td></tr>
 </tbody></table></div>
-<p>The screens that are not space draw their words with <a href="src-arcelite-c-3.html">vec_text</a>, a font of the game&#39;s own: each character is a string of strokes (<a href="src-arcelite-c-3.html">arc_glyph_strokes</a>), four digits each (two points on a 5 by 7 grid), drawn as 2D vector lines at any size. The terminal is used for nothing but its cleared black background. A message such as DOCKING COMPLETE is a &quot;toast&quot;: <a href="src-arcelite-c.html">set_toast</a> keeps it, and the space, market, equipment and status screens show it for 150 frames (the title screen does not).</p>
-<p>The title and the encyclopedia turn a model a little every frame with <a href="src-arcelite-math3d-s.html">m3_rot_step</a> and draw it with the same function the space view uses, <a href="src-arcelite-c-3.html">emit_model_3d</a>.</p>
+<p>The screens that are not space draw their words with <a href="src-arcelite-c-4.html">vec_text</a>, a font of the game&#39;s own: each character is a string of strokes (<a href="src-arcelite-c-4.html">arc_glyph_strokes</a>), four digits each (two points on a 5 by 7 grid), drawn as 2D vector lines at any size. The terminal is used for nothing but its cleared black background. A message such as DOCKING COMPLETE is a &quot;toast&quot;: <a href="src-arcelite-c.html">set_toast</a> keeps it, and the title, space, market, equipment and status screens show it for 150 frames.</p>
+<p>The title and the encyclopedia show a model with <a href="src-arcelite-c-3.html">show_model</a>: a 3D list of a Translate, two Rotates by angles that grow with the frame number, a Scale and a Call of the model, which <a href="src-arcelite-c-3.html">keep_models</a> kept in the display at the start, as the space view draws the ships (<a href="arcelite-math.html">the 3D maths</a>).</p>
 <h2 id="docked">Docked</h2>
 <p><a href="src-arcelite-c-2.html">dock_at_station</a> is where a flight ends: it marks the ship docked, restores shields and energy, makes the station&#39;s market (from the system and the frame number, so prices move a little between visits) and shows it. Only docked can you buy and sell, or fit equipment; <a href="src-arcelite-c-6.html">buy_equipment</a> checks the station&#39;s tech level, the price and what is already fitted. Fuel costs 0.2 credits a tenth of a light year. Leaving, with 1, calls <code>enter_system_space(1)</code>, which puts you just outside the station.</p>
 <h2 id="the-commander-and-saving">The commander and saving</h2>

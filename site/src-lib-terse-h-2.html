@@ -11,8 +11,8 @@
 <main>
 <article>
 <h1 id="programs-lib-terse-h-2-of-5">programs/lib/terse.h (2 of 5)</h1>
-<p>Lines 322 to 566 of the 1137 of <code>programs/lib/terse.h</code>, from the repository. A line wider than the column goes on in the next one, after <code>»</code>.</p>
-<p>In this part, by line: <code>term_goto</code> (326), <code>term_color</code> (327), <code>term_cmd</code> (328), <code>term_get_cursor</code> (330), <code>term_get_colours</code> (337), <code>term_size</code> (344), <code>term_palette_set</code> (354), <code>term_cells_write</code> (373), <code>term_cells_read</code> (377), <code>vec_submit</code> (439), <code>vec_clear</code> (441), <code>vec_style</code> (448), <code>vec_persistence</code> (449), <code>vec_fill</code> (450), <code>v3_submit</code> (523), <code>v3_clear</code> (525), <code>v3_style</code> (527), <code>v3_persistence</code> (528).</p>
+<p>Lines 325 to 574 of the 1224 of <code>programs/lib/terse.h</code>, from the repository. A line wider than the column goes on in the next one, after <code>»</code>.</p>
+<p>In this part, by line: <code>term_goto</code> (329), <code>term_color</code> (330), <code>term_cmd</code> (331), <code>term_get_cursor</code> (333), <code>term_get_colours</code> (340), <code>term_size</code> (347), <code>term_palette_set</code> (357), <code>term_cells_write</code> (376), <code>term_cells_read</code> (380), <code>vec_submit</code> (442), <code>vec_clear</code> (444), <code>vec_style</code> (451), <code>vec_persistence</code> (452), <code>vec_fill</code> (453), <code>v3_submit</code> (526), <code>v3_clear</code> (528), <code>v3_style</code> (530), <code>v3_persistence</code> (531).</p>
 <pre><span class=c>/* Put character for each of `len` bytes (SPEC §terminal.put).</span>
 <span class=c>» A write call takes</span>
 <span class=c> * its whole buffer, at most TERM_WRITE_MAX bytes, whatever the</span>
@@ -298,46 +298,59 @@
 <span class=k>static</span> <span class=k>inline</span> <span class=t>uint8_t</span> v3_persistence(<span class=t>uint32_t</span> p) { <span class=k>return</span>
 » terse_call(CALL_V3_PERSISTENCE, p, <span class=n>0</span>, <span class=n>0</span>); }
 
-<span class=c>/* Device 4, content (SPEC §content). */</span>
-<span class=m>#define</span> CONTENT_GET <span class=n>0x01</span>
-<span class=m>#define</span> CONTENT_PUT <span class=n>0x02</span>
-<span class=m>#define</span> CONTENT_SUBSCRIPTIONS <span class=n>0x03</span>
-<span class=m>#define</span> CONTENT_TIMELINE <span class=n>0x04</span>
-<span class=m>#define</span> CONTENT_SUBSCRIBE <span class=n>0x05</span>
-<span class=m>#define</span> CONTENT_UNSUBSCRIBE <span class=n>0x06</span>
-<span class=m>#define</span> CONTENT_PUBLISH <span class=n>0x07</span>
-<span class=m>#define</span> CONTENT_IDENTITY <span class=n>0x08</span>
+<span class=c>/* Device 9 version 1 (spec/vector3d.md §vector3d.v1): matrices</span>
+<span class=c>» and a camera</span>
+<span class=c> * in the list, results the program reads back, kept lists. An</span>
+<span class=c> » image that</span>
+<span class=c> * uses these lists `--device 9:1`. The builders append to the</span>
+<span class=c> » list begun</span>
+<span class=c> * with v3_begin, as the version 0 ones do. */</span>
+<span class=m>#define</span> V3_OP_MATRIX <span class=n>0x0F</span>
+<span class=m>#define</span> V3_OP_PLACE <span class=n>0x10</span>
+<span class=m>#define</span> V3_OP_VIEW <span class=n>0x11</span>
+<span class=m>#define</span> V3_OP_MARK <span class=n>0x12</span>
+<span class=m>#define</span> V3_OP_FRAME <span class=n>0x13</span>
+<span class=m>#define</span> V3_OP_BODY <span class=n>0x14</span>
+<span class=m>#define</span> V3_OP_RAY <span class=n>0x15</span>
+<span class=m>#define</span> V3_OP_NEAR <span class=n>0x16</span>
+<span class=m>#define</span> V3_OP_PICK <span class=n>0x17</span>
+<span class=m>#define</span> V3_OP_CALL <span class=n>0x18</span>
+<span class=m>#define</span> V3_OP_FACET <span class=n>0x19</span>
+<span class=m>#define</span> V3_OP_CLIP <span class=n>0x1A</span>
+<span class=m>#define</span> V3_ONE <span class=n>16384</span>          <span class=c>/* 1 in a matrix (Q14) */</span>
+<span class=m>#define</span> V3_SLOTS <span class=n>128</span>          <span class=c>/* kept lists */</span>
+<span class=m>#define</span> V3_KEPT_BYTES <span class=n>49152</span>   <span class=c>/* what they hold together */</span>
+<span class=m>#define</span> V3_MAX_RECORDS <span class=n>256</span>
 
-<span class=m>#define</span> STATUS_PENDING <span class=n>0x00</span>
-<span class=m>#define</span> STATUS_DONE <span class=n>0x01</span>
-<span class=m>#define</span> STATUS_NOT_FOUND <span class=n>0x02</span>
-<span class=m>#define</span> STATUS_FAILED <span class=n>0x03</span>
-<span class=m>#define</span> STATUS_BAD_REQUEST <span class=n>0x04</span>
-<span class=m>#define</span> STATUS_REFUSED <span class=n>0x05</span>
-<span class=m>#define</span> STATUS_NO_ROOM <span class=n>0x06</span>
-
-<span class=c>/* The 52-byte request block; it must lie in RAM. */</span>
+<span class=c>/* A result record, 32 bytes, written at records[id]. */</span>
+<span class=m>#define</span> V3_KIND_POINT <span class=n>0</span>
+<span class=m>#define</span> V3_KIND_FRAME <span class=n>1</span>
+<span class=m>#define</span> V3_KIND_RAY <span class=n>2</span>
+<span class=m>#define</span> V3_KIND_NEAR <span class=n>3</span>
+<span class=m>#define</span> V3_KIND_PICK <span class=n>4</span>
+<span class=m>#define</span> V3_FRONT <span class=n>0x01</span>         <span class=c>/* beyond the near plane */</span>
+<span class=m>#define</span> V3_ON_SCREEN <span class=n>0x02</span>     <span class=c>/* in front, and its screen</span>
+<span class=c>» position on the screen */</span>
+<span class=m>#define</span> V3_HIT <span class=n>0x40</span>           <span class=c>/* a query found a body; `other`</span>
+<span class=c>» is its id */</span>
+<span class=m>#define</span> V3_VALID <span class=n>0x80</span>         <span class=c>/* the list wrote the record */</span>
 <span class=k>typedef</span> <span class=k>struct</span> {
-    <span class=t>uint8_t</span> op;
-    <span class=k>volatile</span> <span class=t>uint8_t</span> status;
-    <span class=t>uint8_t</span> reserved[<span class=n>2</span>];
-    <span class=t>uint8_t</span> id[<span class=n>32</span>];
-    <span class=t>uint32_t</span> offset;
-    <span class=k>volatile</span> <span class=t>uint32_t</span> length;
-    <span class=t>uint32_t</span> addr; <span class=c>/* a guest address */</span>
-    <span class=k>volatile</span> <span class=t>uint32_t</span> size;
-} content_req;
-
-<span class=m>#define</span> TIMELINE_LOCAL <span class=n>0x01</span>
-<span class=c>/* Programs record flag: a program of the host&#39;s program feed,</span>
-<span class=c>» a built-in</span>
-<span class=c> * that mach_start_named starts by the all-zero key (SPEC</span>
-<span class=c> » §content.feeds). */</span>
-<span class=m>#define</span> PROGRAM_BUILTIN <span class=n>0x02</span>
-
-<span class=t>uint32_t</span> get24(<span class=k>const</span> <span class=t>uint8_t</span> *p);
+    <span class=t>uint8_t</span> id, kind, flags, other;
+    <span class=k>union</span> {
+        <span class=k>struct</span> { <span class=t>int32_t</span> q[<span class=n>3</span>], sx, sy, depth; <span class=t>uint32_t</span> dist; }
+        » p;     <span class=c>/* Mark, Body */</span>
+        <span class=k>struct</span> { <span class=t>int16_t</span> m[<span class=n>9</span>]; } f;
+        » <span class=c>/* Frame */</span>
+        <span class=k>struct</span> { <span class=t>int32_t</span> along; <span class=t>uint32_t</span> miss; <span class=t>int32_t</span> at[<span class=n>3</span>]; }
+        » ray;  <span class=c>/* Ray */</span>
+        <span class=k>struct</span> { <span class=t>uint32_t</span> dist; <span class=t>int32_t</span> at[<span class=n>3</span>]; } near;
+        » <span class=c>/* Near */</span>
+        <span class=k>struct</span> { <span class=t>int32_t</span> depth; <span class=t>uint32_t</span> off; } pick;
+        » <span class=c>/* Pick */</span>
+    };
+} v3_rec;
 </pre>
-<p>Next: <a href="src-lib-terse-h-3.html">programs/lib/terse.h (3 of 5)</a>, lines 567 to 807.</p>
+<p>Next: <a href="src-lib-terse-h-3.html">programs/lib/terse.h (3 of 5)</a>, lines 575 to 797.</p>
 </article>
 <nav class="pn"><a rel="prev" href="src-lib-terse-h.html">← programs/lib/terse.h (1 of 5)</a><a rel="next" href="src-lib-terse-h-3.html">programs/lib/terse.h (3 of 5) →</a></nav>
 </main>

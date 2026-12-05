@@ -91,6 +91,6 @@ circle 640 640 r 160 w 16 c ffffffff
 
 ## What you have now
 
-The game in Rust, and with it the guide's part on programs. It is `examples/program/rust/chase.rs` in the Tersenet sources; the full games, `programs/sparks` and `programs/reef`, are in C. Next, see it as the user does: [Test your program in its window](terse:5498fa886521f43db3dd7b4b25a5ae03ce4de5efc14078c2b78124206f5dc40d). Then a bigger step, a host: your own Terse32 machine that runs these programs.
+The game in Rust, and with it the guide's part on programs. It is `examples/program/rust/chase.rs` in the Tersenet sources; the full games, `programs/sparks` and `programs/reef`, are in C. Next, see it as the user does: [Test your program in its window](terse:79895af1117dbf2739c1e60ffc0eb97426c9393c4fc71673a6651b4cabc9667a). Then a bigger step, a host: your own Terse32 machine that runs these programs.
 
-Everything the runtime gives is in [Rust programs](terse:f121fd1a236ba0f4bc70eb07700cfb539bb05cb3718ad50c7792e867ffa068b7).
+Everything the runtime gives is in [Rust programs](terse:1b792728dfd5ab4a97db4babd5b4ad95592cbe8ef218b0969b358b21362c86d5).

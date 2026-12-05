@@ -11,9 +11,193 @@
 <main>
 <article>
 <h1 id="programs-lib-terse-c-3-of-3">programs/lib/terse.c (3 of 3)</h1>
-<p>Lines 923 to 1172 of the 1172 of <code>programs/lib/terse.c</code>, from the repository. A line wider than the column goes on in the next one, after <code>»</code>.</p>
-<p>In this part, by line: <code>doc_rule</code> (923), <code>doc_anchor</code> (930), <code>page_place_event</code> (940), <code>doc_end</code> (954), <code>doc_figure</code> (961), <code>path_begin</code> (979), <code>path_room</code> (988), <code>path_fill</code> (1000), <code>path_stroke</code> (1007), <code>path_points</code> (1016), <code>path_move</code> (1024), <code>path_line</code> (1030), <code>path_quad</code> (1036), <code>path_cubic</code> (1042), <code>path_close</code> (1048), <code>path_layer</code> (1053), <code>doc_table</code> (1062), <code>doc_cell</code> (1074), <code>doc_table_end</code> (1081), <code>snd_begin</code> (1097), <code>snd_room</code> (1104), <code>snd_op0</code> (1116), <code>snd_op1</code> (1118), <code>snd_op2</code> (1125), <code>snd_voice</code> (1134), <code>snd_wave</code> (1135), <code>snd_noise</code> (1136), <code>snd_sample</code> (1137), <code>snd_volume</code> (1138), <code>snd_pan</code> (1139), <code>snd_key_on</code> (1140), <code>snd_key_off</code> (1141), <code>snd_modulator</code> (1142), <code>snd_feedback</code> (1143), <code>snd_ring</code> (1144), <code>snd_mix</code> (1145), <code>snd_frequency</code> (1147), <code>snd_envelope</code> (1158).</p>
-<pre><span class=t>void</span> doc_rule(<span class=t>void</span>)
+<p>Lines 867 to 1290 of the 1290 of <code>programs/lib/terse.c</code>, from the repository. A line wider than the column goes on in the next one, after <code>»</code>.</p>
+<p>In this part, by line: <code>memcpy</code> (871), <code>memmove</code> (905), <code>memset</code> (916), <code>memcmp</code> (924), <code>doc_begin</code> (937), <code>doc_room</code> (945), <code>doc_cut</code> (960), <code>doc_text</code> (968), <code>doc_font</code> (999), <code>doc_size</code> (1009), <code>doc_colour</code> (1018), <code>doc_paragraph</code> (1029), <code>doc_rule</code> (1041), <code>doc_anchor</code> (1048), <code>page_place_event</code> (1058), <code>doc_end</code> (1072), <code>doc_figure</code> (1079), <code>path_begin</code> (1097), <code>path_room</code> (1106), <code>path_fill</code> (1118), <code>path_stroke</code> (1125), <code>path_points</code> (1134), <code>path_move</code> (1142), <code>path_line</code> (1148), <code>path_quad</code> (1154), <code>path_cubic</code> (1160), <code>path_close</code> (1166), <code>path_layer</code> (1171), <code>doc_table</code> (1180), <code>doc_cell</code> (1192), <code>doc_table_end</code> (1199), <code>snd_begin</code> (1215), <code>snd_room</code> (1222), <code>snd_op0</code> (1234), <code>snd_op1</code> (1236), <code>snd_op2</code> (1243), <code>snd_voice</code> (1252), <code>snd_wave</code> (1253), <code>snd_noise</code> (1254), <code>snd_sample</code> (1255), <code>snd_volume</code> (1256), <code>snd_pan</code> (1257), <code>snd_key_on</code> (1258), <code>snd_key_off</code> (1259), <code>snd_modulator</code> (1260), <code>snd_feedback</code> (1261), <code>snd_ring</code> (1262), <code>snd_mix</code> (1263), <code>snd_frequency</code> (1265), <code>snd_envelope</code> (1276).</p>
+<pre><span class=c>/* What the compiler may call. memcpy copies whole words where</span>
+<span class=c>» it can (about</span>
+<span class=c> * 1.5 units a byte instead of 5): a word at a time when both</span>
+<span class=c> » pointers have</span>
+<span class=c> * the same alignment, else shifting words together (never</span>
+<span class=c> » reading a word</span>
+<span class=c> * that holds no byte of the source). */</span>
+<span class=t>void</span> *memcpy(<span class=t>void</span> *d, <span class=k>const</span> <span class=t>void</span> *s, <span class=t>size_t</span> n)
+{
+    <span class=t>uint8_t</span> *dp = d;
+    <span class=k>const</span> <span class=t>uint8_t</span> *sp = s;
+    <span class=k>if</span> (n &gt;= <span class=n>8</span>) {
+        <span class=t>uint32_t</span> *dw;
+        <span class=k>while</span> ((<span class=t>uint32_t</span>)dp &amp; <span class=n>3</span>) {
+            *dp++ = *sp++;
+            n--;
+        }
+        dw = (<span class=t>uint32_t</span> *)dp;
+        <span class=k>if</span> (!((<span class=t>uint32_t</span>)sp &amp; <span class=n>3</span>)) {
+            <span class=k>const</span> <span class=t>uint32_t</span> *sw = (<span class=k>const</span> <span class=t>uint32_t</span> *)sp;
+            <span class=k>for</span> (; n &gt;= <span class=n>4</span>; n -= <span class=n>4</span>)
+                *dw++ = *sw++;
+            sp = (<span class=k>const</span> <span class=t>uint8_t</span> *)sw;
+        } <span class=k>else</span> {
+            <span class=t>uint32_t</span> sh = ((<span class=t>uint32_t</span>)sp &amp; <span class=n>3</span>) * <span class=n>8</span>;
+            <span class=k>const</span> <span class=t>uint32_t</span> *sw = (<span class=k>const</span> <span class=t>uint32_t</span>
+            » *)((<span class=t>uint32_t</span>)sp &amp; ~<span class=n>3u</span>);
+            <span class=t>uint32_t</span> w = *sw++;
+            <span class=k>for</span> (; n &gt;= <span class=n>8</span>; n -= <span class=n>4</span>) {
+                <span class=t>uint32_t</span> next = *sw++;
+                *dw++ = w &gt;&gt; sh | next &lt;&lt; (<span class=n>32</span> - sh);
+                w = next;
+                sp += <span class=n>4</span>;
+            }
+        }
+        dp = (<span class=t>uint8_t</span> *)dw;
+    }
+    <span class=k>while</span> (n--)
+        *dp++ = *sp++;
+    <span class=k>return</span> d;
+}
+
+<span class=t>void</span> *memmove(<span class=t>void</span> *d, <span class=k>const</span> <span class=t>void</span> *s, <span class=t>size_t</span> n)
+{
+    <span class=t>uint8_t</span> *dp = d;
+    <span class=k>const</span> <span class=t>uint8_t</span> *sp = s;
+    <span class=k>if</span> (dp &lt; sp)
+        <span class=k>return</span> memcpy(d, s, n);
+    <span class=k>while</span> (n--)
+        dp[n] = sp[n];
+    <span class=k>return</span> d;
+}
+
+<span class=t>void</span> *memset(<span class=t>void</span> *d, <span class=t>int</span> c, <span class=t>size_t</span> n)
+{
+    <span class=t>uint8_t</span> *dp = d;
+    <span class=k>while</span> (n--)
+        *dp++ = c;
+    <span class=k>return</span> d;
+}
+
+<span class=t>int</span> memcmp(<span class=k>const</span> <span class=t>void</span> *a, <span class=k>const</span> <span class=t>void</span> *b, <span class=t>size_t</span> n)
+{
+    <span class=k>const</span> <span class=t>uint8_t</span> *p = a, *q = b;
+    <span class=k>for</span> (; n; n--, p++, q++)
+        <span class=k>if</span> (*p != *q)
+            <span class=k>return</span> *p - *q;
+    <span class=k>return</span> <span class=n>0</span>;
+}
+
+<span class=c>/* Device 7 document builder. */</span>
+<span class=t>uint8_t</span> *doc_ptr, *doc_limit;
+<span class=t>uint8_t</span> doc_overflow;
+
+<span class=t>void</span> doc_begin(<span class=t>uint8_t</span> *buf, <span class=t>uint32_t</span> cap)
+{
+    doc_ptr = buf;
+    doc_limit = buf + cap;
+    doc_overflow = <span class=n>0</span>;
+}
+
+<span class=c>/* Room for an n-byte command at doc_ptr, or 0 (and</span>
+<span class=c>» doc_overflow set). */</span>
+<span class=k>static</span> <span class=t>uint8_t</span> *doc_room(<span class=t>uint32_t</span> n)
+{
+    <span class=k>if</span> (doc_overflow || (<span class=t>uint32_t</span>)(doc_limit - doc_ptr) &lt; n) {
+        doc_overflow = <span class=n>1</span>;
+        <span class=k>return</span> <span class=n>0</span>;
+    }
+    <span class=t>uint8_t</span> *p = doc_ptr;
+    doc_ptr = p + n;
+    <span class=k>return</span> p;
+}
+
+<span class=c>/* Where to cut the text at p (longer than n) at most n bytes</span>
+<span class=c>» in: moves the</span>
+<span class=c> * cut back to the start of a character (ASCII or a lead byte),</span>
+<span class=c> » at most 3</span>
+<span class=c> * bytes; a longer run of continuation bytes is malformed</span>
+<span class=c> » anyway and is cut</span>
+<span class=c> * where it is. */</span>
+<span class=k>static</span> <span class=t>uint32_t</span> doc_cut(<span class=k>const</span> <span class=t>uint8_t</span> *p, <span class=t>uint32_t</span> n)
+{
+    <span class=t>uint32_t</span> k = n;
+    <span class=k>while</span> (k &amp;&amp; n - k &lt; <span class=n>3</span> &amp;&amp; (p[k] &amp; <span class=n>0xC0</span>) == <span class=n>0x80</span>)
+        k--;
+    <span class=k>return</span> (p[k] &amp; <span class=n>0xC0</span>) == <span class=n>0x80</span> ? n : k;
+}
+
+<span class=t>uint32_t</span> doc_text(<span class=k>const</span> <span class=t>void</span> *src, <span class=t>uint32_t</span> len)
+{
+    <span class=k>const</span> <span class=t>uint8_t</span> *p = src;
+    <span class=t>uint32_t</span> done = <span class=n>0</span>;
+    <span class=k>while</span> (len) {
+        <span class=t>uint32_t</span> n = len &gt; DOC_TEXT_MAX ? DOC_TEXT_MAX : len;
+        <span class=t>uint32_t</span> room = doc_overflow ? <span class=n>0</span> : (<span class=t>uint32_t</span>)(doc_limit
+        » - doc_ptr);
+        <span class=t>uint8_t</span> full = room &lt; <span class=n>3</span> + n;
+        <span class=k>if</span> (full)
+            n = room &gt; <span class=n>3</span> ? room - <span class=n>3</span> : <span class=n>0</span>;
+        <span class=k>if</span> (n &lt; len)
+            n = doc_cut(p, n);
+        <span class=k>if</span> (n) {
+            <span class=t>uint8_t</span> *d = doc_ptr;
+            d[<span class=n>0</span>] = DOC_OP_TEXT;
+            d[<span class=n>1</span>] = n;
+            d[<span class=n>2</span>] = n &gt;&gt; <span class=n>8</span>;
+            memcpy(d + <span class=n>3</span>, p, n);
+            doc_ptr = d + <span class=n>3</span> + n;
+        }
+        p += n;
+        len -= n;
+        done += n;
+        <span class=k>if</span> (full) {
+            doc_overflow = <span class=n>1</span>;
+            <span class=k>break</span>;
+        }
+    }
+    <span class=k>return</span> done;
+}
+
+<span class=t>void</span> doc_font(<span class=t>uint8_t</span> face, <span class=t>uint8_t</span> flags)
+{
+    <span class=t>uint8_t</span> *p = doc_room(<span class=n>3</span>);
+    <span class=k>if</span> (p) {
+        p[<span class=n>0</span>] = DOC_OP_FONT;
+        p[<span class=n>1</span>] = face;
+        p[<span class=n>2</span>] = flags;
+    }
+}
+
+<span class=t>void</span> doc_size(<span class=t>uint8_t</span> size)
+{
+    <span class=t>uint8_t</span> *p = doc_room(<span class=n>2</span>);
+    <span class=k>if</span> (p) {
+        p[<span class=n>0</span>] = DOC_OP_SIZE;
+        p[<span class=n>1</span>] = size;
+    }
+}
+
+<span class=t>void</span> doc_colour(<span class=t>uint8_t</span> r, <span class=t>uint8_t</span> g, <span class=t>uint8_t</span> b)
+{
+    <span class=t>uint8_t</span> *p = doc_room(<span class=n>4</span>);
+    <span class=k>if</span> (p) {
+        p[<span class=n>0</span>] = DOC_OP_COLOUR;
+        p[<span class=n>1</span>] = r;
+        p[<span class=n>2</span>] = g;
+        p[<span class=n>3</span>] = b;
+    }
+}
+
+<span class=t>void</span> doc_paragraph(<span class=t>uint8_t</span> align, <span class=t>uint8_t</span> indent, <span class=t>uint8_t</span>
+» space, <span class=t>uint8_t</span> flags)
+{
+    <span class=t>uint8_t</span> *p = doc_room(<span class=n>5</span>);
+    <span class=k>if</span> (p) {
+        p[<span class=n>0</span>] = DOC_OP_PARAGRAPH;
+        p[<span class=n>1</span>] = align;
+        p[<span class=n>2</span>] = indent;
+        p[<span class=n>3</span>] = space;
+        p[<span class=n>4</span>] = flags;
+    }
+}
+
+<span class=t>void</span> doc_rule(<span class=t>void</span>)
 {
     <span class=t>uint8_t</span> *p = doc_room(<span class=n>1</span>);
     <span class=k>if</span> (p)

@@ -3,54 +3,178 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>programs/arcelite/arcelite.c (4 of 6) - the Tersenet manual</title>
+<title>programs/arcelite/arcelite.c (4 of 7) - the Tersenet manual</title>
 <link rel="stylesheet" href="style.css">
 </head>
 <body>
 <header class="site"><nav><a href="index.html" class="home">Tersenet</a> <a href="index.html#download">Download</a> <a href="manual.html" aria-current="page">Manual</a> <a href="try.html">Try in browser</a> <a href="https://github.com/runvnc/terse">Source on GitHub</a></nav></header>
 <main>
 <article>
-<h1 id="programs-arcelite-arcelite-c-4-of-6">programs/arcelite/arcelite.c (4 of 6)</h1>
-<p>Lines 1059 to 1343 of the 1914 of <code>programs/arcelite/arcelite.c</code>, from the repository. A line wider than the column goes on in the next one, after <code>»</code>.</p>
-<p>In this part, by line: <code>render_space_frame</code> (1059), <code>render_title</code> (1308).</p>
-<pre><span class=k>static</span> <span class=t>void</span> render_space_frame(<span class=t>void</span>)
+<h1 id="programs-arcelite-arcelite-c-4-of-7">programs/arcelite/arcelite.c (4 of 7)</h1>
+<p>Lines 971 to 1286 of the 1898 of <code>programs/arcelite/arcelite.c</code>, from the repository. A line wider than the column goes on in the next one, after <code>»</code>.</p>
+<p>In this part, by line: <code>arc_glyph_strokes</code> (971), <code>vec_text</code> (1029), <code>vec_text_center</code> (1057), <code>draw_bar</code> (1069), <code>sky_disc</code> (1084), <code>render_space_frame</code> (1096).</p>
+<pre><span class=k>static</span> <span class=k>const</span> <span class=t>char</span> *arc_glyph_strokes(<span class=t>char</span> ch)
 {
+    <span class=k>if</span> (ch &gt;= <span class=s>&#39;a&#39;</span> &amp;&amp; ch &lt;= <span class=s>&#39;z&#39;</span>) ch = (<span class=t>char</span>)(ch - <span class=s>&#39;a&#39;</span> + <span class=s>&#39;A&#39;</span>);
+    <span class=k>switch</span> (ch) {
+    <span class=k>case</span> <span class=s>&#39;A&#39;</span>: <span class=k>return</span> <span class=s>&quot;06020220204242460444&quot;</span>;
+    <span class=k>case</span> <span class=s>&#39;B&#39;</span>: <span class=k>return</span> <span class=s>&quot;0006003030414142423303333344444545363606&quot;</span>;
+    <span class=k>case</span> <span class=s>&#39;C&#39;</span>: <span class=k>return</span> <span class=s>&quot;4130301010010105051616363645&quot;</span>;
+    <span class=k>case</span> <span class=s>&#39;D&#39;</span>: <span class=k>return</span> <span class=s>&quot;000600303041414545363606&quot;</span>;
+    <span class=k>case</span> <span class=s>&#39;E&#39;</span>: <span class=k>return</span> <span class=s>&quot;4000000606460333&quot;</span>;
+    <span class=k>case</span> <span class=s>&#39;F&#39;</span>: <span class=k>return</span> <span class=s>&quot;400000060333&quot;</span>;
+    <span class=k>case</span> <span class=s>&#39;G&#39;</span>: <span class=k>return</span> <span class=s>&quot;413030101001010505161636364545434323&quot;</span>;
+    <span class=k>case</span> <span class=s>&#39;H&#39;</span>: <span class=k>return</span> <span class=s>&quot;000640460343&quot;</span>;
+    <span class=k>case</span> <span class=s>&#39;I&#39;</span>: <span class=k>return</span> <span class=s>&quot;103020261636&quot;</span>;
+    <span class=k>case</span> <span class=s>&#39;J&#39;</span>: <span class=k>return</span> <span class=s>&quot;10403035352626161605&quot;</span>;
+    <span class=k>case</span> <span class=s>&#39;K&#39;</span>: <span class=k>return</span> <span class=s>&quot;000640030346&quot;</span>;
+    <span class=k>case</span> <span class=s>&#39;L&#39;</span>: <span class=k>return</span> <span class=s>&quot;00060646&quot;</span>;
+    <span class=k>case</span> <span class=s>&#39;M&#39;</span>: <span class=k>return</span> <span class=s>&quot;0600002323404046&quot;</span>;
+    <span class=k>case</span> <span class=s>&#39;N&#39;</span>: <span class=k>return</span> <span class=s>&quot;060000464640&quot;</span>;
+    <span class=k>case</span> <span class=s>&#39;O&#39;</span>: <span class=k>return</span> <span class=s>&quot;10303041414545363616160505010110&quot;</span>;
+    <span class=k>case</span> <span class=s>&#39;P&#39;</span>: <span class=k>return</span> <span class=s>&quot;060000303041414242333303&quot;</span>;
+    <span class=k>case</span> <span class=s>&#39;Q&#39;</span>: <span class=k>return</span> <span class=s>&quot;103030414145453636161605050101102446&quot;</span>;
+    <span class=k>case</span> <span class=s>&#39;R&#39;</span>: <span class=k>return</span> <span class=s>&quot;0600003030414142423333032346&quot;</span>;
+    <span class=k>case</span> <span class=s>&#39;S&#39;</span>: <span class=k>return</span> <span class=s>&quot;413030101001010202131333334444454536361616</span>
+    » <span class=n>05</span><span class=s>&quot;;</span>
+    <span class=k>case</span> <span class=s>&#39;T&#39;</span>: <span class=k>return</span> <span class=s>&quot;00402026&quot;</span>;
+    <span class=k>case</span> <span class=s>&#39;U&#39;</span>: <span class=k>return</span> <span class=s>&quot;00050516163636454540&quot;</span>;
+    <span class=k>case</span> <span class=s>&#39;V&#39;</span>: <span class=k>return</span> <span class=s>&quot;00262640&quot;</span>;
+    <span class=k>case</span> <span class=s>&#39;W&#39;</span>: <span class=k>return</span> <span class=s>&quot;0006062323464640&quot;</span>;
+    <span class=k>case</span> <span class=s>&#39;X&#39;</span>: <span class=k>return</span> <span class=s>&quot;00464006&quot;</span>;
+    <span class=k>case</span> <span class=s>&#39;Y&#39;</span>: <span class=k>return</span> <span class=s>&quot;002340232326&quot;</span>;
+    <span class=k>case</span> <span class=s>&#39;Z&#39;</span>: <span class=k>return</span> <span class=s>&quot;004040060646&quot;</span>;
+    <span class=k>case</span> <span class=s>&#39;0&#39;</span>: <span class=k>return</span> <span class=s>&quot;103030414145453636161605050101100541&quot;</span>;
+    <span class=k>case</span> <span class=s>&#39;1&#39;</span>: <span class=k>return</span> <span class=s>&quot;112020261636&quot;</span>;
+    <span class=k>case</span> <span class=s>&#39;2&#39;</span>: <span class=k>return</span> <span class=s>&quot;011010303041414242060646&quot;</span>;
+    <span class=k>case</span> <span class=s>&#39;3&#39;</span>: <span class=k>return</span> <span class=s>&quot;011010303041414242333323334444454536361616</span>
+    » <span class=n>05</span><span class=s>&quot;;</span>
+    <span class=k>case</span> <span class=s>&#39;4&#39;</span>: <span class=k>return</span> <span class=s>&quot;363030040444&quot;</span>;
+    <span class=k>case</span> <span class=s>&#39;5&#39;</span>: <span class=k>return</span> <span class=s>&quot;40000003033333444445453636161605&quot;</span>;
+    <span class=k>case</span> <span class=s>&#39;6&#39;</span>: <span class=k>return</span> <span class=s>&quot;301010010105051616363645454444333303&quot;</span>;
+    <span class=k>case</span> <span class=s>&#39;7&#39;</span>: <span class=k>return</span> <span class=s>&quot;00404016&quot;</span>;
+    <span class=k>case</span> <span class=s>&#39;8&#39;</span>: <span class=k>return</span> <span class=s>&quot;103030414142423333131302020101101304040505</span>
+    » <span class=n>161636364545444433</span><span class=s>&quot;;</span>
+    <span class=k>case</span> <span class=s>&#39;9&#39;</span>: <span class=k>return</span> <span class=s>&quot;453636164245423333131302020101101030304141</span>
+    » <span class=n>42</span><span class=s>&quot;;</span>
+    <span class=k>case</span> <span class=s>&#39;:&#39;</span>: <span class=k>return</span> <span class=s>&quot;22222525&quot;</span>;
+    <span class=k>case</span> <span class=s>&#39;.&#39;</span>: <span class=k>return</span> <span class=s>&quot;2526&quot;</span>;
+    <span class=k>case</span> <span class=s>&#39;,&#39;</span>: <span class=k>return</span> <span class=s>&quot;2516&quot;</span>;
+    <span class=k>case</span> <span class=s>&#39;/&#39;</span>: <span class=k>return</span> <span class=s>&quot;0640&quot;</span>;
+    <span class=k>case</span> <span class=s>&#39;-&#39;</span>: <span class=k>return</span> <span class=s>&quot;1333&quot;</span>;
+    <span class=k>case</span> <span class=s>&#39;+&#39;</span>: <span class=k>return</span> <span class=s>&quot;21250343&quot;</span>;
+    <span class=k>case</span> <span class=s>&#39;(&#39;</span>: <span class=k>return</span> <span class=s>&quot;301212141436&quot;</span>;
+    <span class=k>case</span> <span class=s>&#39;)&#39;</span>: <span class=k>return</span> <span class=s>&quot;103232343416&quot;</span>;
+    <span class=k>case</span> <span class=s>&#39;[&#39;</span>: <span class=k>return</span> <span class=s>&quot;301010161636&quot;</span>;
+    <span class=k>case</span> <span class=s>&#39;]&#39;</span>: <span class=k>return</span> <span class=s>&quot;103030363616&quot;</span>;
+    <span class=k>case</span> <span class=s>&#39;&gt;&#39;</span>: <span class=k>return</span> <span class=s>&quot;11333315&quot;</span>;
+    <span class=k>case</span> <span class=s>&#39;&lt;&#39;</span>: <span class=k>return</span> <span class=s>&quot;31131335&quot;</span>;
+    <span class=k>case</span> <span class=s>&#39;!&#39;</span>: <span class=k>return</span> <span class=s>&quot;20242626&quot;</span>;
+    <span class=k>case</span> <span class=s>&#39;_&#39;</span>: <span class=k>return</span> <span class=s>&quot;0646&quot;</span>;
+    <span class=k>default</span>:  <span class=k>return</span> <span class=n>0</span>;
+    }
+}
+
+<span class=k>static</span> <span class=t>void</span> vec_text(<span class=t>int16_t</span> x, <span class=t>int16_t</span> y, <span class=t>int16_t</span> sc, <span class=t>uint16_t</span>
+» w,
+                     <span class=t>uint8_t</span> r, <span class=t>uint8_t</span> g, <span class=t>uint8_t</span> b, <span class=k>const</span>
+                     » <span class=t>char</span> *s)
+{
+    vec_colour(r, g, b, <span class=n>255</span>);
+    vec_width(w);
+    <span class=t>int16_t</span> adv = (<span class=t>int16_t</span>)(sc * <span class=n>6</span>);
+    <span class=t>int16_t</span> cx = x * U;
+    <span class=t>int16_t</span> cy = y * U;
+    <span class=k>while</span> (*s) {
+        <span class=k>const</span> <span class=t>char</span> *gl = arc_glyph_strokes(*s);
+        <span class=k>if</span> (gl) {
+            <span class=t>int16_t</span> px = -<span class=n>32768</span>, py = -<span class=n>32768</span>;
+            <span class=k>while</span> (gl[<span class=n>0</span>] &amp;&amp; gl[<span class=n>1</span>] &amp;&amp; gl[<span class=n>2</span>] &amp;&amp; gl[<span class=n>3</span>]) {
+                <span class=t>int16_t</span> x0 = (<span class=t>int16_t</span>)(cx + (gl[<span class=n>0</span>] - <span class=s>&#39;0&#39;</span>) * sc
+                » * U / <span class=n>2</span>);
+                <span class=t>int16_t</span> y0 = (<span class=t>int16_t</span>)(cy + (gl[<span class=n>1</span>] - <span class=s>&#39;0&#39;</span>) * sc
+                » * U / <span class=n>2</span>);
+                <span class=t>int16_t</span> x1 = (<span class=t>int16_t</span>)(cx + (gl[<span class=n>2</span>] - <span class=s>&#39;0&#39;</span>) * sc
+                » * U / <span class=n>2</span>);
+                <span class=t>int16_t</span> y1 = (<span class=t>int16_t</span>)(cy + (gl[<span class=n>3</span>] - <span class=s>&#39;0&#39;</span>) * sc
+                » * U / <span class=n>2</span>);
+                <span class=k>if</span> (x0 != px || y0 != py) vec_move(x0, y0);
+                vec_line(x1, y1);
+                px = x1; py = y1;
+                gl += <span class=n>4</span>;
+            }
+        }
+        cx = (<span class=t>int16_t</span>)(cx + adv * U / <span class=n>2</span>);
+        s++;
+    }
+}
+
+<span class=k>static</span> <span class=t>void</span> vec_text_center(<span class=t>int16_t</span> y, <span class=t>int16_t</span> sc, <span class=t>uint16_t</span> w,
+                            <span class=t>uint8_t</span> r, <span class=t>uint8_t</span> g, <span class=t>uint8_t</span> b,
+                            » <span class=k>const</span> <span class=t>char</span> *s)
+{
+    <span class=t>int</span> len = <span class=n>0</span>;
+    <span class=k>while</span> (s[len]) len++;
+    <span class=k>if</span> (len == <span class=n>0</span>) <span class=k>return</span>;
+    <span class=t>int16_t</span> total_w = (<span class=t>int16_t</span>)(((len * <span class=n>6</span> - <span class=n>2</span>) * sc) / <span class=n>2</span>);
+    vec_text((<span class=t>int16_t</span>)(<span class=n>320</span> - total_w / <span class=n>2</span>), y, sc, w, r, g, b,
+    » s);
+}
+
+<span class=c>/* --- Cockpit Dashboard (Device 3 2D Vector) --- */</span>
+
+<span class=k>static</span> <span class=t>void</span> draw_bar(<span class=t>int16_t</span> x, <span class=t>int16_t</span> y, <span class=t>int16_t</span> w, <span class=t>int16_t</span>
+» h, <span class=t>int32_t</span> val, <span class=t>int32_t</span> max_val,
+                     <span class=t>uint8_t</span> r, <span class=t>uint8_t</span> g, <span class=t>uint8_t</span> b)
+{
+    <span class=k>if</span> (val &lt; <span class=n>0</span>) val = <span class=n>0</span>;
+    <span class=k>if</span> (val &gt; max_val) val = max_val;
+    <span class=t>int16_t</span> fw = (<span class=t>int16_t</span>)((<span class=t>int32_t</span>)w * val / (max_val &gt; <span class=n>0</span> ?
+    » max_val : <span class=n>1</span>));
+    vec_colour(<span class=n>48</span>, <span class=n>56</span>, <span class=n>72</span>, <span class=n>255</span>);
+    vec_move(x * U, y * U); vec_rect((x + w) * U, (y + h) * U);
+    <span class=k>if</span> (fw &gt; <span class=n>0</span>) {
+        vec_colour(r, g, b, <span class=n>255</span>);
+        vec_move(x * U, y * U); vec_rect((x + fw) * U, (y + h)
+        » * U);
+    }
+}
+
+<span class=c>/* A disc at a marked point, sized by its depth (planet, sun).</span>
+<span class=c>» */</span>
+<span class=k>static</span> <span class=t>void</span> sky_disc(<span class=k>const</span> v3_rec *r, <span class=t>int32_t</span> k, <span class=t>int32_t</span> lo,
+» <span class=t>int32_t</span> hi, <span class=t>int32_t</span> margin, <span class=t>uint8_t</span> cr, <span class=t>uint8_t</span> cg, <span class=t>uint8_t</span>
+» cb)
+{
+    <span class=k>if</span> (!(r-&gt;flags &amp; V3_FRONT)) <span class=k>return</span>;
+    <span class=t>int32_t</span> sx = r-&gt;p.sx / U, sy = r-&gt;p.sy / U, sr = k /
+    » r-&gt;p.depth;
+    <span class=k>if</span> (sr &lt; lo) sr = lo; <span class=k>if</span> (sr &gt; hi) sr = hi;
+    <span class=k>if</span> (sx &gt; -margin &amp;&amp; sx &lt; <span class=n>640</span> + margin &amp;&amp; sy &gt; -margin &amp;&amp; sy
+    » &lt; <span class=n>310</span>) {
+        vec_colour(cr, cg, cb, <span class=n>255</span>);
+        vec_move((<span class=t>int16_t</span>)r-&gt;p.sx, (<span class=t>int16_t</span>)r-&gt;p.sy);
+        vec_disc((<span class=t>uint16_t</span>)(sr * U));
+    }
+}
+
+<span class=k>static</span> <span class=t>void</span> render_space_frame(<span class=t>void</span>)
+{
+    <span class=c>/* The 3D first: the 2D overlays show what its marks found.</span>
+<span class=c>    » */</span>
+    draw_space_3d();
+
     <span class=c>/* --- 2D Cockpit &amp; Space Overlays (Device 3) --- */</span>
     vec_begin(v2_buf, <span class=k>sizeof</span>(v2_buf));
 
-    <span class=c>/* Project Planet &amp; Sun discs into upper space viewport (y</span>
-<span class=c>    » = 0..318) */</span>
-    <span class=k>if</span> (planet_pos[<span class=n>2</span>] &gt; <span class=n>300</span>) {
-        <span class=t>int32_t</span> sx = <span class=n>320</span> + (planet_pos[<span class=n>0</span>] * <span class=n>480</span>) /
-        » planet_pos[<span class=n>2</span>];
-        <span class=t>int32_t</span> sy = <span class=n>160</span> - (planet_pos[<span class=n>1</span>] * <span class=n>480</span>) /
-        » planet_pos[<span class=n>2</span>];
-        <span class=t>int32_t</span> sr = (<span class=n>420</span> * <span class=n>480</span>) / planet_pos[<span class=n>2</span>];
-        <span class=k>if</span> (sr &lt; <span class=n>8</span>) sr = <span class=n>8</span>; <span class=k>if</span> (sr &gt; <span class=n>84</span>) sr = <span class=n>84</span>;
-        <span class=k>if</span> (sx &gt; -<span class=n>90</span> &amp;&amp; sx &lt; <span class=n>730</span> &amp;&amp; sy &gt; -<span class=n>90</span> &amp;&amp; sy &lt; <span class=n>310</span>) {
-            <span class=k>const</span> planet_info *p = &amp;galaxy[cmdr.planet_idx];
-            <span class=t>uint8_t</span> pr = (<span class=t>uint8_t</span>)(<span class=n>60</span> + ((p-&gt;economy * <span class=n>27</span>) &amp;
-            » <span class=n>127</span>));
-            <span class=t>uint8_t</span> pg = (<span class=t>uint8_t</span>)(<span class=n>95</span> + ((p-&gt;govtype * <span class=n>23</span>) &amp;
-            » <span class=n>127</span>));
-            <span class=t>uint8_t</span> pb = (<span class=t>uint8_t</span>)(<span class=n>130</span> + ((p-&gt;techlev * <span class=n>19</span>) &amp;
-            » <span class=n>110</span>));
-            vec_colour(pr, pg, pb, <span class=n>255</span>);
-            vec_move((<span class=t>int16_t</span>)(sx * U), (<span class=t>int16_t</span>)(sy * U));
-            vec_disc((<span class=t>uint16_t</span>)(sr * U));
-        }
-    }
-    <span class=k>if</span> (sun_pos[<span class=n>2</span>] &gt; <span class=n>300</span>) {
-        <span class=t>int32_t</span> sx = <span class=n>320</span> + (sun_pos[<span class=n>0</span>] * <span class=n>480</span>) / sun_pos[<span class=n>2</span>];
-        <span class=t>int32_t</span> sy = <span class=n>160</span> - (sun_pos[<span class=n>1</span>] * <span class=n>480</span>) / sun_pos[<span class=n>2</span>];
-        <span class=t>int32_t</span> sr = (<span class=n>260</span> * <span class=n>480</span>) / sun_pos[<span class=n>2</span>];
-        <span class=k>if</span> (sr &lt; <span class=n>6</span>) sr = <span class=n>6</span>; <span class=k>if</span> (sr &gt; <span class=n>52</span>) sr = <span class=n>52</span>;
-        <span class=k>if</span> (sx &gt; -<span class=n>60</span> &amp;&amp; sx &lt; <span class=n>700</span> &amp;&amp; sy &gt; -<span class=n>60</span> &amp;&amp; sy &lt; <span class=n>310</span>) {
-            vec_colour(<span class=n>255</span>, <span class=n>232</span>, <span class=n>110</span>, <span class=n>255</span>);
-            vec_move((<span class=t>int16_t</span>)(sx * U), (<span class=t>int16_t</span>)(sy * U));
-            vec_disc((<span class=t>uint16_t</span>)(sr * U));
-        }
-    }
+    <span class=c>/* Planet &amp; Sun discs in the upper space viewport (y =</span>
+<span class=c>    » 0..318) */</span>
+    <span class=k>const</span> planet_info *p = &amp;galaxy[cmdr.planet_idx];
+    sky_disc(&amp;cam[R_PLANET], <span class=n>3225600</span>, <span class=n>8</span>, <span class=n>84</span>, <span class=n>90</span>, (<span class=t>uint8_t</span>)(<span class=n>60</span> +
+    » ((p-&gt;economy * <span class=n>27</span>) &amp; <span class=n>127</span>)),
+             (<span class=t>uint8_t</span>)(<span class=n>95</span> + ((p-&gt;govtype * <span class=n>23</span>) &amp; <span class=n>127</span>)),
+             » (<span class=t>uint8_t</span>)(<span class=n>130</span> + ((p-&gt;techlev * <span class=n>19</span>) &amp; <span class=n>110</span>)));
+    sky_disc(&amp;cam[R_SUN], <span class=n>1996800</span>, <span class=n>6</span>, <span class=n>52</span>, <span class=n>60</span>, <span class=n>255</span>, <span class=n>232</span>, <span class=n>110</span>);
 
     <span class=c>/* Crosshair in center of space view (320, 160) */</span>
     vec_colour(laser_hit_flash ? <span class=n>255</span> : <span class=n>180</span>, laser_hit_flash ?
@@ -146,14 +270,16 @@
     vec_line(<span class=n>432</span> * U, <span class=n>456</span> * U); vec_line(<span class=n>208</span> * U, <span class=n>456</span> * U);
     » vec_line(<span class=n>208</span> * U, <span class=n>360</span> * U);
 
-    <span class=c>/* Scanner blips with vertical lollipop stalks */</span>
+    <span class=c>/* Scanner blips with vertical lollipop stalks, where the</span>
+<span class=c>    » cockpit list marked each ship */</span>
     <span class=k>for</span> (<span class=t>int</span> i = <span class=n>0</span>; i &lt; MAX_ENTITIES; i++) {
         entity *e = &amp;ents[i];
         <span class=k>if</span> (!e-&gt;active || SHIP_CLASSES[e-&gt;cls].role ==
-        » ROLE_DEBRIS) <span class=k>continue</span>;
-        <span class=t>int32_t</span> sx = <span class=n>320</span> + (e-&gt;pos[<span class=n>0</span>] * <span class=n>104</span>) / <span class=n>3600</span>;
-        <span class=t>int32_t</span> sz = <span class=n>408</span> - (e-&gt;pos[<span class=n>2</span>] * <span class=n>42</span>) / <span class=n>3600</span>;
-        <span class=t>int32_t</span> sy = sz - (e-&gt;pos[<span class=n>1</span>] * <span class=n>26</span>) / <span class=n>3600</span>;
+        » ROLE_DEBRIS || !(cam[i].flags &amp; V3_VALID)) <span class=k>continue</span>;
+        <span class=k>const</span> <span class=t>int32_t</span> *q = cam[i].p.q;
+        <span class=t>int32_t</span> sx = <span class=n>320</span> + (q[<span class=n>0</span>] * <span class=n>104</span>) / (<span class=n>3600</span> * W);
+        <span class=t>int32_t</span> sz = <span class=n>408</span> - (q[<span class=n>2</span>] * <span class=n>42</span>) / (<span class=n>3600</span> * W);
+        <span class=t>int32_t</span> sy = sz + (q[<span class=n>1</span>] * <span class=n>26</span>) / (<span class=n>3600</span> * W);
         <span class=k>if</span> (sx &lt; <span class=n>212</span>) sx = <span class=n>212</span>; <span class=k>if</span> (sx &gt; <span class=n>428</span>) sx = <span class=n>428</span>;
         <span class=k>if</span> (sz &lt; <span class=n>364</span>) sz = <span class=n>364</span>; <span class=k>if</span> (sz &gt; <span class=n>452</span>) sz = <span class=n>452</span>;
         <span class=k>if</span> (sy &lt; <span class=n>356</span>) sy = <span class=n>356</span>; <span class=k>if</span> (sy &gt; <span class=n>456</span>) sy = <span class=n>456</span>;
@@ -184,15 +310,12 @@
     vec_colour(<span class=n>70</span>, <span class=n>165</span>, <span class=n>220</span>, <span class=n>255</span>);
     vec_width(<span class=n>18</span>);
     vec_move(<span class=n>456</span> * U, <span class=n>350</span> * U); vec_circle(<span class=n>18</span> * U);
-    <span class=k>if</span> (ents[<span class=n>0</span>].active) {
-        <span class=t>int32_t</span> dx = ents[<span class=n>0</span>].pos[<span class=n>0</span>], dy = ents[<span class=n>0</span>].pos[<span class=n>1</span>], dz =
-        » ents[<span class=n>0</span>].pos[<span class=n>2</span>];
-        <span class=t>int32_t</span> d = (<span class=t>int32_t</span>)isqrt32((<span class=t>uint32_t</span>)(dx*dx + dy*dy +
-        » dz*dz));
-        <span class=k>if</span> (d &lt; <span class=n>1</span>) d = <span class=n>1</span>;
-        <span class=t>int16_t</span> cx = (<span class=t>int16_t</span>)(<span class=n>456</span> + dx * <span class=n>14</span> / d);
-        <span class=t>int16_t</span> cy = (<span class=t>int16_t</span>)(<span class=n>350</span> - dy * <span class=n>14</span> / d);
-        <span class=k>if</span> (dz &gt;= <span class=n>0</span>) {
+    <span class=k>if</span> (ents[<span class=n>0</span>].active &amp;&amp; cam[<span class=n>0</span>].p.dist &gt; <span class=n>0</span>) {
+        <span class=k>const</span> <span class=t>int32_t</span> *q = cam[<span class=n>0</span>].p.q;
+        <span class=t>int32_t</span> d = (<span class=t>int32_t</span>)cam[<span class=n>0</span>].p.dist;
+        <span class=t>int16_t</span> cx = (<span class=t>int16_t</span>)(<span class=n>456</span> + q[<span class=n>0</span>] * <span class=n>14</span> / d);
+        <span class=t>int16_t</span> cy = (<span class=t>int16_t</span>)(<span class=n>350</span> + q[<span class=n>1</span>] * <span class=n>14</span> / d);
+        <span class=k>if</span> (q[<span class=n>2</span>] &gt;= <span class=n>0</span>) {
             vec_colour(<span class=n>80</span>, <span class=n>255</span>, <span class=n>120</span>, <span class=n>255</span>);
             vec_move(cx * U, cy * U); vec_disc(<span class=n>3</span> * U);
         } <span class=k>else</span> {
@@ -254,53 +377,6 @@
     vec_end();
     vec_submit_list(v2_buf);
 
-    <span class=c>/* --- 3D Space View (Device 9: stars + solid Archimedes</span>
-<span class=c>    » ships) --- */</span>
-    v3_begin(v3_buf, <span class=k>sizeof</span>(v3_buf));
-
-    <span class=c>/* 3D Stars */</span>
-    v3_colour(<span class=n>210</span>, <span class=n>224</span>, <span class=n>245</span>, <span class=n>255</span>);
-    v3_width(<span class=n>18</span>);
-    <span class=k>for</span> (<span class=t>int</span> i = <span class=n>0</span>; i &lt; NUM_STARS; i++) {
-        <span class=t>int32_t</span> sx = (<span class=n>320</span> + stars[i][<span class=n>0</span>] / <span class=n>2</span>) * U;
-        <span class=t>int32_t</span> sy = (<span class=n>160</span> - stars[i][<span class=n>1</span>] / <span class=n>2</span>) * U;
-        <span class=t>int32_t</span> sz = (stars[i][<span class=n>2</span>] / <span class=n>2</span> - <span class=n>420</span>) * U;
-        <span class=k>if</span> (sz &gt; -<span class=n>14000</span> &amp;&amp; sy &lt; <span class=n>314</span> * U) {
-            v3_move(clamp16(sx), clamp16(sy), clamp16(sz));
-            v3_point();
-        }
-    }
-
-    <span class=c>/* Sort active entities far-to-near and emit solid 3D</span>
-<span class=c>    » Archimedes triangles */</span>
-    <span class=t>int</span> order[MAX_ENTITIES], n_act = <span class=n>0</span>;
-    <span class=k>for</span> (<span class=t>int</span> i = <span class=n>0</span>; i &lt; MAX_ENTITIES; i++) <span class=k>if</span> (ents[i].active)
-    » order[n_act++] = i;
-    <span class=k>for</span> (<span class=t>int</span> i = <span class=n>0</span>; i &lt; n_act; i++) {
-        <span class=k>for</span> (<span class=t>int</span> j = i + <span class=n>1</span>; j &lt; n_act; j++) {
-            <span class=k>if</span> (ents[order[j]].pos[<span class=n>2</span>] &gt; ents[order[i]].pos[<span class=n>2</span>]) {
-                <span class=t>int</span> tmp = order[i]; order[i] = order[j];
-                » order[j] = tmp;
-            }
-        }
-    }
-
-    <span class=t>uint16_t</span> faces_left = <span class=n>248</span>; <span class=c>/* keep under v0 FACE_CAP = 256</span>
-<span class=c>    » */</span>
-    <span class=k>for</span> (<span class=t>int</span> i = <span class=n>0</span>; i &lt; n_act; i++) {
-        entity *e = &amp;ents[order[i]];
-        <span class=k>const</span> ship_class *sc = &amp;SHIP_CLASSES[e-&gt;cls];
-        <span class=t>uint8_t</span> mdl = (e-&gt;mdl_override != <span class=n>0xFF</span>) ?
-        » e-&gt;mdl_override
-                    : (e-&gt;pos[<span class=n>2</span>] &gt; <span class=n>1400</span>) ? sc-&gt;far_mdl :
-                    » sc-&gt;near_mdl;
-        emit_model_3d(mdl, e-&gt;mat, e-&gt;pos, sc-&gt;scale, <span class=n>160</span>, <span class=n>316</span>,
-        » &amp;faces_left);
-    }
-
-    v3_end();
-    v3_submit_list(v3_buf);
-
     <span class=c>/* Clear terminal so pure vector HUD shines through cleanly</span>
 <span class=c>    » */</span>
     term_color(PAL_WHITE, PAL_BLACK);
@@ -309,58 +385,10 @@
 
 <span class=c>/* --- Non-Space Screens (Title, Market, Equip, Charts, System</span>
 <span class=c>» Data, Status, Encyclopedia) --- */</span>
-
-<span class=k>static</span> <span class=t>void</span> render_title(<span class=t>void</span>)
-{
-    m3_rot_step(enc_mat, <span class=n>60</span>, <span class=n>85</span>);
-    mat_tidy(enc_mat);
-
-    vec_begin(v2_buf, <span class=k>sizeof</span>(v2_buf));
-    vec_colour(<span class=n>64</span>, <span class=n>110</span>, <span class=n>175</span>, <span class=n>255</span>);
-    vec_width(<span class=n>24</span>);
-    vec_move(<span class=n>24</span> * U, <span class=n>24</span> * U); vec_line(<span class=n>616</span> * U, <span class=n>24</span> * U);
-    vec_line(<span class=n>616</span> * U, <span class=n>456</span> * U); vec_line(<span class=n>24</span> * U, <span class=n>456</span> * U);
-    » vec_line(<span class=n>24</span> * U, <span class=n>24</span> * U);
-
-    vec_text_center(<span class=n>48</span>, <span class=n>6</span>, <span class=n>26</span>, <span class=n>255</span>, <span class=n>224</span>, <span class=n>96</span>, <span class=s>&quot;ARCHIMEDES</span>
-    » ELITE<span class=s>&quot;);</span>
-    vec_text_center(<span class=n>86</span>, <span class=n>3</span>, <span class=n>18</span>, <span class=n>100</span>, <span class=n>232</span>, <span class=n>245</span>, <span class=s>&quot;TERSE32 RV32IMC</span>
-    » PORT - <span class=n>80</span> SOLID <span class=n>3D</span> MODELS<span class=s>&quot;);</span>
-    <span class=c>/* Credits: the game and the models are theirs; this port</span>
-<span class=c>    » is free and unofficial. */</span>
-    vec_text_center(<span class=n>110</span>, <span class=n>2</span>, <span class=n>14</span>, <span class=n>225</span>, <span class=n>235</span>, <span class=n>245</span>, <span class=s>&quot;ELITE BY IAN</span>
-    » BELL AND DAVID BRABEN<span class=s>&quot;);</span>
-    vec_text_center(<span class=n>124</span>, <span class=n>2</span>, <span class=n>14</span>, <span class=n>225</span>, <span class=n>235</span>, <span class=n>245</span>, <span class=s>&quot;ARCHIMEDES</span>
-    » ELITE BY WARREN BURCH AND CLIVE GRINGRAS (HYBRID, <span class=n>1991</span>)<span class=s>&quot;);</span>
-    vec_text_center(<span class=n>138</span>, <span class=n>2</span>, <span class=n>14</span>, <span class=n>225</span>, <span class=n>235</span>, <span class=n>245</span>, <span class=s>&quot;SHIP MODELS</span>
-    » FROM IAN BELLS ELITE ARCHIVE (B5052480)<span class=s>&quot;);</span>
-    vec_text_center(<span class=n>334</span>, <span class=n>2</span>, <span class=n>14</span>, <span class=n>255</span>, <span class=n>160</span>, <span class=n>96</span>, <span class=s>&quot;UNOFFICIAL FAN</span>
-    » PORT - FREE AND NON-COMMERCIAL - NOT FOR SALE<span class=s>&quot;);</span>
-    vec_text_center(<span class=n>360</span>, <span class=n>3</span>, <span class=n>18</span>,  <span class=n>95</span>, <span class=n>235</span>, <span class=n>130</span>, <span class=s>&quot;SPACE / ENTER :</span>
-    » LAUNCH FROM LAVE<span class=s>&quot;);</span>
-    vec_text_center(<span class=n>386</span>, <span class=n>3</span>, <span class=n>18</span>, <span class=n>225</span>, <span class=n>235</span>, <span class=n>245</span>, <span class=s>&quot;8 : SHIP</span>
-    » ENCYCLOPEDIA (ALL <span class=n>80</span> MODELS)<span class=s>&quot;);</span>
-    vec_text_center(<span class=n>410</span>, <span class=n>3</span>, <span class=n>18</span>, <span class=n>100</span>, <span class=n>232</span>, <span class=n>245</span>, <span class=s>&quot;P : TOGGLE</span>
-    » PHOSPHOR VECTOR / SOLID <span class=n>3D</span><span class=s>&quot;);</span>
-    vec_text_center(<span class=n>434</span>, <span class=n>2</span>, <span class=n>16</span>, <span class=n>145</span>, <span class=n>162</span>, <span class=n>186</span>, <span class=s>&quot;L : LOAD SAVED</span>
-    » COMMANDER JAMESON<span class=s>&quot;);</span>
-    vec_end();
-    vec_submit_list(v2_buf);
-
-    v3_begin(v3_buf, <span class=k>sizeof</span>(v3_buf));
-    <span class=t>int32_t</span> pos[<span class=n>3</span>] = { <span class=n>0</span>, <span class=n>10</span>, <span class=n>420</span> };
-    <span class=t>uint16_t</span> fl = <span class=n>240</span>;
-    emit_model_3d(MDL_COBRA, enc_mat, pos, <span class=n>540</span>, <span class=n>225</span>, <span class=n>440</span>, &amp;fl);
-    v3_end();
-    v3_submit_list(v3_buf);
-
-    term_color(PAL_WHITE, PAL_BLACK);
-    term_cmd(TERM_CLEAR);
-}
 </pre>
-<p>Next: <a href="src-arcelite-c-5.html">programs/arcelite/arcelite.c (5 of 6)</a>, lines 1344 to 1621.</p>
+<p>Next: <a href="src-arcelite-c-5.html">programs/arcelite/arcelite.c (5 of 7)</a>, lines 1287 to 1585.</p>
 </article>
-<nav class="pn"><a rel="prev" href="src-arcelite-c-3.html">← programs/arcelite/arcelite.c (3 of 6)</a><a rel="next" href="src-arcelite-c-5.html">programs/arcelite/arcelite.c (5 of 6) →</a></nav>
+<nav class="pn"><a rel="prev" href="src-arcelite-c-3.html">← programs/arcelite/arcelite.c (3 of 7)</a><a rel="next" href="src-arcelite-c-5.html">programs/arcelite/arcelite.c (5 of 7) →</a></nav>
 </main>
 <footer class="site"><p>Tersenet is free software under the <a href="https://github.com/runvnc/terse/blob/main/LICENSE">Apache License 2.0</a>. <a href="https://github.com/runvnc/terse">Source on GitHub</a>. Public relay: <code>relay.tersenet.org</code>. No cookies, no tracking.</p></footer>
 </body>

@@ -37,7 +37,7 @@ A key is a USB HID usage ID (`40` or `0x28`) or a name: `a`-`z`, `0`-`9`, `f1`-`
 
 ## The state hash
 
-`--hash` prints the machine's state hash after the last frame, 64 hex digits; `--hash-every N` prints `<frame> <hash>` after every frame whose counter is a multiple of N. The hash covers the machine's whole state (CPU, RAM, devices), and the machine is deterministic: the same image and the same recorded inputs give the same hashes on every conforming host. Tests record a script and the expected hashes; `--save-state` and `--load-state` save and resume a run. See [The state hash](terse:d22b8b06aebb2974618d8afba2ffaaf3baafa67c5f334d4c2399737f8838f511).
+`--hash` prints the machine's state hash after the last frame, 64 hex digits; `--hash-every N` prints `<frame> <hash>` after every frame whose counter is a multiple of N. The hash covers the machine's whole state (CPU, RAM, devices), and the machine is deterministic: the same image and the same recorded inputs give the same hashes on every conforming host. Tests record a script and the expected hashes; `--save-state` and `--load-state` save and resume a run. See [The state hash](terse:c82c1841b464f5159d30a35d04341a7d9d9fb4f6599c74cd766fb9dc1d7782a6).
 
 ## Running it in a window
 
@@ -45,7 +45,7 @@ A key is a USB HID usage ID (`40` or `0x28`) or a name: `a`-`z`, `0`-`9`, `f1`-`
 cargo run -p terse-host -- prog.terse
 ```
 
-runs the image alone in a window at 60 frames a second, with every key (F12 included) going to it. The window closes when the program exits; after a fault it stays open with the fault on the bottom row and in the title. `--screenshot out.png --frames 30` (with `--events` if wanted) runs headless and writes a picture instead. `terse-host --drive` runs it in the window from a script and checks what it shows: [Testing a program](terse:21a6204de2dc8be03e8f3e45bb6f7d59491c5168013a58c990793e6736803e3e). [Using the shell](terse:01424fdad5284973d31ef0add89e3e404d145cd828a90b99a6859f2724cd743f) shows the shell, where programs run side by side.
+runs the image alone in a window at 60 frames a second, with every key (F12 included) going to it. The window closes when the program exits; after a fault it stays open with the fault on the bottom row and in the title. `--screenshot out.png --frames 30` (with `--events` if wanted) runs headless and writes a picture instead. `terse-host --drive` runs it in the window from a script and checks what it shows: [Testing a program](terse:196581fe6c539a893c849740da3c9c21cee007e70bffc505570fea0586e4c45a). [Using the shell](terse:51ffefefdcbca4c2c7d9ad4d2d7a056bba19f3bb5a67f9d1952eddc71d348567) shows the shell, where programs run side by side.
 
 ## Costs to keep in mind
 
@@ -63,4 +63,4 @@ checks the image and publishes it as a program entry; it prints `seq N program <
 
 Others subscribe to your feed (in the reader: F, then S, paste your key, Enter, then Y). Once their host has caught up with your feed it downloads the current version of each of your programs (images up to 262,208 bytes), and the shell's launcher lists it under "From your feeds" with your name and short key, marked `↓` until the image is there. Enter starts it in a tile of its own. An article may also link to it as `terse:program/<feed key>/<name>`; following such a link asks the shell to open it, and the shell asks the user first. See [Feeds](terse:51d0372c7ceaf680db32ad27bc1b19597230d91a798c58d3135e3a25954154af) and [The machines device](terse:58d94a354a6f1f177c3d6a20ed7e89249eb1796c4ebf4401f89e1e520c2c2c14).
 
-Next: [The machine](terse:be0ed9ecae2106c69af20b994ae9b2266b50de4f08127c07aa0665273db1762b), then the devices, from [The system device](terse:af5da0fcdb1109763bd83dcf8d440ef51394e5af43936282a64934f027879f73) and [The terminal](terse:d9ed1fbdf8f898532f0c272f1dedf216d8dabfc444578af9c16cf5313ac26fa2) to [Events](terse:16404311dfb34118805880c7e71a51d3e899e2eac3946b719b9bd80c64fad5a5).
+Next: [The machine](terse:66392858e91093cdb347b1ece4f8e784f12e9ca313f2aeefb7729e83649adc8c), then the devices, from [The system device](terse:af5da0fcdb1109763bd83dcf8d440ef51394e5af43936282a64934f027879f73) and [The terminal](terse:2d1cb35ae8740470f9752b6ce68c513b3aa72971a07bba3ce9ebe85be79cbf2c) to [Events](terse:16404311dfb34118805880c7e71a51d3e899e2eac3946b719b9bd80c64fad5a5).

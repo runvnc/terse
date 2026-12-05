@@ -70,4 +70,4 @@ So food is cheap where farms are, computers cheap where factories are. Alien ite
 
 `EQUIPMENT` lists the twelve items a station sells, each with a price and the tech level it needs: fuel, missiles, a larger hold, E.C.M., beam and military lasers, fuel scoops, the escape pod, energy bomb, extra energy unit, docking computers and the galactic hyperdrive. [cmdr_rating](terse:2763d8871f81e8ff6d4af31d27cb85fe71fde4e8354ceeeb5c135ba060c42454) turns kills into Elite's ratings, from Harmless to E L I T E. The commander's saving, `cmdr_save_record` and `cmdr_load_record`, is on the game loop's page.
 
-Next: [the 3D math kernel](terse:38b36a3d057d996ab95161efa89b8143a3d94b153cddbda06447c49b73aeab81).
+Next: [the 3D math kernel](terse:1add6f008d50197663f6bd61c9aea92676c81803a942a471bd103d246099f190).

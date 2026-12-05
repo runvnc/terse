@@ -165,11 +165,19 @@ typedef struct {
     int8_t  target_ent;   /* for missiles */
 } entity;
 
-/* Result ids. The cockpit list: entity i at i, then the planet, the sun and
- * the queries. The flight list: entity i's new axes, new position and where
- * the player (a missile's target) lies from it; the player; the stars. */
-enum { R_PLANET = MAX_ENTITIES, R_SUN, R_LASER, R_LOCK, R_SCOOP, R_MAX };
-enum { F_AXES = 0, F_NEXT = 16, F_REL = 32, F_PLAYER = 48, F_PLAYER_NEXT, F_STAR, F_MAX = F_STAR + NUM_STARS };
+/* Result ids. The cockpit list: entity i at i, then the planet,
+ * the sun and the queries. */
+enum {
+    R_PLANET = MAX_ENTITIES, R_SUN,
+    R_LASER, R_LOCK, R_SCOOP, R_MAX
+};
+/* The flight list: entity i's new axes, new position and where
+ * the player (a missile's target) lies from it; the player; the
+ * stars. */
+enum {
+    F_AXES = 0, F_NEXT = 16, F_REL = 32, F_PLAYER = 48,
+    F_PLAYER_NEXT, F_STAR, F_MAX = F_STAR + NUM_STARS
+};
 /* Body masks: what each query looks for. */
 enum { M_SHIP = 1, M_STATION = 2, M_CARGO = 4 };
 
@@ -594,34 +602,54 @@ static void fly_world(void)
 {
     int16_t step = (int16_t)(((pl_speed + 1) >> 1) * W);
     v3_begin(v3_buf, sizeof(v3_buf));
-    /* The player and every ship turn about their own axes and fly along their nose. */
-    v3_push(); v3_place(pl_pos, pl_mat);
-    v3_rotate(V3_AXIS_Z, (uint16_t)pl_roll); v3_rotate(V3_AXIS_X, (uint16_t)pl_pitch);
-    v3_frame(F_PLAYER); v3_mark(F_PLAYER_NEXT, 0, 0, step);
+    /* The player turns about its own axes, flies along its nose */
+    v3_push();
+    v3_place(pl_pos, pl_mat);
+    v3_rotate(V3_AXIS_Z, (uint16_t)pl_roll);
+    v3_rotate(V3_AXIS_X, (uint16_t)pl_pitch);
+    v3_frame(F_PLAYER);
+    v3_mark(F_PLAYER_NEXT, 0, 0, step);
     v3_pop();
+    /* So does every ship */
     for (int i = 0; i < MAX_ENTITIES; i++) {
         entity *e = &ents[i];
         if (!e->active) continue;
         uint8_t role = SHIP_CLASSES[e->cls].role;
-        int16_t go = (role >= ROLE_TRADER && role <= ROLE_THARGOID) ? (int16_t)(((e->speed + 1) >> 1) * W) : 0;
-        v3_push(); v3_place(e->pos, e->mat);
-        v3_rotate(V3_AXIS_X, (uint16_t)e->pitch); v3_rotate(V3_AXIS_Z, (uint16_t)e->roll); v3_rotate(V3_AXIS_Y, (uint16_t)e->yaw);
-        v3_frame(F_AXES + i); v3_mark(F_NEXT + i, 0, 0, go);
+        int16_t go = 0;
+        if (role >= ROLE_TRADER && role <= ROLE_THARGOID)
+            go = (int16_t)(((e->speed + 1) >> 1) * W);
+        v3_push();
+        v3_place(e->pos, e->mat);
+        v3_rotate(V3_AXIS_X, (uint16_t)e->pitch);
+        v3_rotate(V3_AXIS_Z, (uint16_t)e->roll);
+        v3_rotate(V3_AXIS_Y, (uint16_t)e->yaw);
+        v3_frame(F_AXES + i);
+        v3_mark(F_NEXT + i, 0, 0, go);
         v3_pop();
     }
-    /* Stars live in camera space: turned against the player and streamed past. */
+    /* Stars live in camera space: turned against the player and
+     * streamed past. */
     v3_push(); v3_translate(0, 0, -step);
-    v3_rotate(V3_AXIS_X, (uint16_t)-pl_pitch); v3_rotate(V3_AXIS_Z, (uint16_t)-pl_roll);
-    for (int k = 0; k < NUM_STARS; k++) v3_mark(F_STAR + k, stars[k][0], stars[k][1], stars[k][2]);
+    v3_rotate(V3_AXIS_X, (uint16_t)-pl_pitch);
+    v3_rotate(V3_AXIS_Z, (uint16_t)-pl_roll);
+    for (int k = 0; k < NUM_STARS; k++)
+        v3_mark(F_STAR + k, stars[k][0], stars[k][1], stars[k][2]);
     v3_pop();
-    /* Where the player lies seen from each hostile ship; where a missile's target lies. */
+    /* Where the player lies seen from each hostile ship; where a
+     * missile's target lies. */
     for (int i = 0; i < MAX_ENTITIES; i++) {
         entity *e = &ents[i];
         uint8_t role = SHIP_CLASSES[e->cls].role;
-        if (e->active && role == ROLE_MISSILE && e->target_ent >= 0 && ents[e->target_ent].active) {
-            v3_view(0, 0, 0, e->pos, IDENT); v3_place(ents[e->target_ent].pos, IDENT);
-        } else if (e->active && e->hostile && role >= ROLE_TRADER && role <= ROLE_THARGOID) {
-            v3_view(0, 0, 0, e->pos, e->mat); v3_place(pl_pos, IDENT);
+        int armed = role >= ROLE_TRADER
+                    && role <= ROLE_THARGOID;
+        int8_t t = e->target_ent;
+        if (e->active && role == ROLE_MISSILE
+            && t >= 0 && ents[t].active) {
+            v3_view(0, 0, 0, e->pos, IDENT);
+            v3_place(ents[t].pos, IDENT);
+        } else if (e->active && e->hostile && armed) {
+            v3_view(0, 0, 0, e->pos, e->mat);
+            v3_place(pl_pos, IDENT);
         } else continue;
         v3_mark(F_REL + i, 0, 0, 0);
     }
@@ -848,9 +876,15 @@ static void keep_models(void)
             int16_t c[3][3];
             for (int j = 0; j < 3; j++) {
                 const int16_t *v = arc_verts[m->v_off + t[j]];
-                c[j][0] = v[0]; c[j][1] = (int16_t)-v[1]; c[j][2] = v[2]; /* the models' y is up */
+                /* the models' y is up */
+                c[j][0] = v[0];
+                c[j][1] = (int16_t)-v[1];
+                c[j][2] = v[2];
             }
-            v3_facet3((wireframe_mode || phosphor_mode) ? arc_emasks[m->t_off + i] : 0, c[0], c[1], c[2]);
+            uint8_t edges = 0;
+            if (wireframe_mode || phosphor_mode)
+                edges = arc_emasks[m->t_off + i];
+            v3_facet3(edges, c[0], c[1], c[2]);
         }
         v3_end();
         v3_keep((uint8_t)k, buf, v3_length(buf));
@@ -871,31 +905,50 @@ static void draw_space_3d(void)
 
     /* Planet and sun turn with the view but come no nearer */
     v3_view(OX, OY, OZ, ORIGIN, pl_mat);
-    v3_push(); v3_place(planet_pos, IDENT); v3_mark(R_PLANET, 0, 0, 0); v3_pop();
-    v3_place(sun_pos, IDENT); v3_mark(R_SUN, 0, 0, 0);
+    v3_push();
+    v3_place(planet_pos, IDENT);
+    v3_mark(R_PLANET, 0, 0, 0);
+    v3_pop();
+    v3_place(sun_pos, IDENT);
+    v3_mark(R_SUN, 0, 0, 0);
 
+    /* The cockpit */
     v3_view(OX, OY, OZ, pl_pos, pl_mat);
     for (int i = 0; i < MAX_ENTITIES; i++) {
         entity *e = &ents[i];
         if (!e->active) continue;
         const ship_class *sc = &SHIP_CLASSES[e->cls];
-        int32_t z = cam[i].p.q[2]; /* last frame's depth picks the detail */
-        v3_push(); v3_place(e->pos, e->mat);
-        if (sc->role == ROLE_DEBRIS) v3_mark((uint8_t)i, 0, 0, 0);
-        else v3_body((uint8_t)i, (uint16_t)(arc_models[sc->near_mdl].radius * sc->scale / 256 * W),
-                     sc->role == ROLE_STATION ? M_STATION : sc->role == ROLE_CARGO ? M_CARGO | M_SHIP : M_SHIP);
-        if (!(cam[i].flags & V3_VALID) || (z > 200 * W && z < 4200 * W)) {
+        const arc_model *near = &arc_models[sc->near_mdl];
+        /* last frame's depth picks the detail */
+        int32_t z = cam[i].p.q[2];
+        uint8_t mask = M_SHIP;
+        if (sc->role == ROLE_STATION) mask = M_STATION;
+        if (sc->role == ROLE_CARGO) mask = M_CARGO | M_SHIP;
+        v3_push();
+        v3_place(e->pos, e->mat);
+        if (sc->role == ROLE_DEBRIS)
+            v3_mark((uint8_t)i, 0, 0, 0);
+        else
+            v3_body((uint8_t)i,
+                (uint16_t)(near->radius * sc->scale / 256 * W),
+                mask);
+        if (!(cam[i].flags & V3_VALID)
+            || (z > 200 * W && z < 4200 * W)) {
+            uint8_t mdl = sc->near_mdl;
+            if (z > 1400 * W) mdl = sc->far_mdl;
+            if (e->mdl_override != 0xFF) mdl = e->mdl_override;
             v3_scale((uint16_t)(sc->scale * W));
-            v3_call(e->mdl_override != 0xFF ? e->mdl_override : z > 1400 * W ? sc->far_mdl : sc->near_mdl);
+            v3_call(mdl);
         }
         v3_pop();
     }
-    /* From the cockpit: what the laser would hit, what a missile would lock
-     * on, what the scoop takes in */
+    /* From the cockpit: what the laser would hit, what a missile
+     * would lock on, what the scoop takes in */
     v3_place(pl_pos, pl_mat);
     v3_ray(R_LASER, 2800 * W, 45 * W, M_SHIP | M_STATION);
     v3_ray(R_LOCK, 2400 * W, 160 * W, M_SHIP);
-    v3_translate(0, 75 * W, 90 * W); v3_near(R_SCOOP, 110 * W, M_CARGO);
+    v3_translate(0, 75 * W, 90 * W);
+    v3_near(R_SCOOP, 110 * W, M_CARGO);
     v3_end();
     v3_submit_measure(v3_buf, v3_length(v3_buf), cam, R_MAX);
 }

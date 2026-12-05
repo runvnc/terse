@@ -4,7 +4,7 @@ The 3D vector display draws lines, points and circles placed in a box around the
 
 ## Getting the device
 
-The display is slot 9, version 0. An image gets it by listing (9, 0) in its header: `terse pack ... --device 9:0`. Without it every call from `900h` to `9FFh` returns `FFFF_FFFFh` and does nothing else; so does a number in that range other than the four below.
+The display is slot 9, in version 0 or 1. An image gets version 0 by listing (9, 0) in its header: `terse pack ... --device 9:0`. Without it every call from `900h` to `9FFh` returns `FFFF_FFFFh` and does nothing else; so does a number in that range other than the four below. Version 1, listed as (9, 1), adds matrices, a camera, kept lists and results read back, and is described in [Version 1: placing, kept lists and results](terse:{device-vector3-v1}); everything on this page holds in both.
 
 ## Space and the eye
 
@@ -76,7 +76,7 @@ Lines and points use the current width and have round ends (a Point is the dot a
 
 The stack holds up to 8 transforms. Push saves only the transform, not the colour, the width or the current point.
 
-The list ends at an End, at the end of the submitted bytes, at an unknown opcode (`0Fh` and up), at a command whose operands are cut off, at a Rotate whose axis is above 2, at a Face whose n is not 3 or 4, at a Screen whose handle is 0 or above 8, at a Push with 8 transforms saved, or at a Pop with none. Commands before that point are drawn.
+The list ends at an End, at the end of the submitted bytes, at an unknown opcode (`0Fh` and up in version 0), at a command whose operands are cut off, at a Rotate whose axis is above 2, at a Face whose n is not 3 or 4, at a Screen whose handle is 0 or above 8, at a Push with 8 transforms saved, or at a Pop with none. Commands before that point are drawn.
 
 ## Faces
 

@@ -11,7 +11,7 @@
 <main>
 <article>
 <h1 id="arcelite-a-port-of-archimedes-elite">ArcElite: a port of Archimedes Elite</h1>
-<p>ArcElite is an unofficial port of Archimedes Elite, the 1991 version of Elite for the Acorn Archimedes, to Terse32. It is a whole game in one 47 KB image: the eight galaxies of 256 systems each, trading at the stations, the original ships flying and fighting around you as solid 3D models, the cockpit with its scanner, docking, and your commander saved on your computer. It is free and non-commercial, and its sources are in the repository, in <code>programs/arcelite</code>.</p>
+<p>ArcElite is an unofficial port of Archimedes Elite, the 1991 version of Elite for the Acorn Archimedes, to Terse32. It is a whole game in one 48 KB image: the eight galaxies of 256 systems each, trading at the stations, the original ships flying and fighting around you as solid 3D models, the cockpit with its scanner, docking, and your commander saved on your computer. It is free and non-commercial, and its sources are in the repository, in <code>programs/arcelite</code>.</p>
 <p>These pages walk through those sources. They are the largest program in the repository explained file by file: a reference for how a real game uses the machine, not a step to follow. The implementation guide&#39;s &quot;Make a small game&quot; is the place to start writing one of your own.</p>
 <h2 id="credits">Credits</h2>
 <ul>
@@ -33,31 +33,32 @@
 <tr><td>A, Enter or the mouse button</td><td>Fire the laser</td></tr>
 <tr><td>T, U, M</td><td>Arm, disarm and fire a missile</td></tr>
 <tr><td>E</td><td>The E.C.M., if fitted</td></tr>
-<tr><td>C</td><td>The docking computer</td></tr>
+<tr><td>C</td><td>The docking computer, if fitted</td></tr>
+<tr><td>Tab</td><td>The energy bomb, if fitted</td></tr>
+<tr><td>Escape</td><td>The escape pod, if fitted</td></tr>
 <tr><td>H; G</td><td>Hyperspace; galactic hyperspace, if fitted</td></tr>
 </tbody></table></div>
 <p>A game controller works too: the left stick pitches and rolls, A fires. 1 to 8 (or F1 to F8) change the view: 1 launches or goes back to the front view, 2 the market, 3 equipment, 4 the short range chart, 5 the galactic chart, 6 the data on a system, 7 your status, 8 the ships. In the market Right or B buys a unit and Left or S sells one; on the charts Left and Right choose the next destination in range. On the status screen S saves the commander and L loads it. P switches between solid ships and glowing vector lines; W turns the ships&#39; edges off and on (with them off, only a host that fills faces shows the ships).</p>
-<p>To dock, fly into the station&#39;s slot, or press C and let the docking computer take you in to the Blue Danube. Docking refuels nothing by itself: buy fuel on the equipment screen. When your energy runs out, the ship is lost and you start again as JAMESON at Lave.</p>
+<p>To dock, fly into the station&#39;s slot, or, with a docking computer fitted, press C and let it take you in to the Blue Danube. Docking refuels nothing by itself: buy fuel on the equipment screen. When your energy runs out, the ship is lost and you start again as JAMESON at Lave.</p>
 <h2 id="the-files">The files</h2>
 <div class="table"><table>
 <thead><tr><th>File</th><th>What it is</th></tr></thead>
 <tbody>
-<tr><td><a href="src-arcelite-c.html">arcelite.c</a></td><td>The game: its loop, screens, flight and combat</td></tr>
+<tr><td><a href="src-arcelite-c.html">arcelite.c</a></td><td>The game: its loop, screens, flight and combat, its 3D questions asked of the 3D display and read back</td></tr>
 <tr><td><a href="src-arcelite-universe-c.html">universe.c</a>, <a href="src-arcelite-universe-h.html">universe.h</a></td><td>The galaxies, the market, the equipment and the commander</td></tr>
-<tr><td><a href="src-arcelite-math3d-s.html">math3d.S</a>, <a href="src-arcelite-math3d-h.html">math3d.h</a></td><td>The 3D arithmetic, in RV32IMC assembly</td></tr>
 <tr><td><a href="src-arcelite-ships-data-h.html">ships_data.h</a></td><td>The 80 ship models, as C tables</td></tr>
 <tr><td><a href="src-arcelite-gen-ships-py.html">gen_ships.py</a></td><td>Makes <code>ships_data.h</code> from the original model source</td></tr>
 <tr><td><a href="src-arcelite-build-sh.html">build.sh</a></td><td>Builds <code>arcelite.terse</code></td></tr>
 </tbody></table></div>
-<p>Each file is a page of this manual too, or several pages for a long one: they are made from the files themselves whenever the manual is built, so they are always the source the image is built from. A page lists the functions it holds, by line, and ends with a link to the next page of the file. <code>arcelite.c</code> begins with <a href="src-arcelite-c.html">its state and sound</a>, then <a href="src-arcelite-c-2.html">flight</a>, <a href="src-arcelite-c-3.html">drawing the models and the font</a>, <a href="src-arcelite-c-4.html">the space view</a>, <a href="src-arcelite-c-5.html">the other screens</a>, and <a href="src-arcelite-c-6.html">the keys and main</a>. The pages below link each function they explain to the page that holds it.</p>
-<p>It uses five devices: the terminal (device 2), only cleared, with its palette set; the 2D vector display (device 3), for the cockpit, the scanner, the planet and the sun and every word on the screen, in a font of its own made of strokes; the 3D vector display (device 9), for the stars and the ships; content (device 4), optional, for the saved commander, as a named record; and sound (device 6), optional, for the laser, the explosions, the beeps and the waltz. Without device 4 the game cannot save; without device 6 it is silent.</p>
+<p>Each file is a page of this manual too, or several pages for a long one: they are made from the files themselves whenever the manual is built, so they are always the source the image is built from. A page lists the functions it holds, by line, and ends with a link to the next page of the file. <code>arcelite.c</code> begins with <a href="src-arcelite-c.html">its state and sound</a>, then <a href="src-arcelite-c-3.html">flight</a>, <a href="src-arcelite-c-3.html">the models and the font</a>, <a href="src-arcelite-c-4.html">the space view</a>, <a href="src-arcelite-c-5.html">the other screens</a>, and <a href="src-arcelite-c-6.html">the keys and main</a>. The pages below link each function they explain to the page that holds it.</p>
+<p>It uses five devices: the terminal (device 2), only cleared, with its palette set; the 2D vector display (device 3), for the cockpit, the scanner, the planet and the sun and every word on the screen, in a font of its own made of strokes; the 3D vector display (device 9) in its version 1, for the stars and the ships, and for every 3D question: how the ships turn and move, where each one is seen from the cockpit, what the laser hits; content (device 4), optional, for the saved commander, as a named record; and sound (device 6), optional, for the laser, the explosions, the beeps and the waltz. Without device 4 the game cannot save; without device 6 it is silent.</p>
 <h2 id="the-pages">The pages</h2>
 <ul>
 <li><a href="arcelite-build.html">Building and running ArcElite</a>: <code>terse build</code>, running it in a window and in a browser.</li>
 <li><a href="arcelite-game.html">ArcElite: the game loop and screens</a>: <code>main</code>, the keys, the screens, saving and sound.</li>
 <li><a href="arcelite-space.html">ArcElite: flight, combat and docking</a>: one frame in space, the ships, the cockpit and the scanner, drawing the models.</li>
 <li><a href="arcelite-universe.html">ArcElite: the galaxies</a>: the eight galaxies from three seed words, and the market.</li>
-<li><a href="arcelite-math.html">ArcElite: the 3D math kernel</a>: fixed-point matrices in RISC-V assembly.</li>
+<li><a href="arcelite-math.html">ArcElite: the 3D maths, read back from the display</a>: the questions the game asks device 9 and the records it reads.</li>
 <li><a href="arcelite-ships.html">ArcElite: the ship models</a>: from the original source to <code>ships_data.h</code>.</li>
 </ul>
 </article>

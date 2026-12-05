@@ -1,77 +1,176 @@
-# ArcElite: the 3D math kernel
+# ArcElite: the 3D maths, read back from the display
 
-Everything that turns in ArcElite (your view, the ships, the station, the models on the title screen) turns by a few small functions in [math3d.S](terse:{src-arcelite-math3d-s}), written in RV32IMC assembly, and declared for C in [math3d.h](terse:{src-arcelite-math3d-h}). They are short, run often, and show how C and assembly mix in one program.
+ArcElite does no matrix or projection arithmetic of its own. It keeps where everything is and which way it points, and gives every 3D question to the 3D vector display in its version 1 ([Version 1 of the 3D display](terse:{device-vector3-v1})): turning and moving the ships, where each one is seen from the cockpit, where it lies seen from another ship, what the laser would hit. The display answers in records the game reads from its own RAM, in the same frame. This page is how [arcelite.c](terse:{src-arcelite-c}) asks.
 
-## Fixed point
+## Numbers
 
-There is no floating point on Terse32, so the kernel works in Q14: an integer that stands for itself divided by 16,384 (`Q14_ONE`). An orientation is a 3 by 3 matrix of Q14 numbers, one row per axis of the ship:
+Positions are in the world, in sixteenths: `W`, 8, sixteenths to a unit of the original game's space, so the station 1,650 units ahead at launch is 13,200 sixteenths ahead. They are 32-bit, as Place takes them. An orientation is a 3 by 3 matrix of Q14 numbers (16,384 is 1, `V3_ONE`), rows as the display takes them: its columns are the ship's x (right), y (down) and z (forward) axes in the world. A turn is in 65,536ths of a whole turn, as Rotate takes it.
 
-```c programs/arcelite/math3d.h /#define Q14_ONE/ /out = M/
-/* 3x3 row-major matrix:
- *   row 0 = right   (m[0], m[1], m[2])
- *   row 1 = up      (m[3], m[4], m[5])
- *   row 2 = forward (m[6], m[7], m[8]) */
+## Two lists a frame
+
+In space each frame builds two lists:
+
+- the **flight list**, in [fly_world](terse:{src-arcelite-c:fly_world}), which is measured and not shown: it turns and moves you and every ship by one frame and says where each ship's target lies;
+- the **cockpit list**, in [draw_space_3d](terse:{src-arcelite-c:draw_space_3d}), which is shown and measured in one call: it draws the stars and the ships, and says where each ship is seen from the cockpit and what is in front of you.
+
+Each command that records something names its record by an id, and a call writes record `id` at `records[id]` of the buffer the game gives it. The game keeps two buffers of `v3_rec`, `fly` and `cam`, and gives each id a fixed meaning:
+
+```c programs/arcelite/arcelite.c /} entity;/ /Body masks/
+/* Result ids. The cockpit list: entity i at i, then the planet,
+ * the sun and the queries. */
+enum {
+    R_PLANET = MAX_ENTITIES, R_SUN,
+    R_LASER, R_LOCK, R_SCOOP, R_MAX
+};
+/* The flight list: entity i's new axes, new position and where
+ * the player (a missile's target) lies from it; the player; the
+ * stars. */
+enum {
+    F_AXES = 0, F_NEXT = 16, F_REL = 32, F_PLAYER = 48,
+    F_PLAYER_NEXT, F_STAR, F_MAX = F_STAR + NUM_STARS
+};
 ```
 
-A product of two Q14 numbers is Q28, so each one is shifted right by 14 to come back to Q14. A row's entries are at most 1 in size (16,384), and the positions they multiply are kept well under 32,768 in the game, so the products fit in 32 bits.
+A record the list did not write reads as zero, so its `V3_VALID` flag is clear.
 
-## The functions
+## Flying: Place, Rotate, Frame and Mark
 
-| Function | Gives | Source |
-|---|---|---|
-| `m3_vec_mul(m, v, out)` | M v: a vector into the space M describes | [m3_vec_mul](terse:{src-arcelite-math3d-s:m3_vec_mul}) |
-| `m3_vec_mul_t(m, v, out)` | Mᵀ v: back the other way | [m3_vec_mul_t](terse:{src-arcelite-math3d-s:m3_vec_mul_t}) |
-| `m3_dot(a, b)` | a · b, in Q14 | [m3_dot](terse:{src-arcelite-math3d-s:m3_dot}) |
-| `m3_cross(a, b, out)` | a × b, in Q14 | [m3_cross](terse:{src-arcelite-math3d-s:m3_cross}) |
-| `m3_rot_step(m, pitch, roll)` | a small pitch and roll of M | [m3_rot_step](terse:{src-arcelite-math3d-s:m3_rot_step}) |
-| `m3_yaw_step(m, yaw)` | a small yaw of M | [m3_yaw_step](terse:{src-arcelite-math3d-s:m3_yaw_step}) |
+`step_space` sets this frame's turn for each ship (the player's pitch and roll from the keys; a station's slow spin; a hostile ship's steering, below), and `fly_world` lets the display carry it out. For the player:
 
-They follow the standard calling convention of RISC-V (ILP32): the arguments in `a0` to `a2`, the result in `a0`, and only the temporary registers `t0` to `t6` (and `a3`) used, so nothing is saved. `m3_vec_mul` is nine `mul`s, six `add`s and three shifts, with no loop and no branch.
-
-## Turning by small steps
-
-Like the original Elite, the game computes no sines. It turns a matrix by a small angle each frame with the approximation that, for a small angle a, rotating x toward y is x + a·y, and y back is y − a·x. Done in that order, using the new x for the second step, the matrix stays very nearly a rotation, and it is cheap: four multiplications per column. `m3_rot_step` does a roll (about the forward axis), then a pitch (about the right axis), for each of the three columns in turn:
-
-```asm programs/arcelite/math3d.S /.Lrot_loop:/ /addi t6, t6, 4/
-    add  t5, a0, t6
-    lw   t0, 0(t5)      /* r = row0[i] */
-    lw   t1, 12(t5)     /* u = row1[i] */
-    lw   t2, 24(t5)     /* f = row2[i] */
-
-    /* Roll: r += (roll * u) >> 14; u -= (roll * r) >> 14 */
-    mul  t3, a2, t1
-    srai t3, t3, 14
-    add  t0, t0, t3
-    mul  t3, a2, t0
-    srai t3, t3, 14
-    sub  t1, t1, t3
-
-    /* Pitch: u += (pitch * f) >> 14; f -= (pitch * u) >> 14 */
-    mul  t3, a1, t2
-    srai t3, t3, 14
-    add  t1, t1, t3
-    mul  t3, a1, t1
-    srai t3, t3, 14
-    sub  t2, t2, t3
-
-    sw   t0, 0(t5)
-    sw   t1, 12(t5)
-    sw   t2, 24(t5)
+```c programs/arcelite/arcelite.c /The player turns about its own axes/ /So does every ship/
+    v3_push();
+    v3_place(pl_pos, pl_mat);
+    v3_rotate(V3_AXIS_Z, (uint16_t)pl_roll);
+    v3_rotate(V3_AXIS_X, (uint16_t)pl_pitch);
+    v3_frame(F_PLAYER);
+    v3_mark(F_PLAYER_NEXT, 0, 0, step);
+    v3_pop();
 ```
 
-The angles are in Q14 radians: the game's pitch of up to 260 is about 0.016 radians, nearly a degree a frame. `m3_yaw_step` is the same for one pair of rows, right and forward.
+Place puts the transform at the player's position and orientation; the two Rotates turn it about its own z (roll) and x (pitch) axes. Frame records the transform's axes, made orthonormal again, and the Mark records the point `step` ahead along the new nose: the new orientation and the new position. Every ship is the same with its own pitch, roll and yaw and its own speed. After the call the game copies them back:
 
-The small errors still add up over thousands of frames, so after turning, the game tidies the matrix ([mat_tidy](terse:{src-arcelite-c:mat_tidy}) in arcelite.c): it scales the forward row back to length 1, makes the right row the cross product of up and forward, scales it, and makes up the cross product of forward and right. The rows are then square to each other and of length 1 again. The length is a square root of integers (`isqrt32`, bit by bit) and one division.
+```c programs/arcelite/arcelite.c /v3_measure(v3_buf, v3_length(v3_buf), fly, F_MAX);/ /for (int k = 0; k < NUM_STARS; k++) {/
+    memcpy(pl_mat, fly[F_PLAYER].f.m, sizeof(pl_mat));
+    memcpy(pl_pos, fly[F_PLAYER_NEXT].p.q, sizeof(pl_pos));
+```
 
-## Where it is used
+Frame is what keeps a rotation that is turned a little every frame a rotation: the display normalises the forward axis, makes the right axis square to it and the up axis square to both, each step rounded to the bit as the specification says. Taken from Frame every frame, the axes never drift, so the game needs no tidying of its own. Scale left in a matrix is removed too.
 
-- `step_space` builds the inverse of your pitch and roll as one matrix with `m3_rot_step`, and applies it with `m3_vec_mul` to every position and every row of every ship's matrix (flight, combat and docking).
-- Hostile ships steer with `m3_vec_mul` (where you are, seen from them), `m3_rot_step` and `m3_yaw_step`.
-- `emit_model_3d` rotates every vertex of a model by its ship's matrix with `m3_vec_mul`.
-- `mat_tidy` uses `m3_cross`.
+The stars live in camera space, as in the original: each frame they are Marked through the inverse of your turn and a step back, and a star that has passed you is put far ahead again.
 
-## Why assembly
+## Seen from another ship: View
 
-The functions are small enough that a C compiler would make nearly the same code; they are in assembly to show how a Terse32 program mixes the two. An assembly file is assembled by the same clang as the C files (`-c math3d.S`), and its functions are named with `.globl` so the linker finds them. The instructions are the base set and `mul` from the M extension. Each instruction fetched from ROM, as these are, costs one unit of the frame's budget of 125,000 ([The Terse32 machine](terse:{machine})).
+A hostile ship steers toward you, and a missile toward its target, so each needs to know where that is in its own frame. A View makes a ship the camera: everything after it is in that ship's space, its nose along z. One Mark at your position then says where you lie from it:
+
+```c programs/arcelite/arcelite.c /Where the player lies seen from each hostile ship/ /v3_end();/
+     * missile's target lies. */
+    for (int i = 0; i < MAX_ENTITIES; i++) {
+        entity *e = &ents[i];
+        uint8_t role = SHIP_CLASSES[e->cls].role;
+        int armed = role >= ROLE_TRADER
+                    && role <= ROLE_THARGOID;
+        int8_t t = e->target_ent;
+        if (e->active && role == ROLE_MISSILE
+            && t >= 0 && ents[t].active) {
+            v3_view(0, 0, 0, e->pos, IDENT);
+            v3_place(ents[t].pos, IDENT);
+        } else if (e->active && e->hostile && armed) {
+            v3_view(0, 0, 0, e->pos, e->mat);
+            v3_place(pl_pos, IDENT);
+        } else continue;
+        v3_mark(F_REL + i, 0, 0, 0);
+    }
+```
+
+The record's `q` is that point, and `dist` its distance. A hostile ship pitches and yaws by the signs of `q`'s y and x, toward you when far and away when close; a missile moves 42 units along `q` and explodes within 130.
+
+## The cockpit: Clip, View, Body, Ray and Near
+
+The cockpit list starts with a Clip to the space view, above the console, so nothing in it is drawn over the instruments. The stars are Points, already in camera space. The planet and the sun are Marks under a View with the camera at the world's origin, turned as you are: they turn with the view but never come nearer.
+
+```c programs/arcelite/arcelite.c /Planet and sun turn with the view but come no nearer/ /v3_view(OX, OY, OZ, pl_pos, pl_mat);/
+    v3_view(OX, OY, OZ, ORIGIN, pl_mat);
+    v3_push();
+    v3_place(planet_pos, IDENT);
+    v3_mark(R_PLANET, 0, 0, 0);
+    v3_pop();
+    v3_place(sun_pos, IDENT);
+    v3_mark(R_SUN, 0, 0, 0);
+
+    /* The cockpit */
+```
+
+[sky_disc](terse:{src-arcelite-c:sky_disc}) draws each as a 2D disc at its record's `sx`, `sy`, the point on the glass, with a radius from its `depth`. Then the cockpit itself: a View from your position and orientation, shown with the camera at the box point (320, 160, -420), where the original drew the view. Each ship is placed, recorded as a Body (a sphere of its model's radius, with a mask that says what kind of thing it is) and drawn by a Call of its kept model:
+
+```c programs/arcelite/arcelite.c /v3_view(OX, OY, OZ, pl_pos, pl_mat);/ /From the cockpit: what the laser would hit/
+    for (int i = 0; i < MAX_ENTITIES; i++) {
+        entity *e = &ents[i];
+        if (!e->active) continue;
+        const ship_class *sc = &SHIP_CLASSES[e->cls];
+        const arc_model *near = &arc_models[sc->near_mdl];
+        /* last frame's depth picks the detail */
+        int32_t z = cam[i].p.q[2];
+        uint8_t mask = M_SHIP;
+        if (sc->role == ROLE_STATION) mask = M_STATION;
+        if (sc->role == ROLE_CARGO) mask = M_CARGO | M_SHIP;
+        v3_push();
+        v3_place(e->pos, e->mat);
+        if (sc->role == ROLE_DEBRIS)
+            v3_mark((uint8_t)i, 0, 0, 0);
+        else
+            v3_body((uint8_t)i,
+                (uint16_t)(near->radius * sc->scale / 256 * W),
+                mask);
+        if (!(cam[i].flags & V3_VALID)
+            || (z > 200 * W && z < 4200 * W)) {
+            uint8_t mdl = sc->near_mdl;
+            if (z > 1400 * W) mdl = sc->far_mdl;
+            if (e->mdl_override != 0xFF) mdl = e->mdl_override;
+            v3_scale((uint16_t)(sc->scale * W));
+            v3_call(mdl);
+        }
+        v3_pop();
+    }
+```
+
+A Body's record is a point record of the ship's position in camera space: the scanner places its blip from `q`, the compass divides `q` by `dist`, and docking compares `q` with the original's boxes (see "flight, combat and docking"). Last come the questions, asked from the cockpit:
+
+```c programs/arcelite/arcelite.c /on, what the scoop takes in/ /v3_end();/
+    v3_place(pl_pos, pl_mat);
+    v3_ray(R_LASER, 2800 * W, 45 * W, M_SHIP | M_STATION);
+    v3_ray(R_LOCK, 2400 * W, 160 * W, M_SHIP);
+    v3_translate(0, 75 * W, 90 * W);
+    v3_near(R_SCOOP, 110 * W, M_CARGO);
+```
+
+A Ray finds the nearest Body along the transform's z axis whose sphere, thickened, it passes through: the laser's (ships and the station) and the missile lock's (ships, thicker). A Near finds the nearest Body within a distance of a point: the scoop's, just under your nose, for cargo. The answers come after the whole list, so the bodies placed before them all count. `v3_submit_measure` shows the list and writes the records into `cam`; the next frame's `step_space` reads them: `cam[R_LASER]` with `V3_HIT` set names the ship under the crosshair in `other`.
+
+## The models: kept once, called by number
+
+The 80 models are uploaded once, at the start and when W or P changes how they look, by [keep_models](terse:{src-arcelite-c:keep_models}). Each model is a list of Facets, one per triangle, with the triangle's edge mask:
+
+```c programs/arcelite/arcelite.c /int16_t c[3][3];/ /v3_keep((uint8_t)k, buf, v3_length(buf));/
+            for (int j = 0; j < 3; j++) {
+                const int16_t *v = arc_verts[m->v_off + t[j]];
+                /* the models' y is up */
+                c[j][0] = v[0];
+                c[j][1] = (int16_t)-v[1];
+                c[j][2] = v[2];
+            }
+            uint8_t edges = 0;
+            if (wireframe_mode || phosphor_mode)
+                edges = arc_emasks[m->t_off + i];
+            v3_facet3(edges, c[0], c[1], c[2]);
+        }
+        v3_end();
+```
+
+`v3_keep` puts model k in slot k. A Facet is a face that the display draws, with the edges its mask names, only when its front is seen, so the game culls no back faces. In a list, `v3_call(k)` draws the model under the transform in force for two bytes. The title and the encyclopedia turn one with two Rotates in [show_model](terse:{src-arcelite-c:show_model}).
+
+## The same bits everywhere
+
+Everything the display writes into a record is exact integer arithmetic, defined to the bit (`spec/vector3d.md` §vector3d.v1.exact), so every host writes the same records for the same list, and the game flies the same way on each: its state, and so its hash, is the same in `terse run`, on the device bus and in the browser. What is drawn stays the host's own floating-point picture.
+
+The game still multiplies in one place: [ahead](terse:{src-arcelite-c:ahead}) turns a point in your frame into the world, to put a new ship or a missile in front of you. The scanner and the compass scale the numbers the records give them.
 
 Next: [the ship models](terse:{arcelite-ships}).

@@ -1,9 +1,9 @@
 # programs/lib/terse.h (1 of 5)
 
-Lines 1 to 321 of the 1137 of `programs/lib/terse.h`, from the repository.
+Lines 1 to 324 of the 1224 of `programs/lib/terse.h`, from the repository.
 A line wider than the column goes on in the next one, after `»`.
 
-In this part, by line: `terse_call` (82), `terse_call4` (93), `terse_call5` (105), `terse_call6` (118), `terse_call2` (132), `terse_frame` (223), `terse_time` (224), `terse_exit` (225), `terse_random_byte` (228), `terse_open` (243), `terse_argument` (246), `terse_device` (253), `terse_has_device` (254), `terse_copy` (261), `terse_screen_size` (264), `terse_has_full_text` (279), `terse_pad_read` (289).
+In this part, by line: `terse_call` (85), `terse_call4` (96), `terse_call5` (108), `terse_call6` (121), `terse_call2` (135), `terse_frame` (226), `terse_time` (227), `terse_exit` (228), `terse_random_byte` (231), `terse_open` (246), `terse_argument` (249), `terse_device` (256), `terse_has_device` (257), `terse_copy` (264), `terse_screen_size` (267), `terse_has_full_text` (282), `terse_pad_read` (292).
 
 ```c
 /* terse.h: the Terse machine (SPEC.md, profile 1: RV32IMC) for
@@ -86,6 +86,9 @@ In this part, by line: `terse_call` (82), `terse_call4` (93), `terse_call5` (105
 #define CALL_V3_CLEAR 0x901
 #define CALL_V3_STYLE 0x902
 #define CALL_V3_PERSISTENCE 0x903
+#define CALL_V3_KEEP 0x904
+#define CALL_V3_MEASURE 0x905
+#define CALL_V3_SUBMIT_MEASURE 0x906
 
 #define TERSE_ERR_UNKNOWN 0xFFFFFFFFu
 #define TERSE_ERR_BUFFER 0xFFFFFFFEu
@@ -404,4 +407,4 @@ static inline void terse_pad_read(uint8_t n, terse_pad *pad) {
 
 ```
 
-Next: [programs/lib/terse.h (2 of 5)](terse:ddbc3e958f73715747a7fe399d2a84557d7766f7ecf9fbb9e59b869deda5e1e5), lines 322 to 566.
+Next: [programs/lib/terse.h (2 of 5)](terse:8bcec04ba11c20128de83a40bf903c7bb240725402d7addc1dc7d8727de29c16), lines 325 to 574.

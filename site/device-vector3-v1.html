@@ -1,0 +1,108 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Version 1: placing, kept lists and results (device 9) - the Tersenet manual</title>
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<header class="site"><nav><a href="index.html" class="home">Tersenet</a> <a href="index.html#download">Download</a> <a href="manual.html" aria-current="page">Manual</a> <a href="try.html">Try in browser</a> <a href="https://github.com/runvnc/terse">Source on GitHub</a></nav></header>
+<main>
+<article>
+<h1 id="version-1-placing-kept-lists-and-results-device-9">Version 1: placing, kept lists and results (device 9)</h1>
+<p>Version 1 of the 3D vector display adds to the display list commands that place things with matrices and a camera, commands that record where things are and answer questions about them, lists kept in the device and run from another list, a one-sided face and a clip; and three calls, <code>keep</code>, <code>measure</code> and <code>submit_measure</code>, which write the answers into the program&#39;s RAM. Everything in version 0 (the page &quot;The 3D vector display&quot;) is unchanged and means the same.</p>
+<p>Every answer is exact integer arithmetic, defined to the bit, so every host writes the same bytes for the same list and the answers are part of the machine&#39;s state like any other RAM. What is drawn stays the host&#39;s own floating-point picture, as in version 0.</p>
+<h2 id="getting-it">Getting it</h2>
+<p>An image asks for version 1 by listing (9, 1) in its header: <code>--device 9:1</code> to <code>terse build</code> or <code>terse pack</code>, or on a <code>terse build:</code> line of its source. A host that does not provide version 1 refuses such an image. A host that provides version 1 provides version 0 too, and a machine whose image lists (9, 0) sees none of this page: opcodes <code>0Fh</code> to <code>1Ah</code> end its lists, and calls <code>904h</code> to <code>906h</code> are unknown to it, returning <code>FFFF_FFFFh</code>. The system&#39;s <code>device</code> call returns the version the image lists.</p>
+<h2 id="calls">Calls</h2>
+<div class="table"><table>
+<thead><tr><th><code>a7</code></th><th>Call</th><th>Arguments</th><th>Result</th></tr></thead>
+<tbody>
+<tr><td><code>904h</code></td><td><code>keep</code></td><td><code>a0</code> slot, <code>a1</code> list address, <code>a2</code> length</td><td>0 done, 1 rejected</td></tr>
+<tr><td><code>905h</code></td><td><code>measure</code></td><td><code>a0</code> list address, <code>a1</code> length, <code>a2</code> records address, <code>a3</code> count (at most 256)</td><td>the records written</td></tr>
+<tr><td><code>906h</code></td><td><code>submit_measure</code></td><td>as <code>measure</code></td><td>as <code>measure</code></td></tr>
+</tbody></table></div>
+<ul>
+<li><code>keep</code> copies the <code>a2</code> bytes at <code>a1</code> into slot <code>a0</code> (0 to 127), replacing what the slot held. It is not shown. It returns 1 and changes nothing if the length is 0 or more than 16,384, the bytes are not wholly in RAM, the slot is above 127, or the slots would then hold more than 49,152 bytes together. After reset every slot is empty.</li>
+<li><code>measure</code> runs the list of <code>a1</code> bytes at <code>a0</code> and writes its records: first it sets the <code>a3</code> x 32 bytes at <code>a2</code> to zero, then it writes each record the list makes at <code>a2 + 32 x id</code>, where id is the one the command gives; a record whose id is <code>a3</code> or more is not written. It returns how many records it wrote (one written twice counts twice). It shows nothing and leaves the shown list alone. It returns <code>FFFF_FFFEh</code> and does nothing else if the list is not 1 to 16,384 bytes wholly in RAM, <code>a3</code> is above 256, or the records do not lie wholly in RAM.</li>
+<li><code>submit_measure</code> does what <code>measure</code> does and, unless it returns <code>FFFF_FFFEh</code>, also what an accepted <code>submit</code> of the same list does: the list becomes the one shown. One call both draws a frame and answers its questions.</li>
+</ul>
+<p>The answers are in RAM when the call returns, in the same frame. They depend on the list&#39;s bytes, the kept lists and the machine&#39;s screen alone; the eye a host draws from never enters them. The three calls are answered calls: their results depend on the kept lists, which are the device&#39;s state.</p>
+<h2 id="commands">Commands</h2>
+<p>Operands are little-endian. A matrix R is 9 signed 16-bit numbers in rows, in Q14: 16,384 is 1 (<code>V3_ONE</code>); any matrix is allowed. An id (1 byte) names the record a command writes; a mask (1 byte) is 8 groups, and a query finds only bodies whose mask shares a bit with its own.</p>
+<div class="table"><table>
+<thead><tr><th>Op</th><th>Command</th><th>Operands (bytes)</th><th>Effect</th></tr></thead>
+<tbody>
+<tr><td><code>0Fh</code></td><td>Matrix</td><td>R (18)</td><td>M becomes M o R</td></tr>
+<tr><td><code>10h</code></td><td>Place</td><td>x, y, z (4 each, signed, sixteenths), R (18)</td><td>M becomes M o T(x, y, z) o R</td></tr>
+<tr><td><code>11h</code></td><td>View</td><td>ox, oy, oz (2 each, signed, sixteenths), cx, cy, cz (4 each, signed), R (18)</td><td>M becomes T(o) o R^T o T(-c), and a new camera</td></tr>
+<tr><td><code>12h</code></td><td>Mark</td><td>id (1), x, y, z (2 each)</td><td>Records the point M(x, y, z)</td></tr>
+<tr><td><code>13h</code></td><td>Frame</td><td>id (1)</td><td>Records the axes of M, made orthonormal</td></tr>
+<tr><td><code>14h</code></td><td>Body</td><td>id (1), r (2, unsigned), mask (1)</td><td>Records the origin as a Mark does, and adds a body of radius r there</td></tr>
+<tr><td><code>15h</code></td><td>Ray</td><td>id (1), reach (4, unsigned), thickness (2, unsigned), mask (1)</td><td>Records the nearest body along the transform&#39;s z axis from its origin</td></tr>
+<tr><td><code>16h</code></td><td>Near</td><td>id (1), r (4, unsigned), mask (1)</td><td>Records the nearest body within r of the origin</td></tr>
+<tr><td><code>17h</code></td><td>Pick</td><td>id (1), x, y (2 each, signed, sixteenths of the screen), r (2, unsigned), mask (1)</td><td>Records the nearest body whose centre lands within r of (x, y) on the glass</td></tr>
+<tr><td><code>18h</code></td><td>Call</td><td>slot (1)</td><td>Runs kept list <code>slot</code> here, between a Push and a Pop</td></tr>
+<tr><td><code>19h</code></td><td>Facet</td><td>n (1: 3 or 4), edges (1), n corners (6 each)</td><td>A one-sided face and its edges</td></tr>
+<tr><td><code>1Ah</code></td><td>Clip</td><td>x, y, w, h (2 each, unsigned, screen units)</td><td>Draws what follows only within that rectangle</td></tr>
+</tbody></table></div>
+<p>Place is the way to put a model where a ship is: its position in 32 bits (sixteenths, so 134 million units each way) and its orientation as a matrix whose columns are the model&#39;s x, y and z axes.</p>
+<p>Mark, Frame, Body, Ray, Near and Pick draw nothing and change nothing that is drawn. In a shown list they are run too: <code>submit</code> writes no records of them, <code>submit_measure</code> writes them.</p>
+<h2 id="the-camera">The camera</h2>
+<p>View replaces the transform (not the stack) with T(o) o R^T o T(-c). R is a camera&#39;s orientation, as a Place would give it, and c its position: what follows is in **camera space**, with the camera at the origin, looking along z, y down and x right. Camera space is drawn with its origin at the box point o, so a program puts its cockpit where it likes on the screen. Before any View the list&#39;s camera is the box itself.</p>
+<p>Each View starts a new camera, and bodies and queries meet only within one camera: a query finds only the bodies placed under the same View. Push and Pop save and restore the camera with the transform. A list may make several cameras: one to see the scene from the cockpit, another from each ship that needs to know where you are.</p>
+<h2 id="kept-lists-and-call">Kept lists and Call</h2>
+<p>A Call runs the slot&#39;s bytes as a list, as if its commands stood where the Call is, after a Push and followed by the Pops that bring the stack back: the transform is the caller&#39;s again after it; the colour, the width, the clip and the current point are as the kept list left them. A model kept once is drawn anywhere by a Call of 2 bytes under the transform that places it.</p>
+<ul>
+<li>A Call ends the list if its slot is above 127 or 8 transforms are saved. An empty slot runs nothing.</li>
+<li>A kept list ends at what would end any list (an End, an unknown opcode, cut-off operands, a Rotate about an axis above 2, a Face or Facet whose n is not 3 or 4, a Screen whose handle is 0 or above 8), at a Call (kept lists call none) and at a Pop with nothing pushed since its Call; the list that called it goes on. A Push with 8 saved ends the whole list.</li>
+<li>A list runs at most 32,768 commands, a Call and each command of its kept list counting one; the rest is not run.</li>
+<li>What a shown list draws is that of the kept lists as they are when it is shown: a <code>keep</code> after a <code>submit</code> changes what the shown list&#39;s Calls draw.</li>
+</ul>
+<h2 id="facet-and-clip">Facet and Clip</h2>
+<p>A Facet is drawn only when its front is seen from the reference eye: when its first three corners, transformed, run anticlockwise on the glass. Then it is a Face of its corners followed by a Line from corner k to the next (the last to the first) for each bit k of <code>edges</code> that is set, in the colour and width in effect; the current point does not change. Otherwise it is nothing and counts nothing. This is the back-face cull and the edge mask a program would otherwise work out per triangle per frame. A facet seen within rounding of edge on may be drawn by one host and not another.</p>
+<p>Clip is drawing state, as the colour is. A list starts unclipped; a w or h of 0 turns clipping off. Otherwise lines, points, circles, faces and facets after it are drawn only within the four planes through the reference eye and the edges of the rectangle on the glass. Screens and Surfaces are not clipped.</p>
+<h2 id="what-is-drawn">What is drawn</h2>
+<p>A list with no command of version 1 is drawn exactly as in version 0. One with any is drawn with the version 0 rules (the pages &quot;The 3D vector display&quot; and &quot;Caps, presentation and state&quot;) and these:</p>
+<ul>
+<li>Matrix, Place and View transform as written, in floating point.</li>
+<li>A circle is its 64 chords, each drawn and counted as a Line, so a cap may stop it part way.</li>
+<li>What a Clip leaves out is not drawn and not counted. A line, chord or edge is cut to its part inside and counted as that part. A face wholly inside is one face, one wholly outside nothing; one partly inside is cut, and what is left of each of its triangles is drawn as triangles, each counting as a face.</li>
+<li>A Screen or a Surface is in effect only if no Matrix, Place or View is in its transform; any other is decoded and does nothing.</li>
+<li>The caps count the Calls&#39; commands as they are run, in list order; a kept list counts nothing until it is called.</li>
+</ul>
+<h2 id="records">Records</h2>
+<p>A record is 32 bytes, <code>v3_rec</code> in <code>terse.h</code>. Bytes 0 to 3 are its id, its kind, its flags and <code>other</code>. The flags: <code>01h</code> FRONT (beyond the near plane), <code>02h</code> ON_SCREEN (FRONT, and on the screen), <code>40h</code> HIT (a query found a body, whose id is in <code>other</code>), <code>80h</code> VALID (the list wrote this record). Bytes 4 to 31, little-endian, by kind:</p>
+<div class="table"><table>
+<thead><tr><th>Kind</th><th>Written by</th><th>Bytes 4-31</th></tr></thead>
+<tbody>
+<tr><td>0 point</td><td>Mark, Body</td><td>q, the point in camera space (3 x 4 bytes, signed, sixteenths); sx, sy, where it lands on the glass (4 bytes each, signed, sixteenths); depth (4 bytes, signed, sixteenths from the eye along z); dist, the length of q (4 bytes, unsigned)</td></tr>
+<tr><td>1 frame</td><td>Frame</td><td>the 3 x 3 matrix (2 bytes each, signed, rows, Q14; its columns are the axes); 10 bytes of 0</td></tr>
+<tr><td>2 ray</td><td>Ray</td><td>along (4 bytes, signed: how far along the ray the body&#39;s centre is); miss (4 bytes, unsigned: how far the centre is from the ray); at (3 x 4 bytes, signed: the point of the ray nearest the centre); 4 bytes of 0</td></tr>
+<tr><td>3 near</td><td>Near</td><td>dist (4 bytes, unsigned); at (3 x 4 bytes, signed: the body&#39;s centre); 12 bytes of 0</td></tr>
+<tr><td>4 pick</td><td>Pick</td><td>depth (4 bytes, signed); off (4 bytes, unsigned: how far from (x, y) on the glass, sixteenths); 20 bytes of 0</td></tr>
+</tbody></table></div>
+<p>A query that finds no body writes a record that is VALID without HIT, every other byte 0. A point that is not FRONT has sx, sy 0 and is not ON_SCREEN. A record the list did not write reads as zero: VALID is clear.</p>
+<h2 id="the-arithmetic">The arithmetic</h2>
+<p>The run keeps the transform as integers: a 3 x 3 linear part in Q14 and a translation in sixteenths, each product rounded to the nearest (halves up) and each value held to 32 bits. Rotate uses cos and sin of its angle times 16,384, rounded; no such value is near enough to a half for two correct libraries to round it differently. A point lands on the glass as the reference eye of the machine&#39;s screen sees it, with the division rounded down. Frame makes the transform&#39;s z axis length 16,384, then x square to it, then y square to both, so a rotation built up by turning a little each frame and taken back from Frame each time never drifts. Queries are answered after the whole list has run, in list order; the nearest wins, and of equals the earliest body. The rules to the bit are <code>spec/vector3d.md</code> §vector3d.v1.exact.</p>
+<h2 id="charges-and-limits">Charges and limits</h2>
+<p><code>keep</code>, <code>measure</code> and <code>submit_measure</code> are answered calls: 64 units each, also when they fail. An accepted <code>keep</code> costs 1 more per 4 bytes copied. <code>measure</code> and <code>submit_measure</code>, unless they return <code>FFFF_FFFEh</code>, cost 1 per 4 bytes of the list, 8 per record of <code>a3</code> (the bytes they clear) and the run&#39;s work:</p>
+<div class="table"><table>
+<thead><tr><th>Work</th><th>Units</th></tr></thead>
+<tbody>
+<tr><td>Each command run (a Call and each of its kept list&#39;s commands)</td><td>3</td></tr>
+<tr><td>A Matrix, Place, View, Rotate, Mark or Body</td><td>12 more</td></tr>
+<tr><td>A Frame</td><td>42 more</td></tr>
+<tr><td>Each query</td><td>4, and 1 for each body of its camera</td></tr>
+</tbody></table></div>
+<p>A frame spent measuring costs the host about what a frame of instructions does. The limits are fixed: 128 slots holding at most 49,152 bytes together, each list 1 to 16,384 bytes; 32,768 commands a run; 256 records a call; the first 256 bodies and the first 256 queries of a list (a later Body writes its record but adds no body, a later query writes nothing). So one call is at most about 1.5 million units of work. Drawing costs nothing more than in version 0: the kept lists&#39; bytes are not copied again for each frame they are drawn.</p>
+<p>The kept lists are part of the machine&#39;s state and of its snapshots, after the list, in slot order.</p>
+<h2 id="the-c-builders">The C builders</h2>
+<p><code>terse.h</code> has a builder for each command, appending at the buffer given to <code>v3_begin</code> as the version 0 ones do: <code>v3_matrix</code>, <code>v3_place</code>, <code>v3_view</code>, <code>v3_mark</code>, <code>v3_frame</code>, <code>v3_body</code>, <code>v3_ray</code>, <code>v3_near</code>, <code>v3_pick</code>, <code>v3_call</code>, <code>v3_facet3</code>, <code>v3_facet4</code> and <code>v3_clip</code>; and the calls <code>v3_keep</code> (and <code>v3_keep_list</code>), <code>v3_measure</code> and <code>v3_submit_measure</code>, with <code>v3_rec</code> for the records and <code>V3_FRONT</code>, <code>V3_ON_SCREEN</code>, <code>V3_HIT</code> and <code>V3_VALID</code> for their flags. ArcElite asks every 3D question it has this way (&quot;ArcElite: the 3D maths, read back from the display&quot;).</p>
+</article>
+<nav class="pn"><a rel="prev" href="device-vector3-surfaces.html">← Surfaces: a program&#39;s own screen in its 3D scene</a><a rel="next" href="reference-look.html">The reference host&#39;s look →</a></nav>
+</main>
+<footer class="site"><p>Tersenet is free software under the <a href="https://github.com/runvnc/terse/blob/main/LICENSE">Apache License 2.0</a>. <a href="https://github.com/runvnc/terse">Source on GitHub</a>. Public relay: <code>relay.tersenet.org</code>. No cookies, no tracking.</p></footer>
+</body>
+</html>

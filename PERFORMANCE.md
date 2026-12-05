@@ -416,6 +416,16 @@ cockpit 95,745 (its Surfaces) of 153,600, its other scenes under 31,000;
 the shell's own lists in its gallery of 5 machines 9,020 (2D) and 56,296 (3D: its ring and labels; its Screens are not
 counted, below); reader, fetch, hello and tune draw no vector list.
 
+**Device 9 version 1** (`spec/vector3d.md` §vector3d.v1) changes none of
+this. Its answers are the machine's charged work: `measure` is calibrated
+like every call (`crates/terse-core/tests/charges.rs`: a frame spent in
+32,768 Frames, Marks or Scales, or in 256 queries of 256 bodies, costs
+the host at most about 1.1 times a frame of ROM instructions), and one call is
+at most about 1.5 million units. What it is drawn as is a list of version
+0 commands, made once per list shown (not per `submit`) from at most
+32,768 commands and stopped where the caps could count nothing more, so
+the caps above bound its drawing exactly as they bound any list's.
+
 **Not bounded yet, by design or for a decision:**
 
 - *The look.* How the phosphor style looks is the host's choice

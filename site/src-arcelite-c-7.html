@@ -1,0 +1,72 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>programs/arcelite/arcelite.c (7 of 7) - the Tersenet manual</title>
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<header class="site"><nav><a href="index.html" class="home">Tersenet</a> <a href="index.html#download">Download</a> <a href="manual.html" aria-current="page">Manual</a> <a href="try.html">Try in browser</a> <a href="https://github.com/runvnc/terse">Source on GitHub</a></nav></header>
+<main>
+<article>
+<h1 id="programs-arcelite-arcelite-c-7-of-7">programs/arcelite/arcelite.c (7 of 7)</h1>
+<p>Lines 1851 to 1898 of the 1898 of <code>programs/arcelite/arcelite.c</code>, from the repository. A line wider than the column goes on in the next one, after <code>»</code>.</p>
+<p>In this part, by line: <code>main</code> (1851).</p>
+<pre><span class=t>void</span> main(<span class=t>void</span>)
+{
+    <span class=k>static</span> <span class=k>const</span> <span class=t>uint8_t</span> pal[<span class=n>9</span>][<span class=n>3</span>] = {
+        {   <span class=n>0</span>,   <span class=n>0</span>,   <span class=n>0</span> }, <span class=c>/* 0: black */</span>
+        { <span class=n>236</span>, <span class=n>240</span>, <span class=n>248</span> }, <span class=c>/* 1: white */</span>
+        { <span class=n>255</span>, <span class=n>224</span>,  <span class=n>70</span> }, <span class=c>/* 2: yellow */</span>
+        {  <span class=n>90</span>, <span class=n>215</span>, <span class=n>250</span> }, <span class=c>/* 3: cyan */</span>
+        {  <span class=n>80</span>, <span class=n>230</span>, <span class=n>120</span> }, <span class=c>/* 4: green */</span>
+        { <span class=n>245</span>,  <span class=n>76</span>,  <span class=n>70</span> }, <span class=c>/* 5: red */</span>
+        { <span class=n>245</span>, <span class=n>150</span>,  <span class=n>60</span> }, <span class=c>/* 6: orange */</span>
+        { <span class=n>130</span>, <span class=n>142</span>, <span class=n>162</span> }, <span class=c>/* 7: grey */</span>
+        {  <span class=n>70</span>, <span class=n>120</span>, <span class=n>200</span> }, <span class=c>/* 8: blue */</span>
+    };
+    term_palette_set(<span class=n>0</span>, pal, <span class=n>9</span>);
+    term_cmd(TERM_CURSOR_OFF);
+    vec_style(VEC_STYLE_CLEAN);
+    sound_init();
+
+    cmdr_init_jameson(&amp;cmdr);
+    uni_gen_galaxy(cmdr.galaxy, galaxy);
+    uni_gen_market(&amp;galaxy[cmdr.planet_idx],
+    » galaxy[cmdr.planet_idx].fluct, mkt_price, mkt_qty);
+    keep_models();
+
+    <span class=k>for</span> (;;) {
+        terse_event ev;
+        <span class=k>while</span> (terse_event_pop(&amp;ev)) {
+            <span class=k>if</span> (ev.type == EV_KEY_DOWN) handle_key(ev.a, <span class=n>1</span>);
+            <span class=k>else</span> <span class=k>if</span> (ev.type == EV_KEY_UP) handle_key(ev.a, <span class=n>0</span>);
+            <span class=k>else</span> <span class=k>if</span> (ev.type == EV_POINTER &amp;&amp; screen ==
+            » SCR_SPACE) k_fire = (ev.c &amp; <span class=n>1</span>) ? <span class=n>1</span> : <span class=n>0</span>;
+        }
+
+        frame_no++;
+        tick_sfx();
+        <span class=k>switch</span> (screen) {
+        <span class=k>case</span> SCR_TITLE:        render_title(); <span class=k>break</span>;
+        <span class=k>case</span> SCR_SPACE:        step_space();
+        » render_space_frame(); <span class=k>break</span>;
+        <span class=k>case</span> SCR_MARKET:       render_market(); <span class=k>break</span>;
+        <span class=k>case</span> SCR_EQUIP:        render_equip(); <span class=k>break</span>;
+        <span class=k>case</span> SCR_LOCAL_CHART:  render_local_chart(); <span class=k>break</span>;
+        <span class=k>case</span> SCR_GAL_CHART:    render_gal_chart(); <span class=k>break</span>;
+        <span class=k>case</span> SCR_SYSTEM_DATA:  render_system_data(); <span class=k>break</span>;
+        <span class=k>case</span> SCR_STATUS:       render_status(); <span class=k>break</span>;
+        <span class=k>case</span> SCR_ENCYCLOPEDIA: render_encyclopedia(); <span class=k>break</span>;
+        }
+
+        terse_wait_frame();
+    }
+}</pre>
+</article>
+<nav class="pn"><a rel="prev" href="src-arcelite-c-6.html">← programs/arcelite/arcelite.c (6 of 7)</a><a rel="next" href="src-arcelite-universe-c.html">programs/arcelite/universe.c →</a></nav>
+</main>
+<footer class="site"><p>Tersenet is free software under the <a href="https://github.com/runvnc/terse/blob/main/LICENSE">Apache License 2.0</a>. <a href="https://github.com/runvnc/terse">Source on GitHub</a>. Public relay: <code>relay.tersenet.org</code>. No cookies, no tracking.</p></footer>
+</body>
+</html>

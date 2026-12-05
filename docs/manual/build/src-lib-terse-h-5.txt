@@ -1,11 +1,109 @@
 # programs/lib/terse.h (5 of 5)
 
-Lines 1040 to 1137 of the 1137 of `programs/lib/terse.h`, from the repository.
+Lines 1063 to 1224 of the 1224 of `programs/lib/terse.h`, from the repository.
 A line wider than the column goes on in the next one, after `»`.
 
-In this part, by line: `mach_snapshot` (1048), `mach_restore` (1052), `mach_snapshot_info` (1064), `mach_snapshot_delete` (1068), `mach_face` (1075), `mach_unface` (1079), `mach_stack` (1096), `mach_experimental` (1109).
+In this part, by line: `mach_start` (1092), `mach_stop` (1093), `mach_place` (1096), `mach_run` (1100), `mach_focus` (1102), `mach_info` (1103), `mach_builtin` (1105), `mach_start_program` (1112), `mach_identity` (1117), `mach_request` (1122), `mach_argument` (1125), `mach_snapshot` (1135), `mach_restore` (1139), `mach_snapshot_info` (1151), `mach_snapshot_delete` (1155), `mach_face` (1162), `mach_unface` (1166), `mach_stack` (1183), `mach_experimental` (1196).
 
 ```c
+/* Device 8, machines (SPEC §machines): only the shell has it.
+» Handles 1-8. */
+#define MACH_MAX 8
+#define MACH_NONE 0
+#define MACH_LOADING 1
+#define MACH_RUNNING 2
+#define MACH_PAUSED 3
+#define MACH_EXITED 4
+#define MACH_FAULTED 5
+#define MACH_FAILED 6
+#define MACH_HALTED 7 /* stopped by the host: a device it used
+» did not keep up; exit_code is the device's slot */
+
+/* Why a start failed (mach_record.failure, when the state is
+» failed). */
+#define MACH_FAIL_NOT_FOUND 1
+#define MACH_FAIL_INVALID 2
+#define MACH_FAIL_NEEDS_DEVICE 3
+#define MACH_FAIL_NO_ROOM 4
+#define MACH_FAIL_SNAPSHOT 5 /* restore: no snapshot,
+» unreadable, or not of its image */
+
+/* The 48-byte record of mach_info. */
+typedef struct {
+    uint8_t state, exit_code, fault_kind, failure;
+    uint32_t units;    /* units used in the machine's last
+    » frame */
+    uint32_t frames;   /* its frame counter */
+    uint32_t fault_pc;
+    uint8_t image[32]; /* the image's blob ID */
+} mach_record;
+
+/* Starts the image with blob ID `id` (32 bytes): its handle, 0
+» if none is
+ * free. The machine is loading until the host has the image. */
+static inline uint32_t mach_start(const uint8_t *id) { return
+» terse_call(CALL_MACH_START, (uint32_t)id, 0, 0); }
+static inline uint32_t mach_stop(uint32_t h) { return
+» terse_call(CALL_MACH_STOP, h, 0, 0); }
+/* Shows machine h's screen in the rectangle (scaled to fit,
+» centred);
+ * w or h 0 hides it. */
+static inline uint32_t mach_place(uint32_t h, uint32_t x,
+» uint32_t y, uint32_t w, uint32_t ht)
+{
+    return terse_call5(CALL_MACH_PLACE, h, x, y, w, ht);
+}
+static inline uint32_t mach_run(uint32_t h, uint32_t run) {
+» return terse_call(CALL_MACH_RUN, h, run, 0); }
+/* Keyboard and controllers go to machine h (0: the shell); 1
+» if done. */
+static inline uint32_t mach_focus(uint32_t h) { return
+» terse_call(CALL_MACH_FOCUS, h, 0, 0); }
+static inline uint32_t mach_info(uint32_t h, mach_record *r) {
+» return terse_call(CALL_MACH_INFO, h, (uint32_t)r, 0); }
+/* The blob ID of the host's nth built-in program: 1, or 0 past
+» the end. */
+static inline uint32_t mach_builtin(uint32_t n, uint8_t *id) {
+» return terse_call(CALL_MACH_BUILTIN, n, (uint32_t)id, 0); }
+/* Starts the current version of a program by its identity:
+» `record` is the
+ * publisher's feed key (32 bytes; all zero: a built-in, by
+ » title), the
+ * name's length (1) and the name (1 to 48 bytes). Its handle,
+ » 0 if none is
+ * free; TERSE_ERR_BUFFER if the name is not a valid name.
+ » Loading until the
+ * host has the image; failed (MACH_FAIL_NOT_FOUND) if it holds
+ » no such
+ * program. */
+static inline uint32_t mach_start_program(const uint8_t
+» *record) { return terse_call(CALL_MACH_START_PROGRAM,
+» (uint32_t)record, 0, 0); }
+/* The same, with the key and the name given apart. */
+uint32_t mach_start_named(const uint8_t *key, const void *name,
+» uint32_t len);
+/* Machine h's identity into 81 bytes at `out`: feed key (32),
+» name length
+ * (1), name (48, zero padded); 1, or 0 if it has none. */
+static inline uint32_t mach_identity(uint32_t h, uint8_t *out)
+» { return terse_call(CALL_MACH_IDENTITY, h, (uint32_t)out, 0);
+» }
+
+/* Machine h's open request (after EV_OPEN_REQUESTED) into 82
+» bytes of RAM:
+ * the kind, then the blob ID, or the feed key, name length and
+ » name (zero
+ * padded to 48). 1, and the request is no longer waiting; 0 if
+ » none waits. */
+static inline uint32_t mach_request(uint32_t h, uint8_t *out) {
+» return terse_call(CALL_MACH_REQUEST, h, (uint32_t)out, 0); }
+/* Gives loading machine h the blob ID `id` as its argument
+» (terse_argument);
+ * 1, or 0 if h is not loading. */
+static inline uint32_t mach_argument(uint32_t h, const uint8_t
+» *id) { return terse_call(CALL_MACH_ARGUMENT, h, (uint32_t)id,
+» 0); }
+
 /* Snapshots (SPEC §machines.snapshots): slots 0-15 of the
 » host's snapshots for this
  * shell; 16-23 are the host's automatic slots (slot 15 + h:

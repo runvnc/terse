@@ -1,16 +1,56 @@
-# programs/arcelite/arcelite.c (5 of 6)
+# programs/arcelite/arcelite.c (5 of 7)
 
-Lines 1344 to 1621 of the 1914 of `programs/arcelite/arcelite.c`, from the repository.
+Lines 1287 to 1585 of the 1898 of `programs/arcelite/arcelite.c`, from the repository.
 A line wider than the column goes on in the next one, after `»`.
 
-In this part, by line: `render_encyclopedia` (1344), `draw_nav_footer` (1383), `render_market` (1392), `render_equip` (1436), `render_local_chart` (1479), `render_gal_chart` (1539), `render_system_data` (1574).
+In this part, by line: `render_title` (1287), `render_encyclopedia` (1316), `draw_nav_footer` (1347), `render_market` (1356), `render_equip` (1400), `render_local_chart` (1443), `render_gal_chart` (1503), `render_system_data` (1538).
 
 ```c
+static void render_title(void)
+{
+    vec_begin(v2_buf, sizeof(v2_buf));
+    vec_colour(64, 110, 175, 255);
+    vec_width(24);
+    vec_move(24 * U, 24 * U); vec_line(616 * U, 24 * U);
+    vec_line(616 * U, 456 * U); vec_line(24 * U, 456 * U);
+    » vec_line(24 * U, 24 * U);
+
+    vec_text_center(48, 6, 26, 255, 224, 96, "ARCHIMEDES
+    » ELITE");
+    vec_text_center(86, 3, 18, 100, 232, 245, "TERSE32 RV32IMC
+    » PORT - 80 SOLID 3D MODELS");
+    /* Credits: the game and the models are theirs; this port
+    » is free and unofficial. */
+    vec_text_center(110, 2, 14, 225, 235, 245, "ELITE BY IAN
+    » BELL AND DAVID BRABEN");
+    vec_text_center(124, 2, 14, 225, 235, 245, "ARCHIMEDES
+    » ELITE BY WARREN BURCH AND CLIVE GRINGRAS (HYBRID, 1991)");
+    vec_text_center(138, 2, 14, 225, 235, 245, "SHIP MODELS
+    » FROM IAN BELLS ELITE ARCHIVE (B5052480)");
+    vec_text_center(334, 2, 14, 255, 160, 96, "UNOFFICIAL FAN
+    » PORT - FREE AND NON-COMMERCIAL - NOT FOR SALE");
+    vec_text_center(360, 3, 18,  95, 235, 130, "SPACE / ENTER :
+    » LAUNCH FROM LAVE");
+    vec_text_center(386, 3, 18, 225, 235, 245, "8 : SHIP
+    » ENCYCLOPEDIA (ALL 80 MODELS)");
+    vec_text_center(410, 3, 18, 100, 232, 245, "P : TOGGLE
+    » PHOSPHOR VECTOR / SOLID 3D");
+    vec_text_center(434, 2, 16, 145, 162, 186, "L : LOAD SAVED
+    » COMMANDER JAMESON");
+    if (toast_timer > 0) { toast_timer--; vec_text_center(306,
+    » 2, 18, 255, 224, 96, toast); }
+    vec_end();
+    vec_submit_list(v2_buf);
+
+    show_model(MDL_COBRA, 225 * U - 10 * W, 420 * W + OZ, 540 *
+    » W);
+
+    term_color(PAL_WHITE, PAL_BLACK);
+    term_cmd(TERM_CLEAR);
+}
+
 static void render_encyclopedia(void)
 {
-    m3_rot_step(enc_mat, 55, 78);
-    mat_tidy(enc_mat);
-
     const arc_model *m = &arc_models[enc_mdl];
     char buf[32];
 
@@ -36,16 +76,12 @@ static void render_encyclopedia(void)
     vec_end();
     vec_submit_list(v2_buf);
 
-    v3_begin(v3_buf, sizeof(v3_buf));
     int32_t scale = (m->radius > 0) ? (56000 /
     » (int32_t)m->radius) : 320;
     if (scale > 900) scale = 900;
     if (scale < 64) scale = 64;
-    int32_t pos[3] = { 0, 0, 460 };
-    uint16_t fl = 248;
-    emit_model_3d(enc_mdl, enc_mat, pos, scale, 225, 385, &fl);
-    v3_end();
-    v3_submit_list(v3_buf);
+    show_model(enc_mdl, 225 * U, 460 * W + OZ, (uint16_t)(scale
+    » * W));
 
     term_color(PAL_WHITE, PAL_BLACK);
     term_cmd(TERM_CLEAR);
@@ -339,4 +375,4 @@ static void render_system_data(void)
 
 ```
 
-Next: [programs/arcelite/arcelite.c (6 of 6)](terse:d64e8896ea75b3cf0506c35cd567c3d424d542465c7a3ea2fa0c91f1239d1b17), lines 1622 to 1914.
+Next: [programs/arcelite/arcelite.c (6 of 7)](terse:bd26a45f0b95552d8a2bd46d36b360cbbb80f4bccf17bb2af53e7fd13bcd0ba6), lines 1586 to 1850.

@@ -23,7 +23,7 @@ device's state). System and Machines calls cost 4.
 | `10Ah` | `copy` | `a0` = text (read), `a1` = length, at most 65,536 | 0 (the host takes it only for the user's copy key, Enter or press) |
 | `10Bh` | `screen_size` | none | the screen's width (bits 16 to 31) and height (bits 0 to 15): `0280_01E0h` for 640 × 480 |
 
-[The terminal](terse:d9ed1fbdf8f898532f0c272f1dedf216d8dabfc444578af9c16cf5313ac26fa2), slot 2:
+[The terminal](terse:2d1cb35ae8740470f9752b6ce68c513b3aa72971a07bba3ce9ebe85be79cbf2c), slot 2:
 
 | `a7` | Call | Arguments | Result | Class |
 |---|---|---|---|---|
@@ -38,7 +38,7 @@ device's state). System and Machines calls cost 4.
 | `208h` | `palette_set` | `a0` = first entry, `a1` = buffer (read), `a2` = count | the count | deferred |
 | `209h` | `size` | none | `a0` = columns, `a1` = rows (80 and 30 on 640 × 480) | deferred |
 
-[The 2D vector display](terse:03f27242475c829681e567bb843d0fd42cf67232de62d38adb29dd9df813046d), slot 3:
+[The 2D vector display](terse:ef933cded5b3dca7df5d8ffb51e91868626486fc17c4ca0e810ef337b179eaa5), slot 3:
 
 | `a7` | Call | Arguments | Result | Class |
 |---|---|---|---|---|
@@ -90,7 +90,7 @@ The content device, slot 4 (see [blobs](terse:7b455b615c3f88fea0112f3476748446f4
 | `811h` | `experimental` | `a0` = handle, `a1` = index, `a2` = buffer (32, written) | 2 granted, 1 not, 0 none |
 | `812h` | `stack` | `a0` = handle or 0, `a1` = x, `a2` = y, `a3` = width, `a4` = height | 1, or 0 if not in use |
 
-[The 3D vector display](terse:23703994af8381f1f48116da6dc4a077f3428576d27858456a6fc349481ca4c7), slot 9:
+[The 3D vector display](terse:0e99809a550d821abe540235ffe84d62e5e36c0f89475d2073034f1ab56514cf), slot 9:
 
 | `a7` | Call | Arguments | Result | Class |
 |---|---|---|---|---|

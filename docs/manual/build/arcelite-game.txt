@@ -1,21 +1,21 @@
 # ArcElite: the game loop and screens
 
-[arcelite.c](terse:b864586fcb5708c41bd703d98ae6a76958d0fb7b101effe35b16673b6b4a3767) is the game: about 1,900 lines of C, one frame of the machine at a time. This page is its outline, its keys, its screens, saving and sound; [the next page](terse:881571ccd6525bfac71cbc1b9ae80e1f5cf05ed75d3428ef4e6054b575bdfb9b) is flight and combat. A function named as a link opens the page of the file that holds it.
+[arcelite.c](terse:8057ad478ad9101f97af8b4bd6e08163b5c30b27a8d840d5036baa40c6e97e44) is the game: about 1,850 lines of C, one frame of the machine at a time. This page is its outline, its keys, its screens, saving and sound; [the next page](terse:110e19caf1051a9bf0d17b1685edaf4669ce3e060d111f196514379c2920990a) is flight and combat. A function named as a link opens the page of the file that holds it.
 
 ## The loop
 
-[main](terse:d64e8896ea75b3cf0506c35cd567c3d424d542465c7a3ea2fa0c91f1239d1b17) sets the terminal's palette of nine colours and hides its cursor, sets the clean style, loads the sound's waveforms, makes Commander JAMESON, generates his galaxy and Lave's market, and loops forever. Each time round it takes every waiting event, runs the frame of the current screen, and ends with `terse_wait_frame`:
+[main](terse:d2e760deaf9a05ce3ee85482fd5c5c5bc73ebd3bec78fd8ba04f6817c4deaf30) sets the terminal's palette of nine colours and hides its cursor, sets the clean style, loads the sound's waveforms, makes Commander JAMESON, generates his galaxy and Lave's market, and loops forever. Each time round it takes every waiting event, runs the frame of the current screen, and ends with `terse_wait_frame`:
 
 - A key down calls `handle_key(usage, 1)`, a key up `handle_key(usage, 0)`.
 - In space, a pointer event sets the trigger from its primary button.
-- [tick_sfx](terse:7f41c9c4d85cde73c3fa96806ac43cb1795d30d7bdc22aa4c7ee8bcbb11fc0ef) moves the sounds playing on by one frame.
-- The current screen draws itself. In space, [step_space](terse:7f41c9c4d85cde73c3fa96806ac43cb1795d30d7bdc22aa4c7ee8bcbb11fc0ef) first moves everything by one frame, then [render_space_frame](terse:aea6b1ce638a326a7e9ea33b17a26e4223a06e52a8d4b0102238b3a5f22bd790) draws it.
+- [tick_sfx](terse:9291fe25694ad84d1e80d1b84de05154dbad929abda84035a2b08ef61fe883f1) moves the sounds playing on by one frame.
+- The current screen draws itself. In space, [step_space](terse:6d1714bc90441dd90df9eb30140cf3e5a4fea08dfbd1c06e873d01b10333ba6c) first moves everything by one frame, then [render_space_frame](terse:a1eeefcc944a8608a4b0ee6601cf5172379d5c51a888e76af82b349cc7226eee) draws it.
 
 Every screen draws a whole new picture every frame: a 2D list for device 3, a 3D list for device 9 (or `v3_clear`, on the screens with no model), and the terminal cleared. Nothing is kept between frames but the game's state.
 
 ## Keys
 
-[handle_key](terse:d64e8896ea75b3cf0506c35cd567c3d424d542465c7a3ea2fa0c91f1239d1b17) is the only place keys are read. Keys held down for flight are kept as flags, set on the key down and cleared on the key up, and read by `step_space` every frame:
+[handle_key](terse:bd26a45f0b95552d8a2bd46d36b360cbbb80f4bccf17bb2af53e7fd13bcd0ba6) is the only place keys are read. Keys held down for flight are kept as flags, set on the key down and cleared on the key up, and read by `step_space` every frame:
 
 ```c programs/arcelite/arcelite.c /Continuous flight controls/ /if (!down) return;/
     if (key == KEY_S || key == KEY_UP)    k_pitch_up = down;
@@ -37,23 +37,23 @@ A key can mean two things on two screens: S pitches in space but sells in the ma
 
 | Screen | Drawn by | What it shows |
 |---|---|---|
-| Title | [render_title](terse:aea6b1ce638a326a7e9ea33b17a26e4223a06e52a8d4b0102238b3a5f22bd790) | the name, a turning Cobra, the keys |
-| Space | [render_space_frame](terse:aea6b1ce638a326a7e9ea33b17a26e4223a06e52a8d4b0102238b3a5f22bd790) | the view ahead, the cockpit |
-| Market | [render_market](terse:a84148a4d6c6bdf863215d2d98a192ed34090accbcba28f1c6c0a2791ff35e4e) | 17 goods, price, stock, hold |
-| Equip | [render_equip](terse:a84148a4d6c6bdf863215d2d98a192ed34090accbcba28f1c6c0a2791ff35e4e) | 12 items for sale |
-| Short range chart | [render_local_chart](terse:a84148a4d6c6bdf863215d2d98a192ed34090accbcba28f1c6c0a2791ff35e4e) | the systems near you |
-| Galactic chart | [render_gal_chart](terse:a84148a4d6c6bdf863215d2d98a192ed34090accbcba28f1c6c0a2791ff35e4e) | all 256 systems |
-| System data | [render_system_data](terse:a84148a4d6c6bdf863215d2d98a192ed34090accbcba28f1c6c0a2791ff35e4e) | the destination's economy and government |
-| Status | [render_status](terse:d64e8896ea75b3cf0506c35cd567c3d424d542465c7a3ea2fa0c91f1239d1b17) | the commander, rating and equipment |
-| Encyclopedia | [render_encyclopedia](terse:a84148a4d6c6bdf863215d2d98a192ed34090accbcba28f1c6c0a2791ff35e4e) | each of the 80 models, turning |
+| Title | [render_title](terse:2733e75b3d5ef60ac8f037c4a6c1b3dba42bd6abb935af8f9e87cc696785ddfb) | the name, a turning Cobra, the keys |
+| Space | [render_space_frame](terse:a1eeefcc944a8608a4b0ee6601cf5172379d5c51a888e76af82b349cc7226eee) | the view ahead, the cockpit |
+| Market | [render_market](terse:2733e75b3d5ef60ac8f037c4a6c1b3dba42bd6abb935af8f9e87cc696785ddfb) | 17 goods, price, stock, hold |
+| Equip | [render_equip](terse:2733e75b3d5ef60ac8f037c4a6c1b3dba42bd6abb935af8f9e87cc696785ddfb) | 12 items for sale |
+| Short range chart | [render_local_chart](terse:2733e75b3d5ef60ac8f037c4a6c1b3dba42bd6abb935af8f9e87cc696785ddfb) | the systems near you |
+| Galactic chart | [render_gal_chart](terse:2733e75b3d5ef60ac8f037c4a6c1b3dba42bd6abb935af8f9e87cc696785ddfb) | all 256 systems |
+| System data | [render_system_data](terse:2733e75b3d5ef60ac8f037c4a6c1b3dba42bd6abb935af8f9e87cc696785ddfb) | the destination's economy and government |
+| Status | [render_status](terse:bd26a45f0b95552d8a2bd46d36b360cbbb80f4bccf17bb2af53e7fd13bcd0ba6) | the commander, rating and equipment |
+| Encyclopedia | [render_encyclopedia](terse:2733e75b3d5ef60ac8f037c4a6c1b3dba42bd6abb935af8f9e87cc696785ddfb) | each of the 80 models, turning |
 
-The screens that are not space draw their words with [vec_text](terse:549a7667e4f55b85d150314a93f357c624032f357a535bc1899100edca0c093d), a font of the game's own: each character is a string of strokes ([arc_glyph_strokes](terse:549a7667e4f55b85d150314a93f357c624032f357a535bc1899100edca0c093d)), four digits each (two points on a 5 by 7 grid), drawn as 2D vector lines at any size. The terminal is used for nothing but its cleared black background. A message such as DOCKING COMPLETE is a "toast": [set_toast](terse:b864586fcb5708c41bd703d98ae6a76958d0fb7b101effe35b16673b6b4a3767) keeps it, and the space, market, equipment and status screens show it for 150 frames (the title screen does not).
+The screens that are not space draw their words with [vec_text](terse:a1eeefcc944a8608a4b0ee6601cf5172379d5c51a888e76af82b349cc7226eee), a font of the game's own: each character is a string of strokes ([arc_glyph_strokes](terse:a1eeefcc944a8608a4b0ee6601cf5172379d5c51a888e76af82b349cc7226eee)), four digits each (two points on a 5 by 7 grid), drawn as 2D vector lines at any size. The terminal is used for nothing but its cleared black background. A message such as DOCKING COMPLETE is a "toast": [set_toast](terse:8057ad478ad9101f97af8b4bd6e08163b5c30b27a8d840d5036baa40c6e97e44) keeps it, and the title, space, market, equipment and status screens show it for 150 frames.
 
-The title and the encyclopedia turn a model a little every frame with [m3_rot_step](terse:0c3049f6053f5ed70dce178e84604f13bb7d68cd8d09bd2bebccb1b3c22fe5fb) and draw it with the same function the space view uses, [emit_model_3d](terse:549a7667e4f55b85d150314a93f357c624032f357a535bc1899100edca0c093d).
+The title and the encyclopedia show a model with [show_model](terse:6d1714bc90441dd90df9eb30140cf3e5a4fea08dfbd1c06e873d01b10333ba6c): a 3D list of a Translate, two Rotates by angles that grow with the frame number, a Scale and a Call of the model, which [keep_models](terse:6d1714bc90441dd90df9eb30140cf3e5a4fea08dfbd1c06e873d01b10333ba6c) kept in the display at the start, as the space view draws the ships ([the 3D maths](terse:1add6f008d50197663f6bd61c9aea92676c81803a942a471bd103d246099f190)).
 
 ## Docked
 
-[dock_at_station](terse:7f41c9c4d85cde73c3fa96806ac43cb1795d30d7bdc22aa4c7ee8bcbb11fc0ef) is where a flight ends: it marks the ship docked, restores shields and energy, makes the station's market (from the system and the frame number, so prices move a little between visits) and shows it. Only docked can you buy and sell, or fit equipment; [buy_equipment](terse:d64e8896ea75b3cf0506c35cd567c3d424d542465c7a3ea2fa0c91f1239d1b17) checks the station's tech level, the price and what is already fitted. Fuel costs 0.2 credits a tenth of a light year. Leaving, with 1, calls `enter_system_space(1)`, which puts you just outside the station.
+[dock_at_station](terse:9291fe25694ad84d1e80d1b84de05154dbad929abda84035a2b08ef61fe883f1) is where a flight ends: it marks the ship docked, restores shields and energy, makes the station's market (from the system and the frame number, so prices move a little between visits) and shows it. Only docked can you buy and sell, or fit equipment; [buy_equipment](terse:bd26a45f0b95552d8a2bd46d36b360cbbb80f4bccf17bb2af53e7fd13bcd0ba6) checks the station's tech level, the price and what is already fitted. Fuel costs 0.2 credits a tenth of a light year. Leaving, with 1, calls `enter_system_space(1)`, which puts you just outside the station.
 
 ## The commander and saving
 
@@ -63,15 +63,15 @@ Saving writes the whole struct as one named record, `arcelite.cmdr`, with the li
 
 ## Sound
 
-Sound is device 6, a synthesizer of 16 voices, and optional: [sound_init](terse:b864586fcb5708c41bd703d98ae6a76958d0fb7b101effe35b16673b6b4a3767) asks `terse_has_device(6)` once and every sound function returns at once without it. It loads three waveforms of 64 samples, made in a loop: a sawtooth, a triangle and a pulse.
+Sound is device 6, a synthesizer of 16 voices, and optional: [sound_init](terse:8057ad478ad9101f97af8b4bd6e08163b5c30b27a8d840d5036baa40c6e97e44) asks `terse_has_device(6)` once and every sound function returns at once without it. It loads three waveforms of 64 samples, made in a loop: a sawtooth, a triangle and a pulse.
 
 Each sound is a short list of commands built with `snd_begin`, then voice, waveform or noise, frequency, volume, pan, envelope and key on, then submitted:
 
-- The laser ([sfx_laser](terse:b864586fcb5708c41bd703d98ae6a76958d0fb7b101effe35b16673b6b4a3767)): voice 0 on the sawtooth and voice 4 on noise, struck together; `tick_sfx` lowers voice 0's pitch every frame for 7 frames, so it sweeps down.
-- An explosion ([sfx_explosion](terse:b864586fcb5708c41bd703d98ae6a76958d0fb7b101effe35b16673b6b4a3767)): noise on voice 1 and a low pulse on voice 5, both falling for 18 frames.
-- Beeps ([sfx_beep](terse:7f41c9c4d85cde73c3fa96806ac43cb1795d30d7bdc22aa4c7ee8bcbb11fc0ef): a missile armed, cargo scooped, a hit taken): voice 2, at a pitch for each event.
-- The docking computer plays the Blue Danube ([tick_blue_danube](terse:7f41c9c4d85cde73c3fa96806ac43cb1795d30d7bdc22aa4c7ee8bcbb11fc0ef)) on voice 3, the triangle, one note every 15 frames from a table of frequencies, while it flies.
+- The laser ([sfx_laser](terse:8057ad478ad9101f97af8b4bd6e08163b5c30b27a8d840d5036baa40c6e97e44)): voice 0 on the sawtooth and voice 4 on noise, struck together; `tick_sfx` lowers voice 0's pitch every frame for 7 frames, so it sweeps down.
+- An explosion ([sfx_explosion](terse:8057ad478ad9101f97af8b4bd6e08163b5c30b27a8d840d5036baa40c6e97e44)): noise on voice 1 and a low pulse on voice 5, both falling for 18 frames.
+- Beeps ([sfx_beep](terse:9291fe25694ad84d1e80d1b84de05154dbad929abda84035a2b08ef61fe883f1): a missile armed, cargo scooped, a hit taken): voice 2, at a pitch for each event.
+- The docking computer plays the Blue Danube ([tick_blue_danube](terse:9291fe25694ad84d1e80d1b84de05154dbad929abda84035a2b08ef61fe883f1)) on voice 3, the triangle, one note every 15 frames from a table of frequencies, while it flies.
 
 A frequency is given in Hz times 89,478, the step the synthesizer's phase takes each sample (the `SND_HZ` macro of `terse.h` computes the same).
 
-Next: [flight, combat and docking](terse:881571ccd6525bfac71cbc1b9ae80e1f5cf05ed75d3428ef4e6054b575bdfb9b).
+Next: [flight, combat and docking](terse:110e19caf1051a9bf0d17b1685edaf4669ce3e060d111f196514379c2920990a).

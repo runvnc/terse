@@ -26,8 +26,8 @@ In short:
 
 A program can declare its title, RAM, devices and hints in its source, on
 comment lines that start `terse build:`, so that its build is only its file
-names (ArcElite: `terse build arcelite.c universe.c math3d.S`):
+names (ArcElite: `terse build arcelite.c universe.c`):
 
     /* terse build: --ram-pages 16
-     * terse build: --device 2:0 --device 3:0 --device 9:0
+     * terse build: --device 2:0 --device 3:0 --device 9:1
      * terse build: --optional 4:0 --optional 6:0 */

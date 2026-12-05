@@ -29,12 +29,12 @@
     g = ((g3 &lt;&lt; <span class=n>3</span>) | (g2 &lt;&lt; <span class=n>2</span>) | t) * <span class=n>17</span>
     b = ((b3 &lt;&lt; <span class=n>3</span>) | (b2 &lt;&lt; <span class=n>2</span>) | t) * <span class=n>17</span>
     return (r, g, b)</pre>
-<p><code>ships_data.h</code> holds the whole table, 256 entries, as <code>vidc_rgb</code>, and each triangle keeps its byte; the game looks the colour up when it draws.</p>
+<p><code>ships_data.h</code> holds the whole table, 256 entries, as <code>vidc_rgb</code>, and each triangle keeps its byte; the game looks the colour up when it keeps the models in the 3D display (<a href="src-arcelite-c-3.html">keep_models</a>).</p>
 <h2 id="fixing-what-solid-drawing-shows">Fixing what solid drawing shows</h2>
 <p>Drawn as faces that hide one another, two things in those models go wrong, and the script fixes both.</p>
 <ul>
 <li>**Decals.** Windows, exhausts and stripes are triangles of another colour lying exactly in a hull triangle&#39;s plane. Two faces in one plane flicker as either hides the other. The script finds them (a triangle facing within about 11 degrees of an earlier one of another colour, within 3.5 units of its plane, and touching no &quot;structural&quot; vertex, one where faces of two different directions meet) and lifts its vertices a little outward along its normal, so the decal sits just above the hull. Since structural vertices are never moved, lifting never opens a crack in the hull.</li>
-<li>**Edges.** The game draws each triangle&#39;s edges (always in the glowing mode, and in the solid one unless W turns them off). A four-sided panel is two triangles, and the diagonal between them is not an edge of the ship. For each triangle the script keeps a mask of three bits, one per edge, clear for an edge shared with a triangle of the same colour in the same plane, and the game draws only the edges whose bits are set.</li>
+<li>**Edges.** The game draws each triangle&#39;s edges (always in the glowing mode, and in the solid one unless W turns them off). A four-sided panel is two triangles, and the diagonal between them is not an edge of the ship. For each triangle the script keeps a mask of three bits, one per edge, clear for an edge shared with a triangle of the same colour in the same plane, and the game gives each triangle&#39;s mask to its Facet, which draws only the edges whose bits are set.</li>
 </ul>
 <p>The faces&#39; normals are computed from the original&#39;s winding, which turns the other way from what the cross product gives for an outward face, so the script negates it; the game culls back faces with the same winding.</p>
 <h2 id="ships-data-h">ships_data.h</h2>
@@ -49,11 +49,11 @@
 <tr><td><code>arc_emasks[]</code></td><td>each triangle&#39;s edge mask</td></tr>
 <tr><td><code>arc_models[80]</code></td><td>each model&#39;s name, where its vertices and triangles start, how many, and its radius</td></tr>
 </tbody></table></div>
-<p>Every model&#39;s data is in the same three arrays, one after another: a model is a slice of each, given by its offsets and counts. The radius is the largest coordinate, which the game uses to decide what a laser hits and to size a model in the encyclopedia. Together they are 1,098 vertices and 1,132 triangles, about 13 KB with the palette. Each ship class in <code>arcelite.c</code> names its near and far models by their <code>MDL_</code> names: the far ones are the original&#39;s simpler versions, drawn beyond 1,400 units.</p>
+<p>Every model&#39;s data is in the same three arrays, one after another: a model is a slice of each, given by its offsets and counts. The radius is the largest coordinate, which the game uses for the sphere of a ship&#39;s Body, which the laser and the other questions find, and to size a model in the encyclopedia. Together they are 1,098 vertices and 1,132 triangles, about 13 KB with the palette. Each ship class in <code>arcelite.c</code> names its near and far models by their <code>MDL_</code> names: the far ones are the original&#39;s simpler versions, drawn beyond 1,400 units.</p>
 <h2 id="what-you-have-now">What you have now</h2>
-<p>The whole port: the image and how it is built, the game loop, flight and combat, the galaxies, the arithmetic, and the ships. To change it, edit the files in <code>programs/arcelite</code>, build it again with <code>terse build arcelite.c universe.c math3d.S</code>, and run the image as on the building page.</p>
+<p>The whole port: the image and how it is built, the game loop, flight and combat, the galaxies, the 3D questions the display answers, and the ships. To change it, edit the files in <code>programs/arcelite</code>, build it again with <code>terse build arcelite.c universe.c</code>, and run the image as on the building page.</p>
 </article>
-<nav class="pn"><a rel="prev" href="arcelite-math.html">← ArcElite: the 3D math kernel</a><a rel="next" href="using.html">Using the shell →</a></nav>
+<nav class="pn"><a rel="prev" href="arcelite-math.html">← ArcElite: the 3D maths, read back from the display</a><a rel="next" href="using.html">Using the shell →</a></nav>
 </main>
 <footer class="site"><p>Tersenet is free software under the <a href="https://github.com/runvnc/terse/blob/main/LICENSE">Apache License 2.0</a>. <a href="https://github.com/runvnc/terse">Source on GitHub</a>. Public relay: <code>relay.tersenet.org</code>. No cookies, no tracking.</p></footer>
 </body>
