@@ -310,8 +310,8 @@ impl BusHost {
     ///
     /// - `01` a machine's picture: u32 key (its serial; 0 the shell),
     ///   u8 flags (1 a plate: no layers, a plain rectangle; 2 the phosphor
-    ///   style, its 3D lines over its Surfaces glow), u16 the
-    ///   picture's number, u16 width and height in pixels, u16 its screen
+    ///   style, its 3D lines over its Surfaces glow), u16 the picture's
+    ///   width and height in pixels, u16 its screen
     ///   in units (width, height), u8 n and n layers bottom to top (slot,
     ///   id: u8 each); then, if it has Surfaces in effect, `19` as
     ///   `crate::draw` writes it (its sources, its surfaces, its 3D lines);
@@ -390,7 +390,6 @@ impl BusHost {
                 }
                 self.presented.push((key, number, size));
             }
-            out.buf.extend(number.to_le_bytes());
             out.buf.extend((size.0 as u16).to_le_bytes());
             out.buf.extend((size.1 as u16).to_le_bytes());
             out.buf.extend(units.0.to_le_bytes());

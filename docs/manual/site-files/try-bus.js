@@ -21,7 +21,7 @@
   const FRAME_MS = 1000 / 60;
   const params = new URLSearchParams(location.search);
   const enc = new TextEncoder(), dec = new TextDecoder();
-  const HEAD = 64, AREA = 8 << 20;
+  const HEAD = 64, AREA = 4 << 20;
 
   // Whether this page can run the worker path, and why not.
   function missing() {
@@ -120,13 +120,25 @@
     drivers.sort((a, b) => Math.min(...a.slots) - Math.min(...b.slots));
     const relayParam = params.get("relay");
     const content = drivers.find((d) => d.kind === "content");
+    // Each driver that draws has a painter: a worker that plays its
+    // drawing commands on OffscreenCanvases and posts the page the layers.
+    const painters = [];
     await Promise.all(drivers.filter((d) => d.kind !== "own").map((d) => {
       const ready = waitFor(d.w, "ready");
       const m = { role: "driver", kind: d.kind, wasm: "terse-bus-" + d.kind + ".wasm" + V, sab: d.sab, reproducible };
+      const transfer = [];
+      if (["terminal", "vector", "page"].includes(d.kind)) {
+        const p = new Worker("bus-worker.js" + V), ch = new MessageChannel();
+        p.postMessage({ role: "painter", port: ch.port2 }, [ch.port2]);
+        m.painter = ch.port1;
+        transfer.push(ch.port1);
+        painters.push(p);
+        workers.push(p);
+      }
       if (d.kind === "content") {
         Object.assign(m, { bundle, image: start.image || null, offline, relay: root.dataset.relay || "wss://relay.tersenet.org", relayParam, programFeed: root.dataset.programFeed || null });
       }
-      d.w.postMessage(m);
+      d.w.postMessage(m, transfer);
       return ready;
     }));
     const core = new Worker("bus-worker.js" + V);
@@ -243,7 +255,7 @@
         const div = document.createElement("div");
         div.style.cssText = "position:absolute;background:#000;overflow:hidden;display:none";
         stage.appendChild(div);
-        m = { key, div, layers: new Map(), order: [], w: 1, h: 1, sw: 640, sh: 480, block: null, comp: null, img: null, seen: 0, phosphor: false, plate: false };
+        m = { key, div, layers: new Map(), order: [], w: 1, h: 1, sw: 640, sh: 480, block: null, comp: null, img: null, seen: 0, phosphor: false, plate: false, stamp: 1, imgStamp: 0, compStamp: 0 };
         machines.set(key, m);
       }
       return m;
@@ -272,9 +284,11 @@
       x.drawImage(l.bmp, 0, 0);
       l.bmp.close();
       layerTexts.set(l.inst + ":" + l.slot + ":" + l.id, l.texts);
+      m.stamp++;
       dirty = true;
     }
     for (const d of drivers) d.w.addEventListener("message", onLayer);
+    for (const p of painters) p.addEventListener("message", onLayer);
 
     // A machine's layers put together on one canvas (for a panel, a frame
     // or its Surfaces): its picture.
@@ -282,6 +296,9 @@
       if (m.comp) return m.comp;
       if (!m.img) m.img = document.createElement("canvas");
       const c = m.img;
+      // Put together again only when a layer changed.
+      if (m.imgStamp === m.stamp && c.width === m.w && c.height === m.h) return c;
+      m.imgStamp = m.stamp;
       if (c.width !== m.w || c.height !== m.h) { c.width = m.w; c.height = m.h; }
       const x = c.getContext("2d");
       x.globalCompositeOperation = "source-over";
@@ -294,6 +311,8 @@
     // sources black), each surface from its layers, its 3D lines over them.
     function surfaces(m) {
       if (!m.comp) { m.comp = document.createElement("canvas"); m.comp.style.cssText = "position:absolute;left:0;top:0;width:100%;height:100%"; m.div.appendChild(m.comp); }
+      if (m.compStamp === m.stamp) return;
+      m.compStamp = m.stamp;
       const save = m.comp; m.comp = null;
       const base = pictureOf(m);
       m.comp = save;
@@ -319,6 +338,9 @@
     }
     const css = (v) => v / view.dpr + "px";
     function place(el, x, y, w, h, z) {
+      const key = [x, y, w, h, z, view.dpr].join(",");
+      if (el.placed === key && el.style.display !== "none") return;
+      el.placed = key;
       el.style.display = "";
       el.style.left = css(x); el.style.top = css(y); el.style.width = css(w); el.style.height = css(h);
       el.style.zIndex = z;
@@ -340,6 +362,11 @@
       ctx.restore();
     }
 
+    function same(a, b) {
+      if (a.length !== b.length) return false;
+      for (let i = 0; i < a.length; i++) if (a[i] !== b[i]) return false;
+      return true;
+    }
     // What the core says the page shows (BusHost::compose), put on the stage.
     let composed = null, shownKeys = new Set();
     function render() {
@@ -364,9 +391,9 @@
         if (op === 0x01) {
           const m = machineOf(u32(at));
           m.plate = (ops[at + 4] & 1) !== 0; m.phosphor = (ops[at + 4] & 2) !== 0;
-          m.w = u16(at + 7); m.h = u16(at + 9); m.sw = u16(at + 11); m.sh = u16(at + 13);
-          const n = ops[at + 15];
-          at += 16;
+          m.w = u16(at + 5); m.h = u16(at + 7); m.sw = u16(at + 9); m.sh = u16(at + 11);
+          const n = ops[at + 13];
+          at += 14;
           m.order = [];
           for (let i = 0; i < n; i++, at += 2) m.order.push([ops[at], ops[at + 1]]);
           listed.add(m.key);
@@ -376,7 +403,9 @@
           if (want.length !== have.length || want.some((c, i) => c !== have[i])) {
             for (const c of have) c.remove();
             for (const c of want) m.div.insertBefore(c, m.comp);
+            m.stamp++;
           }
+          const was = m.block;
           m.block = null;
           if (ops[at] === 0x19) {
             const b = TerseDraw.surfacesAt(ops, at + 1);
@@ -384,6 +413,7 @@
             m.block = { ops: ops.slice(off, b.end), rects: b.rects, surfaces: b.surfaces.map((x) => x - off), lines: b.lines - off };
             at = b.end;
           }
+          if (!was !== !m.block || (was && !same(was.ops, m.block.ops))) m.stamp++;
           if (m.block) surfaces(m);
           else if (m.comp) { m.comp.remove(); m.comp = null; }
           for (const c of want) c.style.visibility = m.block ? "hidden" : "";
@@ -404,11 +434,15 @@
           let c = covers[nCover];
           if (!c) { c = document.createElement("canvas"); c.style.cssText = "position:absolute"; stage.appendChild(c); covers.push(c); }
           nCover++;
-          if (c.width !== w || c.height !== h) { c.width = w; c.height = h; }
           const img = pictureOf(shell), kx = img.width / V.w, ky = img.height / V.h;
-          const cx = c.getContext("2d");
-          cx.globalCompositeOperation = "copy";
-          cx.drawImage(img, (x - V.x) * kx, (y - V.y) * ky, w * kx, h * ky, 0, 0, w, h);
+          const key = [shell.stamp, x, y, w, h, V.x, V.y, V.w, V.h].join(",");
+          if (c.key !== key) {
+            c.key = key;
+            if (c.width !== w || c.height !== h) { c.width = w; c.height = h; }
+            const cx = c.getContext("2d");
+            cx.globalCompositeOperation = "copy";
+            cx.drawImage(img, (x - V.x) * kx, (y - V.y) * ky, w * kx, h * ky, 0, 0, w, h);
+          }
           place(c, x, y, w, h, z++);
         } else if (op === 0x16) {
           const key = u32(at), src = [f(at + 4), f(at + 8), f(at + 12), f(at + 16)];
@@ -581,14 +615,14 @@
     // per 1/60 s, never catching up; while it is still busy the frame is
     // late (it is skipped, SPEC §frames).
     let next = performance.now(), busy = false, frames = 0, stopped = false;
-    const stats = root.terseStats = { ends: [], work: [], late: 0, path: "bus" };
+    const stats = root.terseStats = { ends: [], work: [], core: [], late: 0, path: "bus" };
     let stat = { frame: 0, compose: 0, n: 0, used: 0 };
     core.addEventListener("message", (e) => {
       const m = e.data;
       if (m.t === "framed") {
         busy = false;
         const t0 = performance.now();
-        if (m.ops) { composed = m.ops; dirty = true; }
+        if (m.ops && !(composed && same(composed, m.ops))) { composed = m.ops; dirty = true; }
         playAudio(m.audio);
         if (m.copied && navigator.clipboard) navigator.clipboard.writeText(m.copied).catch(() => {});
         frames++;
@@ -602,7 +636,7 @@
         root.dataset.frames = frames;
         if (dirty) { render(); dirty = false; }
         const t1 = performance.now();
-        if (stats.ends.length < 100000) { stats.ends.push(t1); stats.work.push(t1 - t0); }
+        if (stats.ends.length < 100000) { stats.ends.push(t1); stats.work.push(t1 - t0); stats.core.push((m.frameMs || 0) + (m.composeMs || 0)); }
         if (!m.running) { stopped = true; status(m.error ? "The machine stopped: " + m.error : "The machine stopped. Reload the page to start again."); }
       } else if (m.t === "error") { stopped = true; status("The core failed: " + m.text); console.error("terse-bus core: " + m.text); }
     });
@@ -630,6 +664,17 @@
       core.addEventListener("message", h);
       core.postMessage({ t: "script", text, frames: nframes, every });
     });
+    // The WebAssembly memory of every worker, and the channels'.
+    root.terseMemory = async () => {
+      const ask = (w) => new Promise((ok) => {
+        const h = (e) => { if (e.data.t === "memory") { w.removeEventListener("message", h); ok(e.data.bytes); } };
+        w.addEventListener("message", h);
+        w.postMessage({ t: "memory" });
+        setTimeout(() => ok(0), 2000);
+      });
+      const each = await Promise.all(workers.map(ask));
+      return { wasm: each.reduce((a, b) => a + b, 0), workers: workers.length, each, sabs: drivers.length * (HEAD + 2 * AREA) };
+    };
     root.terseCounts = () => new Promise((ok) => {
       const h = (e) => { if (e.data.t === "counts") { core.removeEventListener("message", h); ok({ counts: e.data.out, memory: e.data.memory, sabs: drivers.length * (HEAD + 2 * AREA) }); } };
       core.addEventListener("message", h);

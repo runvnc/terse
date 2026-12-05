@@ -116,6 +116,7 @@ pub mod driver {
             let h = &mut *h.borrow_mut();
             #[cfg(any(feature = "bus-terminal", feature = "bus-vector", feature = "bus-page"))]
             {
+                h.device.draw();
                 h.out = h.device.pictures.take();
             }
             #[cfg(not(any(feature = "bus-terminal", feature = "bus-vector", feature = "bus-page")))]

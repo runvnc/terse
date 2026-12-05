@@ -186,7 +186,22 @@ impl Device for TerminalDriver {
     }
 
     fn present(&mut self, instance: u32, p: &Present, _: &Session) -> PresentOut {
-        let Some(i) = self.inst.get(&instance) else { return PresentOut::default() };
+        self.pictures.ask(instance, p);
+        PresentOut::default()
+    }
+}
+
+impl TerminalDriver {
+    /// Draws what PRESENT asked for since the last call (its worker calls
+    /// it when idle); the layers are then in `pictures`.
+    pub fn draw(&mut self) {
+        for (instance, p) in std::mem::take(&mut self.pictures.asked) {
+            self.draw_one(instance, &p);
+        }
+    }
+
+    fn draw_one(&mut self, instance: u32, p: &Present) {
+        let Some(i) = self.inst.get(&instance) else { return };
         let shown = if i.status.is_empty() { std::borrow::Cow::Borrowed(&i.t) } else { std::borrow::Cow::Owned(draw::with_status(i.t.clone(), &i.status)) };
         let mut bg = Ops::default();
         if !i.light {
@@ -196,6 +211,5 @@ impl Device for TerminalDriver {
         draw::terminal_characters(&mut fg, &shown);
         self.pictures.layer(instance, SLOT, BG, z::TERMINAL_BACKGROUNDS, 0, 0, p, i.screen, bg);
         self.pictures.layer(instance, SLOT, FG, z::TERMINAL_CHARACTERS, 0, 0, p, i.screen, fg);
-        PresentOut::default()
     }
 }

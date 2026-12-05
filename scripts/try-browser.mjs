@@ -56,6 +56,8 @@ const profile = keepProfile || mkdtempSync(join(tmpdir(), "terse-try-chrome-"));
 const proc = spawn(chrome, [
   "--headless=new", "--no-first-run", "--no-default-browser-check", "--disable-extensions",
   "--disable-background-networking", "--disable-sync", "--mute-audio", "--hide-scrollbars",
+  // performance.measureUserAgentSpecificMemory at once (the `measure` step).
+  "--enable-blink-features=ForceEagerMeasureMemory", "--enable-precise-memory-info",
   `--user-data-dir=${profile}`, "--remote-debugging-port=0", "--window-size=1100,1000", "about:blank",
 ], { stdio: ["ignore", "ignore", "pipe"] });
 let failed = false;
@@ -147,23 +149,27 @@ async function screenPoint(x, y) {
 // Frame times (the interval between machine frames shown: p50, p99, max;
 // late: those over 1.5 frames) and memory, over `n` frames from now.
 async function measure(n) {
-  await evaluate("TD().terseStats.ends.length = 0; TD().terseStats.work.length = 0; TD().terseStats.late = 0; 0");
+  await evaluate("const t = TD().terseStats; t.ends.length = 0; t.work.length = 0; if (t.core) t.core.length = 0; t.late = 0; 0");
   await waitFrames(n);
-  return evaluate(`(async () => {
+  return evaluate(`(async () => { try {
     const st = TD().terseStats, e = st.ends, d = [];
     for (let i = 1; i < e.length; i++) d.push(e[i] - e[i - 1]);
     d.sort((a, b) => a - b);
     const q = (p) => d.length ? d[Math.min(d.length - 1, Math.floor(p * d.length))] : 0;
     const work = st.work.reduce((a, b) => a + b, 0) / Math.max(1, st.work.length);
+    const core = [...(st.core || [])].sort((a, b) => a - b), cq = (p) => core.length ? +core[Math.min(core.length - 1, Math.floor(p * core.length))].toFixed(2) : 0;
     let ua = null;
-    if (self.crossOriginIsolated && performance.measureUserAgentSpecificMemory) {
-      ua = await Promise.race([performance.measureUserAgentSpecificMemory().then((m) => m.bytes), new Promise((r) => setTimeout(() => r(null), 20000))]);
-    }
+    try {
+      if (self.crossOriginIsolated && performance.measureUserAgentSpecificMemory) {
+        ua = await Promise.race([performance.measureUserAgentSpecificMemory().then((m) => m.bytes), new Promise((r) => setTimeout(() => r(null), 20000))]);
+      }
+    } catch (_) {}
     const counts = TD().terseCounts ? await TD().terseCounts() : null;
+    const wasm = TD().terseMemory ? await TD().terseMemory() : null;
     return JSON.stringify({ path: st.path, frames: e.length, p50: +q(0.5).toFixed(2), p99: +q(0.99).toFixed(2), max: +(d[d.length - 1] || 0).toFixed(2),
-      late: d.filter((x) => x > 25).length, skipped: st.late, mainMs: +work.toFixed(3), heap: performance.memory ? performance.memory.usedJSHeapSize : null, ua,
-      coreWasm: counts ? counts.memory : null, counts: counts ? counts.counts : null });
-  })()`);
+      late: d.filter((x) => x > 25).length, skipped: st.late, mainMs: +work.toFixed(3), coreP50: cq(0.5), coreP99: cq(0.99), heap: performance.memory ? performance.memory.usedJSHeapSize : null, ua,
+      wasm, counts: counts ? counts.counts : null });
+  } catch (e) { return "error " + e; } })()`);
 }
 
 try {

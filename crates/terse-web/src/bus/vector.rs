@@ -249,7 +249,22 @@ impl Device for VectorDriver {
     }
 
     fn present(&mut self, instance: u32, p: &Present, _: &Session) -> PresentOut {
-        let Some(i) = self.inst.get(&instance) else { return PresentOut::default() };
+        self.pictures.ask(instance, p);
+        PresentOut::default()
+    }
+}
+
+impl VectorDriver {
+    /// Draws what PRESENT asked for since the last call (its worker calls
+    /// it when idle); the layers are then in `pictures`.
+    pub fn draw(&mut self) {
+        for (instance, p) in std::mem::take(&mut self.pictures.asked) {
+            self.draw_one(instance, &p);
+        }
+    }
+
+    fn draw_one(&mut self, instance: u32, p: &Present) {
+        let Some(i) = self.inst.get(&instance) else { return };
         let phosphor = i.v.phosphor();
         let persistence = i.v.persistence();
         let flags = if phosphor { layer_flags::PHOSPHOR | if i.trails && persistence > 0 { layer_flags::FADE } else { 0 } } else { 0 };
@@ -271,6 +286,5 @@ impl Device for VectorDriver {
             }
             self.pictures.layer(instance, SLOT3, 0, z::VECTOR3, flags, persistence, p, i.screen, three);
         }
-        PresentOut::default()
     }
 }

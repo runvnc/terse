@@ -69,6 +69,10 @@ pub struct Drawn {
 /// showed last (a layer that would show the same again is not drawn).
 #[derive(Default)]
 pub struct Pictures {
+    /// What PRESENT asked for and is not drawn yet, by instance (the
+    /// newest only): a driver replies at once and draws afterwards, when
+    /// its worker is idle (DEVICES.md 7, "Pictures drawn in the background").
+    pub asked: Vec<(u32, Present)>,
     pub pending: Vec<Drawn>,
     last: HashMap<(u32, u8, u8), (Vec<u8>, (u32, u32), u8)>,
 }
@@ -94,6 +98,14 @@ impl Pictures {
     pub fn close(&mut self, instance: u32) {
         self.last.retain(|k, _| k.0 != instance);
         self.pending.retain(|d| d.instance != instance);
+        self.asked.retain(|a| a.0 != instance);
+    }
+
+    /// PRESENT for `instance`: kept to draw afterwards (an earlier one not
+    /// drawn yet is dropped).
+    pub fn ask(&mut self, instance: u32, p: &Present) {
+        self.asked.retain(|a| a.0 != instance);
+        self.asked.push((instance, *p));
     }
 
     /// The pictures drawn since the last call, for the worker (`twd_draws`):

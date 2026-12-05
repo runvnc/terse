@@ -178,13 +178,27 @@ impl Device for PageDriver {
     }
 
     fn present(&mut self, instance: u32, p: &Present, _: &Session) -> PresentOut {
-        let Some(i) = self.inst.get(&instance) else { return PresentOut::default() };
+        self.pictures.ask(instance, p);
+        PresentOut::default()
+    }
+}
+
+impl PageDriver {
+    /// Draws what PRESENT asked for since the last call (its worker calls
+    /// it when idle); the layers are then in `pictures`.
+    pub fn draw(&mut self) {
+        for (instance, p) in std::mem::take(&mut self.pictures.asked) {
+            self.draw_one(instance, &p);
+        }
+    }
+
+    fn draw_one(&mut self, instance: u32, p: &Present) {
+        let Some(i) = self.inst.get(&instance) else { return };
         let mut ops = Ops::default();
         let layout = i.shown.lock().unwrap().clone();
         if i.page.region().visible() && i.page.document().is_some() {
             draw::draw_page(&mut ops, &i.page, &layout, i.light);
         }
         self.pictures.layer(instance, SLOT, 0, z::PAGE, 0, 0, p, i.screen, ops);
-        PresentOut::default()
     }
 }

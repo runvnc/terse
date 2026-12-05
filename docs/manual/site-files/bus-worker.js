@@ -6,7 +6,10 @@
 // their own: the core writes a packet and waits with Atomics.wait (a
 // worker may), the driver answers; a driver draws its layers into
 // OffscreenCanvases afterwards and posts them to the page as ImageBitmaps.
-// The page (try-bus.js) starts these workers and wires them.
+// A driver's drawing commands are played by a worker of their own, its
+// painter (role "painter"), so that a driver answers the core while its
+// last picture is being drawn, as a native driver draws on a thread of
+// its own. The page (try-bus.js) starts these workers and wires them.
 "use strict";
 
 importScripts("try-draw.js");
@@ -14,15 +17,18 @@ importScripts("try-draw.js");
 // ---- The channel: one SharedArrayBuffer between the core and a driver.
 // Words (Int32): the core's packet's sequence and length, the driver's
 // acknowledgement that it took it; the driver's packet's sequence and
-// length. Then the core's packet area and the driver's.
-const REQ_SEQ = 0, REQ_LEN = 1, REQ_ACK = 2, REP_SEQ = 4, REP_LEN = 5;
-const HEAD = 64, AREA = 8 << 20;
+// length; 1 while the core runs a frame (a driver then waits for its next
+// message spinning, not asleep: a frame's messages come in a burst, and
+// a worker woken from Atomics.waitAsync answers a task later). Then the
+// core's packet area and the driver's.
+const REQ_SEQ = 0, REQ_LEN = 1, REQ_ACK = 2, REP_SEQ = 4, REP_LEN = 5, BUSY = 8;
+const HEAD = 64, AREA = 4 << 20;
 function channel(sab) {
   return { I: new Int32Array(sab, 0, 16), req: new Uint8Array(sab, HEAD, AREA), rep: new Uint8Array(sab, HEAD + AREA, AREA), seen: 0, got: null };
 }
-// How long an end spins before it sleeps on the word (ms): calls come in
-// bursts within a frame.
-const SPIN_MS = 0.25;
+// How long the core spins before it sleeps on the word (ms), and the
+// longest a driver spins while the core is in a frame.
+const SPIN_MS = 0.25, BUSY_SPIN_MS = 30;
 const WAIT_MS = 10000;
 
 let wasm = null, mem = null;
@@ -56,9 +62,13 @@ self.onmessage = (e) => {
   const m = e.data;
   if (m.role === "core") core(m).catch(fail);
   else if (m.role === "driver") driver(m).catch(fail);
+  else if (m.role === "painter") m.port.onmessage = (e) => paint(new Uint8Array(e.data));
   else if (handlers[m.t]) handlers[m.t](m);
 };
-const handlers = {};
+const handlers = {
+  // The module's memory, for the page's measurements.
+  memory: () => self.postMessage({ t: "memory", bytes: mem ? mem.buffer.byteLength : 0 }),
+};
 function fail(err) {
   self.postMessage({ t: "error", text: String(err && err.message || err) });
 }
@@ -137,13 +147,16 @@ async function core(m) {
     look: (fill, trails) => wasm.twc_look(fill, trails),
   };
   let running = true;
+  const busy = (on) => { for (const c of chans) Atomics.store(c.I, BUSY, on); };
   handlers.frame = (f) => {
     for (const [name, ...args] of f.input) input[name](...args);
     if (!running) { self.postMessage({ t: "framed", running: false }); return; }
+    busy(1);
     const t0 = performance.now();
     running = !!wasm.twc_frame(f.time);
     const t1 = performance.now();
     const n = wasm.twc_compose(f.scale);
+    busy(0);
     const ops = outBytes(n);
     const t2 = performance.now();
     const an = wasm.tw_audio_len();
@@ -168,9 +181,11 @@ async function core(m) {
 
 // ---- A driver ----------------------------------------------------------
 
+let painter = null;
 async function driver(m) {
   const c = channel(m.sab);
   let draws = false, kind = m.kind;
+  painter = m.painter || null;
   const imports = {
     env,
     bus: {
@@ -218,38 +233,61 @@ async function driver(m) {
     if (content) content.after();
     return true;
   };
+  const asked = () => Atomics.load(c.I, REQ_SEQ) !== c.seen;
   for (;;) {
-    while (step()) {
-      if (stop) return;
-      // Drawn after the reply, unless the core already asks again.
-      if (draws && Atomics.load(c.I, REQ_SEQ) === c.seen) drawPending();
-    }
-    const spin = performance.now() + SPIN_MS;
-    while (Atomics.load(c.I, REQ_SEQ) === c.seen && performance.now() < spin);
-    if (Atomics.load(c.I, REQ_SEQ) !== c.seen) continue;
+    while (step()) if (stop) return;
+    // While the core runs a frame its next message comes soon.
+    const spin = performance.now() + BUSY_SPIN_MS;
+    while (!asked() && Atomics.load(c.I, BUSY) === 1 && performance.now() < spin);
+    if (asked()) continue;
+    // The frame is over: draw what PRESENT asked for (DEVICES.md 7, late
+    // pictures), then sleep until the next message.
     if (draws) drawPending();
+    if (asked()) continue;
     const w = Atomics.waitAsync(c.I, REQ_SEQ, c.seen, 1000);
     if (w.async) await w.value;
   }
 }
 
-// The layers drawn since the last call (bus::Pictures::take), played on
-// each layer's OffscreenCanvas and posted to the page as ImageBitmaps.
-const canvases = new Map();
+// The layers drawn since the last call (bus::Pictures::take): to the
+// painter (or played here, without one).
 function drawPending() {
   const n = wasm.twd_draws();
   if (n <= 4) return;
   const b = outBytes(n);
+  if (painter) painter.postMessage(b.buffer, [b.buffer]);
+  else paint(b);
+}
+
+// Drawing commands for layers, played on each layer's OffscreenCanvas and
+// posted to the page as ImageBitmaps.
+const canvases = new Map();
+// A painter slower than its driver draws only each layer's newest
+// picture: what came while it drew waits here, the older dropped.
+const waiting = new Map();
+let scheduled = false;
+function paint(b) {
   const dv = new DataView(b.buffer, b.byteOffset, b.byteLength);
   let at = 4;
   for (let i = dv.getUint32(0, true); i > 0; i--) {
-    const inst = dv.getUint32(at, true), slot = b[at + 4], id = b[at + 5], z = b[at + 6], flags = b[at + 7], persistence = b[at + 8];
-    const number = dv.getUint16(at + 9, true), w = dv.getUint16(at + 11, true), h = dv.getUint16(at + 13, true);
-    const sx = dv.getFloat32(at + 15, true), sy = dv.getFloat32(at + 19, true), sw = dv.getFloat32(at + 23, true), sh = dv.getFloat32(at + 27, true);
-    const uw = dv.getUint16(at + 31, true), uh = dv.getUint16(at + 33, true);
     const len = dv.getUint32(at + 35, true);
-    const ops = b.subarray(at + 39, at + 39 + len);
+    const r = { inst: dv.getUint32(at, true), slot: b[at + 4], id: b[at + 5], z: b[at + 6], flags: b[at + 7], persistence: b[at + 8],
+      number: dv.getUint16(at + 9, true), w: dv.getUint16(at + 11, true), h: dv.getUint16(at + 13, true),
+      sx: dv.getFloat32(at + 15, true), sy: dv.getFloat32(at + 19, true), sw: dv.getFloat32(at + 23, true), sh: dv.getFloat32(at + 27, true),
+      uw: dv.getUint16(at + 31, true), uh: dv.getUint16(at + 33, true), ops: b.slice(at + 39, at + 39 + len) };
     at += 39 + len;
+    waiting.set(r.inst + ":" + r.slot + ":" + r.id, r);
+  }
+  if (!scheduled) { scheduled = true; setTimeout(paintWaiting, 0); }
+}
+function paintWaiting() {
+  scheduled = false;
+  const all = [...waiting.values()];
+  waiting.clear();
+  for (const r of all) paintOne(r);
+}
+function paintOne({ inst, slot, id, z, flags, persistence, number, w, h, sx, sy, sw, sh, uw, uh, ops }) {
+  {
     const key = inst + ":" + slot + ":" + id;
     let cv = canvases.get(key);
     const fade = (flags & 2) !== 0;

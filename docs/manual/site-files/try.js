@@ -419,6 +419,7 @@
       return dec.decode(bytes().slice(wasm.tw_script_ptr(), wasm.tw_script_ptr() + n));
     };
     root.dataset.bus = "0";
+    root.terseMemory = async () => ({ wasm: mem.buffer.byteLength, workers: 0 });
     if (window.TerseBus) for (const el of root.querySelectorAll(".bus-path")) el.textContent = "Path: " + TerseBus.choice().why;
     // The program feed: data-program-feed, else the project's.
     if (root.dataset.programFeed && wasm.tw_set_program_feed) {
@@ -1076,10 +1077,9 @@
     if (wasm.tw_tz_offset) wasm.tw_tz_offset(-new Date().getTimezoneOffset() * 60);
     let stat = { run: 0, draw: 0, n: 0, used: 0 };
     // The page's frame times, for the tests that measure it.
-    const stats = root.terseStats = { ends: [], work: [], late: 0, path: "single" };
+    const stats = root.terseStats = { ends: [], work: [], core: [], late: 0, path: "single" };
     function tick(now) {
       if (now >= next && !stopped && !reproducible) {
-        if (now > next + FRAME_MS) stats.late++;
         next = Math.max(next + FRAME_MS, now - FRAME_MS);
         const t0 = performance.now();
         const running = wasm.tw_frame(Date.now() / 1000);
@@ -1110,7 +1110,7 @@
         draw();
         const t2 = performance.now();
         frames++;
-        if (stats.ends.length < 100000) { stats.ends.push(t2); stats.work.push(t2 - t0); }
+        if (stats.ends.length < 100000) { stats.ends.push(t2); stats.work.push(t2 - t0); stats.core.push(t1 - t0); }
         stat.run += t1 - t0; stat.draw += t2 - t1; stat.n++; stat.used += wasm.tw_used();
         const copied = wasm.tw_take_copied();
         if (copied && navigator.clipboard) navigator.clipboard.writeText(dec.decode(bytes().slice(wasm.tw_copied(), wasm.tw_copied() + copied))).catch(() => {});
