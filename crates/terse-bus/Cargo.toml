@@ -22,6 +22,7 @@ window = ["dep:winit", "dep:softbuffer", "dep:arboard", "terse-host/input", "ter
 [dependencies]
 terse-core.workspace = true
 terse-perflog.workspace = true
+terse-proto.workspace = true
 terse-net.workspace = true
 terse-host.workspace = true
 blake3 = { version = "1.8", default-features = false }

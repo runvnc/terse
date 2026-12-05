@@ -62,8 +62,8 @@ use terse_core::{Machine, Primitive, Terminal};
 
 use crate::host::Host;
 
-const SCREEN: u8 = 0x01;
-const END: u8 = 0x02;
+pub const SCREEN: u8 = 0x01;
+pub const END: u8 = 0x02;
 const RECT: u8 = 0x0A;
 const LINE: u8 = 0x0B;
 const CIRCLE: u8 = 0x0C;
@@ -73,15 +73,15 @@ const TEXT: u8 = 0x0F;
 const CLIP: u8 = 0x10;
 const UNCLIP: u8 = 0x11;
 const PATH: u8 = 0x12;
-const SHOW: u8 = 0x14;
-const FLAT: u8 = 0x15;
-const PANEL: u8 = 0x16;
-const DIRECT: u8 = 0x17;
-const SHELL_SURFACE: u8 = 0x18;
-const SURFACES: u8 = 0x19;
+pub const SHOW: u8 = 0x14;
+pub const FLAT: u8 = 0x15;
+pub const PANEL: u8 = 0x16;
+pub const DIRECT: u8 = 0x17;
+pub const SHELL_SURFACE: u8 = 0x18;
+pub const SURFACES: u8 = 0x19;
 /// A frame (SPEC §machines.calls `stack`): the shell's screen again within the
 /// rectangle (x, y, w, h in the shell's units), over what is below.
-const COVER: u8 = 0x1A;
+pub const COVER: u8 = 0x1A;
 
 /// The fonts of [`TEXT`].
 const FONT_TERMINAL: u8 = 0;
@@ -100,35 +100,35 @@ pub struct Ops {
 }
 
 impl Ops {
-    fn op(&mut self, op: u8) {
+    pub fn op(&mut self, op: u8) {
         self.buf.push(op);
     }
-    fn f(&mut self, v: f32) {
+    pub fn f(&mut self, v: f32) {
         self.buf.extend(v.to_le_bytes());
     }
-    fn fs(&mut self, vs: &[f32]) {
+    pub fn fs(&mut self, vs: &[f32]) {
         for &v in vs {
             self.f(v);
         }
     }
-    fn u32(&mut self, v: u32) {
+    pub fn u32(&mut self, v: u32) {
         self.buf.extend(v.to_le_bytes());
     }
-    fn colour(&mut self, c: [u8; 4]) {
+    pub fn colour(&mut self, c: [u8; 4]) {
         self.buf.extend(c);
     }
-    fn rect(&mut self, x: f32, y: f32, w: f32, h: f32, c: [u8; 4]) {
+    pub fn rect(&mut self, x: f32, y: f32, w: f32, h: f32, c: [u8; 4]) {
         self.op(RECT);
         self.fs(&[x, y, w, h]);
         self.colour(c);
     }
-    fn line(&mut self, x0: f32, y0: f32, x1: f32, y1: f32, width: f32, c: [u8; 4]) {
+    pub fn line(&mut self, x0: f32, y0: f32, x1: f32, y1: f32, width: f32, c: [u8; 4]) {
         self.op(LINE);
         self.fs(&[x0, y0, x1, y1, width]);
         self.colour(c);
     }
     #[allow(clippy::too_many_arguments)]
-    fn text(&mut self, x: f32, baseline: f32, width: f32, size: f32, font: u8, flags: u8, c: [u8; 4], text: &str) {
+    pub fn text(&mut self, x: f32, baseline: f32, width: f32, size: f32, font: u8, flags: u8, c: [u8; 4], text: &str) {
         let bytes = &text.as_bytes()[..text.len().min(u16::MAX as usize)];
         self.op(TEXT);
         self.fs(&[x, baseline, width, size]);
@@ -137,7 +137,7 @@ impl Ops {
         self.buf.extend((bytes.len() as u16).to_le_bytes());
         self.buf.extend(bytes);
     }
-    fn clip(&mut self, x: f32, y: f32, w: f32, h: f32) {
+    pub fn clip(&mut self, x: f32, y: f32, w: f32, h: f32) {
         self.op(CLIP);
         self.fs(&[x, y, w, h]);
     }
@@ -258,7 +258,7 @@ pub fn frame_with_eye(host: &Host, eye: (f32, f32), last: &mut HashMap<u32, Vec<
 }
 
 /// The eye at an offset from the reference eye (SPEC §vector3d.space).
-fn eye_point(eye: (f32, f32)) -> (f64, f64) {
+pub fn eye_point(eye: (f32, f32)) -> (f64, f64) {
     let m = vector3::MAX_EYE_OFFSET;
     (vector3::EYE_X + eye.0.clamp(-m, m) as f64, vector3::EYE_Y + eye.1.clamp(-m, m) as f64)
 }
@@ -270,15 +270,23 @@ fn displayed_terminal(machine: &Machine) -> Cow<'_, Terminal> {
         Some(t) => Cow::Borrowed(t),
         None => Cow::Owned(Terminal::default()),
     };
-    let Some(fault) = machine.fault() else { return t };
-    let mut t = t.into_owned();
+    match machine.fault() {
+        Some(fault) => Cow::Owned(with_status(t.into_owned(), &format!("fault: {fault}"))),
+        None => t,
+    }
+}
+
+/// The terminal with `status` (a fault) over its bottom row, as terse-host
+/// shows it (colours 15 on 1).
+pub fn with_status(t: Terminal, status: &str) -> Terminal {
+    let mut t = t;
     t.set_colours(15, 1);
     let last = t.rows() as u32 - 1;
     t.set_cursor(0, last);
     t.command(0x04);
-    t.write(format!(" fault: {fault}").as_bytes());
+    t.write(format!(" {status}").as_bytes());
     t.command(0x06);
-    Cow::Owned(t)
+    t
 }
 
 fn rgb(c: [u8; 3]) -> [u8; 4] {
@@ -287,7 +295,7 @@ fn rgb(c: [u8; 3]) -> [u8; 4] {
 
 /// How a screen's 3D list is drawn.
 #[derive(Clone, Copy)]
-enum Three<'a> {
+pub enum Three<'a> {
     /// In the screen: in its vector layer, or with its Surfaces (SPEC
     /// §vector3d.presentation) if it has any in effect.
     Own,
@@ -308,26 +316,10 @@ fn draw_screen(out: &mut Ops, machine: &Machine, layout: Option<&Layout>, share:
     }
     let phosphor = machine.vector().is_some_and(|v| v.phosphor());
     let term = displayed_terminal(machine);
-    let (cols, rows) = (term.cols(), term.rows());
-    let palette = term.palette();
-    let cells: Vec<_> = (0..rows).map(|r| (0..cols).map(|c| term.cell(c, r)).collect::<Vec<_>>()).collect();
 
     // 1. The cell backgrounds, in runs.
     if !phosphor {
-        for (r, row) in cells.iter().enumerate() {
-            let mut c = 0;
-            while c < cols {
-                let bg = row[c].bg;
-                let start = c;
-                while c < cols && row[c].bg == bg {
-                    c += 1;
-                }
-                let colour = rgb(palette[bg as usize]);
-                if colour != [0, 0, 0, 255] {
-                    out.rect(start as f32 * CELL_W, r as f32 * CELL_H, (c - start) as f32 * CELL_W, CELL_H, colour);
-                }
-            }
-        }
+        terminal_backgrounds(out, &term);
     }
 
     // 2. The page.
@@ -343,48 +335,123 @@ fn draw_screen(out: &mut Ops, machine: &Machine, layout: Option<&Layout>, share:
     // (SPEC §vector.ink-cap, §vector3d.caps).
     let cap2 = share.map_or(terse_core::vector::INK_CAP, |s| s.cap2);
     let cap3 = share.map_or(vector3::INK_CAP, |s| s.cap3);
-    let mut shapes = Vec::new();
-    if let Some(v) = machine.vector() {
-        if phosphor || v.outlined() {
-            shapes.extend(decode_outlines_in(v.list(), cap2, (sw, sh)));
-        } else {
-            shapes.extend(decode_in(v.list(), cap2, (sw, sh)));
-        }
-    }
-    // The 3D lines, and the Surfaces they are drawn over if any are in
-    // effect; the filled faces stay on the glass, under the Surfaces.
-    let mut lines = Vec::new();
-    let mut own: Vec<Panel> = Vec::new();
-    let mut rects: Vec<[u16; 4]> = Vec::new();
-    match three {
-        Three::Own => {
-            if let Some(v3) = machine.vector3().filter(|v| !v.list().is_empty()) {
-                if !phosphor {
-                    crate::fill3d::emit_filled_faces_in(v3.list(), eye, (sw as f64, sh as f64), &vector3::Transform::IDENTITY, &mut shapes);
-                }
-                let p = vector3::project_scene_in(
-                    v3.list(),
-                    eye,
-                    &SceneView::LISTED,
-                    (sw as f64, sh as f64),
-                    &mut lines,
-                    &mut Vec::new(),
-                    &mut own,
-                    cap3,
-                );
-                rects = p.surface_rects().to_vec();
-                if rects.is_empty() {
-                    shapes.append(&mut lines);
-                }
-            }
-        }
-        Three::Scene(r) => rects = r.to_vec(),
-    }
+    let mut shapes = vector2_shapes(machine.vector(), cap2, (sw, sh), phosphor);
+    let three = vector3_shapes(machine.vector3().map(|v| v.list()).unwrap_or(&[]), three, cap3, (sw, sh), phosphor, eye);
+    shapes.extend_from_slice(&three.shapes);
     for p in &shapes {
         primitive(out, p);
     }
 
     // 4. The characters and the cursor.
+    terminal_characters(out, &term);
+    out.op(END);
+
+    // 5. Its Surfaces and its 3D lines over them (SPEC §vector3d.presentation).
+    surfaces_block(out, &three.rects, &three.own, &three.lines, eye);
+}
+
+/// A machine's Surfaces and the 3D lines over them (`19`, SPEC
+/// §vector3d.presentation), if it has any in effect.
+pub fn surfaces_block(out: &mut Ops, rects: &[[u16; 4]], own: &[Panel], lines: &[Primitive], eye: (f32, f32)) {
+    if rects.is_empty() {
+        return;
+    }
+    out.op(SURFACES);
+    out.buf.push(rects.len() as u8);
+    for r in rects {
+        out.fs(&r.map(|v| v as f32));
+    }
+    let ep = eye_point(eye);
+    out.buf.push(own.len() as u8);
+    for p in own {
+        surface(out, p, ep);
+    }
+    for p in lines {
+        primitive(out, p);
+    }
+    out.op(END);
+}
+
+/// The terminal's cell backgrounds (its layer at z 10), in runs; nothing
+/// for black.
+pub fn terminal_backgrounds(out: &mut Ops, term: &Terminal) {
+    let (cols, rows) = (term.cols(), term.rows());
+    let palette = term.palette();
+    for r in 0..rows {
+        let mut c = 0;
+        while c < cols {
+            let bg = term.cell(c, r).bg;
+            let start = c;
+            while c < cols && term.cell(c, r).bg == bg {
+                c += 1;
+            }
+            let colour = rgb(palette[bg as usize]);
+            if colour != [0, 0, 0, 255] {
+                out.rect(start as f32 * CELL_W, r as f32 * CELL_H, (c - start) as f32 * CELL_W, CELL_H, colour);
+            }
+        }
+    }
+}
+
+/// The 2D vector display's shapes (its layer at z 30), within the cap:
+/// outlined in the phosphor style or with fill mode 1.
+pub fn vector2_shapes(v: Option<&terse_core::Vector>, cap2: u64, screen: (u16, u16), phosphor: bool) -> Vec<Primitive> {
+    let mut shapes = Vec::new();
+    if let Some(v) = v {
+        if phosphor || v.outlined() {
+            shapes.extend(decode_outlines_in(v.list(), cap2, screen));
+        } else {
+            shapes.extend(decode_in(v.list(), cap2, screen));
+        }
+    }
+    shapes
+}
+
+/// What a screen's 3D list draws.
+#[derive(Default)]
+pub struct ThreeShapes {
+    /// Its filled faces, and its lines when no Surface is in effect (the
+    /// screen's layer, z 35).
+    pub shapes: Vec<Primitive>,
+    /// Its lines over its Surfaces, when some are in effect.
+    pub lines: Vec<Primitive>,
+    /// Its own Surfaces, far to near.
+    pub own: Vec<Panel>,
+    /// The sources the glass leaves black.
+    pub rects: Vec<[u16; 4]>,
+}
+
+/// A 3D list as a screen shows it, seen from `eye`: in its own layer, or
+/// (in the shell's scene) not at all, the sources of the shell's own
+/// Surfaces left black.
+pub fn vector3_shapes(list: &[u8], three: Three, cap3: f64, screen: (u16, u16), phosphor: bool, eye: (f32, f32)) -> ThreeShapes {
+    let (sw, sh) = screen;
+    let mut t = ThreeShapes::default();
+    // The 3D lines, and the Surfaces they are drawn over if any are in
+    // effect; the filled faces stay on the glass, under the Surfaces.
+    match three {
+        Three::Own => {
+            if !list.is_empty() {
+                if !phosphor {
+                    crate::fill3d::emit_filled_faces_in(list, eye, (sw as f64, sh as f64), &vector3::Transform::IDENTITY, &mut t.shapes);
+                }
+                let p = vector3::project_scene_in(list, eye, &SceneView::LISTED, (sw as f64, sh as f64), &mut t.lines, &mut Vec::new(), &mut t.own, cap3);
+                t.rects = p.surface_rects().to_vec();
+                if t.rects.is_empty() {
+                    t.shapes.append(&mut t.lines);
+                }
+            }
+        }
+        Three::Scene(r) => t.rects = r.to_vec(),
+    }
+    t
+}
+
+/// The terminal's characters and cursor (its layer at z 40).
+pub fn terminal_characters(out: &mut Ops, term: &Terminal) {
+    let (cols, rows) = (term.cols(), term.rows());
+    let palette = term.palette();
+    let cells: Vec<_> = (0..rows).map(|r| (0..cols).map(|c| term.cell(c, r)).collect::<Vec<_>>()).collect();
     for (r, row) in cells.iter().enumerate() {
         let baseline = r as f32 * CELL_H + 12.5;
         let mut c = 0;
@@ -426,26 +493,6 @@ fn draw_screen(out: &mut Ops, machine: &Machine, layout: Option<&Layout>, share:
         let cell = term.cell(c as usize, r as usize);
         out.rect(c as f32 * CELL_W, r as f32 * CELL_H + CELL_H - 2.0, CELL_W, 2.0, rgb(palette[cell.fg as usize]));
     }
-    out.op(END);
-
-    // 5. Its Surfaces and its 3D lines over them (SPEC §vector3d.presentation).
-    if rects.is_empty() {
-        return;
-    }
-    out.op(SURFACES);
-    out.buf.push(rects.len() as u8);
-    for r in &rects {
-        out.fs(&r.map(|v| v as f32));
-    }
-    let ep = eye_point(eye);
-    out.buf.push(own.len() as u8);
-    for p in &own {
-        surface(out, p, ep);
-    }
-    for p in &lines {
-        primitive(out, p);
-    }
-    out.op(END);
 }
 
 /// Where the glass shows its part of a perspective image no further off
@@ -456,7 +503,7 @@ const MAX_CELLS: usize = 24;
 
 /// A Surface seen from the eye at `eye` (a surface of `19`): cut into
 /// cells small enough to be drawn as affine images.
-fn surface(out: &mut Ops, p: &Panel, eye: (f64, f64)) {
+pub fn surface(out: &mut Ops, p: &Panel, eye: (f64, f64)) {
     out.buf.push(p.front as u8);
     out.fs(&p.source.map(|v| v as f32));
     let c = p.corners;
@@ -540,7 +587,7 @@ fn cell_char(ch: u16) -> char {
 }
 
 /// A shape of a vector list (coordinates in sixteenths of a unit).
-fn primitive(out: &mut Ops, p: &Primitive) {
+pub fn primitive(out: &mut Ops, p: &Primitive) {
     let u = |v: i16| v as f32 / 16.0;
     let w = |v: u8| v.max(1) as f32 / 16.0;
     match *p {
@@ -581,7 +628,7 @@ fn font_of(f: u8) -> u8 {
 
 /// The page (SPEC §page): its background (not in the phosphor style), then
 /// the visible lines of the reference layout, clipped to its rectangle.
-fn draw_page(out: &mut Ops, page: &terse_core::Page, layout: &Layout, phosphor: bool) {
+pub fn draw_page(out: &mut Ops, page: &terse_core::Page, layout: &Layout, phosphor: bool) {
     let r = page.region();
     let (rx, ry, rw, rh) = (r.x as f32, r.y as f32, r.w as f32, r.h as f32);
     if !phosphor {

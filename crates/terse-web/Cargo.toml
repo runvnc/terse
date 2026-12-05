@@ -14,6 +14,7 @@ path = "src/lib.rs"
 
 [dependencies]
 terse-core.workspace = true
+terse-proto.workspace = true
 blake3 = { version = "1.8", default-features = false }
 ed25519-dalek = { version = "2", default-features = false, features = ["fast"] }
 tersenet = { path = "../../sdk/rust" }

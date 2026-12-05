@@ -24,7 +24,9 @@ pub mod driver;
 pub mod gpu;
 pub mod inproc;
 pub mod monitor;
-pub mod proto;
+/// The messages and the call table (DEVICES.md 1, 5): the `terse-proto`
+/// crate, which the browser's bus (terse-web) shares.
+pub use terse_proto as proto;
 pub mod record;
 pub mod services;
 pub mod signals;

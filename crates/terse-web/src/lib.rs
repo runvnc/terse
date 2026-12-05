@@ -23,6 +23,7 @@
 //! fonts.
 
 pub mod bundle;
+pub mod bus;
 pub mod content;
 pub mod draw;
 pub mod fill3d;

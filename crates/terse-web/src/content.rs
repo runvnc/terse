@@ -12,17 +12,52 @@ use terse_core::content::{
     FIND_MORE, MAX_RECORD, MAX_SHARED_PATH, RequestKind, SHARED_LIST_RECORD,
     shared_folder_for_path, shared_folder_for_prefix, shared_prefix_matches,
 };
-use terse_core::{Completion, Machine, Outcome, Request};
+use terse_core::devices::Devices;
+use terse_core::{Completion, Machine, Outcome, ProgramId, Request};
 
 use crate::net::{self, RelayMsg};
 
 const MAX_RECORDS: usize = 256;
 const MAX_TOTAL: usize = 1_048_576;
 const PENDING_TIMEOUT_FRAMES: u32 = 600; // 10 seconds at 60 fps
+/// Who asks for content: a program's identity, else its image (SPEC
+/// §content.records): a machine, or what the content driver was told of
+/// one at OPEN (DEVICES.md 1.2).
+pub trait Asker {
+    fn identity(&self) -> Option<&ProgramId>;
+    fn image_id(&self) -> &[u8; 32];
+}
+
+impl<D: Devices> Asker for Machine<D> {
+    fn identity(&self) -> Option<&ProgramId> {
+        Machine::identity(self)
+    }
+
+    fn image_id(&self) -> &[u8; 32] {
+        Machine::image_id(self)
+    }
+}
+
+/// An [`Asker`] by what OPEN says of a machine.
+pub struct Opened {
+    pub identity: Option<ProgramId>,
+    pub image_id: [u8; 32],
+}
+
+impl Asker for Opened {
+    fn identity(&self) -> Option<&ProgramId> {
+        self.identity.as_ref()
+    }
+
+    fn image_id(&self) -> &[u8; 32] {
+        &self.image_id
+    }
+}
+
 const SHARED_OWNER: &[u8] = &[3];
 const GRANTS_OWNER: &[u8] = &[4];
 
-fn is_builtin_shell(machine: &Machine) -> bool {
+fn is_builtin_shell(machine: &dyn Asker) -> bool {
     matches!(machine.identity(), Some(id) if id.publisher == [0; 32] && (id.name == b"desktop" || id.name == b"shell"))
 }
 
@@ -44,7 +79,7 @@ fn grant_key(owner: &[u8], folder: &str) -> Vec<u8> {
 }
 
 /// Deterministic binary owner key for Device 4 named records (matches IndexedDB).
-fn owner_key(machine: &Machine) -> Vec<u8> {
+fn owner_key(machine: &dyn Asker) -> Vec<u8> {
     match machine.identity() {
         Some(id) => {
             let mut k = Vec::with_capacity(33 + id.name.len());
@@ -64,7 +99,7 @@ fn owner_key(machine: &Machine) -> Vec<u8> {
 
 /// The name the prompts give the program: its image's title, with the
 /// name users know the two readers by beside it.
-fn program_title(machine: &Machine) -> String {
+fn program_title(machine: &dyn Asker) -> String {
     match machine.identity() {
         Some(id) if id.name == b"soft-reader" => "The Reader (soft-reader)".into(),
         Some(id) if id.name == b"reader" => "The Simple reader (reader)".into(),
@@ -754,7 +789,7 @@ impl Content {
     }
 
     /// Answers `request` synchronously if possible, or queues an async relay/consent job.
-    pub fn submit(&mut self, serial: u32, machine: &Machine, request: Request, unix_time: u32) -> Option<Outcome> {
+    pub fn submit(&mut self, serial: u32, machine: &dyn Asker, request: Request, unix_time: u32) -> Option<Outcome> {
         let handle = request.handle;
         match request.kind {
             RequestKind::Get { id, offset, length } => match self.get(&id) {

@@ -65,7 +65,7 @@ struct MachineIo {
 /// Random bytes a machine may take in one frame. SPEC §system allows a
 /// frame far more (`MAX_RANDOM_PER_FRAME`, megabytes); a call beyond these
 /// gets zeros, which no program here comes near.
-const RANDOM_PER_FRAME: usize = 1 << 16;
+pub(crate) const RANDOM_PER_FRAME: usize = 1 << 16;
 
 /// Fills `out` with random bytes: the browser's `crypto.getRandomValues`
 /// in the page, zeros elsewhere (the tests, which want them reproducible).
@@ -92,6 +92,8 @@ struct WebDriver<'a> {
     unix_time: u32,
     local_time: u32,
     copied: &'a mut Option<Vec<u8>>,
+    /// No random bytes (STATE.md 6.1).
+    reproducible: bool,
 }
 
 impl Driver for WebDriver<'_> {
@@ -111,7 +113,8 @@ impl Driver for WebDriver<'_> {
         }
         let mut completions = std::mem::take(&mut io.completions);
         completions.extend(self.content.take_ready(who.serial));
-        let input = FrameInput { events: &events, unix_time: self.local_time, random: &io.random, completions: &completions, controllers };
+        let random: &[u8] = if self.reproducible { &[] } else { &io.random };
+        let input = FrameInput { events: &events, unix_time: self.local_time, random, completions: &completions, controllers };
         let result = machine.run_frame(&input);
         fill_random(&mut io.random[..result.random_used.min(RANDOM_PER_FRAME)]);
         io.page.after_frame(machine.page());
@@ -241,7 +244,7 @@ impl Input {
     }
 
     /// The events of the next frame.
-    fn take(&mut self, system: bool) -> Vec<Event> {
+    pub(crate) fn take(&mut self, system: bool) -> Vec<Event> {
         if std::mem::take(&mut self.home) && system {
             self.pending.push(Event::home());
         }
@@ -304,15 +307,18 @@ pub struct Host {
     /// Per-machine paper look hint (`0` none, `1` pencil, `2` engraving), keyed
     /// by machine serial (`0` for the shell / alone machine).
     looks: HashMap<u32, u8>,
+    /// A reproducible run (STATE.md 6.1): no random bytes (the page gives
+    /// time 0).
+    pub reproducible: bool,
 }
 
 /// An image's look hints as `key=value` lines.
-fn hints_text(image: &Image) -> String {
+pub(crate) fn hints_text(image: &Image) -> String {
     image.look_hints().iter().map(|(k, v)| format!("{k}={v}\n")).collect()
 }
 
 /// Paper look code requested by an image's `look` hint (`0` none, `1` pencil, `2` engraving).
-fn look_code(image: &Image) -> u8 {
+pub(crate) fn look_code(image: &Image) -> u8 {
     match image.look_hint("look").as_deref() {
         Some("pencil") => 1,
         Some("engraving") => 2,
@@ -324,9 +330,9 @@ fn look_code(image: &Image) -> u8 {
 /// shell's image, the carried programs' IDs and the manual's index.
 pub struct Bundled {
     pub content: Content,
-    shell: Option<Vec<u8>>,
-    builtins: Vec<[u8; 32]>,
-    index: Option<[u8; 32]>,
+    pub shell: Option<Vec<u8>>,
+    pub builtins: Vec<[u8; 32]>,
+    pub index: Option<[u8; 32]>,
 }
 
 impl Bundled {
@@ -498,12 +504,21 @@ impl Host {
             used: Vec::new(),
             hints,
             looks,
+            reproducible: false,
         })
     }
 
     /// Runs the system's next frame at `unix_time`; false once the system
     /// has stopped (the shell, or the machine alone, exited or faulted).
     pub fn frame(&mut self, unix_time: u32, tz_offset_secs: i32) -> bool {
+        let events = self.input.take(self.system.is_system());
+        let none = Controller { connected: false, buttons: 0, left: (0, 0), right: (0, 0) };
+        self.frame_with(unix_time, tz_offset_secs, &events, [none; CONTROLLERS])
+    }
+
+    /// The next frame with these events and controllers (a script's,
+    /// STATE.md 6.2) instead of the page's input.
+    pub fn frame_with(&mut self, unix_time: u32, tz_offset_secs: i32, events: &[Event], controllers: [Controller; CONTROLLERS]) -> bool {
         if self.system.stopped().is_some() {
             return false;
         }
@@ -520,7 +535,6 @@ impl Host {
             }
             self.system.deliver_image(serial, image);
         }
-        let events = self.input.take(self.system.is_system());
         let local_time = (unix_time as i64 + tz_offset_secs as i64).clamp(0, u32::MAX as i64) as u32;
         let mut driver = WebDriver {
             io: &mut self.io,
@@ -529,9 +543,9 @@ impl Host {
             unix_time,
             local_time,
             copied: &mut self.copied,
+            reproducible: self.reproducible,
         };
-        let none = Controller { connected: false, buttons: 0, left: (0, 0), right: (0, 0) };
-        let done = self.system.frame(&events, [none; CONTROLLERS], &mut driver);
+        let done = self.system.frame(events, controllers, &mut driver);
         self.content.tick();
         self.used.clear();
         self.used.extend(done.shell.map(|r| (0, r.used)));
