@@ -1526,7 +1526,7 @@ Environment. `--shell tiles` runs `programs/shell`, the earlier tiling shell, be
 The hosts carry only what they need to start and to read: the two shells, the
 two readers (`reader`, `soft-reader`) and the manual. Every other program
 (`programs/published`: sparks, fetch, hello, sketch, holo, reports, reef, sheet,
-stillwind, arcelite, lowbell) is content: a program entry of the Tersenet
+stillwind, lowbell) is content: a program entry of the Tersenet
 project's feed, `ca8d7b8d…3559325`, with an attachment entry for each blob its
 image lists (NETWORK.md 4.4, "The program feed"). A host that runs a shell
 follows that feed for its programs whether or not you subscribe to it: on your

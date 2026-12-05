@@ -281,6 +281,11 @@ pub enum Start<'a> {
     Shell,
     /// The built-in program with this title, alone.
     Alone(&'a str),
+    /// An image the page was given (a file of the site, or one from the
+    /// user's disk), alone: its ID, the image already in the content
+    /// ([`Bundled::put_image`]). It has no publisher (as terse-host runs
+    /// an image file): its named records are its image's.
+    Image([u8; 32]),
 }
 
 pub struct Host {
@@ -343,6 +348,33 @@ impl Bundled {
         Ok(Bundled { content, shell, builtins, index })
     }
 
+    /// A bundle of nothing: for an image alone that needs no built-in.
+    pub fn empty() -> Bundled {
+        let mut content = Content::default();
+        content.program_feed = Some(terse_core::content::PROGRAM_FEED);
+        Bundled { content, shell: None, builtins: Vec::new(), index: None }
+    }
+
+    /// Takes `bytes` as an image to run alone ([`Start::Image`]): checked as
+    /// any image a host gets (at most the largest image, a valid header
+    /// whose devices this host has, SPEC §image), then kept in the content
+    /// under its ID (the hash of its bytes; kept in memory only, never
+    /// published or sent to a relay).
+    pub fn put_image(&mut self, bytes: &[u8]) -> Result<[u8; 32], String> {
+        if bytes.len() > crate::content::MAX_IMAGE as usize {
+            return Err(format!("not an image: {} bytes, more than the largest image ({})", bytes.len(), crate::content::MAX_IMAGE));
+        }
+        load_image(bytes).map_err(|e| e.message)?;
+        Ok(self.content.put(bytes.to_vec()))
+    }
+
+    /// Whether the image `id` is held with every blob it lists (SPEC
+    /// §image.blobs): what it needs before it starts alone.
+    pub fn image_ready(&self, id: &[u8; 32]) -> bool {
+        let Some(bytes) = self.content.get(id) else { return false };
+        terse_core::Image::parse(bytes).is_ok_and(|i| i.blob_list().iter().all(|b| self.content.get(&b.id).is_some()))
+    }
+
     /// Whether the program `title` can start alone now: carried, or the
     /// program feed's with its image and listed blobs in the page.
     pub fn ready(&self, title: &str) -> bool {
@@ -356,6 +388,9 @@ impl Bundled {
 pub struct Loader {
     pub bundled: Bundled,
     pub title: String,
+    /// An image the page was given ([`Start::Image`]): only the blobs it
+    /// lists are got.
+    pub image: Option<[u8; 32]>,
     since: Option<u32>,
 }
 
@@ -364,26 +399,45 @@ const LOAD_WAIT: u32 = 30;
 
 impl Loader {
     pub fn new(bundled: Bundled, title: &str) -> Loader {
-        Loader { bundled, title: title.to_string(), since: None }
+        Loader { bundled, title: title.to_string(), image: None, since: None }
     }
+
+    /// A loader for the image `id` the page was given, waiting for the
+    /// blobs it lists; `name` names it in messages.
+    pub fn for_image(bundled: Bundled, id: [u8; 32], name: &str) -> Loader {
+        Loader { bundled, title: name.to_string(), image: Some(id), since: None }
+    }
+
 
     /// One step at `unix_time`: the host once the program is here (its
     /// image and every blob it lists), an error once it has waited too long.
     pub fn poll(&mut self, unix_time: u32) -> Option<Result<(), String>> {
         let content = &mut self.bundled.content;
         content.tick();
-        content.download_programs();
-        if let Some(id) = content.find_builtin(self.title.as_bytes(), &[])
-            && let Some(image) = content.get(&id).map(<[u8]>::to_vec)
-        {
-            content.fetch_listed(&image);
-        }
-        if self.bundled.ready(&self.title) {
-            return Some(Ok(()));
+        if let Some(id) = self.image {
+            if let Some(image) = content.get(&id).map(<[u8]>::to_vec) {
+                content.fetch_listed(&image);
+            }
+            if self.bundled.image_ready(&id) {
+                return Some(Ok(()));
+            }
+        } else {
+            content.download_programs();
+            if let Some(id) = content.find_builtin(self.title.as_bytes(), &[])
+                && let Some(image) = content.get(&id).map(<[u8]>::to_vec)
+            {
+                content.fetch_listed(&image);
+            }
+            if self.bundled.ready(&self.title) {
+                return Some(Ok(()));
+            }
         }
         let since = *self.since.get_or_insert(unix_time);
         (unix_time.saturating_sub(since) > LOAD_WAIT)
-            .then(|| Err(format!("could not get {} from the relay (is it connected, and does it hold the program feed?)", self.title)))
+            .then(|| match self.image {
+                Some(_) => Err(format!("could not get the blobs {} lists from the relay (is it connected?)", self.title)),
+                None => Err(format!("could not get {} from the relay (is it connected, and does it hold the program feed?)", self.title)),
+            })
     }
 }
 
@@ -402,7 +456,7 @@ impl Host {
                 let identity = ProgramId { publisher: [0; 32], name: image.title.clone() };
                 let look = look_code(&image);
                 let screen = image.screen_hint().unwrap_or((terse_core::SCREEN_WIDTH, terse_core::SCREEN_HEIGHT));
-                (System::new_with_screen(&image, true, builtins, screen), identity, hints_text(&image), look, screen)
+                (System::new_with_screen(&image, true, builtins, screen), Some(identity), hints_text(&image), look, screen)
             }
             Start::Alone(title) => {
                 let id = content.find_builtin(title.as_bytes(), &builtins).ok_or(format!("no built-in program {title}"))?;
@@ -416,11 +470,17 @@ impl Host {
                 }
                 let hints = hints_text(&image);
                 let look = look_code(&image);
-                (system, identity, hints, look, screen)
+                (system, Some(identity), hints, look, screen)
+            }
+            Start::Image(id) => {
+                let image = load_image(content.get(&id).ok_or("the image is not in the page")?).map_err(|e| e.message)?;
+                let screen = image.screen_hint().unwrap_or((terse_core::SCREEN_WIDTH, terse_core::SCREEN_HEIGHT));
+                let system = System::new_with_screen(&image, false, Vec::new(), screen);
+                (system, None, hints_text(&image), look_code(&image), screen)
             }
         };
         let mut system = system;
-        system.set_shell_identity(Some(identity));
+        system.set_shell_identity(identity);
         let mut looks = HashMap::new();
         if root_look != 0 {
             looks.insert(0, root_look);

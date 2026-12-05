@@ -1,0 +1,60 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>ArcElite: the ship models - the Tersenet manual</title>
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<header class="site"><nav><a href="index.html" class="home">Tersenet</a> <a href="index.html#download">Download</a> <a href="manual.html" aria-current="page">Manual</a> <a href="try.html">Try in browser</a> <a href="https://github.com/runvnc/terse">Source on GitHub</a></nav></header>
+<main>
+<article>
+<h1 id="arcelite-the-ship-models">ArcElite: the ship models</h1>
+<p>The ships in ArcElite are the Archimedes game&#39;s own: 80 models, from the Cobra and the Coriolis station to the Thargoid, the asteroids, the cargo canisters and the coloured triangles of an explosion. They come from Ian Bell&#39;s Elite archive, which holds the Archimedes models as a C source file, <code>b5052480</code>. <code>gen_ships.py</code> reads that file and writes <code>ships_data.h</code>, which the game compiles in. The archive&#39;s file is not in the repository; <code>ships_data.h</code>, made from it, is.</p>
+<pre class="sh"><span class=k>python3</span> programs/arcelite/gen_ships.py B5052480.C \
+    programs/arcelite/ships_data.h</pre>
+<h2 id="what-the-original-gives">What the original gives</h2>
+<p>The source file has, for each model, two C arrays: <code>&lt;NAME&gt;points</code>, the vertices as integer x, y, z, and <code>&lt;NAME&gt;facets</code>, the triangles, each three vertex indices and a colour. The script strips the comments and finds them with regular expressions, keeps every model that has both, and adds the explosion&#39;s coloured triangles, which share the points of one plain triangle.</p>
+<h2 id="the-colours">The colours</h2>
+<p>A colour in the original is a byte of the Archimedes&#39; 256-colour mode, in which the video chip (VIDC) builds red, green and blue of four bits each from the byte&#39;s bits: two bits of &quot;tint&quot; shared by all three, and two more of each. The script turns every byte into the RGB it showed:</p>
+<pre>    t  = c &amp; <span class=n>3</span>
+    r2 = (c &gt;&gt; <span class=n>2</span>) &amp; <span class=n>1</span>
+    b2 = (c &gt;&gt; <span class=n>3</span>) &amp; <span class=n>1</span>
+    r3 = (c &gt;&gt; <span class=n>4</span>) &amp; <span class=n>1</span>
+    g2 = (c &gt;&gt; <span class=n>5</span>) &amp; <span class=n>1</span>
+    g3 = (c &gt;&gt; <span class=n>6</span>) &amp; <span class=n>1</span>
+    b3 = (c &gt;&gt; <span class=n>7</span>) &amp; <span class=n>1</span>
+    r = ((r3 &lt;&lt; <span class=n>3</span>) | (r2 &lt;&lt; <span class=n>2</span>) | t) * <span class=n>17</span>
+    g = ((g3 &lt;&lt; <span class=n>3</span>) | (g2 &lt;&lt; <span class=n>2</span>) | t) * <span class=n>17</span>
+    b = ((b3 &lt;&lt; <span class=n>3</span>) | (b2 &lt;&lt; <span class=n>2</span>) | t) * <span class=n>17</span>
+    return (r, g, b)</pre>
+<p><code>ships_data.h</code> holds the whole table, 256 entries, as <code>vidc_rgb</code>, and each triangle keeps its byte; the game looks the colour up when it draws.</p>
+<h2 id="fixing-what-solid-drawing-shows">Fixing what solid drawing shows</h2>
+<p>Drawn as faces that hide one another, two things in those models go wrong, and the script fixes both.</p>
+<ul>
+<li>**Decals.** Windows, exhausts and stripes are triangles of another colour lying exactly in a hull triangle&#39;s plane. Two faces in one plane flicker as either hides the other. The script finds them (a triangle facing within about 11 degrees of an earlier one of another colour, within 3.5 units of its plane, and touching no &quot;structural&quot; vertex, one where faces of two different directions meet) and lifts its vertices a little outward along its normal, so the decal sits just above the hull. Since structural vertices are never moved, lifting never opens a crack in the hull.</li>
+<li>**Edges.** The game draws each triangle&#39;s edges (always in the glowing mode, and in the solid one unless W turns them off). A four-sided panel is two triangles, and the diagonal between them is not an edge of the ship. For each triangle the script keeps a mask of three bits, one per edge, clear for an edge shared with a triangle of the same colour in the same plane, and the game draws only the edges whose bits are set.</li>
+</ul>
+<p>The faces&#39; normals are computed from the original&#39;s winding, which turns the other way from what the cross product gives for an outward face, so the script negates it; the game culls back faces with the same winding.</p>
+<h2 id="ships-data-h">ships_data.h</h2>
+<p>The output is plain C, all <code>static const</code>:</p>
+<div class="table"><table>
+<thead><tr><th>Table</th><th>Holds</th></tr></thead>
+<tbody>
+<tr><td><code>MDL_&lt;NAME&gt;</code></td><td>each model&#39;s index, 0 to 79</td></tr>
+<tr><td><code>vidc_rgb[256][3]</code></td><td>the palette</td></tr>
+<tr><td><code>arc_verts[][3]</code></td><td>every model&#39;s vertices, <code>int16_t</code></td></tr>
+<tr><td><code>arc_tris[][4]</code></td><td>every triangle: three indices and the colour</td></tr>
+<tr><td><code>arc_emasks[]</code></td><td>each triangle&#39;s edge mask</td></tr>
+<tr><td><code>arc_models[80]</code></td><td>each model&#39;s name, where its vertices and triangles start, how many, and its radius</td></tr>
+</tbody></table></div>
+<p>Every model&#39;s data is in the same three arrays, one after another: a model is a slice of each, given by its offsets and counts. The radius is the largest coordinate, which the game uses to decide what a laser hits and to size a model in the encyclopedia. Together they are 1,098 vertices and 1,132 triangles, about 13 KB with the palette. Each ship class in <code>arcelite.c</code> names its near and far models by their <code>MDL_</code> names: the far ones are the original&#39;s simpler versions, drawn beyond 1,400 units.</p>
+<h2 id="what-you-have-now">What you have now</h2>
+<p>The whole port: the image and how it is built, the game loop, flight and combat, the galaxies, the arithmetic, and the ships. To change it, edit the files in <code>programs/arcelite</code>, run <code>build.sh</code>, and run the image as on the building page.</p>
+</article>
+<nav class="pn"><a rel="prev" href="arcelite-math.html">← ArcElite: the 3D math kernel</a><a rel="next" href="using.html">Using the shell →</a></nav>
+</main>
+<footer class="site"><p>Tersenet is free software under the <a href="https://github.com/runvnc/terse/blob/main/LICENSE">Apache License 2.0</a>. <a href="https://github.com/runvnc/terse">Source on GitHub</a>. Public relay: <code>relay.tersenet.org</code>. No cookies, no tracking.</p></footer>
+</body>
+</html>

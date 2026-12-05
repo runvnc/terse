@@ -1,0 +1,72 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>ArcElite: the galaxies - the Tersenet manual</title>
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<header class="site"><nav><a href="index.html" class="home">Tersenet</a> <a href="index.html#download">Download</a> <a href="manual.html" aria-current="page">Manual</a> <a href="try.html">Try in browser</a> <a href="https://github.com/runvnc/terse">Source on GitHub</a></nav></header>
+<main>
+<article>
+<h1 id="arcelite-the-galaxies">ArcElite: the galaxies</h1>
+<p>Elite&#39;s 2,048 star systems are not stored anywhere: they are computed, the same every time, from three 16-bit numbers. <code>universe.c</code> does it the way the original game did, and also holds the market, the equipment for sale, and the commander&#39;s saving. <code>universe.h</code> declares it all.</p>
+<h2 id="three-seed-words">Three seed words</h2>
+<p>A galaxy starts from a seed of three 16-bit words, <code>w0</code>, <code>w1</code> and <code>w2</code>. Each step of the generator replaces them with the next of a Fibonacci-like sequence: the sum of the three becomes the new last word.</p>
+<pre>{
+    <span class=t>uint16_t</span> tmp = (<span class=t>uint16_t</span>)(s-&gt;w0 + s-&gt;w1 + s-&gt;w2);
+    s-&gt;w0 = s-&gt;w1;
+    s-&gt;w1 = s-&gt;w2;
+    s-&gt;w2 = tmp;
+}
+
+<span class=k>static</span> <span class=t>uint16_t</span> twist_word(<span class=t>uint16_t</span> x)
+{
+    <span class=t>uint8_t</span> hi = (<span class=t>uint8_t</span>)(x &gt;&gt; <span class=n>8</span>), lo = (<span class=t>uint8_t</span>)(x &amp; <span class=n>0xFF</span>);
+    hi = (<span class=t>uint8_t</span>)((hi &lt;&lt; <span class=n>1</span>) | (hi &gt;&gt; <span class=n>7</span>));
+    lo = (<span class=t>uint8_t</span>)((lo &lt;&lt; <span class=n>1</span>) | (lo &gt;&gt; <span class=n>7</span>));
+    <span class=k>return</span> (<span class=t>uint16_t</span>)((hi &lt;&lt; <span class=n>8</span>) | lo);
+}</pre>
+<p>The first galaxy&#39;s seed is Elite&#39;s own, <code>5A4Ah 0248h B753h</code>. The others come from it by <code>twist_word</code>, which rotates each byte of each word left by one bit: galaxy g is the first seed twisted g times. Eight twists give the first seed back, so there are eight galaxies.</p>
+<pre>{
+    gal_seed s = { <span class=n>0x5A4A</span>, <span class=n>0x0248</span>, <span class=n>0xB753</span> };
+    <span class=k>for</span> (<span class=t>uint8_t</span> k = <span class=n>0</span>; k &lt; (g &amp; <span class=n>7</span>); k++) {
+        s.w0 = twist_word(s.w0);
+        s.w1 = twist_word(s.w1);
+        s.w2 = twist_word(s.w2);
+    }
+    <span class=k>for</span> (<span class=t>int</span> i = <span class=n>0</span>; i &lt; <span class=n>256</span>; i++)
+        make_planet(&amp;s, &amp;out[i]);
+}</pre>
+<h2 id="one-system">One system</h2>
+<p><code>make_planet</code> reads a system from the seed as it stands, then steps the seed four times, so the next system has a seed of its own. From the seed&#39;s bits:</p>
+<ul>
+<li>The position on the chart: x is the high byte of <code>w1</code>, y the high byte of <code>w0</code>.</li>
+<li>The government, 0 to 7 (anarchy to corporate state): three bits of <code>w1</code>.</li>
+<li>The economy, 0 to 7 (rich industrial to poor agricultural): three bits of <code>w0</code>, never rich or average in an anarchy or a feudal system.</li>
+<li>The tech level: two bits of <code>w1</code>, plus more for richer economies and stabler governments.</li>
+<li>The population and productivity, from those three; the radius and the market&#39;s fluctuation, from <code>w2</code>.</li>
+<li>The name: three or four pairs of letters (four when bit 6 of <code>w0</code> is set), each from the high byte of <code>w2</code> at one of the four steps, looked up in a table of 32 pairs. A pair <code>..</code> adds nothing, which is how names come out with odd lengths.</li>
+</ul>
+<p>Lave, where JAMESON starts, is system 7 of the first galaxy, as in the original.</p>
+<h2 id="distance-and-fuel">Distance and fuel</h2>
+<p><code>uni_distance</code> gives the distance between two systems in tenths of a light year: the square root of dx² plus (dy / 2)², times 4. The y axis counts half, as in the original. A jump costs as many tenths of fuel as it is long, and the tank holds 70, so the charts offer only destinations within 7 light years.</p>
+<h2 id="the-market">The market</h2>
+<p><code>uni_gen_market</code> prices the 17 goods of a station. Each has a base price, a base quantity, a gradient (how much the economy moves it) and a mask (how much the fluctuation may). For each:</p>
+<ul>
+<li>prod is the economy (0 to 7) times the gradient;</li>
+<li>changing is the fluctuation byte masked by the good&#39;s mask;</li>
+<li>the price is the base plus changing plus prod, at least 4, kept to 8 bits, times 4 (in tenths of a credit);</li>
+<li>the quantity is the base quantity plus changing minus prod, at least 0, kept to 6 bits.</li>
+</ul>
+<p>So food is cheap where farms are, computers cheap where factories are. Alien items are never in stock. The station&#39;s fluctuation byte is the system&#39;s, mixed with the frame number when you dock, so prices move a little between visits. Gold and platinum are sold by the kilogram and gem-stones by the gram: they take no room in the hold.</p>
+<h2 id="equipment-and-rating">Equipment and rating</h2>
+<p><code>EQUIPMENT</code> lists the twelve items a station sells, each with a price and the tech level it needs: fuel, missiles, a larger hold, E.C.M., beam and military lasers, fuel scoops, the escape pod, energy bomb, extra energy unit, docking computers and the galactic hyperdrive. <code>cmdr_rating</code> turns kills into Elite&#39;s ratings, from Harmless to E L I T E. The commander&#39;s saving, <code>cmdr_save_record</code> and <code>cmdr_load_record</code>, is on the game loop&#39;s page.</p>
+<p>Next: <a href="arcelite-math.html">the 3D math kernel</a>.</p>
+</article>
+<nav class="pn"><a rel="prev" href="arcelite-space.html">← ArcElite: flight, combat and docking</a><a rel="next" href="arcelite-math.html">ArcElite: the 3D math kernel →</a></nav>
+</main>
+<footer class="site"><p>Tersenet is free software under the <a href="https://github.com/runvnc/terse/blob/main/LICENSE">Apache License 2.0</a>. <a href="https://github.com/runvnc/terse">Source on GitHub</a>. Public relay: <code>relay.tersenet.org</code>. No cookies, no tracking.</p></footer>
+</body>
+</html>

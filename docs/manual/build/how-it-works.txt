@@ -245,8 +245,8 @@ in a window (a tile) of its own.
 
 ## Where to go next
 
-- [Building a program](terse:b4a13628c9aae08ba3addb11d2dd6b036b8bff57180effa327e106daa59a7574): `terse build`, in C, assembly or Rust; [running and publishing a program](terse:2a925476362efa56788cb06c51ea3bc780acd9e1bc47c967ad1f524111552a3c).
-- [Using Tersenet](terse:0ec2f99d476db07fe49ab268fc417866fbbb7af6490f4f8db0c0268588019927): the tools, the shell and the reader.
+- [Building a program](terse:9c38f1ca5c0abcb9693825754e5fed2bfac455b3a50044d404e4258b0d50891b): `terse build`, in C, assembly or Rust; [running and publishing a program](terse:345ffc375c530beb28ec2ccf6b26ae800f362564032f0215540ede90378490ee).
+- [Using Tersenet](terse:01424fdad5284973d31ef0add89e3e404d145cd828a90b99a6859f2724cd743f): the tools, the shell and the reader.
 - [Writing articles](terse:ad604c76925b06905339e394abf53f8bc81da849bac271d6f2a3a750bbee5743): the article format, tables and figures.
 - [The machine](terse:be0ed9ecae2106c69af20b994ae9b2266b50de4f08127c07aa0665273db1762b): the CPU, memory, frames, image format and the full call table.
 - [The system device](terse:af5da0fcdb1109763bd83dcf8d440ef51394e5af43936282a64934f027879f73), [the terminal](terse:d9ed1fbdf8f898532f0c272f1dedf216d8dabfc444578af9c16cf5313ac26fa2), [the 2D vector display](terse:03f27242475c829681e567bb843d0fd42cf67232de62d38adb29dd9df813046d), [the 3D vector display](terse:23703994af8381f1f48116da6dc4a077f3428576d27858456a6fc349481ca4c7), [the page](terse:078acc2d4b31c3cba3d58062b379381cbf708ea99ac6c5f468aff278bf4dc535) and [machines](terse:58d94a354a6f1f177c3d6a20ed7e89249eb1796c4ebf4401f89e1e520c2c2c14).

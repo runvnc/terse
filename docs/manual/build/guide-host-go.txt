@@ -357,8 +357,8 @@ prints `186`. The reference gives the same: `terse run exit.terse --frames 1`, t
 
 ## What you have now
 
-A Terse32 processor that runs a program to its end: `cpu.go` (283 lines), `decode.go` (122), `image.go` (51) and `step1/main.go` (36). Next, make it keep time: [Make a host in Go, step 2: frames and the budget](terse:de0f93034e95ed17ba52bf288e57f46d1ee41aca7ed4cd67b8fc60c2f26ca551).
+A Terse32 processor that runs a program to its end: `cpu.go` (283 lines), `decode.go` (122), `image.go` (51) and `step1/main.go` (36). Next, make it keep time: [Make a host in Go, step 2: frames and the budget](terse:f87515510aabbcc6277a7920eb3ac5e1da021271d78c162a5f77780d84d31e4b).
 
-- The same step in Rust: [Make a host in Rust, step 1: run a program to its end](terse:4e16371367817a2308fdc9d03de803373ebdff44e238af07e0f8560b2b37e689).
+- The same step in Rust: [Make a host in Rust, step 1: run a program to its end](terse:f2a03c5be5fdd567fd7251fc623caa548e696ca546cd252ef79455683163f630).
 - Full implementations: `native/core-c/cpu.c` (C) and `crates/terse-core/src/cpu.rs` (the reference).
 - The rules: [The Terse32 machine](terse:be0ed9ecae2106c69af20b994ae9b2266b50de4f08127c07aa0665273db1762b), sections "CPU", "Memory map", "Reset state", "Stopping and faults", "The image format" and "Calls".

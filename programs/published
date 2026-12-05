@@ -5,6 +5,8 @@
 # any blob the program gets by ID without listing it; the blobs an image
 # lists are found under its directory. All are published with it.
 # scripts/publish-programs publishes them (terse feed publish-programs).
+# ArcElite (programs/arcelite) is deliberately not here: an unofficial
+# port, it is only a file of the website (try.html), on no feed.
 programs/sparks/sparks.terse
 programs/fetch/fetch.terse programs/fetch/message.txt
 programs/hello/hello.terse
@@ -14,5 +16,4 @@ programs/reports/reports.terse
 programs/reef/reef.terse
 programs/sheet/sheet.terse
 programs/stillwind/stillwind.terse
-programs/arcelite/arcelite.terse
 programs/lowbell/lowbell.terse

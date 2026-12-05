@@ -44,7 +44,7 @@ fn launcher(page: &str) -> Vec<String> {
 #[test]
 fn the_shell_offers_the_program_feeds_programs() {
     let feed = ProgramFeed::start();
-    assert!(feed.published.contains("11 programs and 22 attachments published"), "{}", feed.published);
+    assert!(feed.published.contains("10 programs and 22 attachments published"), "{}", feed.published);
     // Again: nothing to publish.
     let again = common::terse_command()
         .args(["feed", "publish-programs"])
@@ -68,15 +68,15 @@ fn the_shell_offers_the_program_feeds_programs() {
     let page = tiles(&feed.key, &store, dir.path(), 120, &["--relay", &feed.url, "--no-program-download"]);
     let lines = launcher(&page);
     let at = |l: &str| lines.iter().position(|x| x == l).unwrap_or_else(|| panic!("no {l}:\n{page}"));
-    assert!(at("[reader]{100}") < at("[soft-reader]{101}") && at("[soft-reader]{101}") < at("[arcelite]{200}[ ↓]{200}"), "{page}");
-    for (i, name) in ["arcelite", "fetch", "hello", "holo", "lowbell", "reef", "reports", "sheet", "sketch", "sparks", "stillwind"].iter().enumerate() {
+    assert!(at("[reader]{100}") < at("[soft-reader]{101}") && at("[soft-reader]{101}") < at("[fetch]{200}[ ↓]{200}"), "{page}");
+    for (i, name) in ["fetch", "hello", "holo", "lowbell", "reef", "reports", "sheet", "sketch", "sparks", "stillwind"].iter().enumerate() {
         at(&format!("[{name}]{{{id}}}[ ↓]{{{id}}}", id = 200 + i));
     }
-    assert!(!page.contains("FROM YOUR FEEDS"), "{page}");
+    assert!(!page.contains("FROM YOUR FEEDS") && !page.contains("arcelite"), "ArcElite is on no feed: {page}");
 
-    // No relay: hello (the fifth line after Manual) cannot be had.
+    // No relay: hello (the fourth line after Manual) cannot be had.
     let events = dir.path().join("hello.events");
-    std::fs::write(&events, "10 press down\n11 press down\n12 press down\n13 press down\n14 press down\n20 press enter\n").unwrap();
+    std::fs::write(&events, "10 press down\n11 press down\n12 press down\n13 press down\n20 press enter\n").unwrap();
     let ev = events.to_str().unwrap();
     let page = tiles(&feed.key, &store, dir.path(), 90, &["--events", ev]);
     assert!(page.contains("not found"), "the machine failed, not found: {page}");
@@ -84,7 +84,7 @@ fn the_shell_offers_the_program_feeds_programs() {
     // With the relay: the images come in the background, the marks go,
     // and hello runs.
     let page = tiles(&feed.key, &store, dir.path(), 60, &["--relay", &feed.url]);
-    assert!(page.contains("[hello]{202}") && !page.contains('↓'), "{page}");
+    assert!(page.contains("[hello]{201}") && !page.contains('↓'), "{page}");
     let page = tiles(&feed.key, &store, dir.path(), 150, &["--relay", &feed.url, "--events", ev]);
     assert!(page.contains("héllo, wörld"), "hello runs: {page}");
 
@@ -99,8 +99,8 @@ fn the_shell_offers_the_program_feeds_programs() {
         .unwrap();
     assert!(sub.status.success(), "{}", text(&sub));
     let page = tiles("none", &store, dir.path(), 60, &[]);
-    assert!(page.contains("FROM YOUR FEEDS") && page.contains("[hello]{202}"), "{page}");
+    assert!(page.contains("FROM YOUR FEEDS") && page.contains("[hello]{201}"), "{page}");
     let lines = launcher(&page);
     let feeds = lines.iter().position(|l| l == "FROM YOUR FEEDS").unwrap();
-    assert!(lines.iter().position(|l| l == "[arcelite]{200}").unwrap() > feeds, "{page}");
+    assert!(lines.iter().position(|l| l == "[fetch]{200}").unwrap() > feeds, "{page}");
 }

@@ -1,0 +1,73 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>ArcElite: the game loop and screens - the Tersenet manual</title>
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<header class="site"><nav><a href="index.html" class="home">Tersenet</a> <a href="index.html#download">Download</a> <a href="manual.html" aria-current="page">Manual</a> <a href="try.html">Try in browser</a> <a href="https://github.com/runvnc/terse">Source on GitHub</a></nav></header>
+<main>
+<article>
+<h1 id="arcelite-the-game-loop-and-screens">ArcElite: the game loop and screens</h1>
+<p><code>arcelite.c</code> is the game: about 1,900 lines of C, one frame of the machine at a time. This page is its outline, its keys, its screens, saving and sound; <a href="arcelite-space.html">the next page</a> is flight and combat.</p>
+<h2 id="the-loop">The loop</h2>
+<p><code>main</code> sets the terminal&#39;s palette of nine colours and hides its cursor, sets the clean style, loads the sound&#39;s waveforms, makes Commander JAMESON, generates his galaxy and Lave&#39;s market, and loops forever. Each time round it takes every waiting event, runs the frame of the current screen, and ends with <code>terse_wait_frame</code>:</p>
+<ul>
+<li>A key down calls <code>handle_key(usage, 1)</code>, a key up <code>handle_key(usage, 0)</code>.</li>
+<li>In space, a pointer event sets the trigger from its primary button.</li>
+<li><code>tick_sfx</code> moves the sounds playing on by one frame.</li>
+<li>The current screen draws itself. In space, <code>step_space</code> first moves everything by one frame, then <code>render_space_frame</code> draws it.</li>
+</ul>
+<p>Every screen draws a whole new picture every frame: a 2D list for device 3, a 3D list for device 9 (or <code>v3_clear</code>, on the screens with no model), and the terminal cleared. Nothing is kept between frames but the game&#39;s state.</p>
+<h2 id="keys">Keys</h2>
+<p><code>handle_key</code> is the only place keys are read. Keys held down for flight are kept as flags, set on the key down and cleared on the key up, and read by <code>step_space</code> every frame:</p>
+<pre>    <span class=k>if</span> (key == KEY_S || key == KEY_UP)    k_pitch_up = down;
+    <span class=k>if</span> (key == KEY_X || key == KEY_DOWN)  k_pitch_dn = down;
+    <span class=k>if</span> (key == KEY_COMMA || key == KEY_LEFT)  k_roll_l = down;
+    <span class=k>if</span> (key == KEY_DOT   || key == KEY_RIGHT) k_roll_r = down;
+    <span class=k>if</span> (key == KEY_SPACE) k_spd_up = down;
+    <span class=k>if</span> (key == KEY_SLASH || key == KEY_Z) k_spd_dn = down;
+    <span class=k>if</span> (key == KEY_A || key == KEY_ENTER) k_fire = down;</pre>
+<p>Everything else acts once, on the key down: W and P on any screen, then the title screen&#39;s keys, then 1 to 8 and F1 to F8, which change the screen anywhere, then the keys of the screen in front. The key codes are USB HID usages (<a href="events.html">Events and input</a>); the file defines those <code>terse.h</code> does not.</p>
+<p>A key can mean two things on two screens: S pitches in space but sells in the market and saves on the status screen. Since the flags are set whatever the screen, a key held while the screen changes is still held in flight.</p>
+<h2 id="screens">Screens</h2>
+<p><code>screen</code> is one of nine values, each drawn by its own function:</p>
+<div class="table"><table>
+<thead><tr><th>Screen</th><th>Drawn by</th><th>What it shows</th></tr></thead>
+<tbody>
+<tr><td>Title</td><td><code>render_title</code></td><td>the name, a turning Cobra, the keys</td></tr>
+<tr><td>Space</td><td><code>render_space_frame</code></td><td>the view ahead, the cockpit</td></tr>
+<tr><td>Market</td><td><code>render_market</code></td><td>17 goods, price, stock, hold</td></tr>
+<tr><td>Equip</td><td><code>render_equip</code></td><td>12 items for sale</td></tr>
+<tr><td>Short range chart</td><td><code>render_local_chart</code></td><td>the systems near you</td></tr>
+<tr><td>Galactic chart</td><td><code>render_gal_chart</code></td><td>all 256 systems</td></tr>
+<tr><td>System data</td><td><code>render_system_data</code></td><td>the destination&#39;s economy and government</td></tr>
+<tr><td>Status</td><td><code>render_status</code></td><td>the commander, rating and equipment</td></tr>
+<tr><td>Encyclopedia</td><td><code>render_encyclopedia</code></td><td>each of the 80 models, turning</td></tr>
+</tbody></table></div>
+<p>The screens that are not space draw their words with <code>vec_text</code>, a font of the game&#39;s own: each character is a string of strokes, four digits each (two points on a 5 by 7 grid), drawn as 2D vector lines at any size. The terminal is used for nothing but its cleared black background. A message such as DOCKING COMPLETE is a &quot;toast&quot;: <code>set_toast</code> keeps it, and the space, market, equipment and status screens show it for 150 frames (the title screen does not).</p>
+<p>The title and the encyclopedia turn a model a little every frame with <code>m3_rot_step</code> and draw it with the same function the space view uses, <code>emit_model_3d</code>.</p>
+<h2 id="docked">Docked</h2>
+<p><code>dock_at_station</code> is where a flight ends: it marks the ship docked, restores shields and energy, makes the station&#39;s market (from the system and the frame number, so prices move a little between visits) and shows it. Only docked can you buy and sell, or fit equipment; <code>buy_equipment</code> checks the station&#39;s tech level, the price and what is already fitted. Fuel costs 0.2 credits a tenth of a light year. Leaving, with 1, calls <code>enter_system_space(1)</code>, which puts you just outside the station.</p>
+<h2 id="the-commander-and-saving">The commander and saving</h2>
+<p>The commander is one struct, <code>commander_state</code> in <code>universe.h</code>: name, galaxy, the system you are at and the one you aim for, fuel, credits (in tenths), kills, legal status, missiles, the hold and what is in it, and each piece of equipment. It begins with a magic number, <code>ELIT</code>.</p>
+<p>Saving writes the whole struct as one named record, <code>arcelite.cmdr</code>, with the library&#39;s <code>record_save</code> (<a href="content-records.html">Content: named records</a>); loading reads it back with <code>record_load</code> and takes it only if the magic number is there. Both are in <code>universe.c</code>. They are the only calls that wait: each submits the request and then waits frame by frame, at most 60 frames, until the request is done, so the game stops for that moment. Without device 4 both give up at once, and the screen says SAVE UNAVAILABLE.</p>
+<h2 id="sound">Sound</h2>
+<p>Sound is device 6, a synthesizer of 16 voices, and optional: <code>sound_init</code> asks <code>terse_has_device(6)</code> once and every sound function returns at once without it. It loads three waveforms of 64 samples, made in a loop: a sawtooth, a triangle and a pulse.</p>
+<p>Each sound is a short list of commands built with <code>snd_begin</code>, then voice, waveform or noise, frequency, volume, pan, envelope and key on, then submitted:</p>
+<ul>
+<li>The laser: voice 0 on the sawtooth and voice 4 on noise, struck together; <code>tick_sfx</code> lowers voice 0&#39;s pitch every frame for 7 frames, so it sweeps down.</li>
+<li>An explosion: noise on voice 1 and a low pulse on voice 5, both falling for 18 frames.</li>
+<li>Beeps (a missile armed, cargo scooped, a hit taken): voice 2, at a pitch for each event.</li>
+<li>The docking computer plays the Blue Danube on voice 3, the triangle, one note every 15 frames from a table of frequencies, while it flies.</li>
+</ul>
+<p>A frequency is given in Hz times 89,478, the step the synthesizer&#39;s phase takes each sample (the <code>SND_HZ</code> macro of <code>terse.h</code> computes the same).</p>
+<p>Next: <a href="arcelite-space.html">flight, combat and docking</a>.</p>
+</article>
+<nav class="pn"><a rel="prev" href="arcelite-build.html">← Building and running ArcElite</a><a rel="next" href="arcelite-space.html">ArcElite: flight, combat and docking →</a></nav>
+</main>
+<footer class="site"><p>Tersenet is free software under the <a href="https://github.com/runvnc/terse/blob/main/LICENSE">Apache License 2.0</a>. <a href="https://github.com/runvnc/terse">Source on GitHub</a>. Public relay: <code>relay.tersenet.org</code>. No cookies, no tracking.</p></footer>
+</body>
+</html>

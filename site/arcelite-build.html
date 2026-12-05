@@ -1,0 +1,49 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Building and running ArcElite - the Tersenet manual</title>
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<header class="site"><nav><a href="index.html" class="home">Tersenet</a> <a href="index.html#download">Download</a> <a href="manual.html" aria-current="page">Manual</a> <a href="try.html">Try in browser</a> <a href="https://github.com/runvnc/terse">Source on GitHub</a></nav></header>
+<main>
+<article>
+<h1 id="building-and-running-arcelite">Building and running ArcElite</h1>
+<p>ArcElite is built by a shell script, <code>programs/arcelite/build.sh</code>, with the same tools as every C program here: clang for RISC-V, ld.lld and llvm-objcopy (see &quot;Building a program&quot; for installing them). From the repository&#39;s top:</p>
+<pre class="sh"><span class=k>programs/arcelite/build.sh</span></pre>
+<p>It writes <code>programs/arcelite/arcelite.terse</code>; give it a directory to write the image there instead. Then run it in a window:</p>
+<pre class="sh"><span class=k>terse-host</span> programs/arcelite/arcelite.terse</pre>
+<p>The ships are drawn as their edges, over faces. Faces themselves draw nothing (they only hide what is behind them, see <a href="device-vector3.html">the 3D vector display</a>); <code>terse-host --3d-fill</code> fills and shades them too, as the browser&#39;s try page does unless its 3D Fill box is cleared. W turns the edges off, leaving the faces alone (invisible without the fill).</p>
+<h2 id="what-the-script-does">What the script does</h2>
+<p>It compiles the game&#39;s four files and two of the library&#39;s (<code>crt0.S</code>, the start code, and <code>terse.c</code>) for RV32IMC, each with <code>-Os</code>, <code>-ffreestanding</code>, <code>-nostdlib</code> and <code>-I</code> for <code>programs/lib</code> and the game&#39;s directory:</p>
+<pre class="sh"><span class=s>&quot;${CLANG:-clang}&quot;</span> <span class=m>$cflags</span> -c <span class=s>&quot;$lib/crt0.S&quot;</span> -o 0.o
+<span class=s>&quot;${CLANG:-clang}&quot;</span> <span class=m>$cflags</span> -c <span class=s>&quot;$here/math3d.S&quot;</span> -o 1.o
+<span class=s>&quot;${CLANG:-clang}&quot;</span> <span class=m>$cflags</span> -c <span class=s>&quot;$here/universe.c&quot;</span> -o 2.o
+<span class=s>&quot;${CLANG:-clang}&quot;</span> <span class=m>$cflags</span> -c <span class=s>&quot;$here/arcelite.c&quot;</span> -o 3.o
+<span class=s>&quot;${CLANG:-clang}&quot;</span> <span class=m>$cflags</span> -c <span class=s>&quot;$lib/terse.c&quot;</span> -o 4.o</pre>
+<p>These are the commands of &quot;Building by hand, and other languages&quot;, with one assembly file of the game&#39;s own, <code>math3d.S</code>, among the C files; <code>CLANG</code>, <code>LLD</code> and <code>OBJCOPY</code> name other tools. ld.lld links the objects with the library&#39;s <code>terse.ld</code>, dropping unused sections (<code>--gc-sections</code>), llvm-objcopy takes the ROM out of the ELF file, and <code>terse pack</code> makes the image: <code>terse pack --rom arcelite.bin --title arcelite --ram-pages 16 --device 2:0 --device 3:0 --device 9:0 --optional 4:0 --optional 6:0</code>.</p>
+<p>16 pages of RAM are 128 KiB: the display lists alone are 48 KiB (32 KiB for the 2D list, 16 KiB for the 3D one), the galaxy&#39;s 256 systems a few more. The terminal and both vector displays are required, so a host without device 9 refuses to start it; content (for saves) and sound are optional, and the game asks for them with <code>terse_has_device</code> before it uses them. <code>terse pack</code> is found as <code>target/release/terse</code>, then <code>target/debug/terse</code>, else built with cargo; <code>TERSE</code> names another.</p>
+<p><code>ships_data.h</code> is not made by the script: it is checked in. Only someone changing how the models are converted runs <code>gen_ships.py</code>, on the original source file (see <a href="arcelite-ships.html">the ship models</a>).</p>
+<h2 id="running-it-headless-and-in-a-test">Running it headless and in a test</h2>
+<p><code>terse run</code> runs the image without a window, as for any program (&quot;Running and publishing a program&quot;). To check it in its real window, <code>terse-host --drive</code> takes a script (&quot;Testing a program&quot;); this one launches from the title screen and checks that no frame was dropped:</p>
+<pre>wait 30
+press space
+wait 120
+shot space.png
+expect no-slow</pre>
+<pre class="sh"><span class=k>terse-host</span> programs/arcelite/arcelite.terse \
+    --drive script.txt --renderer software</pre>
+<p><code>--drive</code> starts its own headless display, so no window opens on your desktop, and its store and data are scratch ones, so a commander saved there is gone afterwards.</p>
+<h2 id="in-a-browser">In a browser</h2>
+<p>The try page runs a <code>.terse</code> file from your own disk: its &quot;Run a .terse file…&quot; button opens a file picker, and a file dropped on its screen runs too. The file is read in the page and never leaves it: nothing is uploaded, to a relay or anywhere. It is checked as every image is (its header, its sizes, its ID is the hash of its bytes) and runs with the same budget of 125,000 units a frame and the same prompts as any program. Build ArcElite, choose <code>programs/arcelite/arcelite.terse</code>, and click the screen so it has the keyboard.</p>
+<p>The site carries its own copy too, <code>arcelite.terse</code>, next to the page, which <code>try.html#run=arcelite.terse</code> runs; a page of the same site can run any <code>.terse</code> file it serves that way.</p>
+<p>A commander saved from a file, here or in <code>terse-host</code>, belongs to that exact image: the records of a program run from a file are owned by its image ID (<a href="content-records.html">Content: named records</a>), so a rebuilt image starts with no saved commander.</p>
+<p>Next: <a href="arcelite-game.html">the game loop and screens</a>.</p>
+</article>
+<nav class="pn"><a rel="prev" href="arcelite.html">← ArcElite: a port of Archimedes Elite</a><a rel="next" href="arcelite-game.html">ArcElite: the game loop and screens →</a></nav>
+</main>
+<footer class="site"><p>Tersenet is free software under the <a href="https://github.com/runvnc/terse/blob/main/LICENSE">Apache License 2.0</a>. <a href="https://github.com/runvnc/terse">Source on GitHub</a>. Public relay: <code>relay.tersenet.org</code>. No cookies, no tracking.</p></footer>
+</body>
+</html>

@@ -1,0 +1,62 @@
+# Building and running ArcElite
+
+ArcElite is built by a shell script, `programs/arcelite/build.sh`, with the same tools as every C program here: clang for RISC-V, ld.lld and llvm-objcopy (see "Building a program" for installing them). From the repository's top:
+
+```sh
+programs/arcelite/build.sh
+```
+
+It writes `programs/arcelite/arcelite.terse`; give it a directory to write the image there instead. Then run it in a window:
+
+```sh
+terse-host programs/arcelite/arcelite.terse
+```
+
+The ships are drawn as their edges, over faces. Faces themselves draw nothing (they only hide what is behind them, see [the 3D vector display](terse:23703994af8381f1f48116da6dc4a077f3428576d27858456a6fc349481ca4c7)); `terse-host --3d-fill` fills and shades them too, as the browser's try page does unless its 3D Fill box is cleared. W turns the edges off, leaving the faces alone (invisible without the fill).
+
+## What the script does
+
+It compiles the game's four files and two of the library's (`crt0.S`, the start code, and `terse.c`) for RV32IMC, each with `-Os`, `-ffreestanding`, `-nostdlib` and `-I` for `programs/lib` and the game's directory:
+
+```sh programs/arcelite/build.sh /-ffunction-sections/ /LLD:-ld.lld/
+"${CLANG:-clang}" $cflags -c "$lib/crt0.S" -o 0.o
+"${CLANG:-clang}" $cflags -c "$here/math3d.S" -o 1.o
+"${CLANG:-clang}" $cflags -c "$here/universe.c" -o 2.o
+"${CLANG:-clang}" $cflags -c "$here/arcelite.c" -o 3.o
+"${CLANG:-clang}" $cflags -c "$lib/terse.c" -o 4.o
+```
+
+These are the commands of "Building by hand, and other languages", with one assembly file of the game's own, `math3d.S`, among the C files; `CLANG`, `LLD` and `OBJCOPY` name other tools. ld.lld links the objects with the library's `terse.ld`, dropping unused sections (`--gc-sections`), llvm-objcopy takes the ROM out of the ELF file, and `terse pack` makes the image: `terse pack --rom arcelite.bin --title arcelite --ram-pages 16 --device 2:0 --device 3:0 --device 9:0 --optional 4:0 --optional 6:0`.
+
+16 pages of RAM are 128 KiB: the display lists alone are 48 KiB (32 KiB for the 2D list, 16 KiB for the 3D one), the galaxy's 256 systems a few more. The terminal and both vector displays are required, so a host without device 9 refuses to start it; content (for saves) and sound are optional, and the game asks for them with `terse_has_device` before it uses them. `terse pack` is found as `target/release/terse`, then `target/debug/terse`, else built with cargo; `TERSE` names another.
+
+`ships_data.h` is not made by the script: it is checked in. Only someone changing how the models are converted runs `gen_ships.py`, on the original source file (see [the ship models](terse:62dcb95bcf692da612080fd0d89493d04b3d084688179a7a4c61cd4129a10eaa)).
+
+## Running it headless and in a test
+
+`terse run` runs the image without a window, as for any program ("Running and publishing a program"). To check it in its real window, `terse-host --drive` takes a script ("Testing a program"); this one launches from the title screen and checks that no frame was dropped:
+
+```text
+wait 30
+press space
+wait 120
+shot space.png
+expect no-slow
+```
+
+```sh
+terse-host programs/arcelite/arcelite.terse \
+    --drive script.txt --renderer software
+```
+
+`--drive` starts its own headless display, so no window opens on your desktop, and its store and data are scratch ones, so a commander saved there is gone afterwards.
+
+## In a browser
+
+The try page runs a `.terse` file from your own disk: its "Run a .terse file…" button opens a file picker, and a file dropped on its screen runs too. The file is read in the page and never leaves it: nothing is uploaded, to a relay or anywhere. It is checked as every image is (its header, its sizes, its ID is the hash of its bytes) and runs with the same budget of 125,000 units a frame and the same prompts as any program. Build ArcElite, choose `programs/arcelite/arcelite.terse`, and click the screen so it has the keyboard.
+
+The site carries its own copy too, `arcelite.terse`, next to the page, which `try.html#run=arcelite.terse` runs; a page of the same site can run any `.terse` file it serves that way.
+
+A commander saved from a file, here or in `terse-host`, belongs to that exact image: the records of a program run from a file are owned by its image ID ([Content: named records](terse:aebc16d1366641463e42d3c117f85020411ce55d536901930fe6328d5f40ce92)), so a rebuilt image starts with no saved commander.
+
+Next: [the game loop and screens](terse:7251a99ffeab86f552f136ed68c860efb89cae3d6b1fd80102c1694a08ca1f7a).

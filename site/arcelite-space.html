@@ -1,0 +1,50 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>ArcElite: flight, combat and docking - the Tersenet manual</title>
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<header class="site"><nav><a href="index.html" class="home">Tersenet</a> <a href="index.html#download">Download</a> <a href="manual.html" aria-current="page">Manual</a> <a href="try.html">Try in browser</a> <a href="https://github.com/runvnc/terse">Source on GitHub</a></nav></header>
+<main>
+<article>
+<h1 id="arcelite-flight-combat-and-docking">ArcElite: flight, combat and docking</h1>
+<p>In space, each frame is two calls: <code>step_space</code> moves the world by one frame, <code>render_space_frame</code> draws it. Both are in <code>arcelite.c</code>.</p>
+<h2 id="you-stand-still">You stand still</h2>
+<p>As in the original Elite, your ship never moves: it is the origin, looking along +z, with x to the right and y up. Everything else (the ships, the station, the stars, the planet and the sun) has a position relative to you, and flying moves and turns the world the other way. Each frame <code>step_space</code> makes one small rotation, the inverse of your pitch and roll:</p>
+<pre>    <span class=t>int32_t</span> inv_m[<span class=n>9</span>];
+    mat_ident(inv_m);
+    m3_rot_step(inv_m, -pl_pitch, -pl_roll);</pre>
+<p>and applies it to every position (and to every ship&#39;s orientation), then moves everything toward you by half your speed. Speed is 0 to 40; pitch and roll grow while their keys are held and die away by an eighth each frame when they are let go. A star that passes behind you is put back far ahead, somewhere new. Positions are plain integers, with the station about 1,650 units ahead at launch; orientations are 3 by 3 matrices in Q14 fixed point (the 3D math kernel).</p>
+<p>A ship is an <code>entity</code>: active or not, its class (an index into <code>SHIP_CLASSES</code>), whether it is hostile, its position, orientation and velocity, hull, speed, a lifetime for debris and missiles, a gun cooldown, and a missile&#39;s target. There are at most 12. A class gives the name, the near and far models (a simpler model is drawn beyond 1,400 units), the role (station, trader, pirate, police, hunter, Thargoid, asteroid, cargo, missile, debris), hull, top speed, laser strength, bounty and scale.</p>
+<h2 id="arriving-in-a-system">Arriving in a system</h2>
+<p><code>enter_system_space</code> empties the list and fills it: the station first (a Dodo station at tech level 10 or more, else a Coriolis), always in slot 0; then pirates, three where the government is an anarchy, feudal or a multi-government, two under a dictatorship or communists, one elsewhere; a trader; a Viper of the police; and an asteroid. The planet and the sun are two points far ahead. Launching from the station and arriving by hyperspace differ only in where these start.</p>
+<h2 id="one-frame">One frame</h2>
+<p>After the controls and the docking computer, <code>step_space</code> does, in order:</p>
+<p>1. The rotation and movement above. 2. Cooling: the laser cools, the flashes fade; every fourth frame the energy banks recharge (faster with the extra energy unit) and pay for the shields. 3. Your laser. Held fire shoots when the last shot is over and the laser is cool enough. A ship is hit if it is 80 to 2,800 units ahead and within its model&#39;s radius (scaled, plus 45) of the line of sight. A hit makes it hostile and takes hull; at none it explodes into four coloured triangles of debris and you get its bounty, or a cargo pod from an asteroid. Shooting the station makes you a fugitive and launches a hostile Viper. 4. Each ship, by role. The station spins and docks you. Debris drifts and spins until its time is up. Asteroids and cargo tumble, and a pod that passes just under your nose is scooped, if you have fuel scoops. A missile flies at its target at 42 units a frame and explodes within 130. Other ships move along their own forward axis; a hostile one turns toward you when far and away when close, and fires when you are in range and ahead of it, hurting the front or the aft shield (whichever side it is on) and the energy behind it. Peaceful ones circle. A ship that strays more than 4,200 units away is put back ahead. 5. An armed missile locks onto the first ship near the centre of the view.</p>
+<p>When the energy is gone the game says SHIP DESTROYED, makes a new JAMESON and docks him at Lave.</p>
+<h2 id="docking">Docking</h2>
+<p>The station spins slowly about its own axis. You dock when it is less than 320 units ahead and within 190 to either side and up or down: fly straight at the slot. The docking computer (C) does it for you. Each frame it sets the speed to 24, rolls one way or the other while the station is more than 40 units to the side, pitches while it is more than 40 above or below, and docks you once the station is within 360 units ahead and 240 to the side. It plays the waltz while it flies, and stops if slot 0 no longer holds a station.</p>
+<h2 id="the-cockpit">The cockpit</h2>
+<p><code>render_space_frame</code> builds the 2D list first. On it, in this order:</p>
+<ul>
+<li>The planet and the sun, as filled discs: each projected (x and y times 480, divided by z) with a radius that shrinks with distance, and the planet coloured from its system&#39;s economy, government and tech level.</li>
+<li>The crosshair; the two laser beams from the bottom corners to the centre while firing, coloured by the laser; a red border while you are being hit.</li>
+<li>The console below y = 320: bars for the front and aft shields, fuel, cabin and laser temperature on the left, speed, roll, pitch and the four energy banks on the right, and the missiles.</li>
+<li>The scanner in the middle: a box with its axes, and for each ship a stalk and a blip. The blip is placed from the ship&#39;s x and z (scaled into the box), the stalk rises or falls by its y, as in the original. Hostile ships are red, the station green, missiles yellow, cargo cyan, others pale yellow.</li>
+<li>The compass: a dot for the station, filled if it is ahead, a ring if behind.</li>
+<li>The words: the system&#39;s name, the credits, the keys, the toast, the condition (RED while anything hostile is near) and what the docking computer or E.C.M. is doing.</li>
+</ul>
+<p>With the glowing style (P) the console&#39;s dark panels are left out, so only lines glow.</p>
+<h2 id="drawing-the-ships">Drawing the ships</h2>
+<p>Then the 3D list: the stars as points, and the ships sorted far to near, each drawn by <code>emit_model_3d</code>. For every vertex of the model it scales, rotates by the ship&#39;s matrix and adds the ship&#39;s position, keeping 5 more bits of fraction so the corners glide instead of jumping a unit at a time. Then for every triangle it skips those behind the eye, those below the view (the console) and those facing away, sets its colour if it differs from the last one, and adds it as a face with <code>v3_face3</code>. Unless W turned them off (and always in glowing mode) it also draws the triangle&#39;s edges, except the ones the model marks as inner diagonals.</p>
+<p>A list may hold at most 256 faces (<a href="device-vector3-caps.html">Caps, presentation and state</a>), so the space view gives the ships 248 and stops at that. A face draws nothing; it hides what is behind it. The solid look is the host&#39;s: <code>terse-host --3d-fill</code>, or the browser page, fills the faces. Without it the ships are their edges, which the game draws over the faces unless W turns them off.</p>
+<p>Next: <a href="arcelite-universe.html">the galaxies</a>.</p>
+</article>
+<nav class="pn"><a rel="prev" href="arcelite-game.html">← ArcElite: the game loop and screens</a><a rel="next" href="arcelite-universe.html">ArcElite: the galaxies →</a></nav>
+</main>
+<footer class="site"><p>Tersenet is free software under the <a href="https://github.com/runvnc/terse/blob/main/LICENSE">Apache License 2.0</a>. <a href="https://github.com/runvnc/terse">Source on GitHub</a>. Public relay: <code>relay.tersenet.org</code>. No cookies, no tracking.</p></footer>
+</body>
+</html>

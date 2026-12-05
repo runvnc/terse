@@ -79,6 +79,16 @@ Programs:
 - [Running and publishing a program](terse:{running-programs}): headless runs, scripted input, the state hash, the window, costs, publishing.
 - [Testing a program](terse:{testing}): `terse run`'s dumps and hashes, and `terse-host --drive`: the window driven by a script, every command and expectation.
 
+A larger program, explained: ArcElite, a port of Archimedes Elite:
+
+- [ArcElite](terse:{arcelite}): what it is, playing, files, credits.
+- [Building and running ArcElite](terse:{arcelite-build}): in a window and a browser.
+- [The game loop and screens](terse:{arcelite-game}): keys, screens, saves, sound.
+- [Flight, combat and docking](terse:{arcelite-space}): a frame in space, the cockpit.
+- [The galaxies](terse:{arcelite-universe}): systems from three seed words, the market.
+- [The 3D math kernel](terse:{arcelite-math}): Q14 matrices in RISC-V assembly.
+- [The ship models](terse:{arcelite-ships}): from the original source to C tables.
+
 The Terse32 machine:
 
 - [The Terse32 machine](terse:{machine}): the CPU, the memory map, frames and the budget, faults, the image format, calls.

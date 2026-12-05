@@ -1,0 +1,70 @@
+#!/usr/bin/env python3
+"""Makes the pictures the try page (try.html) shows before each of its
+machines starts: the first screen of the Reader, the desktop and ArcElite,
+as `terse-host --screenshot` draws them (headless, never a window; scratch
+store, config and data; no relay; no sound), written as small WebP files
+to docs/manual/site-files/try-shot-<name>.webp, where `terse manual site`
+copies them to the site. Also writes docs/manual/try-shots.sources, the
+hash of the images they were taken of (`cargo test -p terse-web --test
+wasm` checks that it is current). Part of making the site: run it after
+changing one of those programs, before `terse manual site`.
+
+    scripts/try-shots [terse-host]
+
+terse-host: target/release/terse-host, else target/debug/terse-host
+(build it first: scripts/cargo build -p terse-host). Needs Python's PIL
+with WebP.
+"""
+import hashlib
+import pathlib
+import subprocess
+import sys
+import tempfile
+
+from PIL import Image
+
+ROOT = pathlib.Path(__file__).resolve().parent.parent
+OUT = ROOT / "docs" / "manual" / "site-files"
+# name: (the arguments that start it, the images it shows, size, frames)
+SHOTS = {
+    "reader": (["programs/soft-reader/soft-reader.terse"], ["programs/soft-reader/soft-reader.terse"], "800x600", 60),
+    "desktop": (["--shell", "desktop"], ["programs/desktop/desktop.terse"], "1024x768", 90),
+    "arcelite": (["programs/arcelite/arcelite.terse", "--3d-fill"], ["programs/arcelite/arcelite.terse"], "800x600", 90),
+}
+
+
+def sources():
+    """The hash of the images the pictures are of, as the test computes it."""
+    h = hashlib.sha256()
+    for name in sorted(SHOTS):
+        for image in SHOTS[name][1]:
+            h.update(image.encode() + b"\0" + (ROOT / image).read_bytes() + b"\0")
+    return "sha256 " + h.hexdigest() + "\n"
+
+
+def main():
+    host = sys.argv[1] if len(sys.argv) > 1 else None
+    if not host:
+        for build in ("release", "debug"):
+            p = ROOT / "target" / build / "terse-host"
+            if p.exists():
+                host = str(p)
+                break
+    if not host:
+        sys.exit("scripts/try-shots: no terse-host: scripts/cargo build -p terse-host")
+    for name, (args, _, size, frames) in SHOTS.items():
+        with tempfile.TemporaryDirectory() as tmp:
+            t = pathlib.Path(tmp)
+            png = t / "shot.png"
+            cmd = [host, *args, "--screenshot", str(png), "--frames", str(frames), "--size", size,
+                   "--store", str(t / "store"), "--config", str(t / "config"), "--data", str(t / "data"),
+                   "--consent", "deny"]
+            subprocess.run(cmd, cwd=ROOT, check=True, stdout=subprocess.DEVNULL)
+            out = OUT / f"try-shot-{name}.webp"
+            Image.open(png).convert("RGB").save(out, "WEBP", quality=72, method=6)
+            print(f"{out.relative_to(ROOT)}: {out.stat().st_size} bytes")
+    (ROOT / "docs" / "manual" / "try-shots.sources").write_text(sources())
+
+
+if __name__ == "__main__":
+    main()

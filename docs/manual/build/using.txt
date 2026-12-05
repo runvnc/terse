@@ -59,7 +59,7 @@ A machine that asks to start another program (a link in an article, a document o
 
 ## The tiling shell
 
-`terse-host --shell tiles` runs the earlier shell, which tiles the machines under a bar, with a launcher: its bar, tiles, layouts, gallery and keys are in [The tiling shell](terse:e9aed7df0c4698e55eca3d47e24b1819b7876945eded35a54ffe70e0f2ca1dfd). The sections below hold for both shells.
+`terse-host --shell tiles` runs the earlier shell, which tiles the machines under a bar, with a launcher: its bar, tiles, layouts, gallery and keys are in [The tiling shell](terse:896b97ae6d24e499d3de9c2dc748da2af50c4ac3461e8e4ced816091247e1330). The sections below hold for both shells.
 
 ## Sessions
 

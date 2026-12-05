@@ -17,7 +17,9 @@
 // 600 frames, until the screens show text holding <text>), `lacks-text
 // <text>`, `allow` (wait for the host's question and press its Allow),
 // `print-text` (what the screens show), `print-you` (the identity bar),
-// `reload` (the page again, same browser profile). `--profile <dir>` before
+// `reload` (the page again, same browser profile), `run-file <path>` (the
+// file chosen with "Run a .terse file", as a person would: the page then
+// runs it at #file). `--profile <dir>` before
 // the steps keeps the browser's data there (two runs with one directory
 // are one person; two directories, two people).
 // Prints `frames <n> frame-ms <machines> draw-ms <drawing>` at the end and
@@ -35,6 +37,11 @@ if (pi >= 0) { keepProfile = argv[pi + 1]; argv.splice(pi, 2); }
 // `--phone` before the steps: a phone's screen (390 x 844, touch).
 const phone = argv.indexOf("--phone");
 if (phone >= 0) argv.splice(phone, 1);
+// `--demo <n>` before the steps: drive the page's n-th machine (.terse-demo,
+// from 0: the Reader, the desktop, ArcElite) instead of the first.
+let demo = 0;
+const di = argv.indexOf("--demo");
+if (di >= 0) { demo = Number(argv[di + 1]); argv.splice(di, 2); }
 const [chrome, url, out, ...rest] = argv;
 if (!chrome || !url || !out) {
   console.error("usage: try-browser.mjs <chrome> <url> <out dir> [step ...]");
@@ -92,9 +99,19 @@ await send("Emulation.setDeviceMetricsOverride", phone >= 0
 if (phone >= 0) await send("Emulation.setTouchEmulationEnabled", { enabled: true, maxTouchPoints: 5 });
 await send("Page.navigate", { url });
 for (let i = 0; i < 100 && (await evaluate("document.readyState")) !== "complete"; i++) await new Promise((r) => setTimeout(r, 100));
-await evaluate("document.querySelector('.terse-demo').scrollIntoView()");
+// TD(): the machine driven, in the page.
+const defineTD = () => evaluate(`window.TD = () => document.querySelectorAll(".terse-demo")[${demo}]; 0`);
+await defineTD();
+await evaluate("TD().scrollIntoView()");
+// A machine shows its picture until it is pointed at (or the address asked
+// for it): move the mouse over its screen, as a person would.
+async function hover() {
+  if (await evaluate("TD().classList.contains('started')")) return;
+  const r = await evaluate("(() => { const r = TD().querySelector('.screen').getBoundingClientRect(); return [r.left + r.width / 2, r.top + r.height / 2]; })()");
+  await send("Input.dispatchMouseEvent", { type: "mouseMoved", x: r[0], y: r[1] });
+}
 
-const frames = async () => Number(await evaluate("(document.querySelector('.terse-demo')||{dataset:{}}).dataset.frames || 0"));
+const frames = async () => Number(await evaluate("(window.TD&&TD()||{dataset:{}}).dataset.frames || 0"));
 async function waitFrames(n) {
   const until = (await frames()) + n;
   for (let i = 0; i < 600; i++) {
@@ -116,7 +133,7 @@ async function key(code) {
   await send("Input.dispatchKeyEvent", { type: "keyUp", key: k, code, windowsVirtualKeyCode: vk });
 }
 async function screenPoint(x, y) {
-  const r = await evaluate(`(() => { const r = document.querySelector('.terse-demo canvas').getBoundingClientRect(); return [r.left, r.top, r.width, r.height]; })()`);
+  const r = await evaluate(`(() => { const r = TD().querySelector('canvas').getBoundingClientRect(); return [r.left, r.top, r.width, r.height]; })()`);
   const s = Math.min(r[2] / 640, r[3] / 480);
   return [r[0] + (r[2] - 640 * s) / 2 + (x + 0.5) * s, r[1] + (r[3] - 480 * s) / 2 + (y + 0.5) * s];
 }
@@ -130,15 +147,35 @@ try {
         await send("Page.reload");
         await new Promise((r) => setTimeout(r, 500));
         for (let i = 0; i < 100 && (await evaluate("document.readyState")) !== "complete"; i++) await new Promise((r) => setTimeout(r, 100));
+        await defineTD();
+        await evaluate("TD().scrollIntoView()");
       }
+      await hover();
       for (let i = 0; i < 300 && (await frames()) === 0; i++) await new Promise((r) => setTimeout(r, 100));
       if ((await frames()) === 0) throw new Error("no frame after Start: " + (await evaluate("document.querySelector('.status').textContent")));
+    } else if (s === "run-file") {
+      const path = steps.shift();
+      // The file as the picker gives it (a headless shell may not read a
+      // path given to DOM.setFileInputFiles): its bytes, a File, the change.
+      const b64 = readFileSync(path).toString("base64"), name = path.split(/[\\/]/).pop();
+      await evaluate(`(() => { const i = document.querySelector(".run-file-input"), t = new DataTransfer();
+        t.items.add(new File([Uint8Array.from(atob("${b64}"), (c) => c.charCodeAt(0))], ${JSON.stringify(name)}));
+        i.files = t.files; i.dispatchEvent(new Event("change")); })()`);
+      for (let i = 0; i < 100 && !(await evaluate("location.hash === '#file' && document.readyState === 'complete' && !!window.TD")); i++) {
+        await new Promise((r) => setTimeout(r, 100));
+        try { await defineTD(); } catch {}
+      }
+      for (let i = 0; i < 300 && (await frames()) === 0; i++) {
+        await new Promise((r) => setTimeout(r, 100));
+        try { await defineTD(); } catch {}
+      }
+      if ((await frames()) === 0) throw new Error("the file did not start: " + (await evaluate("TD().querySelector('.status').textContent")));
     } else if (s === "home") {
-      await evaluate("document.querySelector('.terse-demo .home').click()");
+      await evaluate("TD().querySelector('.home').click()");
       await waitFrames(2);
     } else if (s === "wait") await waitFrames(Number(steps.shift()));
     else if (s === "press") { await key(steps.shift()); await waitFrames(2); }
-    else if (s === "look") { const v = steps.shift(); await evaluate(`(() => { const s = document.querySelector(".terse-demo .look"); s.value = "${v}"; s.dispatchEvent(new Event("change")); })()`); await waitFrames(2); }
+    else if (s === "look") { const v = steps.shift(); await evaluate(`(() => { const s = TD().querySelector(".look"); s.value = "${v}"; s.dispatchEvent(new Event("change")); })()`); await waitFrames(2); }
     else if (s === "type") { for (const c of steps.shift()) { await send("Input.insertText", { text: c }); } await waitFrames(2); }
     else if (s === "click") {
       const [x, y] = await screenPoint(Number(steps.shift()), Number(steps.shift()));
@@ -155,34 +192,34 @@ try {
     } else if (s === "expect-text" || s === "lacks-text") {
       const want = steps.shift();
       const limit = s === "expect-text" && /^\d+$/.test(steps[0] || "") ? Number(steps.shift()) : 600;
-      const has = async () => (await evaluate("document.querySelector('.terse-demo').terseText()")).includes(want);
+      const has = async () => (await evaluate("TD().terseText()")).includes(want);
       if (s === "lacks-text") { if (await has()) throw new Error("the screen shows " + JSON.stringify(want)); }
       else {
         const until = (await frames()) + limit;
         while (!(await has())) {
-          if ((await frames()) >= until) throw new Error("the screen never showed " + JSON.stringify(want) + ":\n" + (await evaluate("document.querySelector('.terse-demo').terseText()")));
+          if ((await frames()) >= until) throw new Error("the screen never showed " + JSON.stringify(want) + ":\n" + (await evaluate("TD().terseText()")));
           await new Promise((r) => setTimeout(r, 100));
         }
         console.log("saw " + JSON.stringify(want));
       }
     } else if (s === "allow") {
-      for (let i = 0; i < 100 && !(await evaluate("document.querySelector('.terse-demo .consent').classList.contains('show')")); i++) await new Promise((r) => setTimeout(r, 100));
-      console.log("asked " + JSON.stringify(await evaluate("document.querySelector('.terse-demo .consent .msg').textContent")));
-      await evaluate("document.querySelector('.terse-demo .consent .allow').click()");
+      for (let i = 0; i < 100 && !(await evaluate("TD().querySelector('.consent').classList.contains('show')")); i++) await new Promise((r) => setTimeout(r, 100));
+      console.log("asked " + JSON.stringify(await evaluate("TD().querySelector('.consent .msg').textContent")));
+      await evaluate("TD().querySelector('.consent .allow').click()");
       await waitFrames(2);
     } else if (s === "print-text") {
-      console.log("text " + JSON.stringify(await evaluate("document.querySelector('.terse-demo').terseText()")));
+      console.log("text " + JSON.stringify(await evaluate("TD().terseText()")));
     } else if (s === "print-you") {
-      console.log("you " + (await evaluate("document.querySelector('.terse-demo .you').textContent")).replace(/\s+/g, " ").trim());
+      console.log("you " + (await evaluate("TD().querySelector('.you').textContent")).replace(/\s+/g, " ").trim());
     } else if (s === "shot") {
       const shot = await send("Page.captureScreenshot", { format: "png" });
       writeFileSync(join(out, steps.shift()), Buffer.from(shot.data, "base64"));
     } else throw new Error("unknown step " + s);
   }
-  const d = await evaluate("JSON.stringify(document.querySelector('.terse-demo').dataset)");
+  const d = await evaluate("JSON.stringify(TD().dataset)");
   const ds = JSON.parse(d || "{}");
   console.log(`frames ${ds.frames || 0} frame-ms ${ds.frameMs || "-"} draw-ms ${ds.drawMs || "-"}`);
-  console.log("status " + (await evaluate("document.querySelector('.terse-demo .status').textContent")));
+  console.log("status " + (await evaluate("TD().querySelector('.status').textContent")));
 } catch (e) {
   console.log("error " + e.message);
   failed = true;

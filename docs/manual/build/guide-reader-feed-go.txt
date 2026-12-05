@@ -180,5 +180,5 @@ A complete reader keeps its subscriptions and every entry it receives, lists the
 
 A Tersenet reader in Go: it follows a feed, checks everything it receives against its signature and hash, and shows the articles.
 
-- The same step in Rust: [Make a reader in Rust, step 3: follow a feed](terse:2201cf73f0e08f78916fdfad7ee44a3bf1195ac7119fa1f82870a5e99df35e73).
-- Next, if you want to go further: Tersenet can also carry small programs, run by the Terse32 virtual machine. Nothing so far needs it. [Write a program](terse:ab98ec28b31c07e86529ae1c64891dac836f88b3fc828c808f4e8323fb872d53).
+- The same step in Rust: [Make a reader in Rust, step 3: follow a feed](terse:9afa7f46e1ca9605d4cb8aa1ea3d9bdd3508f289d7685f56ec8e7eecb9c6905f).
+- Next, if you want to go further: Tersenet can also carry small programs, run by the Terse32 virtual machine. Nothing so far needs it. [Write a program](terse:19c5b16f18fe29987222795483d2c959d5f985f2c95eba9a3ef17454284a3973).

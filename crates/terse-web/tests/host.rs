@@ -8,7 +8,7 @@ use terse_web::bundle::{self, BLOB, MANUAL_INDEX, PROGRAM, SHELL};
 use terse_web::draw::{self, Ops};
 use terse_web::{Host, Start};
 
-const PROGRAMS: [&str; 12] = ["reader", "sparks", "fetch", "hello", "sketch", "holo", "reports", "reef", "sheet", "soft-reader", "stillwind", "arcelite"];
+const PROGRAMS: [&str; 11] = ["reader", "sparks", "fetch", "hello", "sketch", "holo", "reports", "reef", "sheet", "soft-reader", "stillwind"];
 
 /// The bundle `terse manual site` writes, from the repository's files.
 fn bundle() -> Vec<u8> {
@@ -86,7 +86,7 @@ fn shell_opens_the_manual() {
 
 #[test]
 fn programs_run_alone() {
-    for title in ["sparks", "sheet", "sketch", "lowbell", "stillwind", "soft-reader", "arcelite", "reader"] {
+    for title in ["sparks", "sheet", "sketch", "lowbell", "stillwind", "soft-reader", "reader"] {
         let mut r = Run::new(Start::Alone(title));
         r.frames(120);
         assert!(r.host.system.stopped().is_none(), "{title} runs");
@@ -100,6 +100,37 @@ fn programs_run_alone() {
     let text = r.text();
     assert!(text.contains("way to share information"), "the reader alone opens the manual:\n{text}");
     assert!(Host::new(&bundle(), Start::Alone("nothing")).is_err());
+}
+
+/// An image the page is given (a file of the site, try.html#run=<file>,
+/// or one from the user's disk; ArcElite is no built-in and on no feed)
+/// runs alone with the bundle or with none, within its budget, with no
+/// publisher (its records are its image's); what is not an image, or is
+/// larger than the largest, is refused before anything runs.
+#[test]
+fn an_image_given_runs_alone() {
+    let image = std::fs::read(terse_testkit::workspace().join("programs/arcelite/arcelite.terse")).unwrap();
+    for with_bundle in [true, false] {
+        let mut bundled = if with_bundle { terse_web::Bundled::new(&bundle()).unwrap() } else { terse_web::Bundled::empty() };
+        let id = bundled.put_image(&image).unwrap();
+        assert_eq!(id, *blake3::hash(&image).as_bytes(), "kept under its hash");
+        assert!(bundled.image_ready(&id), "ArcElite lists no blob");
+        assert!(!bundled.ready("arcelite"), "not a built-in");
+        let mut r = Run { host: Host::start(bundled, Start::Image(id)).unwrap(), last: HashMap::new(), ops: Ops::default() };
+        r.frames(120);
+        assert!(r.host.system.stopped().is_none(), "ArcElite runs");
+        assert!(r.host.system.shell().identity().is_none(), "no publisher");
+        assert!(r.host.used.iter().all(|u| u.1 <= 125_000), "{:?}", r.host.used);
+        // Its title screen (drawn in strokes of its own, not text).
+        r.last.clear();
+        draw::frame(&r.host, &mut r.last, &mut r.ops);
+        assert!(r.ops.buf.len() > 1000, "ArcElite draws its title screen");
+    }
+    let mut b = terse_web::Bundled::empty();
+    assert!(b.put_image(b"not an image").is_err());
+    let mut big = image.clone();
+    big.resize(300_000, 0);
+    assert!(b.put_image(&big).unwrap_err().contains("largest"));
 }
 
 /// The machines keep to their budget and run the same given the same input

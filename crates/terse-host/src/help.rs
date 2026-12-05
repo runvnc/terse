@@ -129,7 +129,7 @@ const ENTRIES: &[(&str, Kind, &str)] = &[
         Topic,
         "With no image, runs the shell built into terse-host, the desktop (programs/desktop, SPEC \
          §machines): it starts the built-in programs (reader, sparks, fetch, hello, sketch, holo, reports, \
-         reef, sheet, soft-reader, stillwind, arcelite, lowbell, and each --builtin image) as machines of \
+         reef, sheet, soft-reader, stillwind, lowbell, and each --builtin image) as machines of \
          their own, each in a window, with four workspaces and a front panel. --shell tiles runs the \
          earlier tiling shell (programs/shell) instead, --shell desktop the desktop. F12, the home key, \
          gives the keyboard back to the shell; F12 never reaches a program. In a system the host also \

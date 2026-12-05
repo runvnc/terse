@@ -59,6 +59,6 @@ A reader that does not know replies shows yours as an ordinary article of your f
 
 ## What you have now
 
-A reply to someone's article, and the replies to yours. Next, the optional side of Tersenet: [Find and play a game](terse:b013be39dd2d807b3c1509df4fed9d43614122ea65d28169c625064339dc265b).
+A reply to someone's article, and the replies to yours. Next, the optional side of Tersenet: [Find and play a game](terse:77bfd9cf1591b85385508a78752401793a4d8803fad83fb1f939775552388f20).
 
 The reader's keys are in [Using the simple reader](terse:9120794493801d680364e28485ff2486148e53f2a3956dc2a3c5352294ed9e6c); how relays keep and find replies is in [Replies](terse:b0953b872c49572ecd72052bfe6d45ad2efa89cf871abc16cc00504f54c5fdaf).

@@ -1,0 +1,67 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>ArcElite: a port of Archimedes Elite - the Tersenet manual</title>
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<header class="site"><nav><a href="index.html" class="home">Tersenet</a> <a href="index.html#download">Download</a> <a href="manual.html" aria-current="page">Manual</a> <a href="try.html">Try in browser</a> <a href="https://github.com/runvnc/terse">Source on GitHub</a></nav></header>
+<main>
+<article>
+<h1 id="arcelite-a-port-of-archimedes-elite">ArcElite: a port of Archimedes Elite</h1>
+<p>ArcElite is an unofficial port of Archimedes Elite, the 1991 version of Elite for the Acorn Archimedes, to Terse32. It is a whole game in one 47 KB image: the eight galaxies of 256 systems each, trading at the stations, the original ships flying and fighting around you as solid 3D models, the cockpit with its scanner, docking, and your commander saved on your computer. It is free and non-commercial, and its sources are in the repository, in <code>programs/arcelite</code>.</p>
+<p>These pages walk through those sources. They are the largest program in the repository explained file by file: a reference for how a real game uses the machine, not a step to follow. The implementation guide&#39;s &quot;Make a small game&quot; is the place to start writing one of your own.</p>
+<h2 id="credits">Credits</h2>
+<ul>
+<li>Elite by Ian Bell and David Braben.</li>
+<li>Archimedes Elite by Warren Burch and Clive Gringras (Hybrid, 1991).</li>
+<li>The ship models come from Ian Bell&#39;s Elite archive (the Archimedes source file <code>b5052480</code>).</li>
+</ul>
+<p>Unofficial port. If you are a license holder and wish to remove this, please email runvnc@gmail.com and I will take it down.</p>
+<p>ArcElite is not on the Tersenet project&#39;s program feed. Its image is a file: build it from the sources, or run the copy the website&#39;s try page carries, <code>tersenet.org/try.html#run=arcelite.terse</code> (the page&#39;s ArcElite section starts it when you point at its screen or tap it).</p>
+<h2 id="playing">Playing</h2>
+<p>You start as Commander JAMESON, docked at Lave, with 100 credits, 7 light years of fuel, three missiles, a 20 tonne hold and a pulse laser. The title screen&#39;s Space or Enter launches; 8 shows the ship encyclopedia; L loads the commander you saved.</p>
+<p>In flight:</p>
+<div class="table"><table>
+<thead><tr><th>Keys</th><th>Do</th></tr></thead>
+<tbody>
+<tr><td>S, X or Up, Down</td><td>Pitch</td></tr>
+<tr><td>comma, period or Left, Right</td><td>Roll</td></tr>
+<tr><td>Space; slash or Z</td><td>Faster; slower</td></tr>
+<tr><td>A, Enter or the mouse button</td><td>Fire the laser</td></tr>
+<tr><td>T, U, M</td><td>Arm, disarm and fire a missile</td></tr>
+<tr><td>E</td><td>The E.C.M., if fitted</td></tr>
+<tr><td>C</td><td>The docking computer</td></tr>
+<tr><td>H; G</td><td>Hyperspace; galactic hyperspace, if fitted</td></tr>
+</tbody></table></div>
+<p>A game controller works too: the left stick pitches and rolls, A fires. 1 to 8 (or F1 to F8) change the view: 1 launches or goes back to the front view, 2 the market, 3 equipment, 4 the short range chart, 5 the galactic chart, 6 the data on a system, 7 your status, 8 the ships. In the market Right or B buys a unit and Left or S sells one; on the charts Left and Right choose the next destination in range. On the status screen S saves the commander and L loads it. P switches between solid ships and glowing vector lines; W turns the ships&#39; edges off and on (with them off, only a host that fills faces shows the ships).</p>
+<p>To dock, fly into the station&#39;s slot, or press C and let the docking computer take you in to the Blue Danube. Docking refuels nothing by itself: buy fuel on the equipment screen. When your energy runs out, the ship is lost and you start again as JAMESON at Lave.</p>
+<h2 id="the-files">The files</h2>
+<div class="table"><table>
+<thead><tr><th>File</th><th>What it is</th></tr></thead>
+<tbody>
+<tr><td><code>arcelite.c</code></td><td>The game: its loop, screens, flight and combat</td></tr>
+<tr><td><code>universe.c</code>, <code>universe.h</code></td><td>The galaxies, the market, the equipment and the commander</td></tr>
+<tr><td><code>math3d.S</code>, <code>math3d.h</code></td><td>The 3D arithmetic, in RV32IMC assembly</td></tr>
+<tr><td><code>ships_data.h</code></td><td>The 80 ship models, as C tables</td></tr>
+<tr><td><code>gen_ships.py</code></td><td>Makes <code>ships_data.h</code> from the original model source</td></tr>
+<tr><td><code>build.sh</code></td><td>Builds <code>arcelite.terse</code></td></tr>
+</tbody></table></div>
+<p>It uses five devices: the terminal (device 2), only cleared, with its palette set; the 2D vector display (device 3), for the cockpit, the scanner, the planet and the sun and every word on the screen, in a font of its own made of strokes; the 3D vector display (device 9), for the stars and the ships; content (device 4), optional, for the saved commander, as a named record; and sound (device 6), optional, for the laser, the explosions, the beeps and the waltz. Without device 4 the game cannot save; without device 6 it is silent.</p>
+<h2 id="the-pages">The pages</h2>
+<ul>
+<li><a href="arcelite-build.html">Building and running ArcElite</a>: <code>build.sh</code>, running it in a window and in a browser.</li>
+<li><a href="arcelite-game.html">ArcElite: the game loop and screens</a>: <code>main</code>, the keys, the screens, saving and sound.</li>
+<li><a href="arcelite-space.html">ArcElite: flight, combat and docking</a>: one frame in space, the ships, the cockpit and the scanner, drawing the models.</li>
+<li><a href="arcelite-universe.html">ArcElite: the galaxies</a>: the eight galaxies from three seed words, and the market.</li>
+<li><a href="arcelite-math.html">ArcElite: the 3D math kernel</a>: fixed-point matrices in RISC-V assembly.</li>
+<li><a href="arcelite-ships.html">ArcElite: the ship models</a>: from the original source to <code>ships_data.h</code>.</li>
+</ul>
+</article>
+<nav class="pn"><a rel="prev" href="testing.html">← Testing a program</a><a rel="next" href="arcelite-build.html">Building and running ArcElite →</a></nav>
+</main>
+<footer class="site"><p>Tersenet is free software under the <a href="https://github.com/runvnc/terse/blob/main/LICENSE">Apache License 2.0</a>. <a href="https://github.com/runvnc/terse">Source on GitHub</a>. Public relay: <code>relay.tersenet.org</code>. No cookies, no tracking.</p></footer>
+</body>
+</html>

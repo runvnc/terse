@@ -101,7 +101,7 @@ P asks, Y publishes it, signed with your key:
   Taken by 1 of 1 relays: ws://127.0.0.1:7878
 ```
 
-The field "In reply to", below Title, is for a reply to someone's article; left empty, the article is not one. [Reply to an article](terse:d5be15853b7d3c8eea27882493ea175c3e9139fd566636dcc6a51cb39355d9ad) shows how.
+The field "In reply to", below Title, is for a reply to someone's article; left empty, the article is not one. [Reply to an article](terse:ac86e19cac4a4d056c9ab478d7a33ee1ccf7ccd23f4c27f69a9511f0adc23cfb) shows how.
 
 ## Follow a feed
 
@@ -175,6 +175,6 @@ Each relay says whether it is connected and for how long, what carries it ("Tran
 
 ## What you have now
 
-Your key, your name, an article in your feed and someone to follow, without a terminal. Next, the same steps as commands, and more about keys, names and addresses: [Create your profile](terse:77d1c65dd26304980fe5be301ed2454e6e01f534b61d2892a195e7d3b30312b1).
+Your key, your name, an article in your feed and someone to follow, without a terminal. Next, the same steps as commands, and more about keys, names and addresses: [Create your profile](terse:8e895aa98b8af1c4af6af4db45ce1f285f6f46c35fb82d7ba72c848cd77ecfb0).
 
-Every key of these screens and of the shell is in [Using the shell](terse:0ec2f99d476db07fe49ab268fc417866fbbb7af6490f4f8db0c0268588019927).
+Every key of these screens and of the shell is in [Using the shell](terse:01424fdad5284973d31ef0add89e3e404d145cd828a90b99a6859f2724cd743f).

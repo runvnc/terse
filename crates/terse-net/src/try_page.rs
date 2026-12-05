@@ -13,6 +13,11 @@ use crate::manual::Built;
 /// The page's content file.
 pub const CONTENT: &str = "try-content.bin";
 
+/// The programs the page runs from files of the site (its ArcElite section,
+/// `try.html#run=<file>`): (file, image). They are on no feed and never
+/// published: not in programs/published, only here.
+pub const STATIC_PROGRAMS: [(&str, &[u8]); 1] = [("arcelite.terse", include_bytes!("../../../programs/arcelite/arcelite.terse"))];
+
 /// The bundle of `built` (the manual as the site shows it), uncompressed.
 pub fn bundle(built: &[Built]) -> Vec<u8> {
     use terse_web::bundle::{BLOB, MANUAL_INDEX, PROGRAM, SHELL, encode};

@@ -158,4 +158,4 @@ For an article of headings and paragraphs it is correct: the test `crates/terse-
 
 A Rust program of 70 lines that shows the headings and paragraphs of any Tersenet article file.
 
-Next: [Make a reader in Rust, step 2: fetch an article](terse:cda983c0a442d97bea2c7c444b1092d852b7fd5ebb7f0b6d52eaef3c66a538e6).
+Next: [Make a reader in Rust, step 2: fetch an article](terse:06f6cacc4364f8762a984f6a31cceb8e12e6c36672ce815738aa1d837441f837).

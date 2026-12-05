@@ -4,7 +4,11 @@
  * RISC OS VIDC1 256-colour palettes, RV32IMC assembly 3D math kernel (math3d.S),
  * authentic 8-galaxy procedural universe (universe.c), 3D solid-polygon rendering via
  * Device 9 (--3d-fill --3d-shade), 2D cockpit/radar scanner via Device 3, terminal screens
- * via Device 2, persistent Commander JAMESON saves via Device 4, and SCC audio via Device 6. */
+ * via Device 2, persistent Commander JAMESON saves via Device 4, and SCC audio via Device 6.
+ *
+ * Credits: Elite by Ian Bell and David Braben; Archimedes Elite by Warren Burch and
+ * Clive Gringras (Hybrid, 1991); ship models from Ian Bell's Elite archive (b5052480).
+ * This is an unofficial, free, non-commercial port: nothing here is for sale. */
 
 #include <stdint.h>
 #include "terse.h"
@@ -163,7 +167,10 @@ static int32_t sun_pos[3];
 
 static uint8_t  screen = SCR_TITLE;
 static uint8_t  docked = 1;
-static uint8_t  wireframe_mode = 0; /* W key toggles wireframe edges */
+/* Edges on by default: faces draw nothing on their own (SPEC §vector3d: the
+ * fill is a host's option, terse-host --3d-fill, on in the web page), so a
+ * host without it still shows every ship. W turns them off (faces alone). */
+static uint8_t  wireframe_mode = 1; /* W key toggles the edges */
 static uint8_t  phosphor_mode  = 0; /* P key toggles glowing hidden-line vector phosphor mode */
 
 static void apply_display_style(void)
@@ -1307,6 +1314,11 @@ static void render_title(void)
 
     vec_text_center(48, 6, 26, 255, 224, 96, "ARCHIMEDES ELITE");
     vec_text_center(86, 3, 18, 100, 232, 245, "TERSE32 RV32IMC PORT - 80 SOLID 3D MODELS");
+    /* Credits: the game and the models are theirs; this port is free and unofficial. */
+    vec_text_center(110, 2, 14, 225, 235, 245, "ELITE BY IAN BELL AND DAVID BRABEN");
+    vec_text_center(124, 2, 14, 225, 235, 245, "ARCHIMEDES ELITE BY WARREN BURCH AND CLIVE GRINGRAS (HYBRID, 1991)");
+    vec_text_center(138, 2, 14, 225, 235, 245, "SHIP MODELS FROM IAN BELLS ELITE ARCHIVE (B5052480)");
+    vec_text_center(334, 2, 14, 255, 160, 96, "UNOFFICIAL FAN PORT - FREE AND NON-COMMERCIAL - NOT FOR SALE");
     vec_text_center(360, 3, 18,  95, 235, 130, "SPACE / ENTER : LAUNCH FROM LAVE");
     vec_text_center(386, 3, 18, 225, 235, 245, "8 : SHIP ENCYCLOPEDIA (ALL 80 MODELS)");
     vec_text_center(410, 3, 18, 100, 232, 245, "P : TOGGLE PHOSPHOR VECTOR / SOLID 3D");
@@ -1714,7 +1726,7 @@ static void handle_key(uint16_t key, uint8_t down)
 
     if (!down) return;
 
-    if (key == KEY_W) { wireframe_mode ^= 1; set_toast(wireframe_mode ? "WIREFRAME ON" : "SOLID FILL"); return; }
+    if (key == KEY_W) { wireframe_mode ^= 1; set_toast(wireframe_mode ? "EDGES ON" : "EDGES OFF (FACES NEED HOST FILL)"); return; }
     if (key == KEY_P) {
         phosphor_mode ^= 1;
         apply_display_style();

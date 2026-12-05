@@ -56,6 +56,13 @@ toolchain-rust
 toolchain-other
 running-programs
 testing
+arcelite
+arcelite-build
+arcelite-game
+arcelite-space
+arcelite-universe
+arcelite-math
+arcelite-ships
 using
 using-the-reader
 using-tiles

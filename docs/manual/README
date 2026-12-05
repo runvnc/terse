@@ -55,7 +55,13 @@ Its shape:
       cargo run -p terse-cli --bin terse -- manual site --out site
 
   The last one regenerates `site/`, the manual as a static website
-  (checked in; see "The website" in the top-level README).
+  (checked in; see "The website" in the top-level README). Before it,
+  after changing the soft reader, the desktop or ArcElite, run
+  `scripts/try-shots`: it takes the pictures the try page shows of their
+  first screens (`site-files/try-shot-*.webp`) with `terse-host
+  --screenshot`, headless. The try page also serves ArcElite's image,
+  `arcelite.terse` (terse_net::try_page::STATIC_PROGRAMS): it is on no
+  feed.
 
   `cargo test -p terse-cli --test manual` checks that the build and
   `site/` are up to date, that every link resolves, and that the manual names every call,

@@ -3,9 +3,8 @@
 // try-content.bin (the built-in shell, the readers and the manual, written
 // by `terse manual site`; the other programs come from the relay, NETWORK.md
 // 4.4), runs a frame every 1/60 s and draws what the
-// machines show on a canvas. The page starts the Reader (soft-reader) at
-// once; try.html#desktop starts the desktop shell, try.html#<title> one
-// built-in program alone. ?relay=<url> uses that relay for this visit.
+// machines show on a canvas, for each .terse-demo (The page, at the end).
+// ?relay=<url> uses that relay for this visit.
 // The identity (an Ed25519 key), the profile, the posts and the feeds
 // followed are kept in IndexedDB and shown above the machine.
 // No dependencies, no build step.
@@ -20,6 +19,9 @@
     '"DejaVu Sans Mono", Menlo, Consolas, "Liberation Mono", monospace',
   ];
 
+  // One machine of the page (each .terse-demo has its own module and
+  // memory): its run(root, start), and the page's storage.
+  const machine = () => {
   let wasm = null, mem = null;
   const bytes = () => new Uint8Array(mem.buffer);
   const enc = new TextEncoder(), dec = new TextDecoder();
@@ -111,7 +113,7 @@
     }
   }
 
-  async function load(status) {
+  async function load(status, withBundle) {
     status("Loading the machine…");
     const env = {
       tw_random(ptr, len) {
@@ -131,6 +133,7 @@
         return (await WebAssembly.instantiate(await r.arrayBuffer(), { env })).instance;
       })(),
       (async () => {
+        if (!withBundle) return new Uint8Array(0);
         const r = await fetch("try-content.bin" + V, { cache: "no-cache" });
         if (!r.ok) throw new Error("try-content.bin: " + r.status);
         // zlib-compressed by `terse manual site`.
@@ -378,16 +381,28 @@
 
   // ---- The page's machine ------------------------------------------------
 
-  async function run(root, title) {
+  // start: { title } ("" the desktop) or { image, name } (a .terse file,
+  // checked by tw_start_image, sent nowhere). data-offline: no relay, no key.
+  async function run(root, start) {
+    const title = start.title || "", offline = "offline" in root.dataset;
     const canvas = root.querySelector("canvas");
     const statusEl = root.querySelector(".status");
     const status = (t) => { statusEl.textContent = t; };
-    const bundle = await load(status);
+    const bundle = await load(status, !(start.image && offline));
     const wasmError = () => dec.decode(bytes().slice(wasm.tw_error(), wasm.tw_error() + wasm.tw_error_len()));
     {
-      const b = put(bundle), t = put(enc.encode(title || ""));
-      const ok = wasm.tw_start(b[0], b[1], t[0], t[1]);
-      free(b); free(t);
+      const b = put(bundle);
+      let ok;
+      if (start.image) {
+        const i = put(start.image), n = put(enc.encode(start.name));
+        ok = wasm.tw_start_image(b[0], b[1], i[0], i[1], n[0], n[1]);
+        free(i); free(n);
+      } else {
+        const t = put(enc.encode(title));
+        ok = wasm.tw_start(b[0], b[1], t[0], t[1]);
+        free(t);
+      }
+      free(b);
       if (!ok) throw new Error(wasmError());
     }
     // The program feed: data-program-feed, else the project's.
@@ -433,7 +448,7 @@
     }
     if (wasm.tw_set_consent_interactive) wasm.tw_set_consent_interactive(1);
     let feedKeyHex = "";
-    if (wasm.tw_ensure_identity) {
+    if (wasm.tw_ensure_identity && !offline) {
       const pkPtr = wasm.tw_ensure_identity();
       feedKeyHex = toHex(bytes().slice(pkPtr, pkPtr + 32));
     }
@@ -547,7 +562,7 @@
         setNetUI("off", "Offline");
       }
     }
-    connectRelay(wsUrl);
+    connectRelay(offline ? "" : wsUrl);
 
     // Not in the bundle (tw_start gave 2): from the relay first (NETWORK.md 4.4).
     while (wasm.tw_loading && wasm.tw_loading()) {
@@ -555,7 +570,7 @@
       const pn = wasm.tw_persist_take();
       if (pn) applyPersistOps(db, bytes().slice(wasm.tw_persist_ptr(), wasm.tw_persist_ptr() + pn));
       for (let n; ws && ws.readyState === 1 && (n = wasm.tw_ws_poll()) > 0;) ws.send(bytes().slice(wasm.tw_ws_out_ptr(), wasm.tw_ws_out_ptr() + n));
-      status(`Getting ${title} from the relay…`);
+      status(`Getting ${start.name || title} from the relay…`);
       await new Promise((r) => setTimeout(r, 50));
     }
 
@@ -619,7 +634,7 @@
     if (refuseBtn) refuseBtn.addEventListener("click", () => answerConsent(false));
     root.classList.add("running");
     status("");
-    canvas.focus();
+    if (!document.activeElement || document.activeElement === document.body || root.contains(document.activeElement)) canvas.focus({ preventScroll: true });
     showYou();
 
     const ctx = canvas.getContext("2d");
@@ -1008,14 +1023,14 @@
     if (home) home.addEventListener("click", () => { wasm.tw_home(); canvas.focus(); });
     const lookSel = root.querySelector(".look");
     const setLook = async (v) => {
-      lookSel.value = v;
+      if (lookSel) lookSel.value = v;
       if (v) { await loadPaper(); TP().look = v; }
       paperLook = v; wasm.tw_set_paper(v);
       for (const sc of screens.values()) sc.dirty = sc.blockDirty = sc.glassDirty = sc.paperDirty = true;
     };
     const hint = dec.decode(bytes().slice(wasm.tw_hints(), wasm.tw_hints() + wasm.tw_hints_len())).match(/^look=(\w+)/m);
     setLook({ pencil: 1, engraving: 2 }[hint && hint[1]] || 0);
-    lookSel.addEventListener("change", () => { setLook(+lookSel.value); canvas.focus(); });
+    if (lookSel) lookSel.addEventListener("change", () => { setLook(+lookSel.value); canvas.focus(); });
     const trailBox = root.querySelector(".trails");
     if (trailBox) trailBox.addEventListener("change", () => { trails = trailBox.checked; canvas.focus(); });
     const fill3dBox = root.querySelector(".fill3d");
@@ -1030,8 +1045,7 @@
     }
     const soundBox = root.querySelector(".sound");
     if (soundBox) {
-      soundOn = soundBox.checked;
-      unlockAudio();
+      soundOn = soundBox.checked; // sound waits for a key or a click (unlockAudio)
       soundBox.addEventListener("change", () => {
         soundOn = soundBox.checked;
         if (soundOn) unlockAudio();
@@ -1095,28 +1109,96 @@
     }
     requestAnimationFrame(tick);
   }
+    return { run, openDB };
+  };
 
-  // ---- The page: the Reader starts at once; #desktop the desktop shell,
-  // #<title> a built-in program alone. A new address starts again.
-  for (const root of document.querySelectorAll(".terse-demo")) {
-    const hash = decodeURIComponent(location.hash.slice(1));
-    const title = hash === "desktop" || hash === "shell" ? "" : /^[a-z][a-z0-9 -]{0,30}$/i.test(hash) ? hash : "soft-reader";
-    const names = { "": "the desktop", "soft-reader": "the Reader", reader: "the Simple reader" };
-    const name = names[title] ?? title;
+  // ---- The page. Each .terse-demo shows img.shot (scripts/try-shots) until
+  // pointed at, clicked, tapped or given a key. An address starts the first
+  // at once: #desktop, #<title>, #run=<file>.terse (of this site), #file
+  // (the one chosen or dropped, kept in IndexedDB).
+  const page = machine();
+  const NAMES = { "": "the desktop", "soft-reader": "the Reader", reader: "the Simple reader" };
+  async function siteImage(file) {
+    if (!/^[\w.-]{1,64}\.terse$/.test(file)) throw new Error(file + ": not a .terse file of this site");
+    const r = await fetch(file, { cache: "no-cache" });
+    if (!r.ok) throw new Error(file + ": " + r.status);
+    return { image: new Uint8Array(await r.arrayBuffer()), name: file };
+  }
+  async function keptImage() {
+    const db = await page.openDB();
+    const kept = db && await new Promise((ok) => {
+      const q = db.transaction("meta", "readonly").objectStore("meta").get("run_file");
+      q.onsuccess = () => ok(q.result); q.onerror = () => ok(null);
+    });
+    if (!kept || !(kept.image instanceof Uint8Array)) throw new Error("no file chosen");
+    return { image: kept.image, name: String(kept.name) };
+  }
+  async function runFile(f) {
+    if (!f) return;
+    const db = await page.openDB();
+    const image = new Uint8Array(await f.arrayBuffer());
+    if (db) await new Promise((ok) => { const tx = db.transaction("meta", "readwrite"); tx.objectStore("meta").put({ image, name: f.name }, "run_file"); tx.oncomplete = ok; tx.onerror = ok; });
+    if (location.hash === "#file") location.reload(); else location.hash = "file";
+  }
+  const hash = decodeURIComponent(location.hash.slice(1));
+  document.querySelectorAll(".terse-demo").forEach((root, n) => {
+    // An embed gives only what differs: its screen and bar are made here.
+    if (!root.querySelector(".screen")) {
+      root.insertAdjacentHTML("afterbegin", '<div class="screen"><img class="shot" alt="" loading="lazy">' +
+        '<canvas tabindex="0"></canvas><div class="cover"><span class="cover-text"></span></div><div class="consent" role="alertdialog">' +
+        '<span class="msg"></span><button type="button" class="allow">Allow (Y)</button><button type="button" class="refuse">No (N)</button></div></div>' +
+        '<div class="bar"><span class="status"></span><button type="button" class="full">Full screen</button></div>');
+    }
+    const shot = root.querySelector("img.shot"), screen = root.querySelector(".screen");
+    if (shot && root.dataset.shot) shot.src = root.dataset.shot;
+    let spec = root.dataset.src ? { src: root.dataset.src } : { title: root.dataset.start === "desktop" ? "" : "soft-reader" };
+    let now = false;
+    if (n === 0 && hash) {
+      now = true;
+      if (hash.startsWith("run=")) spec = { src: hash.slice(4) };
+      else if (hash === "file") spec = { kept: true };
+      else if (hash === "desktop" || hash === "shell") spec = { title: "" };
+      else if (/^[a-z][a-z0-9 -]{0,30}$/i.test(hash)) spec = { title: hash };
+      else now = false;
+    }
+    const name = spec.src || (spec.kept ? "your .terse file" : NAMES[spec.title] ?? spec.title);
     const cover = root.querySelector(".cover-text");
-    if (cover) cover.textContent = "Loading " + name + " (about 1 MB)\u2026";
-    if (title !== "soft-reader") {
+    const canvas = root.querySelector("canvas");
+    canvas.setAttribute("aria-label", "Tersenet: " + name);
+    cover.textContent = "▶ " + name;
+    if (now && spec.title !== "soft-reader") {
       const lede = document.querySelector("main.try article > p");
       if (lede) lede.textContent = "This is " + name + ", running in your browser. The Reader is at try.html.";
-      const canvas = root.querySelector("canvas");
-      if (canvas) canvas.setAttribute("aria-label", "Tersenet: " + name);
+      if (shot) shot.removeAttribute("src");
     }
-    run(root, title).catch((e) => {
-      if (cover) cover.textContent = "Could not start: " + e.message;
-      root.querySelector(".status").textContent = "Could not start: " + e.message;
-      console.error(e);
-    });
-  }
+    let started = false;
+    const go = () => {
+      if (started) return;
+      started = true;
+      root.classList.add("started");
+      cover.textContent = "Loading " + name + "…";
+      (async () => {
+        const start = spec.src ? await siteImage(spec.src) : spec.kept ? await keptImage() : spec;
+        await machine().run(root, start);
+      })().catch((e) => {
+        cover.textContent = "Could not start: " + e.message;
+        root.querySelector(".status").textContent = "Could not start: " + e.message;
+        console.error(e);
+      });
+    };
+    if (now) go();
+    root.addEventListener("pointerover", (e) => { if (e.pointerType === "mouse" && screen.contains(e.target)) go(); });
+    screen.addEventListener("pointerdown", go);
+    canvas.addEventListener("keydown", go);
+    // A .terse file of your own: the file picker, or dropped on the screen.
+    const pick = root.querySelector(".run-file"), input = root.querySelector(".run-file-input");
+    if (pick && input) {
+      pick.addEventListener("click", () => input.click());
+      input.addEventListener("change", () => runFile(input.files && input.files[0]));
+      screen.addEventListener("dragover", (e) => e.preventDefault());
+      screen.addEventListener("drop", (e) => { e.preventDefault(); runFile(e.dataTransfer.files[0]); });
+    }
+  });
   window.addEventListener("hashchange", () => location.reload());
   // Links to another program of the page (data-go): its address, and the page again.
   for (const a of document.querySelectorAll("a[data-go]")) a.addEventListener("click", (e) => { e.preventDefault(); location.hash = a.dataset.go; });

@@ -171,6 +171,66 @@ pub unsafe extern "C" fn tw_start(bundle: *const u8, bundle_len: usize, title: *
     })
 }
 
+/// Starts the image at `image` alone (a `.terse` file the page was given:
+/// a file of the site, `try.html#run=<file>`, or one from the user's disk),
+/// with the content of the bundle at `bundle` (none if `bundle_len` is 0).
+/// The image is checked as any image a host gets (its size, header and
+/// devices, SPEC §image) and runs as one does in terse-host: its own
+/// budget, the same questions before it reads or publishes, its named
+/// records under its image's ID. It is kept in memory only, never sent to
+/// a relay. `name` names it in messages. Returns 1, 0 with the reason in
+/// [`tw_error`], or 2 when it lists blobs the page does not hold: they are
+/// got from the relay first while [`tw_loading`] says so.
+///
+/// # Safety
+/// The pointers and lengths name memory the module gave out.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn tw_start_image(
+    bundle: *const u8,
+    bundle_len: usize,
+    image: *const u8,
+    image_len: usize,
+    name: *const u8,
+    name_len: usize,
+) -> u32 {
+    let (bundle, image, name) = unsafe { (bytes(bundle, bundle_len), bytes(image, image_len), bytes(name, name_len)) };
+    let name = String::from_utf8_lossy(name).into_owned();
+    with(|s| {
+        s.last.clear();
+        s.loader = None;
+        s.host = None;
+        let bundled = if bundle.is_empty() { Ok(Bundled::empty()) } else { Bundled::new(bundle) };
+        let mut bundled = match bundled {
+            Ok(b) => b,
+            Err(e) => {
+                s.error = e;
+                return 0;
+            }
+        };
+        let id = match bundled.put_image(image) {
+            Ok(id) => id,
+            Err(e) => {
+                s.error = format!("{name}: {e}");
+                return 0;
+            }
+        };
+        if !bundled.image_ready(&id) {
+            s.loader = Some(Loader::for_image(bundled, id, &name));
+            return 2;
+        }
+        match Host::start(bundled, Start::Image(id)) {
+            Ok(h) => {
+                s.host = Some(h);
+                1
+            }
+            Err(e) => {
+                s.error = format!("{name}: {e}");
+                0
+            }
+        }
+    })
+}
+
 /// The look hints of the program started (SPEC §image.hints), `key=value`
 /// lines: their address; [`tw_hints_len`] their length.
 #[unsafe(no_mangle)]
@@ -344,8 +404,12 @@ pub extern "C" fn tw_frame(unix_time: f64) -> u32 {
                 }
                 Some(Ok(())) => {
                     let l = s.loader.take().unwrap();
-                    let title = l.title.clone();
-                    match Host::start(l.bundled, Start::Alone(&title)) {
+                    let (title, image) = (l.title.clone(), l.image);
+                    let start = match image {
+                        Some(id) => Start::Image(id),
+                        None => Start::Alone(&title),
+                    };
+                    match Host::start(l.bundled, start) {
                         Ok(h) => s.host = Some(h),
                         Err(e) => {
                             s.error = e;

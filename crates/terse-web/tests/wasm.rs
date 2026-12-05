@@ -70,7 +70,7 @@ fn wasm_builds() {
     let wasm = std::fs::read(root().join("target/wasm32-unknown-unknown/release/terse_web.wasm")).unwrap();
     assert!(wasm.starts_with(b"\0asm"));
     assert!(wasm.len() < 1_500_000, "the module is {} bytes", wasm.len());
-    for name in ["tw_alloc", "tw_start", "tw_key", "tw_text", "tw_paste", "tw_pointer", "tw_buttons", "tw_wheel", "tw_home", "tw_frame", "tw_draw", "tw_draw_len", "tw_take_copied", "memory"] {
+    for name in ["tw_alloc", "tw_start", "tw_start_image", "tw_key", "tw_text", "tw_paste", "tw_pointer", "tw_buttons", "tw_wheel", "tw_home", "tw_frame", "tw_draw", "tw_draw_len", "tw_take_copied", "memory"] {
         assert!(wasm.windows(name.len()).any(|w| w == name.as_bytes()), "exports {name}");
     }
 }
@@ -87,6 +87,32 @@ fn committed_wasm_is_current() {
         sources_hash(),
         "docs/manual/site-files/terse-web.wasm is older than terse-core or terse-web: run scripts/build-web and commit it"
     );
+}
+
+/// The pictures the try page shows before its machines start
+/// (docs/manual/site-files/try-shot-*.webp) were taken of the current
+/// images: scripts/try-shots records their hash in
+/// docs/manual/try-shots.sources (the same hash as here).
+#[test]
+fn try_shots_are_current() {
+    use sha2::{Digest, Sha256};
+    // As scripts/try-shots lists them: (name, the images it shows), by name.
+    let shots = [
+        ("arcelite", "programs/arcelite/arcelite.terse"),
+        ("desktop", "programs/desktop/desktop.terse"),
+        ("reader", "programs/soft-reader/soft-reader.terse"),
+    ];
+    let mut h = Sha256::new();
+    for (name, image) in shots {
+        assert!(root().join(format!("docs/manual/site-files/try-shot-{name}.webp")).is_file(), "{name}: run scripts/try-shots");
+        h.update(image.as_bytes());
+        h.update([0]);
+        h.update(std::fs::read(root().join(image)).unwrap());
+        h.update([0]);
+    }
+    let want = format!("sha256 {}\n", h.finalize().iter().map(|b| format!("{b:02x}")).collect::<String>());
+    let recorded = std::fs::read_to_string(root().join("docs/manual/try-shots.sources")).unwrap_or_default();
+    assert_eq!(recorded, want, "the try page's pictures are older than their programs: run scripts/try-shots and commit them");
 }
 
 /// `terse manual site` in a temporary directory.
@@ -120,6 +146,15 @@ fn site_has_the_try_page() {
     assert!(js.contains("\"terse-web.wasm\"") && js.contains("\"try-content.bin\""));
     // (The paper looks' drawing is in try-paper.js, loaded only when a look is chosen.)
     assert!(page.len() + js.len() < 70_000, "the page is small");
+    // ArcElite is a file of the site (on no feed): the image the repository builds.
+    assert_eq!(read("arcelite.terse"), std::fs::read(root().join("programs/arcelite/arcelite.terse")).unwrap());
+    assert!(page.contains("data-src=\"arcelite.terse\"") && page.contains("runvnc@gmail.com"));
+    // Each machine shows a picture of its first screen until it starts.
+    for name in ["reader", "desktop", "arcelite"] {
+        let shot = read(&format!("try-shot-{name}.webp"));
+        assert!(shot.starts_with(b"RIFF") && shot.len() < 60_000, "{name}: {} bytes", shot.len());
+        assert!(page.contains(&format!("try-shot-{name}.webp")), "{name}");
+    }
     assert!(read("try-paper.js").len() < 10_000, "the paper looks are small");
     // (The phone keyboard is in try-kbd.js, loaded only when Keyboard is pressed.)
     assert!(js.contains("\"try-kbd.js\"") && !page.contains("try-kbd.js"));
@@ -390,6 +425,55 @@ fn runs_in_a_headless_browser() {
         assert!(shots.join(s).metadata().is_ok_and(|m| m.len() > 1000), "{s}");
     }
     for s in ["1-shell.png", "2-manual.png", "4-launcher.png", "5-two-machines.png", "7-sparks-playing.png", "11-holo-cockpit.png"] {
+        assert!(shots.join(s).metadata().is_ok_and(|m| m.len() > 1000), "{s}");
+    }
+}
+
+/// In a headless Chrome (never a window, muted): the try page's ArcElite
+/// section (a file of the site, on no feed) shows its picture, starts when
+/// the pointer moves over it and plays; try.html#run=arcelite.terse runs
+/// the same file in the page's first machine; a .terse file chosen with
+/// "Run a .terse file" runs there too (try.html#file). No relay is
+/// reachable: none of this needs one. Screenshots go to target/try-browser/.
+#[test]
+fn files_run_in_a_headless_browser() {
+    terse_testkit::slow!();
+    let Some(chrome) = find_chrome() else {
+        terse_testkit::skip!("chrome", "no Chrome or Chromium found (TERSE_CHROME names one)");
+        return;
+    };
+    let node_ok = Command::new("node").arg("-e").arg("process.exit(typeof WebSocket === 'function' ? 0 : 1)").status().is_ok_and(|s| s.success());
+    if !node_ok {
+        terse_testkit::skip!("node", "no Node 22 or later (with WebSocket) to drive the browser");
+        return;
+    }
+    let tmp = site();
+    let port = serve(tmp.path().to_path_buf());
+    let shots = root().join("target/try-browser");
+    std::fs::create_dir_all(&shots).unwrap();
+    // A relay nobody listens on: the page must not need one.
+    let page = format!("http://127.0.0.1:{port}/try.html?relay=ws://127.0.0.1:9");
+    let drive = |url: &str, demo: &str, steps: &str| {
+        let out = Command::new("node")
+            .arg(root().join("scripts/try-browser.mjs"))
+            .args(["--demo", demo])
+            .arg(&chrome)
+            .arg(url)
+            .arg(&shots)
+            .args(steps.split(' '))
+            .output()
+            .unwrap();
+        let text = String::from_utf8_lossy(&out.stdout).into_owned();
+        eprintln!("{text}{}", String::from_utf8_lossy(&out.stderr));
+        assert!(out.status.success(), "{url} {steps}:\n{text}");
+        assert!(text.contains("frames ") && !text.contains("frames 0 "), "{text}");
+        text
+    };
+    drive(&page, "2", "shot 30-arcelite-picture.png start wait 60 shot 31-arcelite-title.png press Space wait 240 shot 32-arcelite-space.png");
+    drive(&format!("{page}#run=arcelite.terse"), "0", "wait 60 shot 33-arcelite-run.png");
+    let hello = root().join("programs/hello/hello.terse");
+    drive(&page, "0", &format!("run-file {} wait 60 expect-text llo shot 34-hello-file.png", hello.display()));
+    for s in ["30-arcelite-picture.png", "32-arcelite-space.png", "33-arcelite-run.png", "34-hello-file.png"] {
         assert!(shots.join(s).metadata().is_ok_and(|m| m.len() > 1000), "{s}");
     }
 }

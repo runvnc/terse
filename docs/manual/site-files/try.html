@@ -10,7 +10,10 @@ main.try { max-width: min(1200px, 100vw); padding-left: max(8px, 1vw); padding-r
 .terse-demo .you .saved { color: var(--mute); }
 .terse-demo .screen { position: relative; background: #8f949b; aspect-ratio: 4 / 3; width: 100%; max-height: calc(100vh - 7em); max-width: calc((100vh - 7em) * 4 / 3); margin: 0 auto; border-radius: 4px; overflow: hidden; }
 .terse-demo canvas { position: absolute; inset: 0; width: 100%; height: 100%; display: block; outline: none; touch-action: none; }
-.terse-demo .cover { position: absolute; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: .9em; color: #fff; text-align: center; padding: 1em; font-size: 1.1em; }
+.terse-demo .shot { position: absolute; inset: 0; width: 100%; height: 100%; }
+.terse-demo.running .shot { display: none; }
+.terse-demo:not(.started) .screen { cursor: pointer; }
+.terse-demo .cover { position: absolute; right: .5em; bottom: .5em; padding: .2em .6em; border-radius: 4px; background: rgba(0, 0, 0, .6); color: #fff; font-size: .85em; }
 .terse-demo.running .cover { display: none; }
 .terse-demo .consent { position: absolute; left: 0; right: 0; bottom: 0; display: none; flex-wrap: wrap; align-items: center; gap: .5em .75em; padding: .7em .9em; background: rgba(20, 24, 32, .94); color: #f2f4f8; border-top: 2px solid #d4a72c; font-size: clamp(13px, 1.6vw, 17px); }
 .terse-demo .consent.show { display: flex; }
@@ -38,22 +41,24 @@ main.try { max-width: min(1200px, 100vw); padding-left: max(8px, 1vw); padding-r
 <p>This is the Reader, running in your browser. Choose your name, write a post and publish it: anyone on Tersenet can read it, and the people who follow you get it as soon as you publish.</p>
 
 <div class="terse-demo">
-<div class="you"><span class="who"><span class="net-dot"></span><span class="you-text">Starting…</span></span>
+<div class="you"><span class="who"><span class="net-dot"></span><span class="you-text">Point at the screen or tap it to start the Reader.</span></span>
 <span class="saved">Your key, name and posts are saved in this browser.</span>
 <button type="button" class="backup" title="Save your secret key to a file, to keep this identity or use it elsewhere">Back up key</button>
 <button type="button" class="restore" title="Use a key you backed up before (the page reloads)">Use a saved key</button>
 <input type="file" class="restore-file" accept=".txt,text/plain" hidden></div>
 <p class="rotate">Turn your phone sideways for a larger view.</p>
 <div class="screen">
+<img class="shot" src="try-shot-reader.webp" alt="" width="640" height="480">
 <canvas tabindex="0" aria-label="The Tersenet Reader"></canvas>
 <input type="text" class="kbd-sink" aria-label="Mobile keyboard input" autocomplete="off" autocorrect="off" autocapitalize="off" spellcheck="false" enterkeyhint="send">
-<div class="cover"><div class="cover-text">Loading the Reader (about 1 MB)…</div></div>
+<div class="cover"><span class="cover-text">▶ the Reader</span></div>
 <div class="consent" role="alertdialog"><span class="msg"></span><button type="button" class="allow">Allow (Y)</button><button type="button" class="refuse">No (N)</button></div>
 </div>
 <div class="bar"><span class="status"></span>
 <button type="button" class="kbd-toggle" title="Open the on-screen keyboard">Keyboard</button>
 <button type="button" class="full" title="Fill the screen with the machine">Full screen</button>
-<a href="try.html" data-go="desktop" class="desktop-link">Open the desktop demo</a></div>
+<button type="button" class="run-file" title="From your disk; sent nowhere">Run a .terse file…</button>
+<input type="file" class="run-file-input" accept=".terse" hidden></div>
 <details class="more"><summary>Relay, look and saved data</summary><div>
 <label>Relay: <input type="text" class="relay-url" value="wss://relay.tersenet.org" spellcheck="false"></label>
 <button type="button" class="relay-apply">Connect</button>
@@ -77,9 +82,21 @@ main.try { max-width: min(1200px, 100vw); padding-left: max(8px, 1vw); padding-r
 </ol>
 <p>Your identity is a key made in this browser. It never leaves it unless you back it up; whoever holds it can publish as you, so keep the backup private. Without the backup, clearing this site's data loses the identity (your posts stay on the relays).</p>
 
+<h2>The desktop</h2>
+<p>A CDE-style desktop with every built-in program and the manual. F12 brings back its launcher.</p>
+<div class="terse-demo" data-start="desktop" data-shot="try-shot-desktop.webp"></div>
+
+<h2>ArcElite</h2>
+<p>An unofficial port of Acorn Archimedes Elite (1991) to Terse32, run from a file of this site. Space launches and speeds up, Z slows; S and X pitch, comma and full stop roll, A fires; 1 to 8 change screens (on 7, S saves). Sound starts with your first key.</p>
+<div class="terse-demo" data-src="arcelite.terse" data-offline data-shot="try-shot-arcelite.webp"></div>
+<p>In the manual: <a href="arcelite.html">its source, explained</a>, and <a href="arcelite-build.html">building it</a>.</p>
+<p><b>Unofficial port.</b> If you are a license holder and wish to remove this, please email runvnc@gmail.com and I will take it down.</p>
+<p><small>Elite by Ian Bell and David Braben. Archimedes Elite by Warren Burch and Clive Gringras (Hybrid, 1991). Ship models from Ian Bell's Elite archive (b5052480). This port is free and non-commercial.</small></p>
+
 <h2>More to try</h2>
-<p><a href="try.html" data-go="desktop" class="desktop-link">The desktop demo</a>: a CDE-style desktop with every built-in program and the manual. Programs alone:
-<a href="try.html" data-go="reader">Simple reader</a> &#183; <a href="try.html" data-go="stillwind">Stillwind</a> &#183; <a href="try.html" data-go="arcelite">ArcElite</a> &#183; <a href="try.html" data-go="sparks">Sparks</a> &#183; <a href="try.html" data-go="sheet">Sheet</a> &#183; <a href="try.html" data-go="sketch">Sketch</a> &#183; <a href="try.html" data-go="lowbell">Low Bell</a></p>
+<p>In the Reader's place: <a href="try.html" data-go="desktop">the desktop</a>, or a program alone:
+<a href="try.html" data-go="reader">Simple reader</a> &#183; <a href="try.html" data-go="stillwind">Stillwind</a> &#183; <a href="try.html" data-go="run=arcelite.terse">ArcElite</a> &#183; <a href="try.html" data-go="sparks">Sparks</a> &#183; <a href="try.html" data-go="sheet">Sheet</a> &#183; <a href="try.html" data-go="sketch">Sketch</a> &#183; <a href="try.html" data-go="lowbell">Low Bell</a></p>
+<p>Your own program: <b>Run a .terse file…</b> under the Reader (or drop it on its screen) runs it there, checked like any image, with the same budget and questions, sent nowhere.</p>
 <p>All of it is the real machine: terse-core compiled to WebAssembly, running each program at 60 frames a second within its fixed budget, connected to relays over <code>wss://</code>.</p>
 
 <h2>Why run it locally</h2>

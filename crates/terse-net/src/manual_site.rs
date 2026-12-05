@@ -157,11 +157,13 @@ fn fragment_page(name: &str, fragment: &str) -> String {
 }
 
 /// The files besides the pages: the extra files of [`extra_files`], and
-/// the try page's content if they have the page.
+/// the try page's content and the programs it runs from files of the site
+/// ([`crate::try_page::STATIC_PROGRAMS`]) if they have the page.
 pub fn other_files(dir: &Path, built: &[Built]) -> Result<Vec<(String, Vec<u8>)>, String> {
     let mut files = extra_files(dir)?;
     if files.iter().any(|(n, _)| n == TRY_PAGE) {
         files.push((crate::try_page::CONTENT.to_string(), crate::try_page::content(built)));
+        files.extend(crate::try_page::STATIC_PROGRAMS.iter().map(|(n, d)| (n.to_string(), d.to_vec())));
     }
     Ok(files)
 }

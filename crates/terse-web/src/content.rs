@@ -75,7 +75,7 @@ fn program_title(machine: &Machine) -> String {
 
 /// The largest image (SPEC §image), the most a program download gets
 /// (NETWORK 4.4).
-const MAX_IMAGE: u32 = 262_208;
+pub const MAX_IMAGE: u32 = 262_208;
 
 enum PendingReq {
     Get { serial: u32, handle: u8, id: [u8; 32], offset: u32, length: u16, age: u32 },

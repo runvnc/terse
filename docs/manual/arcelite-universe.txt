@@ -1,0 +1,73 @@
+# ArcElite: the galaxies
+
+Elite's 2,048 star systems are not stored anywhere: they are computed, the same every time, from three 16-bit numbers. `universe.c` does it the way the original game did, and also holds the market, the equipment for sale, and the commander's saving. `universe.h` declares it all.
+
+## Three seed words
+
+A galaxy starts from a seed of three 16-bit words, `w0`, `w1` and `w2`. Each step of the generator replaces them with the next of a Fibonacci-like sequence: the sum of the three becomes the new last word.
+
+```c programs/arcelite/universe.c /static void tweak_seed/ /static void make_planet/
+{
+    uint16_t tmp = (uint16_t)(s->w0 + s->w1 + s->w2);
+    s->w0 = s->w1;
+    s->w1 = s->w2;
+    s->w2 = tmp;
+}
+
+static uint16_t twist_word(uint16_t x)
+{
+    uint8_t hi = (uint8_t)(x >> 8), lo = (uint8_t)(x & 0xFF);
+    hi = (uint8_t)((hi << 1) | (hi >> 7));
+    lo = (uint8_t)((lo << 1) | (lo >> 7));
+    return (uint16_t)((hi << 8) | lo);
+}
+```
+
+The first galaxy's seed is Elite's own, `5A4Ah 0248h B753h`. The others come from it by `twist_word`, which rotates each byte of each word left by one bit: galaxy g is the first seed twisted g times. Eight twists give the first seed back, so there are eight galaxies.
+
+```c programs/arcelite/universe.c /void uni_gen_galaxy/ /static uint32_t isqrt32/
+{
+    gal_seed s = { 0x5A4A, 0x0248, 0xB753 };
+    for (uint8_t k = 0; k < (g & 7); k++) {
+        s.w0 = twist_word(s.w0);
+        s.w1 = twist_word(s.w1);
+        s.w2 = twist_word(s.w2);
+    }
+    for (int i = 0; i < 256; i++)
+        make_planet(&s, &out[i]);
+}
+```
+
+## One system
+
+`make_planet` reads a system from the seed as it stands, then steps the seed four times, so the next system has a seed of its own. From the seed's bits:
+
+- The position on the chart: x is the high byte of `w1`, y the high byte of `w0`.
+- The government, 0 to 7 (anarchy to corporate state): three bits of `w1`.
+- The economy, 0 to 7 (rich industrial to poor agricultural): three bits of `w0`, never rich or average in an anarchy or a feudal system.
+- The tech level: two bits of `w1`, plus more for richer economies and stabler governments.
+- The population and productivity, from those three; the radius and the market's fluctuation, from `w2`.
+- The name: three or four pairs of letters (four when bit 6 of `w0` is set), each from the high byte of `w2` at one of the four steps, looked up in a table of 32 pairs. A pair `..` adds nothing, which is how names come out with odd lengths.
+
+Lave, where JAMESON starts, is system 7 of the first galaxy, as in the original.
+
+## Distance and fuel
+
+`uni_distance` gives the distance between two systems in tenths of a light year: the square root of dx² plus (dy / 2)², times 4. The y axis counts half, as in the original. A jump costs as many tenths of fuel as it is long, and the tank holds 70, so the charts offer only destinations within 7 light years.
+
+## The market
+
+`uni_gen_market` prices the 17 goods of a station. Each has a base price, a base quantity, a gradient (how much the economy moves it) and a mask (how much the fluctuation may). For each:
+
+- prod is the economy (0 to 7) times the gradient;
+- changing is the fluctuation byte masked by the good's mask;
+- the price is the base plus changing plus prod, at least 4, kept to 8 bits, times 4 (in tenths of a credit);
+- the quantity is the base quantity plus changing minus prod, at least 0, kept to 6 bits.
+
+So food is cheap where farms are, computers cheap where factories are. Alien items are never in stock. The station's fluctuation byte is the system's, mixed with the frame number when you dock, so prices move a little between visits. Gold and platinum are sold by the kilogram and gem-stones by the gram: they take no room in the hold.
+
+## Equipment and rating
+
+`EQUIPMENT` lists the twelve items a station sells, each with a price and the tech level it needs: fuel, missiles, a larger hold, E.C.M., beam and military lasers, fuel scoops, the escape pod, energy bomb, extra energy unit, docking computers and the galactic hyperdrive. `cmdr_rating` turns kills into Elite's ratings, from Harmless to E L I T E. The commander's saving, `cmdr_save_record` and `cmdr_load_record`, is on the game loop's page.
+
+Next: [the 3D math kernel](terse:{arcelite-math}).
