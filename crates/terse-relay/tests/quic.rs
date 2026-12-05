@@ -307,7 +307,9 @@ fn limits_apply_over_quic() {
     let s = start(rd.path(), policy, "localhost", Udp::Quic);
     let e = refused(&s.url);
     assert!(e.contains("does not accept connections from this address"), "{e}");
-    assert_eq!(s.relay.refused(Reason::DeniedAddress), 1);
+    // Refused once over QUIC; when the QUIC handshake is slower than the
+    // race (seen on Windows CI), the TCP attempt is refused too.
+    assert!((1..=2).contains(&s.relay.refused(Reason::DeniedAddress)));
 
     // Rates per address and subscriptions per connection.
     let rd = tempfile::tempdir().unwrap();
