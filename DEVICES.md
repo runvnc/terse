@@ -122,7 +122,7 @@ The core starts the driver (section 2) and sends HELLO:
 | 0 | 1 | `01h` |
 | 1 | 1 | Protocol version: `1` |
 | 2 | 2 | Reserved |
-| 4 | 4 | Flags: bit 0 shared memory is offered; bit 1 the core presents (visual drivers will be asked for layers, section 7); bit 2 replay (the run's inputs come from a recording, section 8: the driver must not use its live source, for example the network) |
+| 4 | 4 | Flags: bit 0 shared memory is offered; bit 1 the core presents (visual drivers will be asked for layers, section 7); bit 2 replay (the run's inputs come from a recording, section 8: the driver must not use its live source, for example the network); bit 3 the core takes late pictures (section 7, "Pictures drawn in the background", draft) |
 | 8 | 1 | `s`: the number of slots the core asks this driver for |
 | 9 | `s` | The slots (which ones: below) |
 | … | 2 + … | The session directory: where a driver creates its layer files (section 7). Always a directory that exists, which the core created for the run and removes after it; given also when the core neither presents nor offers shared memory (a driver that never draws need not use it) |
@@ -136,7 +136,7 @@ The driver answers HELLO (`81h`):
 | 0 | 1 | `81h` |
 | 1 | 1 | Protocol version: `1` |
 | 2 | 1 | Transport chosen: `0` the socket, `1` shared memory |
-| 3 | 1 | Reserved |
+| 3 | 1 | Flags: bit 0 the driver draws in the background (section 7, "Pictures drawn in the background", draft; only if HELLO's bit 3 is set). An older driver's reserved zero: it does not |
 | 4 | 2 + … | The driver's name (for messages and measurements) |
 | … | 2 | Native width in pixels (0: no preference) |
 | … | 2 | Native height in pixels |
@@ -1082,7 +1082,8 @@ picture of a size the core chooses:
 | Offset | Size | Field |
 |---|---|---|
 | 0 | 1 | `50h` |
-| 1 | 3 | Reserved |
+| 1 | 1 | Flags: bit 0 late: an earlier picture will do (draft, below; only with HELLO's bit 3) |
+| 2 | 2 | The picture's number: the core's count of PRESENTs for the instance (u16, wrapping; the same for each of its drivers in a round) |
 | 4 | 2 | Picture width in pixels |
 | 6 | 2 | Picture height |
 | 8 | 16 | The 640 × 480 screen in the picture: x, y, width, height (f32 each) |
@@ -1095,8 +1096,8 @@ The driver replies `D0h`:
 |---|---|---|
 | 0 | 1 | `D0h` |
 | 1 | 1 | `k`: layers |
-| 2 | 2 | Reserved |
-| … | | `k` times: slot (u8), layer ID (u8), flags (u8: bit 0 a new buffer file, whose path follows), path (u16 length and bytes, if bit 0), damage: count (u32) and that many rectangles, x0, y0, x1, y1 (i32 each, half open, in picture pixels) |
+| 2 | 2 | The number of the PRESENT whose picture the layers now hold (draft; a driver that does not draw in the background may write 0: its layers always hold the picture asked) |
+| … | | `k` times: slot (u8), layer ID (u8), flags (u8: bit 0 a new buffer file, whose path follows; bit 1 a swap, draft: the picture is in the layer's other file, below), path (u16 length and bytes, if bit 0), damage: count (u32) and that many rectangles, x0, y0, x1, y1 (i32 each, half open, in picture pixels) |
 
 A **layer file** is the driver's: a file in the session directory of at
 least picture width × height × 4 bytes, one u32 a pixel, rows of `width`
@@ -1112,7 +1113,8 @@ composes only there.
 **Layer files are reused** (draft). A new file need not be new on disk: a
 driver may give again a file it gave before, for this instance or
 another, once no layer holds it (that layer has had another file since,
-or its instance was closed). Bit 0 is set all the same, also when the
+or its instance was closed; for a driver that draws in the background,
+once a reply has named another file for that layer). Bit 0 is set all the same, also when the
 path is the one the core has for that layer: the core then takes the file
 at the new size, and maps it if the path is new to it. Its old pixels do
 not matter: the first damage covers the whole picture. The reference
@@ -1140,6 +1142,65 @@ last draw. Only flat pictures in the clean style wait: panels, scenes and
 the phosphor style are drawn at their size at once. Drivers see nothing
 new, only PRESENTs of a size; a driver must not assume that the size
 follows anything.
+
+**Pictures drawn in the background** (draft). A desktop compositor does
+not wait for an application to draw: it shows each window's newest
+finished buffer. Here too the core need not wait for a driver's drawing.
+A core that can take late pictures sets HELLO's bit 3; a driver that
+draws in the background then says so in its HELLO reply (byte 3, bit 0).
+For such a driver:
+
+- **A late PRESENT is answered at once.** When PRESENT's bit 0 is set the
+  driver replies without drawing the picture asked: its reply tells of
+  the newest picture it has *finished* (its number in the reply, the
+  damage since the picture its last reply told of; no layers, or none
+  with news, if it has finished nothing since), and it draws the picture
+  asked afterwards (the reference drivers: on a thread of their own, from
+  a copy of what it shows taken when PRESENT came; while one drawing
+  runs, a late PRESENT is answered at once with nothing new, and the
+  picture then asked is drawn at the next). So a picture asked in one
+  frame is shown, as a rule, in the next, and a slow driver shows fewer
+  pictures, never a late frame. A reply still comes before the driver
+  handles anything else (section 4.2: one request at a time).
+- **Without bit 0 it waits.** It finishes what it draws, draws the
+  picture asked and replies with it, as every driver does: a screenshot,
+  a core that does not take late pictures, or a picture the core needs to
+  match others (section 7.1).
+- **Two files a layer.** The core reads a layer's **current file** (the
+  last its replies named, by a new file or a swap) at any time, also
+  while the driver draws: a driver that draws in the background never
+  writes it. It draws into the layer's other file and its reply names
+  that one: a new file (bit 0), or, once the core has had both, a **swap**
+  (bit 1, no path): the layer's picture is in the file it named before
+  the current one, at the same picture size (never after a new size, until
+  a new file of that size). The damage is, as always, what changed since
+  the picture its last reply told of, whichever file holds it: before
+  drawing into the other file the driver brings it up to date where it is
+  behind the current one (the reference: it copies the last damage over
+  from the current file), so it still draws only what changed. A file
+  stops being the core's when a reply names another for that layer (the
+  core does not read a layer's files while it waits for its driver's
+  reply to PRESENT): the driver may then write it, or give it to another
+  layer (section 7, "Layer files are reused").
+- **The picture's number** tells the core which PRESENT a reply's
+  pictures are of, so the size, the screen in it and the cell of each
+  layer's picture. The layers of one machine may then hold pictures of
+  different frames (a slow driver behind the others) and, for a frame or
+  two after a new size, of different sizes: the reference core composes a
+  machine only from layers of one size, and while they differ shows the
+  machine's last picture (scaled into its rectangle), then composes it
+  whole when they agree again.
+
+A driver that never sets byte 3 draws as before: its reply is the picture
+asked, and the core waits for it (the core may set PRESENT's bit 0 all the
+same: such a driver ignores it, as it ignored the reserved byte). A driver
+that draws in the background behaves as before with a core that does not
+set HELLO's bit 3 (one file, drawn while the core waits, no swaps). So
+neither end needs a new protocol version.
+
+Presentation never touches a machine's state (PRESENT changes nothing the
+state holds, section 1.7): the state hashes are the same whether pictures
+are late or not, and with any number of pictures or none.
 
 ### 7.1 The core's picture
 
@@ -1169,6 +1230,26 @@ each machine shown flat in its rectangle, in increasing handle order (a
 machine with Surfaces of its own as its own scene, SPEC §vector3d.presentation); the
 machine a finished `face` shows flat in the view's rectangle; the fault
 line (below); the host's consent prompt over everything.
+
+**Which pictures are late** (draft, section 7, "Pictures drawn in the
+background"). The reference core asks for late pictures in a window and
+with `--present-every-frame` (not with `--present-sync`), for each machine
+shown flat in the clean style (the shell's screen, a machine in a tile or
+alone) and for each machine's picture on a panel. It waits for the
+pictures (PRESENT's bit 0 clear) of a scene (the shell with Screens in
+effect, a machine with Surfaces of its own: the 3D lines over the panels
+come from the same frame as the panels the core projects), of a machine
+in the phosphor style (the beam the core draws from the lists of this
+frame, over the layers' light of this frame), and of every draw that
+settles (a screenshot's: `--screenshot` composes from pictures of the last
+frame, exactly as before). What remains a frame behind: a flat picture is
+the frame before (its layers among themselves may differ by a frame when
+one driver is slower); a machine's picture on a panel is a frame behind
+the panel, whose place is the shell's of this frame; a machine's first
+picture is black for a frame; and after a new size the old picture is
+shown scaled a frame or two longer. The consent prompt (and the host's
+notice) is the core's own and is never behind; the fault line is the
+terminal's, as late as the rest of its picture.
 
 **Panels are the core's.** A Screen shows another machine, and a Surface
 shows a part of the machine's own picture: the pixels are the core's, put
@@ -1600,6 +1681,44 @@ the CPU and 26–27 ms on the GPU (26 and 21 ms with `--perf-rule off`,
 which keeps the rule from saving machines after late frames); frames late
 96–116 before, 45–57 on the CPU, 8–24 on the GPU.
 
+**Late pictures** (December 2026; section 7, "Pictures drawn in the
+background"): the same runs, the reference drivers drawing in the
+background (the vector driver makes its shapes there too: the 3D
+projection is off the reply's path); waiting is `--present-sync` (the
+drivers draw the picture asked before replying, as before), late the
+default of `--present-every-frame` and of a window. Composition per frame
+(the PRESENT round and the core's work) p50 / p99 / max in ms; emulation
+(the bus included) stayed at p50 0.2–0.3 ms in every run:
+
+| Children | Composed | Pictures | Layout changes | Steady |
+|---|---|---|---|---|
+| 8 | CPU | waiting | 4.0 / 11.2 / 13.1 | 3.1 / 4.9 / 6.9 |
+| 8 | CPU | late | 1.6 / 4.5 / 5.0 | 1.2 / 2.2 / 2.7 |
+| 8 | GPU | waiting | 3.8 / 12.1 / 14.7 | 3.2 / 4.5 / 4.7 |
+| 8 | GPU | late | 1.5 / 3.8 / 8.6 | 1.2 / 1.6 / 2.5 |
+| 4 | CPU | waiting | 4.9 / 12.0 / 13.9 | 2.8 / 4.8 / 5.5 |
+| 4 | CPU | late | 1.5 / 5.4 / 6.9 | 1.0 / 1.9 / 2.9 |
+| 4 | GPU | waiting | 5.1 / 14.0 / 14.9 | 3.1 / 4.8 / 5.3 |
+| 4 | GPU | late | 1.5 / 7.4 / 13.8 | 1.0 / 1.5 / 2.0 |
+
+A late PRESENT round costs the drivers' work on their own thread (taking
+the cells, the lists, a page's quads; a terminal's glyphs at a new cell
+size are still rasterised there) and starting the drawing: 0.2–0.4 ms
+steady. The rest is the core's own (composing the layers' damage, sending
+it to the GPU); the worst frames of a change of layout are now its
+composing of whole new pictures and, on the GPU, new textures. The same
+state hashes late, waiting, on the CPU and on the GPU (and as before
+this change); the screenshots, which wait, the same pictures. In a window
+(as above, 8 children, weston's GL renderer, 900 frames): present
+interval p50 16.6–16.7 ms in every run; on the GPU p99 26–27 ms waiting
+and 18–21 ms late, frames late 3–13 waiting and 0–1 late, composition
+p50 / p99 5.0–5.5 / 13–16 ms waiting and 0.9–1.8 / 2.8–5.3 ms late; on the
+CPU p99 22–24 ms waiting and 20–21 ms late, frames late 1–7 and 0–3 (late
+with `--perf-rule off`: p99 18–20 ms, no frame late). A driver that draws
+for 40 ms a picture (`TERSE_DEV_SLOW_DRAW_MS=40`, holo) makes every frame
+take about 60 ms waiting and leaves the core's frame at 0.1 ms late
+(`crates/terse-devices/tests/late_pictures.rs`).
+
 ## 12. A minimal core
 
 What a core must do to run one machine headless with drivers, check it
@@ -1760,6 +1879,18 @@ slot of its own, which its driver declares instead of SPEC.
   Experimental devices (section 15) are the narrow case that is done:
   their sections have one fixed place (after the numbered devices', a
   length before each) and their drivers declare only the size.
+- **Late pictures and the drivers' replies** (section 7, draft). A
+  driver that draws in the background still replies before it handles
+  anything else, which the shared-memory transport requires (one request
+  at a time); so a picture finished between two PRESENTs waits for the
+  next one to be told (a frame of lag at least), and a drawing that runs
+  is never cut short for a newer picture. A reply the driver sends on its
+  own when a picture is finished would save that frame, but needs a reply
+  area that is not the request's and a core that reads it between
+  requests; not done. The reference drivers start a thread for each
+  picture drawn (about 20 µs); a thread kept per machine would save it.
+  A machine's picture is composed only from layers of one size (section
+  7): a slow driver holds a new size back for every layer of its machine.
 - **Layers from a driver's GPU.** A driver that draws on a GPU must read
   its picture back into its layer file, which a core composing on the GPU
   sends to the GPU again. A layer could instead be a buffer shared between

@@ -39,6 +39,32 @@ pub mod hello_flags {
     pub const SHM: u32 = 1 << 0;
     pub const PRESENTS: u32 = 1 << 1;
     pub const REPLAY: u32 = 1 << 2;
+    /// The core takes late pictures (DEVICES.md 7, "Pictures drawn in the
+    /// background", draft): PRESENT's late bit, the reply's picture number
+    /// and the swap of a layer's two files.
+    pub const LATE: u32 = 1 << 3;
+}
+
+/// HELLO reply flags (its byte 3).
+pub mod info_flags {
+    /// The driver draws in the background (DEVICES.md 7, draft): a reply to
+    /// a late PRESENT may hold an earlier picture, and it never writes a
+    /// layer's current file.
+    pub const DRAWS_LATE: u8 = 1 << 0;
+}
+
+/// PRESENT flags (its byte 1).
+pub mod present_flags {
+    /// The core takes an earlier picture (DEVICES.md 7, draft).
+    pub const LATE: u8 = 1 << 0;
+}
+
+/// A layer's flags in PRESENT's reply.
+pub mod layer_flags {
+    /// A new file, whose path follows.
+    pub const NEW_FILE: u8 = 1 << 0;
+    /// The picture is in the layer's other file (draft).
+    pub const SWAP: u8 = 1 << 1;
 }
 
 /// Event positions in INPUTS (DEVICES.md 1.4), the flag of a pair, and an
@@ -660,6 +686,8 @@ pub struct DeviceInfo {
     /// An experimental driver's declaration (DEVICES.md 15.1), after the
     /// build: empty for every other driver, and then not sent.
     pub experimental: Vec<Experimental>,
+    /// Its flags (`info_flags`, the reply's byte 3; 0 in an older reply).
+    pub flags: u8,
 }
 
 /// The slot of an experimental driver's one entry in its HELLO reply's
@@ -803,7 +831,7 @@ fn read_names(r: &mut Reader) -> Result<Vec<String>, Short> {
 impl DeviceInfo {
     pub fn encode(&self, transport: u8, out: &mut Vec<u8>) {
         let mut w = Writer::new(out, Addr::PROCESS, msg::HELLO | msg::REPLY);
-        w.u8(VERSION).u8(transport).u8(0).str(self.name.as_bytes()).u16(self.native.0).u16(self.native.1);
+        w.u8(VERSION).u8(transport).u8(self.flags).str(self.name.as_bytes()).u16(self.native.0).u16(self.native.1);
         w.u8(self.slots.len() as u8);
         for s in &self.slots {
             w.u8(s.slot).u8(s.version).u8(s.layers.len() as u8);
@@ -843,7 +871,7 @@ impl DeviceInfo {
             return Err(format!("protocol version {version}, not {VERSION}"));
         }
         let transport = r.u8()?;
-        r.skip(1)?;
+        let flags = r.u8()?;
         let name = r.string()?;
         let native = (r.u16()?, r.u16()?);
         let n = r.u8()?;
@@ -881,7 +909,7 @@ impl DeviceInfo {
                 experimental = v;
             }
         }
-        Ok((transport, DeviceInfo { name, native, slots, publishes, subscribes, services, version, build, experimental }))
+        Ok((transport, DeviceInfo { name, native, slots, publishes, subscribes, services, version, build, experimental, flags }))
     }
 }
 
@@ -1116,6 +1144,7 @@ mod tests {
             version: "0.1.0".into(),
             build: "b3:0011223344556677".into(),
             experimental: vec![],
+            flags: info_flags::DRAWS_LATE,
         };
         let mut out = Vec::new();
         info.encode(TRANSPORT_SHM, &mut out);
@@ -1123,6 +1152,7 @@ mod tests {
         assert_eq!((transport, d.native, d.slots.len(), d.slots[1].layers[0].z), (TRANSPORT_SHM, (640, 480), 2, 35));
         assert_eq!((d.publishes, d.subscribes), (info.publishes.clone(), info.subscribes.clone()));
         assert_eq!((d.version.as_str(), d.build.as_str()), ("0.1.0", "b3:0011223344556677"));
+        assert_eq!(d.flags, info_flags::DRAWS_LATE);
         // An older driver's reply ends after the services: no identity.
         let n = out.len() - (2 + 5 + 2 + 19);
         let mut old = out[..n].to_vec();

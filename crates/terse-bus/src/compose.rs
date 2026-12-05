@@ -42,7 +42,7 @@ use terse_host::soft::scene::{SceneImage, Top};
 use terse_host::soft::screen::SoftScreen;
 use terse_net::Prompt;
 
-use crate::bus::{BusDevices, LayerUpdate};
+use crate::bus::{Asked, BusDevices, LayerUpdate};
 use crate::gpu::Gpu;
 use crate::proto::property;
 use crate::transport::Mapping;
@@ -66,11 +66,14 @@ fn over(p: u32, dst: u32) -> u32 {
     ch((p >> 16) & 255, (dst >> 16) & 255) << 16 | ch((p >> 8) & 255, (dst >> 8) & 255) << 8 | ch(p & 255, dst & 255)
 }
 
-/// A layer file mapped read-only.
+/// A layer file mapped read-only: the layer's current file, which the
+/// core reads, and the one before it, which a swap makes current again
+/// (DEVICES.md 7, "Pictures drawn in the background").
 struct Layer {
     map: Mapping,
     path: PathBuf,
     size: (u32, u32),
+    previous: Option<Box<Layer>>,
 }
 
 impl Layer {
@@ -313,6 +316,15 @@ pub struct Screen {
     /// The picture the drivers draw now, and the one asked for (which they
     /// draw once it has held `SETTLE` draws, or is far from the last).
     drawn: Option<Drawn>,
+    /// The picture the image holds: the one drawn, or with late pictures
+    /// the one the layers hold (an earlier one).
+    shown: Option<Drawn>,
+    /// The drivers may reply with an earlier picture (set by the
+    /// compositor: a flat picture in the clean style, DEVICES.md 7,
+    /// "Pictures drawn in the background").
+    late: bool,
+    /// The picture of the layers' newest news (late pictures).
+    news: Option<Asked>,
     wanted: Option<Drawn>,
     /// Draws the wanted picture has held.
     held: u32,
@@ -348,6 +360,15 @@ impl Drawn {
     fn same_picture(&self, o: &Drawn) -> bool {
         (self.area.width(), self.area.height()) == (o.area.width(), o.area.height()) && self.local == o.local && self.cell == o.cell
     }
+}
+
+/// What a screen's layers hold.
+enum Held {
+    Picture(Drawn),
+    /// Pictures of different sizes.
+    Mixed,
+    /// No layer yet.
+    Nothing,
 }
 
 /// Draws a new size must hold before the drivers draw at it (DEVICES.md 7,
@@ -398,6 +419,9 @@ impl Screen {
             spent: (0, 0),
             defer: false,
             drawn: None,
+            shown: None,
+            late: false,
+            news: None,
             wanted: None,
             held: 0,
             scaled: None,
@@ -462,6 +486,7 @@ impl Screen {
             self.extents.clear();
             self.target = area;
             self.drawn = None;
+            self.shown = None;
             self.wanted = None;
             self.scaled = None;
             if self.plated != Some(area) {
@@ -479,6 +504,7 @@ impl Screen {
         if area.is_empty() {
             self.place = None;
             self.drawn = None;
+            self.shown = None;
             self.scaled = None;
             self.target = area;
             self.image = Pixels::new(area);
@@ -518,30 +544,60 @@ impl Screen {
         // for, moved with the rectangle when only the rectangle moved.
         let drawn = if drawn.same_picture(&want) { want } else { drawn };
         self.drawn = Some(drawn);
-        let deferred = !drawn.same_picture(&want);
-        // A picture that only moved is not drawn again (the tube's is: it
-        // is drawn where it is in the frame).
-        let size = (drawn.area.width(), drawn.area.height());
-        let place = (viewport, size, light.then_some(drawn.area), drawn.local, drawn.cell, self.scene, light, self.gpu);
-        let mut all = false;
-        if self.place != Some(place) {
-            if self.image.area != drawn.area {
-                self.image = Pixels::new(drawn.area);
-            }
-            self.damage = Damage::new(viewport);
-            self.place = Some(place);
-            all = true;
-        } else if self.image.area != drawn.area {
-            self.damage.add(self.image.area);
-            self.image.area = drawn.area;
-            self.damage.add(drawn.area);
-        }
+        // Late pictures (DEVICES.md 7, draft): the drivers that draw in the
+        // background reply at once with the newest picture they have; a
+        // settled picture (a screenshot's) waits for the one asked.
+        let late = self.late && !budget.settle;
         let picture = (drawn.area.width() as u32, drawn.area.height() as u32);
         let t = std::time::Instant::now();
-        let updates = devices.present(picture, drawn.local, drawn.cell)?;
+        let updates = devices.present(picture, drawn.local, drawn.cell, late)?;
         let presented = std::time::Instant::now();
         self.spent = ((presented - t).as_nanos() as u64, 0);
-        let r = self.compose_layers(&updates, picture, drawn.area, rect, drawn.local, all, native, viewport, pool, eye, looks, gpu);
+        let damage = self.take_updates(&updates)?;
+        // The picture the layers hold: the one asked; with late pictures
+        // the one they agree on (none while their sizes differ: the image
+        // stays as it is, and is composed whole when they agree again).
+        let shown = if late { self.held(want) } else { Held::Picture(drawn) };
+        let r = match shown {
+            Held::Picture(shown) => {
+                self.shown = Some(shown);
+                // A picture that only moved is not drawn again (the tube's
+                // is: it is drawn where it is in the frame).
+                let size = (shown.area.width(), shown.area.height());
+                let place = (viewport, size, light.then_some(shown.area), shown.local, shown.cell, self.scene, light, self.gpu);
+                let mut all = false;
+                if self.place != Some(place) {
+                    if self.image.area != shown.area {
+                        self.image = Pixels::new(shown.area);
+                    }
+                    self.damage = Damage::new(viewport);
+                    self.place = Some(place);
+                    all = true;
+                } else if self.image.area != shown.area {
+                    self.damage.add(self.image.area);
+                    self.image.area = shown.area;
+                    self.damage.add(shown.area);
+                }
+                let picture = (shown.area.width() as u32, shown.area.height() as u32);
+                self.compose_layers(damage, picture, shown.area, rect, shown.local, all, native, viewport, pool, eye, looks, gpu)
+            }
+            Held::Mixed => {
+                self.place = None;
+                Ok(())
+            }
+            Held::Nothing => {
+                // No picture yet: black where it is shown.
+                self.shown = None;
+                self.place = None;
+                if self.image.area != want.area {
+                    self.image = Pixels::new(want.area);
+                    self.damage = Damage::new(viewport);
+                    self.damage.add(want.area);
+                }
+                Ok(())
+            }
+        };
+        let deferred = self.shown.is_some_and(|s| !s.same_picture(&want));
         // Scaled into the rectangle it is shown in now (on the GPU the
         // layers are scaled as they are drawn).
         self.target = want.area;
@@ -552,7 +608,7 @@ impl Screen {
                 if s.area != want.area {
                     *s = Pixels::new(want.area);
                 }
-                let src = (drawn.area.width() as usize, drawn.area.height() as usize);
+                let src = (self.image.area.width() as usize, self.image.area.height() as usize);
                 let dst = (want.area.width() as usize, want.area.height() as usize);
                 terse_host::hold::scale_nearest(&self.image.data, src, &mut s.data, dst);
                 self.damage = Damage::new(viewport);
@@ -573,7 +629,7 @@ impl Screen {
     #[allow(clippy::too_many_arguments)]
     fn compose_layers(
         &mut self,
-        updates: &[LayerUpdate],
+        damage: Vec<((u8, u8), IRect)>,
         picture: (u32, u32),
         area: IRect,
         _rect: (f32, f32, f32, f32),
@@ -587,7 +643,6 @@ impl Screen {
         gpu: Option<&Gpu>,
     ) -> Result<(), String> {
         let light = self.show.phosphor;
-        let damage = self.take_updates(updates, picture)?;
         if light && self.show.own_tube && !self.scene {
             // DEVICES.md 7.1 with `vector.tube`: the drivers' light, the vector
             // driver's beam among it, added (linear) over black.
@@ -783,20 +838,39 @@ impl Screen {
         s.take_damage(&mut self.damage);
     }
 
-    /// The drivers' news: new files mapped; each layer's damage (picture
-    /// pixels).
-    fn take_updates(&mut self, updates: &[LayerUpdate], picture: (u32, u32)) -> Result<Vec<((u8, u8), IRect)>, String> {
+    /// The drivers' news: new files mapped, swaps made; each layer's
+    /// damage (pixels of its picture).
+    fn take_updates(&mut self, updates: &[LayerUpdate]) -> Result<Vec<((u8, u8), IRect)>, String> {
         let mut out = Vec::new();
         for u in updates {
             let key = (u.slot, u.id);
+            let picture = u.asked.picture;
+            let need = (picture.0 * picture.1 * 4) as usize;
             if let Some(p) = &u.path {
-                // A new buffer (DEVICES.md 7): mapped, unless it is the file
-                // already mapped (from the driver's pool), which is then
-                // only of a new size.
-                let need = (picture.0 * picture.1 * 4) as usize;
-                match self.layers.get_mut(&key) {
-                    Some(l) if &l.path == p && l.map.len() >= need => l.size = picture,
-                    _ => {
+                // A new file (DEVICES.md 7): the current one if it is that
+                // file (from the driver's pool, of a new size), the one
+                // before it if it is that, else mapped; the current one
+                // becomes the one before.
+                let (current, before) = match self.layers.remove(&key) {
+                    Some(mut l) => {
+                        let b = l.previous.take();
+                        (Some(l), b)
+                    }
+                    None => (None, None),
+                };
+                let layer = match (current, before) {
+                    (Some(mut c), b) if &c.path == p && c.map.len() >= need => {
+                        c.size = picture;
+                        c.previous = b;
+                        c
+                    }
+                    (c, Some(b)) if &b.path == p && b.map.len() >= need => {
+                        let mut b = *b;
+                        b.size = picture;
+                        b.previous = c.map(Box::new);
+                        b
+                    }
+                    (c, _) => {
                         let map = Mapping::open(p, false)?;
                         if map.len() < need {
                             return Err(format!("slot {}: layer file {} is too small", u.slot, p.display()));
@@ -804,12 +878,24 @@ impl Screen {
                         // Its first damage is the whole picture: its pages
                         // faulted in at once rather than one by one.
                         crate::sys::populate(map.as_ptr(), need);
-                        self.layers.insert(key, Layer { map, path: p.clone(), size: picture });
+                        Layer { map, path: p.clone(), size: picture, previous: c.map(Box::new) }
                     }
+                };
+                self.layers.insert(key, layer);
+                self.extents.remove(&key);
+            } else if u.swap {
+                // The picture is in the file before (DEVICES.md 7, draft).
+                let mut c = self.layers.remove(&key).ok_or_else(|| format!("slot {}: a swap of layer {} before any file", u.slot, u.id))?;
+                let Some(mut b) = c.previous.take() else { return Err(format!("slot {}: a swap of layer {}, which has one file", u.slot, u.id)) };
+                if b.size != picture {
+                    return Err(format!("slot {}: a swap of layer {} to a file of another size", u.slot, u.id));
                 }
+                b.previous = Some(Box::new(c));
+                self.layers.insert(key, *b);
                 self.extents.remove(&key);
             }
             let in3d = self.scene && key == LAYER3;
+            let mut news = u.path.is_some() || u.swap;
             for d in &u.damage {
                 let r = IRect::new(d[0].max(0), d[1].max(0), d[2].min(picture.0 as i32), d[3].min(picture.1 as i32));
                 if r.is_empty() {
@@ -818,13 +904,37 @@ impl Screen {
                 if in3d {
                     self.top_changed = true;
                 }
+                news = true;
                 out.push((key, r));
             }
             if in3d && u.path.is_some() {
                 self.top_changed = true;
             }
+            if news {
+                self.news = Some(u.asked);
+            }
         }
         Ok(out)
+    }
+
+    /// The picture the layers hold, placed where `want` is (late pictures):
+    /// none yet, or of sizes that differ (drivers that have not yet drawn a
+    /// new size).
+    fn held(&self, want: Drawn) -> Held {
+        let mut sizes = self.order.iter().filter_map(|k| self.layers.get(k)).map(|l| l.size);
+        let Some(size) = sizes.next() else { return Held::Nothing };
+        if sizes.any(|s| s != size) {
+            return Held::Mixed;
+        }
+        let area = IRect::new(want.area.x0, want.area.y0, want.area.x0 + size.0 as i32, want.area.y0 + size.1 as i32);
+        let (local, cell) = match self.news.filter(|a| a.picture == size) {
+            Some(a) => (a.screen, a.cell),
+            None => match self.shown.filter(|s| (s.area.width() as u32, s.area.height() as u32) == size) {
+                Some(s) => (s.local, s.cell),
+                None => (want.local, want.cell),
+            },
+        };
+        Held::Picture(Drawn { area, local, cell })
     }
 
     /// The 3D layer, to go over a scene's panels (not in the phosphor
@@ -947,6 +1057,12 @@ pub struct Compositor {
     images: HashMap<ImageKey, crate::gpu::Tex>,
     /// Headless on the GPU: each draw is drawn offscreen and waited for.
     pub offscreen: bool,
+    /// Late pictures (DEVICES.md 7, "Pictures drawn in the background"):
+    /// a flat picture in the clean style is composed from the newest
+    /// pictures the drivers have finished, without waiting for the one
+    /// asked. Off: every draw waits for the drivers' pictures (a
+    /// screenshot's draws, `--present-sync`).
+    pub late: bool,
 }
 
 /// A picture the core made on the CPU, as a texture.
@@ -1047,6 +1163,7 @@ impl Compositor {
             #[cfg(feature = "gpu")]
             images: HashMap::new(),
             offscreen: true,
+            late: false,
         }
     }
 
@@ -1216,6 +1333,7 @@ impl Compositor {
         let plain = |s: &Screen| !s.show.plate && !s.show.phosphor && !s.scene;
         self.shell.defer = true;
         self.shell.gpu = on_gpu && plain(&self.shell);
+        self.shell.late = self.late && plain(&self.shell);
         // SPEC §machines.screens: frames and pictures in the stacking order.
         self.stack = system
             .stacked()
@@ -1247,6 +1365,7 @@ impl Compositor {
             c.screen.show = show;
             c.screen.defer = true;
             c.screen.gpu = on_gpu && plain(&c.screen);
+            c.screen.late = self.late && plain(&c.screen);
             if SceneImage::update(&mut c.scene, own) {
                 self.damage.add(c.screen.area());
             }
@@ -1280,6 +1399,7 @@ impl Compositor {
             c.screen.show = show;
             c.screen.defer = false;
             c.screen.gpu = false;
+            c.screen.late = self.late && plain(&c.screen);
             if SceneImage::update(&mut c.scene, own)
                 && let Some(panel) = &mut c.panel
             {

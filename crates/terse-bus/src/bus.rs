@@ -392,7 +392,7 @@ impl Bus {
             flags |= hello_flags::SHM;
         }
         if config.presents {
-            flags |= hello_flags::PRESENTS;
+            flags |= hello_flags::PRESENTS | hello_flags::LATE;
         }
         if config.replay {
             flags |= hello_flags::REPLAY;
@@ -827,6 +827,8 @@ impl Bus {
             records: Vec::new(),
             audio_frame: None,
             frames_begun: 0,
+            presented: 0,
+            asked: std::collections::VecDeque::new(),
         };
         Ok(Machine::with_devices(image, grants, Memory::Backed(Box::new(memory)), devices))
     }
@@ -840,7 +842,12 @@ pub struct LayerUpdate {
     pub slot: u8,
     pub id: u8,
     pub path: Option<PathBuf>,
+    /// The picture is in the layer's other file (DEVICES.md 7, draft).
+    pub swap: bool,
     pub damage: Vec<[i32; 4]>,
+    /// The picture the layer now holds: the one asked, or for a driver
+    /// that draws in the background an earlier one.
+    pub asked: Asked,
 }
 
 /// Accepts the driver's connection, giving up after `timeout` or if it
@@ -1030,7 +1037,22 @@ pub struct BusDevices {
     audio_frame: Option<u32>,
     /// Frames begun since it was opened.
     frames_begun: u32,
+    /// PRESENTs sent for it (the picture number, DEVICES.md 7).
+    presented: u16,
+    /// The pictures last asked for, by number: what a late picture is.
+    asked: std::collections::VecDeque<(u16, Asked)>,
 }
+
+/// A picture asked for in PRESENT: its size, the screen in it, the cell.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Asked {
+    pub picture: (u32, u32),
+    pub screen: (f32, f32, f32, f32),
+    pub cell: u32,
+}
+
+/// The pictures asked for that a late reply may still name.
+const ASKED_KEPT: usize = 256;
 
 impl BusDevices {
     fn touch(&self, p: usize) {
@@ -1168,14 +1190,23 @@ impl BusDevices {
 
     /// PRESENT to each driver of this instance with layers (DEVICES.md 7):
     /// a picture of `picture` pixels showing the screen in `screen`, glyph
-    /// cells `cell` pixels wide (0: native). Returns each layer's news.
-    pub fn present(&mut self, picture: (u32, u32), screen: (f32, f32, f32, f32), cell: u32) -> Result<Vec<LayerUpdate>, String> {
+    /// cells `cell` pixels wide (0: native). `late`: an earlier picture will
+    /// do (a driver that draws in the background replies at once with the
+    /// newest it has finished). Returns each layer's news.
+    pub fn present(&mut self, picture: (u32, u32), screen: (f32, f32, f32, f32), cell: u32, late: bool) -> Result<Vec<LayerUpdate>, String> {
         self.carry_properties()?;
         let mut bus = self.bus.borrow_mut();
         bus.flush()?;
         let mut updates = Vec::new();
         if let Some(e) = &bus.failed {
             return Err(e.clone());
+        }
+        let asked = Asked { picture, screen, cell };
+        self.presented = self.presented.wrapping_add(1);
+        let number = self.presented;
+        self.asked.push_back((number, asked));
+        if self.asked.len() > ASKED_KEPT {
+            self.asked.pop_front();
         }
         // PRESENT to every driver with layers first, then collect: the
         // drivers draw at once (as BEGIN). Each is accountable for the time
@@ -1187,9 +1218,10 @@ impl BusDevices {
                 continue;
             }
             let start = Instant::now();
+            let flags = if late { proto::present_flags::LATE } else { 0 };
             bus.procs[p]
                 .send_request(to, msg::PRESENT, |w| {
-                    w.u8(0).u16(0).u16(picture.0 as u16).u16(picture.1 as u16);
+                    w.u8(flags).u16(number).u16(picture.0 as u16).u16(picture.1 as u16);
                     w.f32(screen.0).f32(screen.1).f32(screen.2).f32(screen.3).u16(cell as u16).u16(0);
                 })
                 .map_err(|e| bus.fail(p, e))?;
@@ -1202,19 +1234,31 @@ impl BusDevices {
             let d = &mut bus.procs[p];
             d.acct.add(class, self.instance, waited.elapsed().as_nanos() as u64);
             d.stats.present.add(start.elapsed());
+            let late_driver = d.info.flags & proto::info_flags::DRAWS_LATE != 0;
             let mut r = Reader::new(&reply);
             r.u8()?;
             let k = r.u8()?;
-            r.skip(2)?;
+            let held = r.u16()?;
+            // The picture its layers hold: the one asked, unless it draws
+            // in the background and names an earlier one.
+            let of = if late_driver && held != number {
+                match self.asked.iter().rev().find(|(n, _)| *n == held) {
+                    Some((_, a)) => *a,
+                    None => return Err(bus.fail(p, format!("its layers hold picture {held}, not one asked for"))),
+                }
+            } else {
+                asked
+            };
             for _ in 0..k {
                 let (slot, id, flags) = (r.u8()?, r.u8()?, r.u8()?);
-                let path = if flags & 1 != 0 { Some(PathBuf::from(r.string()?)) } else { None };
+                let path = if flags & proto::layer_flags::NEW_FILE != 0 { Some(PathBuf::from(r.string()?)) } else { None };
+                let swap = path.is_none() && flags & proto::layer_flags::SWAP != 0;
                 let n = r.u32()?;
                 let mut damage = Vec::with_capacity(n as usize);
                 for _ in 0..n {
                     damage.push([r.i32()?, r.i32()?, r.i32()?, r.i32()?]);
                 }
-                updates.push(LayerUpdate { slot, id, path, damage });
+                updates.push(LayerUpdate { slot, id, path, swap, damage, asked: of });
             }
         }
         Ok(updates)

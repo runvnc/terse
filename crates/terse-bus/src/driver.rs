@@ -59,25 +59,39 @@ pub struct Begin<'a> {
 }
 
 /// PRESENT as the driver gets it (DEVICES.md 7).
+#[derive(Clone, Copy, Debug)]
 pub struct Present {
     pub picture: (u32, u32),
     pub screen: (f32, f32, f32, f32),
     /// The glyph cell width to draw the terminal with (0: the driver's
     /// native cell, scaled).
     pub cell: u32,
+    /// The core takes an earlier picture (DEVICES.md 7, "Pictures drawn in
+    /// the background"): a driver that draws in the background replies at
+    /// once with the newest picture it has finished.
+    pub late: bool,
+    /// The picture's number (the core's count of PRESENTs for the
+    /// instance).
+    pub number: u16,
 }
 
 /// One layer's answer to PRESENT.
+#[derive(Clone, Debug, Default)]
 pub struct LayerOut {
     pub slot: u8,
     pub id: u8,
     pub new_file: Option<PathBuf>,
+    /// The picture is in the layer's other file (no new file).
+    pub swap: bool,
     pub damage: Vec<[i32; 4]>,
 }
 
 #[derive(Default)]
 pub struct PresentOut {
     pub layers: Vec<LayerOut>,
+    /// The number of the PRESENT whose picture the layers hold (`None`:
+    /// the one asked).
+    pub picture: Option<u16>,
 }
 
 /// What the HELLO said that a device may want.
@@ -92,6 +106,12 @@ impl Session {
 
     pub fn replay(&self) -> bool {
         self.hello.flags & hello_flags::REPLAY != 0
+    }
+
+    /// The core takes late pictures and swaps (DEVICES.md 7, draft): a
+    /// driver may draw in the background, into two files a layer.
+    pub fn late(&self) -> bool {
+        self.hello.flags & hello_flags::LATE != 0
     }
 
     pub fn dir(&self) -> &Path {
@@ -505,15 +525,23 @@ impl Server {
             }
             msg::PRESENT => {
                 let mut r = Reader::new(body);
-                r.skip(4)?;
+                r.skip(1)?;
+                let flags = r.u8()?;
+                let number = r.u16()?;
                 let picture = (r.u16()? as u32, r.u16()? as u32);
                 let screen = (r.f32()?, r.f32()?, r.f32()?, r.f32()?);
                 let cell = r.u16()? as u32;
-                let out = device.present(to.instance, &Present { picture, screen, cell }, &self.session);
+                let late = flags & proto::present_flags::LATE != 0;
+                let out = device.present(to.instance, &Present { picture, screen, cell, late, number }, &self.session);
                 let mut w = Writer::new(&mut self.out, to, msg::PRESENT | msg::REPLY);
-                w.u8(out.layers.len() as u8).u16(0);
+                w.u8(out.layers.len() as u8).u16(out.picture.unwrap_or(number));
                 for l in &out.layers {
-                    w.u8(l.slot).u8(l.id).u8(l.new_file.is_some() as u8);
+                    let flags = match (&l.new_file, l.swap) {
+                        (Some(_), _) => proto::layer_flags::NEW_FILE,
+                        (None, true) => proto::layer_flags::SWAP,
+                        (None, false) => 0,
+                    };
+                    w.u8(l.slot).u8(l.id).u8(flags);
                     if let Some(p) = &l.new_file {
                         w.str(p.display().to_string().as_bytes());
                     }
@@ -590,8 +618,12 @@ fn capacity(size: (u32, u32)) -> usize {
     n.div_ceil(256 << 10) * (256 << 10)
 }
 
-thread_local! {
-    static POOL: std::cell::RefCell<Vec<(PathBuf, Mapping)>> = const { std::cell::RefCell::new(Vec::new()) };
+/// The pool, shared by the threads that draw (a file dropped by one may
+/// be taken by another).
+static POOL: std::sync::Mutex<Vec<(PathBuf, Mapping)>> = std::sync::Mutex::new(Vec::new());
+
+fn pool() -> std::sync::MutexGuard<'static, Vec<(PathBuf, Mapping)>> {
+    POOL.lock().unwrap_or_else(|e| e.into_inner())
 }
 
 impl LayerFile {
@@ -599,11 +631,11 @@ impl LayerFile {
         let need = (size.0 as usize * size.1 as usize * 4).max(4);
         // The smallest pooled file that holds it and is not more than twice
         // its size (a big file kept for a small picture wastes memory).
-        let reused = POOL.with(|p| {
-            let mut p = p.borrow_mut();
+        let reused = {
+            let mut p = pool();
             let best = p.iter().enumerate().filter(|(_, (path, m))| m.len() >= need && m.len() <= 2 * need.max(256 << 10) && path.parent() == Some(dir)).min_by_key(|(_, (_, m))| m.len()).map(|(i, _)| i);
             best.map(|i| p.swap_remove(i))
-        });
+        };
         if let Some((path, map)) = reused {
             return Ok(LayerFile { path, map: Some(map), size });
         }
@@ -624,7 +656,7 @@ impl LayerFile {
     /// The pool's files are removed (at SHUTDOWN, or before exiting).
     pub fn clear_pool() {
         CLOSED.store(true, std::sync::atomic::Ordering::Relaxed);
-        for (path, map) in POOL.with(|p| std::mem::take(&mut *p.borrow_mut())) {
+        for (path, map) in std::mem::take(&mut *pool()) {
             drop(map);
             let _ = std::fs::remove_file(&path);
         }
@@ -640,8 +672,8 @@ impl Drop for LayerFile {
             let _ = std::fs::remove_file(&path);
             return;
         }
-        let refused = POOL.with(|p| {
-            let mut p = p.borrow_mut();
+        let refused = {
+            let mut p = pool();
             let held: usize = p.iter().map(|(_, m)| m.len()).sum();
             if held + map.len() <= POOL_BYTES {
                 p.push((path.clone(), map));
@@ -649,12 +681,217 @@ impl Drop for LayerFile {
             } else {
                 Some(map)
             }
-        });
+        };
         if let Some(map) = refused {
             drop(map);
             let _ = std::fs::remove_file(&path);
         }
     }
+}
+
+/// A layer drawn into two files in turn (DEVICES.md 7, "Pictures drawn in
+/// the background", draft): the core reads the file it was told of last
+/// (the layer's current file) while the next picture is drawn into the
+/// other, which the reply then names (a swap, or a new file). Where the
+/// other file is behind the current one is copied over before drawing, so
+/// a driver draws only what changed, as into one file. With a core that
+/// does not take swaps (`double` false) it is one file drawn in place, as
+/// before.
+pub struct DoubleLayer {
+    dir: PathBuf,
+    instance: u32,
+    slot: u8,
+    id: u8,
+    double: bool,
+    size: (u32, u32),
+    /// The newest picture.
+    front: Option<LayerFile>,
+    /// The other file: the picture before, but where `behind` says.
+    back: Option<LayerFile>,
+    /// Where the back differs from the front.
+    behind: Vec<[i32; 4]>,
+    /// The front is not yet the core's: what the next reply tells of it.
+    pending: Option<LayerOut>,
+    /// Files the core may read until the next reply names another.
+    retired: Vec<LayerFile>,
+}
+
+/// `r` within a picture of `size` (empty if outside).
+fn clip(r: [i32; 4], size: (u32, u32)) -> Option<[i32; 4]> {
+    let c = [r[0].max(0), r[1].max(0), r[2].min(size.0 as i32), r[3].min(size.1 as i32)];
+    (c[0] < c[2] && c[1] < c[3]).then_some(c)
+}
+
+impl DoubleLayer {
+    /// A layer of `instance` (its slot and ID), its files in `dir`; two of
+    /// them if `double` (`Session::late`).
+    pub fn new(dir: &Path, instance: u32, slot: u8, id: u8, double: bool) -> Self {
+        DoubleLayer {
+            dir: dir.to_path_buf(),
+            instance,
+            slot,
+            id,
+            double,
+            size: (0, 0),
+            front: None,
+            back: None,
+            behind: Vec::new(),
+            pending: None,
+            retired: Vec::new(),
+        }
+    }
+
+    pub fn size(&self) -> (u32, u32) {
+        self.size
+    }
+
+    /// Ready for a picture of `size`: true if it is a new one (a new
+    /// file), all of which the driver draws.
+    pub fn fresh(&mut self, size: (u32, u32)) -> Result<bool, String> {
+        if self.front.is_some() && self.size == size {
+            return Ok(false);
+        }
+        self.retired.extend(self.front.take());
+        self.retired.extend(self.back.take());
+        self.behind.clear();
+        let f = LayerFile::create(&self.dir, self.instance, self.slot, self.id, size)?;
+        self.pending = Some(LayerOut { slot: self.slot, id: self.id, new_file: Some(f.path.clone()), swap: false, damage: vec![[0, 0, size.0 as i32, size.1 as i32]] });
+        self.front = Some(f);
+        self.size = size;
+        Ok(true)
+    }
+
+    /// The pixels to draw `damage` into (the rest holds the newest picture):
+    /// the other file, brought up to date, if the core reads the newest.
+    /// The driver writes only within `damage`.
+    pub fn pixels(&mut self, damage: &[[i32; 4]]) -> &mut [u32] {
+        let size = self.size;
+        let damage: Vec<[i32; 4]> = damage.iter().filter_map(|&r| clip(r, size)).collect();
+        if !damage.is_empty() {
+            match &mut self.pending {
+                // Not the core's yet: drawn in place.
+                Some(p) => {
+                    if p.new_file.is_none() {
+                        p.damage.extend_from_slice(&damage);
+                    }
+                    self.behind.extend_from_slice(&damage);
+                }
+                None if !self.double => {
+                    self.pending = Some(LayerOut { slot: self.slot, id: self.id, new_file: None, swap: false, damage: damage.clone() });
+                }
+                None => {
+                    let front = self.front.as_mut().expect("a layer's file");
+                    let (w, n) = (size.0 as usize, (size.0 * size.1) as usize);
+                    let new = self.back.as_ref().is_none_or(|b| b.size != size || b.map.as_ref().is_none_or(|m| m.len() < n * 4));
+                    if new {
+                        let mut b = match LayerFile::create(&self.dir, self.instance, self.slot, self.id, size) {
+                            Ok(b) => b,
+                            Err(e) => {
+                                // No second file: drawn in place (the
+                                // core may show this one picture torn).
+                                eprintln!("{}: {e}", self.dir.display());
+                                self.pending = Some(LayerOut { slot: self.slot, id: self.id, new_file: None, swap: false, damage: damage.clone() });
+                                return self.front.as_mut().unwrap().pixels();
+                            }
+                        };
+                        b.pixels().copy_from_slice(front.pixels());
+                        self.retired.extend(self.back.replace(b));
+                    } else {
+                        let src = front.pixels();
+                        let dst = self.back.as_mut().unwrap().pixels();
+                        for r in &self.behind {
+                            for y in r[1] as usize..r[3] as usize {
+                                dst[y * w + r[0] as usize..y * w + r[2] as usize].copy_from_slice(&src[y * w + r[0] as usize..y * w + r[2] as usize]);
+                            }
+                        }
+                    }
+                    std::mem::swap(&mut self.front, &mut self.back);
+                    let front = self.front.as_ref().unwrap();
+                    self.pending = Some(if new {
+                        LayerOut { slot: self.slot, id: self.id, new_file: Some(front.path.clone()), swap: false, damage: vec![[0, 0, size.0 as i32, size.1 as i32]] }
+                    } else {
+                        LayerOut { slot: self.slot, id: self.id, new_file: None, swap: true, damage: damage.clone() }
+                    });
+                    self.behind = damage;
+                }
+            }
+        }
+        self.front.as_mut().expect("a layer's file").pixels()
+    }
+
+    /// Whether the next reply has news of it.
+    pub fn changed(&self) -> bool {
+        self.pending.is_some()
+    }
+
+    /// What the reply tells of the layer (its newest picture becomes the
+    /// core's current file); the files it no longer reads are let go.
+    pub fn take(&mut self) -> LayerOut {
+        self.retired.clear();
+        self.pending.take().unwrap_or(LayerOut { slot: self.slot, id: self.id, ..Default::default() })
+    }
+}
+
+/// A driver's drawing state, drawn in the background (DEVICES.md 7,
+/// "Pictures drawn in the background", draft): the state is either here
+/// or with the thread drawing.
+pub struct Background<S> {
+    state: Option<Box<S>>,
+    job: Option<std::thread::JoinHandle<Box<S>>>,
+}
+
+impl<S: Send + 'static> Background<S> {
+    pub fn new(state: S) -> Self {
+        Background { state: Some(Box::new(state)), job: None }
+    }
+
+    /// The state, unless a drawing still runs (a finished one is taken
+    /// back).
+    pub fn ready(&mut self) -> Option<&mut S> {
+        if self.job.as_ref().is_some_and(|j| j.is_finished()) {
+            self.join();
+        }
+        self.state.as_deref_mut()
+    }
+
+    /// The state, once the drawing that runs (if any) has finished.
+    pub fn wait(&mut self) -> &mut S {
+        self.join();
+        self.state.as_deref_mut().expect("a drawing state")
+    }
+
+    /// Whether a drawing runs.
+    pub fn busy(&self) -> bool {
+        self.job.is_some()
+    }
+
+    fn join(&mut self) {
+        if let Some(j) = self.job.take() {
+            match j.join() {
+                Ok(s) => self.state = Some(s),
+                Err(e) => std::panic::resume_unwind(e),
+            }
+        }
+    }
+
+    /// Runs `f` on the state on a thread of its own.
+    pub fn run(&mut self, f: impl FnOnce(&mut S) + Send + 'static) {
+        let mut s = self.state.take().unwrap_or_else(|| {
+            self.join();
+            self.state.take().expect("a drawing state")
+        });
+        self.job = Some(std::thread::spawn(move || {
+            f(&mut s);
+            s
+        }));
+    }
+}
+
+/// A deliberately slow drawing, for tests (`TERSE_DEV_SLOW_DRAW_MS`): the
+/// time each picture drawn takes at least.
+pub fn slow_draw() -> Option<Duration> {
+    static SLOW: std::sync::OnceLock<Option<Duration>> = std::sync::OnceLock::new();
+    *SLOW.get_or_init(|| std::env::var("TERSE_DEV_SLOW_DRAW_MS").ok().and_then(|s| s.parse().ok()).map(Duration::from_millis))
 }
 
 /// `--version` among the arguments: prints the driver's identity (`name`,
@@ -707,5 +944,75 @@ mod tests {
         drop((b, c, d));
         LayerFile::clear_pool();
         assert!(!path.exists(), "removed when the pool closes");
+    }
+
+    /// DEVICES.md 7, "Pictures drawn in the background": a layer drawn on
+    /// another thread into its two files while the core reads the current
+    /// one. The current file never changes while it is current (no
+    /// tearing), and after each reply it holds exactly the picture told,
+    /// though each picture is drawn only where it changed (a band of rows).
+    #[test]
+    fn a_layer_drawn_in_the_background_is_never_torn() {
+        let dir = tempfile::tempdir().unwrap();
+        let size = (64u32, 48u32);
+        let bands = 6u32;
+        let band = move |b: u32| [0, (b * size.1 / bands) as i32, size.0 as i32, ((b + 1) * size.1 / bands) as i32];
+        // Picture n: each band holds the last picture that changed it.
+        let expected = move |n: u32| -> Vec<u32> {
+            (0..size.1)
+                .flat_map(|y| {
+                    let b = y * bands / size.1;
+                    let v = (1..=n).rev().find(|m| m % bands == b).unwrap_or(0);
+                    std::iter::repeat_n(v, size.0 as usize)
+                })
+                .collect()
+        };
+        // The core's side: the current file and the one before it.
+        let mut current: Option<(PathBuf, Mapping)> = None;
+        let mut before: Option<(PathBuf, Mapping)> = None;
+        let read = |m: &Option<(PathBuf, Mapping)>| -> Vec<u32> {
+            let b = m.as_ref().unwrap().1.bytes();
+            b[..(size.0 * size.1 * 4) as usize].chunks_exact(4).map(|c| u32::from_le_bytes(c.try_into().unwrap())).collect()
+        };
+        let mut layer = Background::new(DoubleLayer::new(dir.path(), 1, 2, 0, true));
+        let (mut told, mut swaps, mut files) = (0, 0, 0);
+        for n in 1..=48u32 {
+            let want = expected(n);
+            layer.run(move |l| {
+                let fresh = l.fresh(size).unwrap();
+                let r = if fresh { [0, 0, size.0 as i32, size.1 as i32] } else { band(n % bands) };
+                let px = l.pixels(&[r]);
+                for y in r[1] as usize..r[3] as usize {
+                    let w = size.0 as usize;
+                    px[y * w..(y + 1) * w].copy_from_slice(&want[y * w..(y + 1) * w]);
+                    std::thread::sleep(Duration::from_micros(20));
+                }
+            });
+            // While it draws, the core reads its current file.
+            let mut reads = 0;
+            while layer.ready().is_none() {
+                if current.is_some() {
+                    assert_eq!(read(&current), expected(told), "the current file changed while picture {n} was drawn");
+                    reads += 1;
+                }
+            }
+            assert!(n == 1 || reads > 0);
+            let out = layer.wait().take();
+            if let Some(p) = out.new_file {
+                files += 1;
+                let map = match before.take() {
+                    Some((q, m)) if q == p => m,
+                    _ => Mapping::open(&p, false).unwrap(),
+                };
+                before = current.replace((p, map));
+            } else if out.swap {
+                swaps += 1;
+                std::mem::swap(&mut current, &mut before);
+            }
+            told = n;
+            assert_eq!(read(&current), expected(n), "picture {n} as told");
+        }
+        // Two files, then swaps between them.
+        assert_eq!((files, swaps), (2, 46));
     }
 }

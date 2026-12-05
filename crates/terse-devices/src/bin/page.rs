@@ -10,21 +10,25 @@
 //! terse-host draws it as light: no background, figures as outlines, each
 //! pixel's colour straight and its coverage in the alpha.
 //!
+//! The page is laid out and its quads prepared when PRESENT comes; they are
+//! drawn into the layer in the background (DEVICES.md 7, "Pictures drawn
+//! in the background"), and the reply tells of the picture finished before.
+//!
 //! Options: `--fonts` or `--reference` force the layout; `--config <dir>`:
 //! the fonts `<dir>/fonts` names (README "Fonts"), else the built-in ones.
 
 use std::collections::HashMap;
 use std::sync::{Arc, Mutex};
 
-use terse_bus::driver::{Begin, CallIn, Device, Inputs, LayerFile, LayerOut, Mem, Present, PresentOut, Reply, Session};
-use terse_bus::proto::{CallEntry, DeviceInfo, EVENT_PAIR, LayerDecl, Open, PosEvent, SlotInfo, access, position, property, rule, z};
+use terse_bus::driver::{Background, Begin, CallIn, Device, DoubleLayer, Inputs, Mem, Present, PresentOut, Reply, Session};
+use terse_bus::proto::{CallEntry, DeviceInfo, EVENT_PAIR, LayerDecl, Open, PosEvent, SlotInfo, access, info_flags, position, property, rule, z};
 use terse_core::machine::copy_charge;
 use terse_core::page::{MAX_DOCUMENT, Page, PageInput, ReferenceLayouter};
 use terse_core::{ERR_UNKNOWN, Event};
 use terse_devices::{clear, draw_page, draw_page_light, rect, union};
 use terse_host::page::{HostLayout, PageFonts, SyncLayouter, Typesetter};
 use terse_host::soft::base::IRect;
-use terse_host::soft::page::{PageKey, SoftPage};
+use terse_host::soft::page::{PageKey, PageQuads, SoftPage};
 
 const LAYER: u8 = 0;
 const SLOT: u8 = 7;
@@ -45,9 +49,15 @@ fn table() -> Vec<CallEntry> {
 struct Drawn {
     picture: (u32, u32),
     screen: (f32, f32, f32, f32),
-    layer: LayerFile,
     key: Option<PageKey>,
     scissor: IRect,
+}
+
+/// The layer, drawn in the background, and the number of the picture
+/// drawn into it last.
+struct Layer {
+    layer: Option<DoubleLayer>,
+    number: u16,
 }
 
 type Latest = Arc<Mutex<Option<Arc<HostLayout>>>>;
@@ -59,6 +69,7 @@ struct Inst {
     latest: Option<Latest>,
     soft: SoftPage,
     drawn: Option<Drawn>,
+    layer: Background<Layer>,
     outlines: bool,
     /// Light mode (`core.light`).
     light: bool,
@@ -90,41 +101,79 @@ fn decode(b: &[u8]) -> Vec<PosEvent> {
         .collect()
 }
 
+/// What the reply tells of the layer.
+fn told(l: &mut Layer, asked: u16) -> PresentOut {
+    let Some(layer) = &mut l.layer else { return PresentOut::default() };
+    let out = layer.take();
+    let news = out.new_file.is_some() || out.swap || !out.damage.is_empty();
+    PresentOut { layers: vec![out], picture: (news && l.number != asked).then_some(l.number) }
+}
+
+/// The page's quads drawn into the layer within `damage`.
+#[allow(clippy::too_many_arguments)]
+fn paint(l: &mut Layer, at: (&std::path::Path, u32, bool), p: &Present, quads: &PageQuads, damage: IRect, light: bool) -> Result<(), String> {
+    if let Some(d) = terse_bus::driver::slow_draw() {
+        std::thread::sleep(d);
+    }
+    let layer = l.layer.get_or_insert_with(|| DoubleLayer::new(at.0, at.1, SLOT, LAYER, at.2));
+    let damage = if layer.fresh(p.picture)? { IRect::of_size(p.picture) } else { damage };
+    if !damage.is_empty() {
+        let w = p.picture.0 as usize;
+        let px = layer.pixels(&[rect(damage)]);
+        clear(px, w, damage);
+        if light {
+            draw_page_light(quads, px, w, damage);
+        } else {
+            draw_page(quads, px, w, damage);
+        }
+    }
+    l.number = p.number;
+    Ok(())
+}
+
 impl Inst {
     fn draw(&mut self, instance: u32, p: &Present, session: &Session) -> Result<PresentOut, String> {
+        // Still drawing an earlier picture: the layer holds the one told
+        // last.
+        if p.late && self.layer.ready().is_none() {
+            return Ok(PresentOut::default());
+        }
         let light = self.light;
         self.soft.set_outlines(self.outlines || light);
         let layout = self.latest.as_ref().and_then(|l| l.lock().unwrap().clone());
         self.soft.set(Some(&self.page), layout);
-        let mut fresh = false;
-        if self.drawn.as_ref().is_none_or(|d| d.picture != p.picture || d.screen != p.screen) {
-            let layer = LayerFile::create(session.dir(), instance, SLOT, LAYER, p.picture)?;
-            self.drawn = Some(Drawn { picture: p.picture, screen: p.screen, layer, key: None, scissor: IRect::EMPTY });
-            fresh = true;
+        let fresh = self.drawn.as_ref().is_none_or(|d| d.picture != p.picture || d.screen != p.screen);
+        if fresh {
+            self.drawn = Some(Drawn { picture: p.picture, screen: p.screen, key: None, scissor: IRect::EMPTY });
         }
         let d = self.drawn.as_mut().unwrap();
         let key = self.soft.key(p.screen, light);
+        let l = self.layer.wait();
         if !fresh && d.key.as_ref() == Some(&key) {
-            return Ok(PresentOut { layers: vec![LayerOut { slot: SLOT, id: LAYER, new_file: None, damage: Vec::new() }] });
+            return Ok(told(l, p.number));
         }
         self.soft.prepare(p.screen, p.picture, light);
         let scissor = self.soft.quads.scissor;
         let damage = if fresh { IRect::of_size(p.picture) } else { union(d.scissor, scissor) };
-        let w = p.picture.0 as usize;
-        let px = d.layer.pixels();
-        if !damage.is_empty() {
-            clear(px, w, damage);
-            if light {
-                draw_page_light(&self.soft.quads, px, w, damage);
-            } else {
-                draw_page(&self.soft.quads, px, w, damage);
-            }
-        }
         // The key after preparing (figures that arrived count).
         d.key = Some(self.soft.key(p.screen, light));
         d.scissor = scissor;
-        let damage = if damage.is_empty() { vec![] } else { vec![rect(damage)] };
-        Ok(PresentOut { layers: vec![LayerOut { slot: SLOT, id: LAYER, new_file: fresh.then(|| d.layer.path.clone()), damage }] })
+        let at = (session.dir().to_path_buf(), instance, session.late());
+        if !p.late {
+            paint(l, (&at.0, at.1, at.2), p, &self.soft.quads, damage, light)?;
+            return Ok(told(l, p.number));
+        }
+        // The picture finished before is told; this one is drawn in the
+        // background, from a copy of its quads.
+        let out = told(l, p.number);
+        let quads = PageQuads { quads: self.soft.quads.quads.clone(), scissor };
+        let p = *p;
+        self.layer.run(move |l| {
+            if let Err(e) = paint(l, (&at.0, at.1, at.2), &p, &quads, damage, light) {
+                eprintln!("terse-dev-page: {e}");
+            }
+        });
+        Ok(out)
     }
 }
 
@@ -148,6 +197,7 @@ impl Device for PageDriver {
             publishes: Vec::new(),
             subscribes: vec![property::OUTLINES.into(), property::LIGHT.into()],
             services: Vec::new(),
+            flags: if session.late() { info_flags::DRAWS_LATE } else { 0 },
             ..Default::default()
         }
     }
@@ -164,7 +214,7 @@ impl Device for PageDriver {
         let mut soft = SoftPage::default();
         // Pictures show the finished page: no scroll animation, figures at once.
         soft.set_animate(false);
-        self.inst.insert(instance, Inst { page: Page::default(), input, latest, soft, drawn: None, outlines: false, light: false });
+        self.inst.insert(instance, Inst { page: Page::default(), input, latest, soft, drawn: None, layer: Background::new(Layer { layer: None, number: 0 }), outlines: false, light: false });
         Ok(())
     }
 

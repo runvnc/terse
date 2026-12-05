@@ -26,7 +26,7 @@ const USAGE: &str = "usage:
             [--driver <slot>[,<slot>...]=<command line>]... [--driver <device name>=<command line>]...
             [--transport shm|socket] [--no-batch] [--in-process]
             [--screenshot <out.png>] [--size <W>x<H>] [--eye <dx>,<dy>] [--panels perspective|flat]
-            [--present-every-frame] [--compose cpu|gpu|auto] [--window] [--selftest] [--resize F:WxH,...] [--parallax off|pointer] [--threads N]
+            [--present-every-frame] [--present-sync] [--compose cpu|gpu|auto] [--window] [--selftest] [--resize F:WxH,...] [--parallax off|pointer] [--threads N]
             [--bench] [--realtime] [--frame-times <file>] [--pin] [--spin-us N] [--spin fixed|adaptive]
             [--driver-timeout S] [--start-timeout S] [--record <file>] [--replay <file>]
             [--store <dir>] [--config <dir>] [--data <dir>] [--relay ws://...] [--consent allow|deny|ask]
@@ -51,7 +51,10 @@ Inputs are those of `terse run`: the --events script, time 0, no random bytes, c
 the next frame. --hash, --hash-all, --hash-every, --dump, --save-state and --load-state as in `terse
 run` (snapshot files are the same). --screenshot composes the picture after the last frame (--size,
 default the terminal's native size; --eye, the eye for 3D lists); --present-every-frame composes
-every frame (as a window does) and --bench then times it too. --compose says where the picture is
+every frame (as a window does) and --bench then times it too; the drivers that draw in the
+background reply with the newest picture they have finished, so a picture may be a frame or more
+behind (DEVICES.md 7), unless --present-sync, which waits for every picture asked, as a
+screenshot's draws always do. --compose says where the picture is
 composed: cpu (headless, the default), gpu (the layers as textures, stacked by the GPU; an error if
 there is no GPU or the build has no feature gpu), auto (the GPU if there is one, else the CPU;
 the window's default). --window shows the picture in a window
@@ -114,6 +117,8 @@ struct Opts {
     eye: (f32, f32),
     panels_flat: bool,
     present_every: bool,
+    /// `--present-sync`: every draw waits for the pictures asked.
+    present_sync: bool,
     window: bool,
     selftest: bool,
     parallax: bool,
@@ -169,6 +174,7 @@ fn parse(args: Vec<String>) -> Result<Opts, String> {
         eye: (0.0, 0.0),
         panels_flat: false,
         present_every: false,
+        present_sync: false,
         window: false,
         selftest: false,
         parallax: true,
@@ -262,6 +268,7 @@ fn parse(args: Vec<String>) -> Result<Opts, String> {
                 }
             }
             "--present-every-frame" => o.present_every = true,
+            "--present-sync" => o.present_sync = true,
             "--window" => o.window = true,
             "--selftest" => {
                 o.selftest = true;
@@ -647,6 +654,7 @@ fn run(args: Vec<String>) -> Result<ExitCode, String> {
             looks: opts.looks,
             resizes: opts.resizes.clone(),
             compose: opts.compose,
+            late: !opts.present_sync,
         };
         return window::run(bs, script, native, w);
     }
@@ -703,6 +711,9 @@ fn headless(opts: &Opts, bs: &mut BusSystem, script: &Script, replay: Option<&[F
     if let Some(c) = &mut comp {
         c.set_eye(opts.eye);
         c.looks = opts.looks;
+        // Every frame presented, as a window does: late pictures, unless
+        // asked to wait. A screenshot alone waits for every picture.
+        c.late = opts.present_every && !opts.present_sync;
         if let Some(gpu) = headless_gpu(opts.compose)? {
             if opts.bench {
                 eprintln!("terse-bus: composing on the GPU: {}", gpu.name());

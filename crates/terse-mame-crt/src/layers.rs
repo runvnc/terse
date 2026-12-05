@@ -42,7 +42,7 @@ pub fn draw_clean(drawn: &mut Option<Drawn>, p: &Present, dir: &Path, instance: 
     let d = drawn.as_mut().unwrap();
     let shapes: Vec<Shape> = prims.iter().map(|s| Shape::new(s, 0)).collect();
     if !fresh && !d.light && shapes == d.shapes {
-        return Ok(LayerOut { slot, id, new_file: None, damage: Vec::new() });
+        return Ok(LayerOut { slot, id, new_file: None, swap: false, damage: Vec::new() });
     }
     let geom = Geom::for_rect(p.screen);
     let bounds: Vec<IRect> = shapes.iter().map(|s| s.bounds(&geom, false)).collect();
@@ -76,7 +76,7 @@ pub fn draw_clean(drawn: &mut Option<Drawn>, p: &Present, dir: &Path, instance: 
     d.shapes = shapes;
     d.bounds = bounds;
     d.light = false;
-    Ok(LayerOut { slot, id, new_file: fresh.then(|| d.layer.path.clone()), damage: if damage.is_empty() { vec![] } else { vec![rect(damage)] } })
+    Ok(LayerOut { slot, id, new_file: fresh.then(|| d.layer.path.clone()), swap: false, damage: if damage.is_empty() { vec![] } else { vec![rect(damage)] } })
 }
 
 /// A layer left empty (transparent).
@@ -90,7 +90,7 @@ pub fn draw_empty(drawn: &mut Option<Drawn>, p: &Present, dir: &Path, instance: 
     d.shapes.clear();
     d.bounds.clear();
     d.light = false;
-    Ok(LayerOut { slot, id, new_file: fresh.then(|| d.layer.path.clone()), damage: if had { vec![[0, 0, p.picture.0 as i32, p.picture.1 as i32]] } else { vec![] } })
+    Ok(LayerOut { slot, id, new_file: fresh.then(|| d.layer.path.clone()), swap: false, damage: if had { vec![[0, 0, p.picture.0 as i32, p.picture.1 as i32]] } else { vec![] } })
 }
 
 /// The screen's rectangle in whole pixels (the phosphor style's PRESENT
@@ -358,7 +358,7 @@ pub fn draw_tube(
     d.light = true;
     d.shapes.clear();
     d.bounds.clear();
-    Ok(LayerOut { slot, id, new_file: fresh.then(|| d.layer.path.clone()), damage })
+    Ok(LayerOut { slot, id, new_file: fresh.then(|| d.layer.path.clone()), swap: false, damage })
 }
 
 #[cfg(test)]

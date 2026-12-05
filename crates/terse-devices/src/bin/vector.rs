@@ -11,14 +11,19 @@
 //! to the view of the shell's scene, to the ink caps the core gives the
 //! machine (SPEC §machines.ink) and to light mode, in which it leaves its
 //! layers empty: the core draws the beam (DEVICES.md 7.1, 7.2).
+//!
+//! It draws in the background (DEVICES.md 7, "Pictures drawn in the
+//! background"): the shapes are taken from the lists when PRESENT comes,
+//! and drawn on a thread of their own into the layers' other files, while
+//! the reply tells of the picture finished before.
 
 use std::collections::HashMap;
 
-use terse_bus::driver::{Begin, CallIn, Device, Inputs, LayerFile, LayerOut, Mem, Present, PresentOut, Reply, Session};
-use terse_bus::proto::{CallEntry, DeviceInfo, LayerDecl, Open, SlotInfo, access, property, rule, z};
+use terse_bus::driver::{Background, Begin, CallIn, Device, DoubleLayer, Inputs, Mem, Present, PresentOut, Reply, Session};
+use terse_bus::proto::{CallEntry, DeviceInfo, LayerDecl, Open, SlotInfo, access, info_flags, property, rule, z};
 use terse_core::machine::copy_charge;
 use terse_core::vector3::{SLOT as SLOT3, SceneView, Transform};
-use terse_core::{ERR_UNKNOWN, Primitive, Vector, Vector3};
+use terse_core::{ERR_UNKNOWN, Vector, Vector3};
 use terse_devices::{clear, over4, rect, scissor, union};
 use terse_host::display::decode_shapes_within;
 use terse_host::soft::base::IRect;
@@ -53,9 +58,49 @@ fn table3() -> Vec<CallEntry> {
 struct Drawn {
     picture: (u32, u32),
     screen: (f32, f32, f32, f32),
-    layer: LayerFile,
+    layer: DoubleLayer,
     shapes: Vec<Shape>,
     bounds: Vec<IRect>,
+}
+
+/// What a machine's layers hold, drawn in the background: each display's
+/// layer, and the number of the picture drawn last.
+struct Layers {
+    drawn: [Option<Drawn>; 2],
+    number: u16,
+    /// What the last picture was drawn from (its lists, size and screen).
+    from: Option<(Vec<Lists>, (u32, u32), (f32, f32, f32, f32))>,
+}
+
+/// What a display's layer is drawn from, taken when PRESENT comes: its
+/// list and how it is seen. Its shapes are made where it is drawn.
+#[derive(Clone, PartialEq)]
+struct Lists {
+    k: usize,
+    slot: u8,
+    light: bool,
+    list: Vec<u8>,
+    outlines: bool,
+    caps: (u64, f64),
+    eye: (f32, f32),
+    view: SceneView,
+}
+
+impl Lists {
+    /// The shapes (0: the 2D list's; 1: the 3D segments seen from the eye).
+    fn shapes(&self) -> Vec<Shape> {
+        let mut out = Vec::new();
+        match self.k {
+            _ if self.light => {}
+            0 => decode_shapes_within(&self.list, self.outlines, self.caps.0, &mut out),
+            _ => {
+                if !self.list.is_empty() {
+                    terse_core::vector3::project_scene_within(&self.list, self.eye, &self.view, &mut out, &mut Vec::new(), &mut Vec::new(), self.caps.1);
+                }
+            }
+        }
+        out.iter().map(|s| Shape::new(s, 0)).collect()
+    }
 }
 
 /// One machine's displays.
@@ -70,7 +115,7 @@ struct Inst {
     caps: (u64, f64),
     /// Light mode (`core.light`): the layers stay empty.
     light: bool,
-    drawn: [Option<Drawn>; 2],
+    layers: Background<Layers>,
 }
 
 impl Inst {
@@ -78,19 +123,14 @@ impl Inst {
         self.v.outlined() || self.v.phosphor()
     }
 
-    /// The primitives of layer `k` (0: the 2D list; 1: the 3D segments).
-    fn primitives(&self, k: usize) -> Vec<Primitive> {
-        let mut out = Vec::new();
-        match k {
-            _ if self.light => {}
-            0 => decode_shapes_within(self.v.list(), self.outlines(), self.caps.0, &mut out),
-            _ => {
-                if let Some(v3) = self.v3.as_ref().filter(|v| !v.list().is_empty()) {
-                    terse_core::vector3::project_scene_within(v3.list(), self.eye, &self.view, &mut out, &mut Vec::new(), &mut Vec::new(), self.caps.1);
-                }
-            }
-        }
-        out
+    /// What layer `k` is drawn from (0: the 2D list; 1: the 3D list).
+    fn lists(&self, k: usize, slot: u8) -> Lists {
+        let list = match k {
+            _ if self.light => Vec::new(),
+            0 => self.v.list().to_vec(),
+            _ => self.v3.as_ref().map_or(Vec::new(), |v| v.list().to_vec()),
+        };
+        Lists { k, slot, light: self.light, list, outlines: self.outlines(), caps: self.caps, eye: self.eye, view: self.view }
     }
 }
 
@@ -100,17 +140,29 @@ struct VectorDriver {
     inst: HashMap<u32, Inst>,
 }
 
+/// Where a layer is drawn: its files' directory, the instance, two files
+/// or one.
+#[derive(Clone)]
+struct Place {
+    dir: std::path::PathBuf,
+    instance: u32,
+    double: bool,
+}
+
+
 /// Draws `shapes` into a layer, where they or the last ones were.
-fn draw(drawn: &mut Option<Drawn>, p: &Present, session: &Session, instance: u32, slot: u8, shapes: Vec<Shape>) -> Result<LayerOut, String> {
-    let mut fresh = false;
-    if drawn.as_ref().is_none_or(|d| d.picture != p.picture || d.screen != p.screen) {
-        let layer = LayerFile::create(session.dir(), instance, slot, LAYER, p.picture)?;
-        *drawn = Some(Drawn { picture: p.picture, screen: p.screen, layer, shapes: Vec::new(), bounds: Vec::new() });
-        fresh = true;
-    }
-    let d = drawn.as_mut().unwrap();
+fn draw(drawn: &mut Option<Drawn>, p: &Present, at: &Place, slot: u8, shapes: Vec<Shape>) -> Result<(), String> {
+    let d = drawn.get_or_insert_with(|| Drawn {
+        picture: (0, 0),
+        screen: (0.0, 0.0, 0.0, 0.0),
+        layer: DoubleLayer::new(&at.dir, at.instance, slot, LAYER, at.double),
+        shapes: Vec::new(),
+        bounds: Vec::new(),
+    });
+    let new_file = d.layer.fresh(p.picture)?;
+    let fresh = new_file || d.picture != p.picture || d.screen != p.screen;
     if !fresh && shapes == d.shapes {
-        return Ok(LayerOut { slot, id: LAYER, new_file: None, damage: Vec::new() });
+        return Ok(());
     }
     let geom = Geom::for_rect(p.screen);
     let bounds: Vec<IRect> = shapes.iter().map(|s| s.bounds(&geom, false)).collect();
@@ -121,8 +173,8 @@ fn draw(drawn: &mut Option<Drawn>, p: &Present, session: &Session, instance: u32
     }
     let damage = damage.intersect(&IRect::of_size(p.picture));
     let w = p.picture.0 as usize;
-    let px = d.layer.pixels();
     if !damage.is_empty() {
+        let px = d.layer.pixels(&[rect(damage)]);
         clear(px, w, damage);
         let clip = damage.intersect(&clip_all);
         for (s, b) in shapes.iter().zip(&bounds) {
@@ -141,9 +193,33 @@ fn draw(drawn: &mut Option<Drawn>, p: &Present, session: &Session, instance: u32
             });
         }
     }
+    d.picture = p.picture;
+    d.screen = p.screen;
     d.shapes = shapes;
     d.bounds = bounds;
-    Ok(LayerOut { slot, id: LAYER, new_file: fresh.then(|| d.layer.path.clone()), damage: if damage.is_empty() { vec![] } else { vec![rect(damage)] } })
+    Ok(())
+}
+
+/// Draws each display's shapes into its layer.
+fn draw_all(l: &mut Layers, p: &Present, at: &Place, jobs: Vec<Lists>) {
+    if let Some(d) = terse_bus::driver::slow_draw() {
+        std::thread::sleep(d);
+    }
+    for j in &jobs {
+        if let Err(e) = draw(&mut l.drawn[j.k], p, at, j.slot, j.shapes()) {
+            eprintln!("terse-dev-vector: {e}");
+        }
+    }
+    l.number = p.number;
+    l.from = Some((jobs, p.picture, p.screen));
+}
+
+/// The reply: each layer's news; the picture they hold if it is not the
+/// one asked.
+fn told(l: &mut Layers, asked: u16) -> PresentOut {
+    let layers: Vec<_> = l.drawn.iter_mut().flatten().map(|d| d.layer.take()).collect();
+    let news = layers.iter().any(|o| o.new_file.is_some() || o.swap || !o.damage.is_empty());
+    PresentOut { layers, picture: (news && l.number != asked).then_some(l.number) }
 }
 
 /// The devices' own ink caps (SPEC §vector.ink-cap, §vector3d.caps).
@@ -190,6 +266,7 @@ impl Device for VectorDriver {
             publishes: vec![property::OUTLINES.into(), property::LIST3.into(), property::LIST2.into()],
             subscribes: vec![property::EYE.into(), property::VIEW.into(), property::CAPS.into(), property::LIGHT.into()],
             services: Vec::new(),
+            flags: if session.late() { info_flags::DRAWS_LATE } else { 0 },
             ..Default::default()
         }
     }
@@ -206,7 +283,7 @@ impl Device for VectorDriver {
             view: SceneView::LISTED,
             caps: FULL_CAPS,
             light: false,
-            drawn: [None, None],
+            layers: Background::new(Layers { drawn: [None, None], number: 0, from: None }),
         };
         self.inst.insert(instance, inst);
         Ok(())
@@ -335,16 +412,32 @@ impl Device for VectorDriver {
         if !self.presents {
             return PresentOut::default();
         }
-        let mut out = PresentOut::default();
+        // Still drawing an earlier picture: the layers hold the one told
+        // last, and this one is asked again at the next PRESENT.
+        if p.late && i.layers.ready().is_none() {
+            return PresentOut::default();
+        }
+        let mut jobs = Vec::new();
         for (k, slot, on) in [(0, 3u8, i.lists2 && self.slots.contains(&3)), (1, SLOT3, i.v3.is_some())] {
-            if !on {
-                continue;
+            if on {
+                jobs.push(i.lists(k, slot));
             }
-            let shapes: Vec<Shape> = i.primitives(k).iter().map(|s| Shape::new(s, 0)).collect();
-            match draw(&mut i.drawn[k], p, session, instance, slot, shapes) {
-                Ok(l) => out.layers.push(l),
-                Err(e) => eprintln!("terse-dev-vector: {e}"),
+        }
+        let at = Place { dir: session.dir().to_path_buf(), instance, double: session.late() };
+        let l = i.layers.wait();
+        let todo = l.from.as_ref().is_none_or(|(j, picture, screen)| *j != jobs || *picture != p.picture || *screen != p.screen);
+        if !p.late {
+            if todo {
+                draw_all(l, p, &at, jobs);
             }
+            return told(l, p.number);
+        }
+        // The picture finished before is told; this one is drawn in the
+        // background.
+        let out = told(l, p.number);
+        if todo {
+            let p = *p;
+            i.layers.run(move |l| draw_all(l, &p, &at, jobs));
         }
         out
     }

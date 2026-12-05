@@ -8,15 +8,20 @@
 //! shows a fault, and to light mode (the phosphor style, DEVICES.md 7.1),
 //! in which the backgrounds are left out and the characters are light:
 //! their colour straight, their coverage in the alpha.
+//!
+//! The cells and their glyphs are taken when PRESENT comes; the layers are
+//! drawn from them in the background (DEVICES.md 7, "Pictures drawn in the
+//! background"), and the reply tells of the picture finished before.
 
 use std::collections::HashMap;
+use std::sync::Arc;
 
-use terse_bus::driver::{Begin, CallIn, Device, Inputs, LayerFile, LayerOut, Mem, Present, PresentOut, Reply, Session};
-use terse_bus::proto::{CallEntry, DeviceInfo, LayerDecl, Open, SlotInfo, access, property, rule, z};
+use terse_bus::driver::{Background, Begin, CallIn, Device, DoubleLayer, Inputs, Mem, Present, PresentOut, Reply, Session};
+use terse_bus::proto::{CallEntry, DeviceInfo, LayerDecl, Open, SlotInfo, access, info_flags, property, rule, z};
 use terse_core::machine::{charge, copy_charge};
 use terse_core::terminal::{CELL_BYTES, CELLS};
 use terse_core::{COLS, ERR_BUFFER, ERR_UNKNOWN, ROWS, Terminal};
-use terse_devices::{rect, union};
+use terse_devices::rect;
 use terse_host::display::GlyphSource;
 use terse_host::soft::base::IRect;
 
@@ -54,8 +59,8 @@ struct Drawn {
     screen: (f32, f32, f32, f32),
     cell_px: (u32, u32),
     atlas: u64,
-    bg: LayerFile,
-    fg: LayerFile,
+    bg: DoubleLayer,
+    fg: DoubleLayer,
     cols: Vec<u32>,
     rows: Vec<u32>,
     col_px: Vec<(i32, i32)>,
@@ -76,7 +81,9 @@ struct Glyphs {
     source: Box<dyn GlyphSource>,
     cell: (u32, u32),
     slots: HashMap<(u16, bool), u32>,
-    bitmaps: Vec<u8>,
+    /// Shared with the drawings that run (a new glyph copies them if one
+    /// does).
+    bitmaps: Arc<Vec<u8>>,
     next: u32,
     /// Changes when the atlas starts again (slots mean other glyphs).
     generation: u64,
@@ -85,7 +92,7 @@ struct Glyphs {
 impl Glyphs {
     fn new(source: Box<dyn GlyphSource>, generation: u64) -> Self {
         let cell = source.cell_size();
-        Glyphs { source, cell, slots: HashMap::new(), bitmaps: vec![0; (cell.0 * cell.1) as usize], next: 1, generation }
+        Glyphs { source, cell, slots: HashMap::new(), bitmaps: Arc::new(vec![0; (cell.0 * cell.1) as usize]), next: 1, generation }
     }
 
     fn slot(&mut self, code: u16, wide: bool) -> u32 {
@@ -106,10 +113,11 @@ impl Glyphs {
         }
         let slot = self.next;
         self.next += cells;
+        let bitmaps = Arc::make_mut(&mut self.bitmaps);
         for i in 0..cells {
             for y in 0..h {
                 let start = (y * cells * w + i * w) as usize;
-                self.bitmaps.extend_from_slice(&glyph[start..start + w as usize]);
+                bitmaps.extend_from_slice(&glyph[start..start + w as usize]);
             }
         }
         self.slots.insert((code, wide), slot);
@@ -127,8 +135,32 @@ struct Inst {
     /// In light mode, the characters the core draws by the beam in this
     /// stroke font (`core.strokes`) are left out, and the cursor.
     strokes: Option<Font>,
-    drawn: Option<Drawn>,
+    layers: Background<Layers>,
 }
+
+/// The layers, drawn in the background, and the number of the picture
+/// drawn into them last.
+struct Layers {
+    drawn: Option<Drawn>,
+    number: u16,
+}
+
+/// What a picture is drawn from: the cells as shown, their glyphs.
+struct Picture {
+    p: Present,
+    cells: Vec<(u32, u8, u8)>,
+    cursor: Option<(usize, usize)>,
+    palette: [[u8; 3]; 256],
+    cell_px: (u32, u32),
+    atlas: u64,
+    bitmaps: Arc<Vec<u8>>,
+    light: bool,
+    strokes: Option<Font>,
+}
+
+/// Where the layers' files go: the directory, the instance, two files or
+/// one.
+type At = (std::path::PathBuf, u32, bool);
 
 struct TerminalDriver {
     /// Atlases by cell width (0: the native glyphs, there if the core
@@ -190,7 +222,7 @@ fn shown<'a>(t: &'a Terminal, status: &str) -> std::borrow::Cow<'a, Terminal> {
 fn cells(t: &Terminal, g: &mut Glyphs, generations: &mut u64) -> Vec<(u32, u8, u8)> {
     if g.next + 2 * CELLS as u32 > ATLAS_SLOTS {
         g.slots.clear();
-        g.bitmaps.truncate((g.cell.0 * g.cell.1) as usize);
+        Arc::make_mut(&mut g.bitmaps).truncate((g.cell.0 * g.cell.1) as usize);
         g.next = 1;
         *generations += 1;
         g.generation = *generations;
@@ -209,6 +241,11 @@ impl TerminalDriver {
         }
         let g = self.atlases.get_mut(&p.cell).unwrap();
         let i = self.inst.get_mut(&instance).ok_or("no such instance")?;
+        // Still drawing an earlier picture: the layers hold the one told
+        // last.
+        if p.late && i.layers.ready().is_none() {
+            return Ok(PresentOut::default());
+        }
         let t = shown(&i.t, &i.status);
         let mut cells = cells(&t, g, &mut self.generations);
         let mut cursor = t.shows_cursor().then(|| (t.cursor().0 as usize, t.cursor().1 as usize));
@@ -227,57 +264,119 @@ impl TerminalDriver {
         }
         let palette = *t.palette();
         let cell_px = g.cell;
-        let mut fresh = false;
-        if i.drawn.as_ref().is_none_or(|d| d.picture != p.picture || d.screen != p.screen || d.cell_px != cell_px) {
-            let (x, y, w, h) = p.screen;
-            let cols = tables(x, w, 0, p.picture.0 as usize, COLS, cell_px.0);
-            let rows = tables(y, h, 0, p.picture.1 as usize, ROWS, cell_px.1);
-            i.drawn = Some(Drawn {
-                picture: p.picture,
-                screen: p.screen,
-                cell_px,
-                atlas: g.generation,
-                bg: LayerFile::create(session.dir(), instance, SLOT, BG, p.picture)?,
-                fg: LayerFile::create(session.dir(), instance, SLOT, FG, p.picture)?,
-                col_px: spans(&cols, COLS),
-                row_px: spans(&rows, ROWS),
-                cols,
-                rows,
-                cells: Vec::new(),
-                palette,
-                cursor: None,
-                light: i.light,
-                strokes,
-            });
-            fresh = true;
+        let job = Picture { p: *p, cells, cursor, palette, cell_px, atlas: g.generation, bitmaps: g.bitmaps.clone(), light: i.light, strokes };
+        let at: At = (session.dir().to_path_buf(), instance, session.late());
+        let l = i.layers.wait();
+        if !job.changes(&l.drawn) {
+            return Ok(told(l, p.number));
         }
-        let d = i.drawn.as_mut().unwrap();
-        // What changed: the whole picture, or rows of cells and the cursor.
-        let mut damage: Vec<IRect> = Vec::new();
-        let light = i.light;
-        if fresh || d.palette != palette || d.atlas != g.generation || d.light != light || d.strokes != strokes {
-            damage.push(IRect::of_size(p.picture));
-        } else {
-            for row in 0..ROWS {
-                let (now, was) = (&cells[row * COLS..(row + 1) * COLS], &d.cells[row * COLS..(row + 1) * COLS]);
-                if now == was {
-                    continue;
-                }
-                let first = (0..COLS).find(|&c| now[c] != was[c]).unwrap_or(0);
-                let last = (0..COLS).rev().find(|&c| now[c] != was[c]).unwrap_or(0);
-                damage.push(IRect::new(d.col_px[first].0, d.row_px[row].0, d.col_px[last].1, d.row_px[row].1));
+        if !p.late {
+            paint(l, &at, job)?;
+            return Ok(told(l, p.number));
+        }
+        // The picture finished before is told; this one is drawn in the
+        // background.
+        let out = told(l, p.number);
+        i.layers.run(move |l| {
+            if let Err(e) = paint(l, &at, job) {
+                eprintln!("terse-dev-terminal: {e}");
             }
-            if cursor != d.cursor {
-                for (c, r) in [cursor, d.cursor].into_iter().flatten() {
-                    damage.push(IRect::new(d.col_px[c].0, d.row_px[r].0, d.col_px[c].1, d.row_px[r].1));
-                }
+        });
+        Ok(out)
+    }
+}
+
+impl Picture {
+    /// Whether it differs from what the layers hold.
+    fn changes(&self, drawn: &Option<Drawn>) -> bool {
+        let p = &self.p;
+        drawn.as_ref().is_none_or(|d| {
+            d.picture != p.picture
+                || d.screen != p.screen
+                || d.cell_px != self.cell_px
+                || d.palette != self.palette
+                || d.atlas != self.atlas
+                || d.light != self.light
+                || d.strokes != self.strokes
+                || d.cursor != self.cursor
+                || d.cells != self.cells
+        })
+    }
+}
+
+/// What the reply tells of the layers.
+fn told(l: &mut Layers, asked: u16) -> PresentOut {
+    let Some(d) = &mut l.drawn else { return PresentOut::default() };
+    let layers = vec![d.bg.take(), d.fg.take()];
+    let news = layers.iter().any(|o| o.new_file.is_some() || o.swap || !o.damage.is_empty());
+    PresentOut { layers, picture: (news && l.number != asked).then_some(l.number) }
+}
+
+/// Draws the picture into the layers where it changed.
+fn paint(l: &mut Layers, at: &At, job: Picture) -> Result<(), String> {
+    if let Some(d) = terse_bus::driver::slow_draw() {
+        std::thread::sleep(d);
+    }
+    let Picture { p, cells, cursor, palette, cell_px, atlas, bitmaps, light, strokes } = job;
+    let p = &p;
+    let mut fresh = false;
+    if l.drawn.as_ref().is_none_or(|d| d.picture != p.picture || d.screen != p.screen || d.cell_px != cell_px) {
+        let (x, y, w, h) = p.screen;
+        let cols = tables(x, w, 0, p.picture.0 as usize, COLS, cell_px.0);
+        let rows = tables(y, h, 0, p.picture.1 as usize, ROWS, cell_px.1);
+        let (bg, fg) = match l.drawn.take() {
+            Some(d) => (d.bg, d.fg),
+            None => (DoubleLayer::new(&at.0, at.1, SLOT, BG, at.2), DoubleLayer::new(&at.0, at.1, SLOT, FG, at.2)),
+        };
+        l.drawn = Some(Drawn {
+            picture: p.picture,
+            screen: p.screen,
+            cell_px,
+            atlas,
+            bg,
+            fg,
+            col_px: spans(&cols, COLS),
+            row_px: spans(&rows, ROWS),
+            cols,
+            rows,
+            cells: Vec::new(),
+            palette,
+            cursor: None,
+            light,
+            strokes,
+        });
+        fresh = true;
+    }
+    let d = l.drawn.as_mut().unwrap();
+    d.bg.fresh(p.picture)?;
+    d.fg.fresh(p.picture)?;
+    // What changed: the whole picture, or rows of cells and the cursor.
+    let mut damage: Vec<IRect> = Vec::new();
+    if fresh || d.palette != palette || d.atlas != atlas || d.light != light || d.strokes != strokes {
+        damage.push(IRect::of_size(p.picture));
+    } else {
+        for row in 0..ROWS {
+            let (now, was) = (&cells[row * COLS..(row + 1) * COLS], &d.cells[row * COLS..(row + 1) * COLS]);
+            if now == was {
+                continue;
+            }
+            let first = (0..COLS).find(|&c| now[c] != was[c]).unwrap_or(0);
+            let last = (0..COLS).rev().find(|&c| now[c] != was[c]).unwrap_or(0);
+            damage.push(IRect::new(d.col_px[first].0, d.row_px[row].0, d.col_px[last].1, d.row_px[row].1));
+        }
+        if cursor != d.cursor {
+            for (c, r) in [cursor, d.cursor].into_iter().flatten() {
+                damage.push(IRect::new(d.col_px[c].0, d.row_px[r].0, d.col_px[c].1, d.row_px[r].1));
             }
         }
-        let pal: Vec<u32> = palette.iter().map(|&[r, g, b]| 0xFF00_0000 | (r as u32) << 16 | (g as u32) << 8 | b as u32).collect();
-        let (cw, ch) = (cell_px.0 as usize, cell_px.1 as usize);
-        let underline = (ch / 10).max(1);
-        let w = p.picture.0 as usize;
-        let bg_px = d.bg.pixels();
+    }
+    let pal: Vec<u32> = palette.iter().map(|&[r, g, b]| 0xFF00_0000 | (r as u32) << 16 | (g as u32) << 8 | b as u32).collect();
+    let (cw, ch) = (cell_px.0 as usize, cell_px.1 as usize);
+    let underline = (ch / 10).max(1);
+    let w = p.picture.0 as usize;
+    let rects: Vec<[i32; 4]> = damage.iter().map(|&r| rect(r)).collect();
+    if !rects.is_empty() {
+        let bg_px = d.bg.pixels(&rects);
         for r in &damage {
             for y in r.y0.max(0)..r.y1.min(p.picture.1 as i32) {
                 let rv = d.rows[y as usize];
@@ -296,7 +395,7 @@ impl TerminalDriver {
                 }
             }
         }
-        let fg_px = d.fg.pixels();
+        let fg_px = d.fg.pixels(&rects);
         for r in &damage {
             for y in r.y0.max(0)..r.y1.min(p.picture.1 as i32) {
                 let rv = d.rows[y as usize];
@@ -309,7 +408,7 @@ impl TerminalDriver {
                     }
                     let (row, gy, col, gx) = ((rv >> 16) as usize, (rv & 0xFFFF) as usize, (cv >> 16) as usize, (cv & 0xFFFF) as usize);
                     let (slot, fg, _) = cells[row * COLS + col];
-                    let mut cov = g.bitmaps[slot as usize * cw * ch + gy * cw + gx];
+                    let mut cov = bitmaps[slot as usize * cw * ch + gy * cw + gx];
                     if cursor == Some((col, row)) && gy >= ch - underline {
                         cov = 255;
                     }
@@ -322,21 +421,15 @@ impl TerminalDriver {
                 }
             }
         }
-        d.cells = cells;
-        d.palette = palette;
-        d.cursor = cursor;
-        d.atlas = g.generation;
-        d.light = light;
-        d.strokes = strokes;
-        let all = damage.iter().fold(IRect::EMPTY, |a, &b| union(a, b));
-        let dmg = if all.is_empty() { Vec::new() } else { vec![rect(all)] };
-        Ok(PresentOut {
-            layers: vec![
-                LayerOut { slot: SLOT, id: BG, new_file: fresh.then(|| d.bg.path.clone()), damage: dmg.clone() },
-                LayerOut { slot: SLOT, id: FG, new_file: fresh.then(|| d.fg.path.clone()), damage: dmg },
-            ],
-        })
     }
+    d.cells = cells;
+    d.palette = palette;
+    d.cursor = cursor;
+    d.atlas = atlas;
+    d.light = light;
+    d.strokes = strokes;
+    l.number = p.number;
+    Ok(())
 }
 
 impl Device for TerminalDriver {
@@ -372,13 +465,14 @@ impl Device for TerminalDriver {
             publishes: vec![property::TERMINAL.into()],
             subscribes: vec![property::STATUS.into(), property::LIGHT.into(), property::STROKES.into()],
             services: Vec::new(),
+            flags: if session.late() { info_flags::DRAWS_LATE } else { 0 },
             ..Default::default()
         }
     }
 
     fn open(&mut self, instance: u32, open: &Open, _: &Session) -> Result<(), String> {
         let full_text = open.listed.iter().any(|&(s, _)| s == terse_core::text::FULL_TEXT);
-        self.inst.insert(instance, Inst { t: Terminal::with_full_text(full_text), status: String::new(), light: false, strokes: None, drawn: None });
+        self.inst.insert(instance, Inst { t: Terminal::with_full_text(full_text), status: String::new(), light: false, strokes: None, layers: Background::new(Layers { drawn: None, number: 0 }) });
         Ok(())
     }
 

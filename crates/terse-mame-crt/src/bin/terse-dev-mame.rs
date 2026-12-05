@@ -235,7 +235,7 @@ impl Driver {
             let palette = *t.palette();
             let fresh = i.drawn[0].as_ref().is_none_or(|d| d.picture != p.picture || d.screen != p.screen);
             if !fresh && i.bg_drawn.as_ref().is_some_and(|(k, pl)| *k == key && *pl == palette) {
-                Ok(LayerOut { slot: 2, id: BG, new_file: None, damage: Vec::new() })
+                Ok(LayerOut { slot: 2, id: BG, new_file: None, swap: false, damage: Vec::new() })
             } else {
                 i.bg_drawn = Some((key.clone(), palette));
                 // A rectangle per cell, its background colour, opaque.

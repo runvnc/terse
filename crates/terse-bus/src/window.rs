@@ -52,6 +52,8 @@ pub struct Options {
     pub resizes: Vec<(u64, (u32, u32))>,
     /// `--compose`: the GPU if there is one (the default), or the CPU.
     pub compose: crate::ComposeOn,
+    /// Late pictures (DEVICES.md 7): off with `--present-sync`.
+    pub late: bool,
 }
 
 /// The window's surface when composing on the GPU (DEVICES.md 7.1, "On the
@@ -798,6 +800,7 @@ pub fn run(bs: BusSystem, script: Script, native: (u32, u32), opts: Options) -> 
     let event_loop = EventLoop::new().map_err(|e| e.to_string())?;
     let mut comp = Compositor::new(bs.system.shell().devices(), native, opts.threads);
     comp.looks = opts.looks;
+    comp.late = opts.late;
     if opts.flat {
         comp.panel_mode = terse_host::soft::panel::PanelMode::Flat;
     }
