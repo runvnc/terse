@@ -17,7 +17,7 @@ fn sources_hash() -> String {
     use sha2::{Digest, Sha256};
     let root = root();
     let mut files = Vec::new();
-    for krate in ["crates/terse-core", "crates/terse-web"] {
+    for krate in ["crates/terse-core", "crates/terse-proto", "crates/terse-web"] {
         files.push(format!("{krate}/Cargo.toml"));
         let mut dirs = vec![root.join(krate).join("src")];
         while let Some(d) = dirs.pop() {
@@ -145,7 +145,7 @@ fn site_has_the_try_page() {
     let js = String::from_utf8(read("try.js")).unwrap();
     assert!(js.contains("\"terse-web.wasm\"") && js.contains("\"try-content.bin\""));
     // (The paper looks' drawing is in try-paper.js, loaded only when a look is chosen.)
-    assert!(page.len() + js.len() < 70_000, "the page is small");
+    assert!(page.len() + js.len() < 75_000, "the page is small");
     // ArcElite is a file of the site (on no feed): the image the repository builds.
     assert_eq!(read("arcelite.terse"), std::fs::read(root().join("programs/arcelite/arcelite.terse")).unwrap());
     assert!(page.contains("data-src=\"arcelite.terse\"") && page.contains("runvnc@gmail.com"));
@@ -170,6 +170,24 @@ fn site_has_the_try_page() {
     let wasm_gz = miniz_oxide::deflate::compress_to_vec(&wasm, 9).len();
     eprintln!("try page: terse-web.wasm {} bytes ({wasm_gz} compressed), try-content.bin {} bytes ({} uncompressed)", wasm.len(), content.len(), bundle.len());
     assert!(wasm_gz + content.len() < 2_000_000, "Start loads {} bytes", wasm_gz + content.len());
+    // The browser's device bus (DEVICES.md, "In the browser"): its scripts
+    // and modules, what its Start loads also under 2 MB compressed, and the
+    // headers that let the page use it (cross-origin isolation).
+    let headers = String::from_utf8(read("_headers")).unwrap();
+    assert!(headers.contains("Cross-Origin-Opener-Policy: same-origin") && headers.contains("Cross-Origin-Embedder-Policy: require-corp"));
+    assert!(page.contains("<script src=\"try-bus.js\" defer></script>") && page.contains("<script src=\"try-draw.js\" defer></script>"));
+    let bus = String::from_utf8(read("try-bus.js")).unwrap();
+    let worker = String::from_utf8(read("bus-worker.js")).unwrap();
+    assert!(bus.contains("\"terse-bus-core.wasm\"") && bus.contains("\"bus-worker.js\"") && worker.contains("importScripts(\"try-draw.js\")"));
+    let mut loads = content.len();
+    for m in ["core", "terminal", "vector", "page", "content", "sound"] {
+        let w = read(&format!("terse-bus-{m}.wasm"));
+        assert!(w.starts_with(b"\0asm"), "{m}");
+        loads += miniz_oxide::deflate::compress_to_vec(&w, 9).len();
+    }
+    eprintln!("try page on the bus: {loads} bytes compressed");
+    assert!(loads < 2_000_000, "Start on the bus loads {loads} bytes");
+    assert!(read("driver-example.js").len() < 20_000, "the example driver is short");
 }
 
 /// Serves `dir` on 127.0.0.1 (a free port) until the test ends.
@@ -202,9 +220,17 @@ fn serve(dir: PathBuf) -> u16 {
                     Some("wasm") => "application/wasm",
                     _ => "application/octet-stream",
                 };
+                // The site's own response headers (Cloudflare Pages' `_headers`:
+                // cross-origin isolation for the browser's device bus).
+                let extra: String = std::fs::read_to_string(dir.join("_headers"))
+                    .unwrap_or_default()
+                    .lines()
+                    .filter(|l| l.starts_with("  ") && l.contains(':'))
+                    .map(|l| format!("{}\r\n", l.trim()))
+                    .collect();
                 let _ = match body {
                     Some(b) => {
-                        let _ = write!(stream, "HTTP/1.1 200 OK\r\nContent-Type: {kind}\r\nContent-Length: {}\r\nConnection: close\r\n\r\n", b.len());
+                        let _ = write!(stream, "HTTP/1.1 200 OK\r\nContent-Type: {kind}\r\n{extra}Content-Length: {}\r\nConnection: close\r\n\r\n", b.len());
                         stream.write_all(&b)
                     }
                     None => write!(stream, "HTTP/1.1 404 Not Found\r\nContent-Length: 0\r\nConnection: close\r\n\r\n"),
@@ -475,5 +501,124 @@ fn files_run_in_a_headless_browser() {
     drive(&page, "0", &format!("run-file {} wait 60 expect-text llo shot 34-hello-file.png", hello.display()));
     for s in ["30-arcelite-picture.png", "32-arcelite-space.png", "33-arcelite-run.png", "34-hello-file.png"] {
         assert!(shots.join(s).metadata().is_ok_and(|m| m.len() > 1000), "{s}");
+    }
+    // The page took the browser's device bus (it is cross-origin isolated);
+    // ?bus=0 keeps the single module, which runs the same file.
+    let text = drive(&format!("{page}#run=arcelite.terse"), "0", "wait 30 print-path");
+    assert!(text.contains("path 1 "), "{text}");
+    let text = drive(&format!("http://127.0.0.1:{port}/try.html?bus=0&relay=ws://127.0.0.1:9#run=arcelite.terse"), "0", "wait 30 print-path shot 35-arcelite-single.png");
+    assert!(text.contains("path 0 ") && text.contains("single module (?bus=0)"), "{text}");
+}
+
+/// `scripts/try-browser.mjs` (node) on `url`; its output, which must say
+/// it succeeded.
+fn browse(chrome: &Path, url: &str, demo: &str, steps: &[&str]) -> String {
+    let shots = root().join("target/try-browser");
+    std::fs::create_dir_all(&shots).unwrap();
+    let out = Command::new("node")
+        .arg(root().join("scripts/try-browser.mjs"))
+        .args(["--demo", demo])
+        .arg(chrome)
+        .arg(url)
+        .arg(&shots)
+        .args(steps)
+        .env("TERSE_TRY_TIMEOUT", "400000")
+        .output()
+        .unwrap();
+    let text = String::from_utf8_lossy(&out.stdout).into_owned();
+    eprintln!("{text}{}", String::from_utf8_lossy(&out.stderr));
+    assert!(out.status.success(), "{url}:\n{text}");
+    text
+}
+
+/// The `hash <frame> <hash>` lines a scripted run printed.
+fn hashes(text: &str) -> Vec<String> {
+    text.lines().filter_map(|l| l.strip_prefix("hash ")).map(str::to_string).collect()
+}
+
+/// In a headless Chrome (muted), the same scripted runs (STATE.md 6.2) on
+/// the try page's two paths, the browser's device bus (?bus=1: the core and
+/// each driver in a Web Worker) and the single module (?bus=0), give the
+/// same state hashes, and those of `terse run`, `terse-bus` and `tcore`
+/// where the repository has them: the conformance image, ArcElite's flight
+/// (device 9 version 1), the desktop with programs started (the shell's and
+/// each machine's hashes), and the conformance image with the example
+/// browser driver (driver-example.js) as its terminal.
+#[test]
+fn hashes_are_the_same_on_both_paths() {
+    terse_testkit::slow!();
+    let Some(chrome) = find_chrome() else {
+        terse_testkit::skip!("chrome", "no Chrome or Chromium found (TERSE_CHROME names one)");
+        return;
+    };
+    let node_ok = Command::new("node").arg("-e").arg("process.exit(typeof WebSocket === 'function' ? 0 : 1)").status().is_ok_and(|s| s.success());
+    if !node_ok {
+        terse_testkit::skip!("node", "no Node 22 or later (with WebSocket) to drive the browser");
+        return;
+    }
+    let tmp = site();
+    std::fs::copy(root().join("programs/conform/conform.terse"), tmp.path().join("conform.terse")).unwrap();
+    // The tiles shell (programs/shell), run as the shell (?shell=1) with the
+    // page's programs: two started from its launcher, typed into, then its
+    // layouts, the 3D gallery among them (panels: SPEC §machines.screens).
+    std::fs::copy(root().join("programs/shell/shell.terse"), tmp.path().join("shell.terse")).unwrap();
+    let shell_events = tmp.path().join("shell.events");
+    std::fs::write(&shell_events, "5 press up\n6 press enter\n100 home\n110 press up\n111 press enter\n200 text hello\n220 home\n230 press l\n290 press l\n350 press l\n").unwrap();
+    let desktop_events = tmp.path().join("desktop.events");
+    // The desktop (1024 x 768): a key, a click, a key.
+    std::fs::write(&desktop_events, "5 press tab\n30 click 300 300\n60 press right\n").unwrap();
+    let port = serve(tmp.path().to_path_buf());
+    let url = |q: &str, hash: &str| format!("http://127.0.0.1:{port}/try.html?repro=1&relay=ws://127.0.0.1:9&{q}#{hash}");
+    let expected = |p: &str| std::fs::read_to_string(root().join(p)).unwrap().lines().map(str::to_string).collect::<Vec<_>>();
+    let conform = root().join("programs/conform/conform.events");
+    let flight = root().join("programs/arcelite/sessions/flight.txt");
+    let (conform, flight, desktop) = (conform.to_str().unwrap(), flight.to_str().unwrap(), desktop_events.to_str().unwrap());
+    let shell = shell_events.to_str().unwrap();
+    let (mut desktops, mut shells) = (Vec::new(), Vec::new());
+    for bus in ["0", "1"] {
+        let q = format!("bus={bus}");
+        let text = browse(&chrome, &url(&q, "run=conform.terse"), "0", &["print-path", "script", conform, "200", "10"]);
+        assert!(text.contains(&format!("path {bus} ")), "{text}");
+        assert_eq!(hashes(&text), expected("programs/conform/expected-hashes.txt"), "conform, ?bus={bus}");
+        let text = browse(&chrome, &url(&q, "run=arcelite.terse"), "0", &["script", flight, "240", "30"]);
+        assert_eq!(hashes(&text), expected("programs/arcelite/expected/flight-hashes.txt"), "ArcElite's flight, ?bus={bus}");
+        let text = browse(&chrome, &url(&q, "desktop"), "0", &["script", desktop, "120", "20"]);
+        desktops.push(hashes(&text));
+        let text = browse(&chrome, &url(&format!("{q}&shell=1"), "run=shell.terse"), "0", &["script", shell, "420", "60"]);
+        let h = hashes(&text);
+        assert!(h.len() >= 9 && h.iter().filter(|l| l.split(' ').nth(1).is_some_and(|x| x.len() == 64)).count() >= 9, "the shell's and two machines' hashes:\n{text}");
+        shells.push(h);
+    }
+    assert_eq!(desktops[0], desktops[1], "the desktop's hashes on the two paths");
+    assert_eq!(shells[0], shells[1], "the tiles shell's and its machines' hashes on the two paths");
+    let text = browse(&chrome, &url("bus=1&driver=driver-example.js", "run=conform.terse"), "0", &["script", conform, "200", "10"]);
+    assert_eq!(hashes(&text), expected("programs/conform/expected-hashes.txt"), "conform with the example browser driver");
+}
+
+/// Frame times and memory of the try page's two paths in a headless Chrome
+/// (muted): the Reader, ArcElite in flight, the desktop with three
+/// programs; printed (`measure ...` lines), for comparing them by hand.
+/// Run it alone: `TERSE_TEST_SLOW=1 scripts/cargo test -p terse-web --test
+/// wasm measure_both_paths -- --ignored --nocapture`.
+#[test]
+#[ignore]
+fn measure_both_paths() {
+    let Some(chrome) = find_chrome() else {
+        terse_testkit::skip!("chrome", "no Chrome or Chromium found (TERSE_CHROME names one)");
+        return;
+    };
+    let tmp = site();
+    let port = serve(tmp.path().to_path_buf());
+    for bus in ["0", "1"] {
+        let url = |hash: &str| format!("http://127.0.0.1:{port}/try.html?bus={bus}&relay=ws://127.0.0.1:9{hash}");
+        let reader = format!("start wait 60 press PageDown wait 30 measure 600 reader-{bus}");
+        let arcelite = format!("start wait 60 press Space wait 120 measure 600 arcelite-{bus}");
+        let desktop = format!("start wait 30 click 618 737 wait 90 click 384 737 wait 90 click 758 737 wait 120 measure 600 desktop-{bus}");
+        for (u, demo, steps) in [(url(""), "0", reader), (url(""), "2", arcelite), (url("#desktop"), "0", desktop)] {
+            let text = browse(&chrome, &u, demo, &steps.split(' ').collect::<Vec<_>>());
+            for l in text.lines().filter(|l| l.starts_with("measure ")) {
+                println!("{l}");
+            }
+        }
     }
 }

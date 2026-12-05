@@ -442,6 +442,13 @@ impl<D: Devices> Machine<D> {
         (self.screen_w, self.screen_h)
     }
 
+    /// Grants a logical screen of `screen` (SPEC §image.hints) to a machine
+    /// whose devices are elsewhere (and were told it, DEVICES.md 1.2); before
+    /// [`Machine::grant_machines`], which gives device 8 the same.
+    pub fn set_screen_size(&mut self, screen: (u16, u16)) {
+        (self.screen_w, self.screen_h) = screen;
+    }
+
     /// Grants device 8 (SPEC §machines.shell) if the image lists it: the machine is
     /// a shell; `builtins` are the IDs `builtin` returns.
     pub fn grant_machines(&mut self, builtins: Vec<[u8; 32]>) {

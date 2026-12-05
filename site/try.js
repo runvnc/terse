@@ -4,7 +4,10 @@
 // by `terse manual site`; the other programs come from the relay, NETWORK.md
 // 4.4), runs a frame every 1/60 s and draws what the
 // machines show on a canvas, for each .terse-demo (The page, at the end).
-// ?relay=<url> uses that relay for this visit.
+// ?relay=<url> uses that relay for this visit. Where the page is
+// cross-origin isolated, try-bus.js runs the machine on the browser's
+// device bus instead (the core and each driver in a Web Worker); ?bus=0
+// keeps this single module, ?bus=1 asks for the workers.
 // The identity (an Ed25519 key), the profile, the posts and the feeds
 // followed are kept in IndexedDB and shown above the machine.
 // No dependencies, no build step.
@@ -394,6 +397,8 @@
       const b = put(bundle);
       let ok;
       if (start.image) {
+        // ?shell=1: the file as the shell, with the bundle's programs (for trying a shell).
+        if (new URLSearchParams(location.search).get("shell") === "1" && wasm.tw_as_shell) wasm.tw_as_shell(1);
         const i = put(start.image), n = put(enc.encode(start.name));
         ok = wasm.tw_start_image(b[0], b[1], i[0], i[1], n[0], n[1]);
         free(i); free(n);
@@ -405,13 +410,27 @@
       free(b);
       if (!ok) throw new Error(wasmError());
     }
+    // ?repro=1: a reproducible run (STATE.md 6.1) the page's tests drive
+    // with root.terseScript (time 0, no random bytes, no frames of its own).
+    const reproducible = new URLSearchParams(location.search).get("repro") === "1";
+    if (reproducible && wasm.tw_reproducible) wasm.tw_reproducible(1);
+    root.terseScript = async (text, nframes, every) => {
+      const p = put(enc.encode(text));
+      const n = wasm.tw_script(p[0], p[1], nframes, every);
+      free(p);
+      return dec.decode(bytes().slice(wasm.tw_script_ptr(), wasm.tw_script_ptr() + n));
+    };
+    root.dataset.bus = "0";
+    root.terseMemory = async () => ({ wasm: mem.buffer.byteLength, workers: 0 });
+    if (window.TerseBus) for (const el of root.querySelectorAll(".bus-path")) el.textContent = "Path: " + TerseBus.choice().why;
     // The program feed: data-program-feed, else the project's.
     if (root.dataset.programFeed && wasm.tw_set_program_feed) {
       const p = put(fromHex(root.dataset.programFeed)); wasm.tw_set_program_feed(p[0], p[1]); free(p);
     }
 
     // ---- Hydrate IndexedDB (records, blobs, identity, subs, entries, nicks) -
-    const db = await openDB();
+    // A reproducible run keeps nothing of the browser: no store, no key, no relay.
+    const db = reproducible ? null : await openDB();
     let savedRelay = root.dataset.relay || DEFAULT_RELAY;
     const relayParam = new URLSearchParams(location.search).get("relay");
     if (db && wasm.tw_hydrate_record) {
@@ -446,9 +465,9 @@
         }
       }
     }
-    if (wasm.tw_set_consent_interactive) wasm.tw_set_consent_interactive(1);
+    if (wasm.tw_set_consent_interactive) wasm.tw_set_consent_interactive(reproducible ? 0 : 1);
     let feedKeyHex = "";
-    if (wasm.tw_ensure_identity && !offline) {
+    if (wasm.tw_ensure_identity && !offline && !reproducible) {
       const pkPtr = wasm.tw_ensure_identity();
       feedKeyHex = toHex(bytes().slice(pkPtr, pkPtr + 32));
     }
@@ -562,7 +581,7 @@
         setNetUI("off", "Offline");
       }
     }
-    connectRelay(offline ? "" : wsUrl);
+    connectRelay(offline || reproducible ? "" : wsUrl);
 
     // Not in the bundle (tw_start gave 2): from the relay first (NETWORK.md 4.4).
     while (wasm.tw_loading && wasm.tw_loading()) {
@@ -641,6 +660,7 @@
     const screens = new Map(); // key -> {ops, phosphor, persistence, canvas, ctx, dirty}
     const SW = wasm.tw_screen_w ? wasm.tw_screen_w() : 640;
     const SH = wasm.tw_screen_h ? wasm.tw_screen_h() : 480;
+    root.dataset.screen = SW + "x" + SH;
     let trails = true;
     let view = { x: 0, y: 0, w: 1, h: 1, s: 1 };
 
@@ -1029,7 +1049,9 @@
       for (const sc of screens.values()) sc.dirty = sc.blockDirty = sc.glassDirty = sc.paperDirty = true;
     };
     const hint = dec.decode(bytes().slice(wasm.tw_hints(), wasm.tw_hints() + wasm.tw_hints_len())).match(/^look=(\w+)/m);
-    setLook({ pencil: 1, engraving: 2 }[hint && hint[1]] || 0);
+    // ?look=<n> (the worker path hands a paper look over to this module).
+    const lookParam = +new URLSearchParams(location.search).get("look") || 0;
+    setLook(lookParam || { pencil: 1, engraving: 2 }[hint && hint[1]] || 0);
     if (lookSel) lookSel.addEventListener("change", () => { setLook(+lookSel.value); canvas.focus(); });
     const trailBox = root.querySelector(".trails");
     if (trailBox) trailBox.addEventListener("change", () => { trails = trailBox.checked; canvas.focus(); });
@@ -1059,8 +1081,10 @@
     let next = performance.now(), frames = 0, stopped = false;
     if (wasm.tw_tz_offset) wasm.tw_tz_offset(-new Date().getTimezoneOffset() * 60);
     let stat = { run: 0, draw: 0, n: 0, used: 0 };
+    // The page's frame times, for the tests that measure it.
+    const stats = root.terseStats = { ends: [], work: [], core: [], late: 0, path: "single" };
     function tick(now) {
-      if (now >= next && !stopped) {
+      if (now >= next && !stopped && !reproducible) {
         next = Math.max(next + FRAME_MS, now - FRAME_MS);
         const t0 = performance.now();
         const running = wasm.tw_frame(Date.now() / 1000);
@@ -1091,6 +1115,7 @@
         draw();
         const t2 = performance.now();
         frames++;
+        if (stats.ends.length < 100000) { stats.ends.push(t2); stats.work.push(t2 - t0); stats.core.push(t1 - t0); }
         stat.run += t1 - t0; stat.draw += t2 - t1; stat.n++; stat.used += wasm.tw_used();
         const copied = wasm.tw_take_copied();
         if (copied && navigator.clipboard) navigator.clipboard.writeText(dec.decode(bytes().slice(wasm.tw_copied(), wasm.tw_copied() + copied))).catch(() => {});
@@ -1179,7 +1204,9 @@
       cover.textContent = "Loading " + name + "…";
       (async () => {
         const start = spec.src ? await siteImage(spec.src) : spec.kept ? await keptImage() : spec;
-        await machine().run(root, start);
+        // The browser's device bus where the page can (try-bus.js), else this module.
+        if (window.TerseBus && TerseBus.choice().bus) await TerseBus.run(root, start);
+        else await machine().run(root, start);
       })().catch((e) => {
         cover.textContent = "Could not start: " + e.message;
         root.querySelector(".status").textContent = "Could not start: " + e.message;

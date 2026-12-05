@@ -8,30 +8,14 @@
 use std::collections::HashMap;
 
 use terse_bus::driver::{Begin, CallIn, Device, Inputs, Mem, Reply, Session};
-use terse_bus::proto::{CallEntry, DeviceInfo, Open, SlotInfo, access, property, rule};
+use terse_bus::proto::{CallEntry, DeviceInfo, Open, SlotInfo, property};
 use terse_core::machine::{charge, copy_charge};
-use terse_core::sound::{CAPS, MAX_LIST, MAX_SAMPLE, SAMPLE_SLOTS, SLOT, Sound, VOICES, WAVE_LEN, WAVES};
+use terse_core::sound::{CAPS, SAMPLE_SLOTS, SLOT, Sound, VOICES, WAVE_LEN, WAVES};
 use terse_core::{ERR_BUFFER, ERR_UNKNOWN};
 
 /// SPEC §sound.calls as a call table (DEVICES.md 5): every call deferred.
 fn table() -> Vec<CallEntry> {
-    let e = CallEntry::plain;
-    vec![
-        // submit: 1 to 4,096 bytes in ROM or RAM, else 1; 2 per byte.
-        e(0).buffer(0, 1, 1, 1, MAX_LIST as u32, access::READ | access::ROM)
-            .results(1, 1)
-            .batch(rule::CONSTANT, 0, 0, 0, 0)
-            .per_byte(charge::WRITE_BYTE as u16),
-        // wave: 64 bytes at a1, slot a0 below 32.
-        e(1).fixed(1, WAVE_LEN as u32, access::READ | access::ROM).check(0, WAVES as u32 - 1).batch(rule::CONSTANT, 0, 0, 0, 0).per4(),
-        // sample: a2 bytes (0 to 65,536) at a1, slot a0 below 4.
-        e(2).buffer(1, 2, 1, 0, MAX_SAMPLE as u32, access::READ | access::ROM)
-            .check(0, SAMPLE_SLOTS as u32 - 1)
-            .batch(rule::CONSTANT, 0, 0, 0, 0)
-            .per4(),
-        // info: 16 voices, the capabilities in a1.
-        e(3).sets_a1().batch(rule::CONSTANT, 0, VOICES as u32, CAPS, 0),
-    ]
+    terse_bus::proto::tables::sound()
 }
 
 /// One machine's sound device and the frame it rendered last.

@@ -787,6 +787,7 @@ impl Bus {
                     .collect(),
                 identity: identity.map(|i| (i.publisher, i.name.clone())),
                 rom: image.rom.clone(),
+                screen: None,
             };
             let mut m = Vec::new();
             open.encode(instance, &mut m);

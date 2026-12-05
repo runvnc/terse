@@ -3005,6 +3005,7 @@ dependencies = [
  "terse-host",
  "terse-net",
  "terse-perflog",
+ "terse-proto",
  "terse-relay",
  "wgpu",
  "windows-sys 0.61.2",
@@ -3142,6 +3143,14 @@ dependencies = [
 ]
 
 [[package]]
+name = "terse-proto"
+version = "0.9.0"
+dependencies = [
+ "terse-core",
+ "terse-perflog",
+]
+
+[[package]]
 name = "terse-relay"
 version = "0.9.0"
 dependencies = [
@@ -3175,6 +3184,7 @@ dependencies = [
  "terse-core",
  "terse-host",
  "terse-net",
+ "terse-proto",
  "terse-relay",
  "terse-testkit",
  "tersenet",

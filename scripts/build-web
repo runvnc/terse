@@ -5,11 +5,17 @@
 # finds it, with crates/terse-web/wasm.sources, the hash of the
 # sources it was built from (the tests check that it is current).
 #
+# The same crate also gives the browser's device bus (DEVICES.md, "In the
+# browser"), one module per cargo feature: terse-bus-core.wasm (the core's
+# Web Worker) and terse-bus-<driver>.wasm for the terminal, vector, page,
+# content and sound drivers (each a Web Worker of its own).
+#
 #     scripts/build-web
 #
 # Needs only the Rust toolchain and its wasm32 target
 # (`rustup target add wasm32-unknown-unknown`): no wasm-bindgen, no npm.
-# Run it after changing terse-core or terse-web, then commit both files.
+# Run it after changing terse-core, terse-proto or terse-web, then commit
+# the modules and the hash.
 set -e
 root=$(cd "$(dirname "$0")/.." && pwd)
 cd "$root"
@@ -17,13 +23,25 @@ if ! rustc --print target-list >/dev/null 2>&1 || [ ! -d "$(rustc --print sysroo
     echo "scripts/build-web: the wasm32 target is missing: rustup target add wasm32-unknown-unknown" >&2
     exit 1
 fi
-# Small and fast: one code unit, link-time optimisation, panics abort.
-CARGO_PROFILE_RELEASE_LTO=true CARGO_PROFILE_RELEASE_CODEGEN_UNITS=1 CARGO_PROFILE_RELEASE_PANIC=abort \
-    flock -o "/run/user/$(id -u)/terse-build.lock" "$root/scripts/cargo" rustc -p terse-web --release \
-    --target wasm32-unknown-unknown --crate-type cdylib
 out=docs/manual/site-files
+# Small and fast: one code unit, link-time optimisation, panics abort.
+build() {
+    CARGO_PROFILE_RELEASE_LTO=true CARGO_PROFILE_RELEASE_CODEGEN_UNITS=1 CARGO_PROFILE_RELEASE_PANIC=abort \
+        flock -o "/run/user/$(id -u)/terse-build.lock" "$root/scripts/cargo" rustc -p terse-web --release \
+        --target wasm32-unknown-unknown --crate-type cdylib "$@"
+}
+report() {
+    size=$(wc -c < "$1")
+    gz=$(gzip -9n < "$1" | wc -c)
+    echo "$1: $size bytes ($gz gzipped)"
+}
+build
 cp target/wasm32-unknown-unknown/release/terse_web.wasm "$out/terse-web.wasm"
+report "$out/terse-web.wasm"
+for m in core terminal vector page content sound; do
+    build --no-default-features --features "bus-$m"
+    cp target/wasm32-unknown-unknown/release/terse_web.wasm "$out/terse-bus-$m.wasm"
+    report "$out/terse-bus-$m.wasm"
+done
 python3 scripts/web-sources.py > crates/terse-web/wasm.sources
-size=$(wc -c < "$out/terse-web.wasm")
-gz=$(gzip -9n < "$out/terse-web.wasm" | wc -c)
-echo "$out/terse-web.wasm: $size bytes ($gz gzipped), $(rustc --version)"
+echo "$(rustc --version)"

@@ -21,9 +21,9 @@ use std::collections::HashMap;
 use std::sync::{Arc, Mutex};
 
 use terse_bus::driver::{Background, Begin, CallIn, Device, DoubleLayer, Inputs, Mem, Present, PresentOut, Reply, Session};
-use terse_bus::proto::{CallEntry, DeviceInfo, EVENT_PAIR, LayerDecl, Open, PosEvent, SlotInfo, access, info_flags, position, property, rule, z};
+use terse_bus::proto::{CallEntry, DeviceInfo, EVENT_PAIR, LayerDecl, Open, PosEvent, SlotInfo, info_flags, position, property, z};
 use terse_core::machine::copy_charge;
-use terse_core::page::{MAX_DOCUMENT, Page, PageInput, ReferenceLayouter};
+use terse_core::page::{Page, PageInput, ReferenceLayouter};
 use terse_core::{ERR_UNKNOWN, Event};
 use terse_devices::{clear, draw_page, draw_page_light, rect, union};
 use terse_host::page::{HostLayout, PageFonts, SyncLayouter, Typesetter};
@@ -34,16 +34,7 @@ const LAYER: u8 = 0;
 const SLOT: u8 = 7;
 
 fn table() -> Vec<CallEntry> {
-    let e = CallEntry::plain;
-    vec![
-        e(0).buffer(0, 1, 1, 1, MAX_DOCUMENT as u32, access::READ | access::ROM).results(1, terse_core::ERR_BUFFER).batch(rule::CONSTANT, 0, 0, 0, 0).per4(),
-        e(1).batch(rule::CONSTANT, 0, 0, 0, 0),
-        e(2).batch(rule::CONSTANT, 0, 0, 0, 0),
-        e(3).batch(rule::CONSTANT, 0, 0, 0, 0),
-        e(4).batch(rule::CONSTANT, 0, 0, 0, 0),
-        e(5),
-        e(6).batch(rule::AT_MOST, 0, terse_core::page::LAYERS as u32 - 1, 0, 0),
-    ]
+    terse_bus::proto::tables::page()
 }
 
 struct Drawn {

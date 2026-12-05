@@ -21,7 +21,7 @@ use std::collections::HashMap;
 
 use terse_bus::driver::{Begin, CallIn, Device, Inputs, Mem, Reply, Session};
 use terse_bus::inproc::ContentOptions;
-use terse_bus::proto::{CallEntry, DeviceInfo, Open, PosEvent, SlotInfo, access, position, property, service, u32_at};
+use terse_bus::proto::{DeviceInfo, Open, PosEvent, SlotInfo, position, property, service, u32_at};
 use terse_bus::services::{self, fetched};
 use terse_core::content::{ADDR, BLOCK_LEN, Content, LENGTH, SIZE};
 use terse_core::machine::copy_charge;
@@ -192,7 +192,7 @@ impl Device for ContentDriver {
                 Err(e) => eprintln!("terse-dev-content: {e}; every request will fail"),
             }
         }
-        let submit = CallEntry::plain(0).fixed(0, BLOCK_LEN as u32, access::READ | access::WRITE).results(0, 0);
+        let submit = terse_bus::proto::tables::content()[0];
         let services = [service::FETCH_IMAGE, service::FETCH_PROGRAM, service::SNAPSHOT_SAVE, service::SNAPSHOT_LOAD, service::SNAPSHOT_DELETE, service::SNAPSHOT_TABLE];
         DeviceInfo {
             name: "terse-dev-content (Rust)".into(),

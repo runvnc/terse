@@ -74,6 +74,7 @@ main.try { max-width: min(1200px, 100vw); padding-left: max(8px, 1vw); padding-r
 <label>Relay: <input type="text" class="relay-url" value="wss://relay.tersenet.org" spellcheck="false"></label>
 <button type="button" class="relay-apply">Connect</button>
 <span class="net-state">Offline</span>
+<span class="bus-path"></span>
 <label>Look <select class="look"><option value="0">Light</option><option value="1">Pencil</option><option value="2">Engraving</option></select></label>
 <label><input type="checkbox" class="trails" checked> Afterglow</label>
 <label><input type="checkbox" class="fill3d" checked> 3D Fill</label>
@@ -128,6 +129,8 @@ for(const b of document.querySelectorAll("button[data-copy]")){b.hidden=false;
 b.onclick=()=>navigator.clipboard.writeText(document.getElementById(b.dataset.copy).textContent)
 .then(()=>{b.textContent="Copied";setTimeout(()=>b.textContent="Copy",1500)})}
 </script>
+<script src="try-draw.js" defer></script>
+<script src="try-bus.js" defer></script>
 <script src="try.js" defer></script>
 </body>
 </html>

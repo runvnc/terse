@@ -17,7 +17,7 @@ use std::collections::HashMap;
 use std::sync::Arc;
 
 use terse_bus::driver::{Background, Begin, CallIn, Device, DoubleLayer, Inputs, Mem, Present, PresentOut, Reply, Session};
-use terse_bus::proto::{CallEntry, DeviceInfo, LayerDecl, Open, SlotInfo, access, info_flags, property, rule, z};
+use terse_bus::proto::{CallEntry, DeviceInfo, LayerDecl, Open, SlotInfo, info_flags, property, z};
 use terse_core::machine::{charge, copy_charge};
 use terse_core::terminal::{CELL_BYTES, CELLS};
 use terse_core::{COLS, ERR_BUFFER, ERR_UNKNOWN, ROWS, Terminal};
@@ -37,20 +37,7 @@ const ATLAS_SLOTS: u32 = 16384;
 
 /// The call table (DEVICES.md 5.1).
 fn table() -> Vec<CallEntry> {
-    let e = CallEntry::plain;
-    vec![
-        // write: the whole buffer, at most 4,096 bytes; its length back, 2 per byte.
-        e(0).buffer(0, 1, 1, 0, charge::MAX_WRITE, access::READ | access::ROM).batch(rule::ARGUMENT, 1, 0, 0, 0).per_byte(charge::WRITE_BYTE as u16),
-        e(1).batch(rule::CONSTANT, 0, 0, 0, 0).charge_when(0, 1, 3, charge::SCROLL_CLEAR),
-        e(2).batch(rule::CONSTANT, 0, 0, 0, 0),
-        e(3).sets_a1(),
-        e(4).batch(rule::CONSTANT, 0, 0, 0, 0),
-        e(5).sets_a1(),
-        e(6).buffer(1, 2, 4, 0, (CELLS * CELL_BYTES) as u32, access::WRITE).check(0, CELLS as u32 - 1),
-        e(7).buffer(1, 2, 4, 0, (CELLS * CELL_BYTES) as u32, access::READ | access::ROM).check(0, CELLS as u32 - 1).batch(rule::ARGUMENT, 2, 0, 0, 0).per4(),
-        e(8).buffer(1, 2, 3, 0, 768, access::READ | access::ROM).check(0, 255).batch(rule::ARGUMENT, 2, 0, 0, 0).per4(),
-        e(9).sets_a1().batch(rule::CONSTANT, 0, COLS as u32, ROWS as u32, 0),
-    ]
+    terse_bus::proto::tables::terminal()
 }
 
 /// The two layers' pixels and what they show.

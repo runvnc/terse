@@ -2,6 +2,10 @@
 //! and little helpers to write and read them. The same bytes travel on
 //! both transports.
 
+pub mod device;
+pub mod serve;
+pub mod tables;
+
 /// Protocol version (DEVICES.md 1.1).
 pub const VERSION: u8 = 1;
 /// The longest message (what follows its length).
@@ -938,6 +942,11 @@ pub struct Open {
     /// The program's identity (SPEC §machines.calls): publisher and name.
     pub identity: Option<([u8; 32], Vec<u8>)>,
     pub rom: Vec<u8>,
+    /// Optional, after the ROM: the machine's screen in units when its
+    /// image hints one other than 640 × 480 (SPEC §image.hints; the
+    /// terminal's grid and device 9's projection follow it). A driver
+    /// that does not read it serves 640 × 480.
+    pub screen: Option<(u16, u16)>,
 }
 
 impl Open {
@@ -957,6 +966,9 @@ impl Open {
             None => w.u8(0),
         };
         w.bytes(&self.rom);
+        if let Some((sw, sh)) = self.screen {
+            w.u16(sw).u16(sh);
+        }
         w.finish();
     }
 
@@ -976,7 +988,11 @@ impl Open {
             _ => Some((r.take(32)?.try_into().unwrap(), r.str()?.to_vec())),
         };
         let rom = r.take(rom_len as usize)?.to_vec();
-        Ok(Open { image_id, rom_len, ram_len, memory_path, listed, identity, rom })
+        let screen = match (r.u16(), r.u16()) {
+            (Ok(w), Ok(h)) => Some((w, h)),
+            _ => None,
+        };
+        Ok(Open { image_id, rom_len, ram_len, memory_path, listed, identity, rom, screen })
     }
 }
 
@@ -1135,6 +1151,7 @@ mod tests {
             listed: vec![(9, 0)],
             identity: Some(([1; 32], b"holo".to_vec())),
             rom: vec![1, 2, 3],
+            screen: None,
         };
         let mut out = Vec::new();
         open.encode(5, &mut out);

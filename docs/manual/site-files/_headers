@@ -1,0 +1,9 @@
+# Cloudflare Pages response headers (copied to the site by `terse manual
+# site`). Cross-origin isolation lets the try page run the browser's device
+# bus (SharedArrayBuffer and Atomics between Web Workers; DEVICES.md, "In
+# the browser"). The site loads nothing from other origins (its fonts are
+# the system's, its scripts and modules its own; the relay is a WebSocket,
+# which COEP does not cover), so require-corp breaks nothing.
+/*
+  Cross-Origin-Opener-Policy: same-origin
+  Cross-Origin-Embedder-Policy: require-corp

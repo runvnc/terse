@@ -20,7 +20,7 @@
 use std::collections::HashMap;
 
 use terse_bus::driver::{Background, Begin, CallIn, Device, DoubleLayer, Inputs, Mem, Present, PresentOut, Reply, Session};
-use terse_bus::proto::{CallEntry, DeviceInfo, LayerDecl, Open, SlotInfo, access, info_flags, property, rule, z};
+use terse_bus::proto::{CallEntry, DeviceInfo, LayerDecl, Open, SlotInfo, info_flags, property, z};
 use terse_core::content::ram_range;
 use terse_core::machine::copy_charge;
 use terse_core::vector3::{SLOT as SLOT3, SceneView, Transform};
@@ -35,14 +35,7 @@ const LAYER: u8 = 0;
 const SCREEN: (u16, u16) = (640, 480);
 
 fn table2() -> Vec<CallEntry> {
-    let e = CallEntry::plain;
-    vec![
-        e(0).buffer(0, 1, 1, 1, terse_core::vector::MAX_LIST as u32, access::READ).results(1, 1).batch(rule::CONSTANT, 0, 0, 0, 0).per4(),
-        e(1).batch(rule::CONSTANT, 0, 0, 0, 0),
-        e(2).batch(rule::AT_MOST, 0, 1, 0, 0),
-        e(3).batch(rule::AT_MOST, 0, 255, 0, 0),
-        e(4).batch(rule::AT_MOST, 0, 1, 0, 0),
-    ]
+    terse_bus::proto::tables::vector2()
 }
 
 /// Device 9 (SPEC §vector3d.calls): `submit` (1 to 16,384 bytes in RAM; both
@@ -53,19 +46,7 @@ fn table2() -> Vec<CallEntry> {
 /// (the records the buffer, `a3` × 32 bytes written, `a1` at most 16,384;
 /// the list, which the driver reads, and its RAM are the driver's).
 fn table3() -> Vec<CallEntry> {
-    let e = CallEntry::plain;
-    let max = terse_core::vector3::MAX_LIST as u32;
-    let records = (terse_core::vector3_v1::MAX_RECORDS * terse_core::vector3_v1::RECORD) as u32;
-    let measure = |f| e(f).buffer(2, 3, terse_core::vector3_v1::RECORD as u32, 0, records, access::WRITE).check(1, max).since(1);
-    vec![
-        e(0).buffer(0, 1, 1, 1, max, access::READ).results(1, 1).batch(rule::CONSTANT, 0, 0, 0, 0).per4(),
-        e(1).batch(rule::CONSTANT, 0, 0, 0, 0),
-        e(2).batch(rule::AT_MOST, 0, 1, 0, 0),
-        e(3).batch(rule::AT_MOST, 0, 255, 0, 0),
-        e(4).buffer(1, 2, 1, 1, max, access::READ).results(1, 1).since(1),
-        measure(5),
-        measure(6),
-    ]
+    terse_bus::proto::tables::vector3()
 }
 
 /// A layer and the shapes drawn in it.
