@@ -707,6 +707,7 @@ fn headless(opts: &Opts, bs: &mut BusSystem, script: &Script, replay: Option<&[F
             if opts.bench {
                 eprintln!("terse-bus: composing on the GPU: {}", gpu.name());
             }
+            gpu.warm(opts.size.unwrap_or(native))?;
             c.use_gpu(gpu);
         }
         if opts.panels_flat {

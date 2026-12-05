@@ -236,6 +236,36 @@ fn plate_colour() -> u32 {
     (r as u32) << 16 | (g as u32) << 8 | b as u32
 }
 
+/// The rectangle of a layer `w` pixels wide that holds every pixel that is
+/// not zero (transparent black); `None` if all are (looked at a band of
+/// rows per thread).
+fn holding(px: &[u32], w: usize, pool: &Pool) -> Option<IRect> {
+    let h = px.len() / w.max(1);
+    if h == 0 {
+        return None;
+    }
+    let band = h.div_ceil(pool.threads().max(1) * 2).max(1);
+    let found = std::sync::Mutex::new(IRect::EMPTY);
+    let bands: Vec<usize> = (0..h).step_by(band).collect();
+    pool.each(bands, |y0| {
+        let mut b = IRect::EMPTY;
+        for y in y0..(y0 + band).min(h) {
+            let row = &px[y * w..(y + 1) * w];
+            if let Some(a) = row.iter().position(|&p| p != 0) {
+                let z = w - row.iter().rev().position(|&p| p != 0).unwrap_or(0);
+                let r = IRect::new(a as i32, y as i32, z as i32, y as i32 + 1);
+                b = if b.is_empty() { r } else { IRect::new(b.x0.min(r.x0), b.y0.min(r.y0), b.x1.max(r.x1), b.y1.max(r.y1)) };
+            }
+        }
+        if !b.is_empty() {
+            let mut f = found.lock().unwrap();
+            *f = if f.is_empty() { b } else { IRect::new(f.x0.min(b.x0), f.y0.min(b.y0), f.x1.max(b.x1), f.y1.max(b.y1)) };
+        }
+    });
+    let f = found.into_inner().unwrap();
+    (!f.is_empty()).then_some(f)
+}
+
 /// The columns of row `y` of a layer `w` pixels wide that hold light (an
 /// alpha above zero), as x0..x1; (0, 0) if none.
 fn extent(px: &[u32], w: usize, y: usize) -> (u32, u32) {
@@ -646,13 +676,16 @@ impl Screen {
             for k in &keys {
                 let l = &self.layers[k];
                 let fresh = self.tex.get(k).is_none_or(|t| t.size != picture);
-                if fresh {
-                    self.tex.insert(*k, gpu.texture(picture));
-                }
-                let t = &self.tex[k];
                 if fresh || all {
-                    gpu.upload(t, l.pixels(), picture.0 as usize, IRect::of_size(picture));
+                    // A new texture is transparent: only the part of the
+                    // picture that holds anything is sent (sending 5 MB
+                    // takes about 2 ms).
+                    self.tex.insert(*k, gpu.texture(picture));
+                    if let Some(b) = holding(l.pixels(), picture.0 as usize, pool) {
+                        gpu.upload(&self.tex[k], l.pixels(), picture.0 as usize, b);
+                    }
                 } else {
+                    let t = &self.tex[k];
                     for (_, r) in damage_by_key.iter().filter(|(dk, _)| dk == k) {
                         gpu.upload(t, l.pixels(), picture.0 as usize, *r);
                     }
@@ -768,6 +801,9 @@ impl Screen {
                         if map.len() < need {
                             return Err(format!("slot {}: layer file {} is too small", u.slot, p.display()));
                         }
+                        // Its first damage is the whole picture: its pages
+                        // faulted in at once rather than one by one.
+                        crate::sys::populate(map.as_ptr(), need);
                         self.layers.insert(key, Layer { map, path: p.clone(), size: picture });
                     }
                 }

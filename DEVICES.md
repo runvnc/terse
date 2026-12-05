@@ -1098,15 +1098,48 @@ The driver replies `D0h`:
 | 2 | 2 | Reserved |
 | … | | `k` times: slot (u8), layer ID (u8), flags (u8: bit 0 a new buffer file, whose path follows), path (u16 length and bytes, if bit 0), damage: count (u32) and that many rectangles, x0, y0, x1, y1 (i32 each, half open, in picture pixels) |
 
-A **layer file** is the driver's: a file it creates in the session
-directory, picture width × height × 4 bytes, one u32 a pixel, rows from
-the top, **premultiplied** colour: alpha in bits 24–31, red 16–23, green
-8–15, blue 0–7 (sRGB values, as the reference renderer blends them); in
-the phosphor style the same words hold light, not premultiplied (section
-7.1). The core maps it read-only. A driver gives a new file when the picture size
-changes, and its first damage then covers the whole picture. The damage is
-what changed in the file since the driver's last PRESENT for this
-instance; the core composes only there.
+A **layer file** is the driver's: a file in the session directory of at
+least picture width × height × 4 bytes, one u32 a pixel, rows of `width`
+pixels from its start, the top first, **premultiplied** colour: alpha in
+bits 24–31, red 16–23, green 8–15, blue 0–7 (sRGB values, as the
+reference renderer blends them); in the phosphor style the same words
+hold light, not premultiplied (section 7.1). The core maps it read-only.
+A driver gives a new file (bit 0) when the picture size changes, and its
+first damage then covers the whole picture. The damage is what changed in
+the file since the driver's last PRESENT for this instance; the core
+composes only there.
+
+**Layer files are reused** (draft). A new file need not be new on disk: a
+driver may give again a file it gave before, for this instance or
+another, once no layer holds it (that layer has had another file since,
+or its instance was closed). Bit 0 is set all the same, also when the
+path is the one the core has for that layer: the core then takes the file
+at the new size, and maps it if the path is new to it. Its old pixels do
+not matter: the first damage covers the whole picture. The reference
+drivers (`terse_bus::driver::LayerFile`) keep the files they drop, mapped,
+up to 96 MiB a process (each rounded up to 256 KiB), and take the smallest
+that holds a new picture and is at most twice its size, so that a machine
+starting or a new size does not create, size and fault in new files
+during the frame. The reference core faults a new file's pages in at once
+when it maps it (Linux: `MADV_POPULATE_READ`), since it reads all of it.
+
+**A change of size** (draft). The picture size is the core's to choose at
+every PRESENT; nothing ties it to the rectangle the machine is shown in
+in that frame. When a machine's rectangle changes (tiles laid out again,
+a machine started, the home key, `face`), the reference core keeps asking
+its drivers for the picture they drew last (the same size, screen and
+cell, so they draw only what changed) and shows it scaled into the new
+rectangle. It asks for the new size once the size has held for 6 draws
+(100 ms), or at once if it is more than twice or less than half the last
+in either direction; and it lets at most one picture be drawn new in a
+draw (a machine's first, or a size that settled), so that a change of
+layout is never every driver drawing every machine whole on one frame. A
+picture that only moves (the same size, the screen at the same place in
+it) is not drawn again. A screenshot settles every picture before its
+last draw. Only flat pictures in the clean style wait: panels, scenes and
+the phosphor style are drawn at their size at once. Drivers see nothing
+new, only PRESENTs of a size; a driver must not assume that the size
+follows anything.
 
 ### 7.1 The core's picture
 
@@ -1266,6 +1299,25 @@ whose drawing (the PRESENT round, its own composing, copying to the
 window; not the wait for the window system to give a buffer back) took
 more than a frame, and lowers it after 120 frames that took less than
 half of one.
+
+**On the GPU** (draft). The reference core may compose on the GPU
+(`terse-bus --compose gpu`; in a window the default, `auto`, uses one if
+there is one; headless the default is the CPU). Each layer is a texture,
+sent only where the driver's damage says it changed (to a new texture,
+only the part of the picture that holds anything), and every draw stacks
+the frame from them in the order above: each machine's picture an opaque
+black rectangle and its layers over it, premultiplied (`src + dst × (1 −
+α)`, 8 bits a channel, a texel a pixel), which gives the CPU's result (the
+tests compare them pixel for pixel; `crates/terse-devices/tests/pictures.rs`).
+While a new size settles the layers are drawn scaled (bilinear; the CPU
+scales by the nearest pixel). The layers stay pictures the core does not
+look into. What the core puts together itself on the CPU, panels and
+scenes (terse-host's `soft::scene`, `soft::panel`), the phosphor tube,
+plates and the consent prompt, is drawn as a picture among the others;
+doing those on the GPU too is left for later. In a window the frame is
+drawn into the window's surface and presented from a thread of its own.
+Nothing of the machine depends on where it is composed: the state hashes
+are the same.
 
 **The system ink** (SPEC §machines.ink) is the core's: it counts what it
 shows with terse-core's count, the pictures' areas, then the machines'
@@ -1513,6 +1565,41 @@ Wayland compositor): present interval p50 16.6–16.7 ms in every run; p99
 20–46 ms (the frames in which a machine starts); the scripted input reached
 the same machines as headless (the same state hashes).
 
+**Composition** (December 2026, while a browser used a core or two):
+the shell above with 8 and with 4 children started one after another
+(`terse-bus --shell --present-every-frame --size 1280x960 --bench
+--frames 900 --frame-times`), composition per frame (every driver's
+PRESENT and the core's work) p50 / p99 / max in ms, split into the frames
+of a change of layout (a machine starting, the home key: from 3 frames
+before to 12 after) and the rest; before: every driver drew every machine
+at its new size on the frame the layout changed, and the core blended on
+one thread; then on the CPU and on the GPU (section 7, "A change of size",
+"Layer files are reused"; 7.1, "On the GPU"):
+
+| Children | Composed | Layout changes | Steady |
+|---|---|---|---|
+| 8 | before | 5.2 / 26.5 / 26.9 | 3.9 / 7.1 / 7.9 |
+| 8 | CPU | 3.7 / 11.3 / 13.5 | 2.9 / 5.8 / 9.0 |
+| 8 | GPU | 3.9 / 13.6 / 16.5 | 3.0 / 4.9 / 6.1 |
+| 4 | before | 5.7 / 24.9 / 25.6 | 4.0 / 7.3 / 9.6 |
+| 4 | CPU | 4.8 / 12.8 / 14.2 | 2.8 / 5.2 / 8.8 |
+| 4 | GPU | 4.4 / 14.8 / 15.2 | 3.0 / 4.8 / 5.4 |
+
+What is left is the drivers' drawing: about 2.1 ms of every steady frame
+is the vector driver drawing holo's 3D lines (the drivers draw at once;
+it is the last), and the worst frames of a change of layout (PRESENT
+8–9 ms at p99) are a driver's first picture of a machine, a terminal's
+glyphs at a new cell size and a page laid out. The core's own share went
+from 1.3 ms (steady p50) and 21 ms (layout p99) to 0.5 and 3.6 on the CPU
+and 0.2 and 3.4 on the GPU (sending the layers; it then waits about
+0.5 ms for the GPU headless, which a window does not). The same state
+hashes and, on the CPU and the GPU, the same pictures. In a window (as
+above, 900 frames, the 8 children; weston's GL renderer): present
+interval p50 16.4–16.7 ms in every run; p99 33–34 ms before, 30–31 ms on
+the CPU and 26–27 ms on the GPU (26 and 21 ms with `--perf-rule off`,
+which keeps the rule from saving machines after late frames); frames late
+96–116 before, 45–57 on the CPU, 8–24 on the GPU.
+
 ## 12. A minimal core
 
 What a core must do to run one machine headless with drivers, check it
@@ -1673,6 +1760,18 @@ slot of its own, which its driver declares instead of SPEC.
   Experimental devices (section 15) are the narrow case that is done:
   their sections have one fixed place (after the numbered devices', a
   length before each) and their drivers declare only the size.
+- **Layers from a driver's GPU.** A driver that draws on a GPU must read
+  its picture back into its layer file, which a core composing on the GPU
+  sends to the GPU again. A layer could instead be a buffer shared between
+  the processes on the GPU (a Linux dma-buf, a Windows shared handle, a
+  macOS IOSurface): a HELLO flag from a core that can take one, and in
+  PRESENT's reply a flag bit (bit 1: a buffer, its handle passed in the
+  socket's ancillary data, `SCM_RIGHTS`, then its format, stride and
+  modifier in place of the path) with a fence the driver signals when its
+  drawing is done. Not done: no reference driver draws on the GPU, a
+  handle cannot pass over the shared-memory transport, and each system's
+  buffers are its own (section 4.3); the file stays the one form every
+  core takes.
 - **Installed drivers in a host with built-in devices.** The drivers
   folder (section 2.2) is read by `terse-bus` only. `terse-host` runs
   terse-core's machines with the devices compiled in (`InProcess`) and

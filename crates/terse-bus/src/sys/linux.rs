@@ -42,3 +42,14 @@ pub fn pin_to(cpu: usize) {
         libc::sched_setaffinity(0, std::mem::size_of::<libc::cpu_set_t>(), &set);
     }
 }
+
+/// Faults a read mapping in ahead of reading it, in one call
+/// (`MADV_POPULATE_READ`, Linux 5.14; earlier kernels refuse it and the
+/// pages fault in as they are read).
+pub fn populate(ptr: *mut u8, len: usize) {
+    const MADV_POPULATE_READ: libc::c_int = 22;
+    // SAFETY: advice on a mapping the caller holds; it changes no contents.
+    unsafe {
+        libc::madvise(ptr as *mut libc::c_void, len, MADV_POPULATE_READ);
+    }
+}

@@ -29,6 +29,10 @@ impl Gpu {
     pub fn name(&self) -> &str {
         match *self {}
     }
+
+    pub fn warm(&self, _size: (u32, u32)) -> Result<(), String> {
+        match *self {}
+    }
 }
 
 #[cfg(feature = "gpu")]
@@ -258,7 +262,19 @@ fn fs(i: VOut) -> @location(0) vec4<f32> {
             Gpu { device, queue, name, pipeline, layout, near, lin, blank, vertices: RefCell::new(None), target: RefCell::new(None), format }
         }
 
-        /// A texture of `size` pixels (its contents undefined until sent).
+        /// Readies the GPU for frames of `size` (at start, before the first
+        /// frame): the pipeline built and run once, and a frame's worth of
+        /// pixels sent, so that the first frame does not pay for them.
+        pub fn warm(&self, size: (u32, u32)) -> Result<(), String> {
+            let tex = self.texture(size);
+            let zero = vec![0u32; (size.0 * size.1) as usize];
+            self.upload(&tex, &zero, size.0 as usize, IRect::of_size(size));
+            let q = [Quad { tex: Some(&tex), mode: Mode::Over, dest: IRect::of_size(size), clip: IRect::of_size(size) }];
+            self.draw_offscreen(size, &q)
+        }
+
+        /// A texture of `size` pixels, transparent black until sent (wgpu
+        /// clears a texture before its first use).
         pub fn texture(&self, size: (u32, u32)) -> Tex {
             make_texture(&self.device, &self.layout, &self.near, &self.lin, size)
         }

@@ -329,3 +329,6 @@ pub fn install_stop_handler() {
 
 /// No signals on Windows: the caller's exit status (255) says it.
 pub fn exit_by_signal() {}
+
+/// Faults a mapping in ahead of reading it: nothing here (Linux only).
+pub fn populate(_ptr: *mut u8, _len: usize) {}

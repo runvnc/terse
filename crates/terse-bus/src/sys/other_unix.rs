@@ -22,3 +22,6 @@ pub fn address_wait(_word: &AtomicU32, _expected: u32, timeout: Duration) {
 pub fn address_wake(_word: &AtomicU32) {}
 
 pub fn pin_to(_cpu: usize) {}
+
+/// Faults a mapping in ahead of reading it: nothing here (Linux only).
+pub fn populate(_ptr: *mut u8, _len: usize) {}

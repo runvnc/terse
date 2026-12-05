@@ -62,6 +62,31 @@ struct GpuSurface {
     config: wgpu::SurfaceConfiguration,
     /// The format drawn in (the surface's, without sRGB).
     view_format: wgpu::TextureFormat,
+    /// Presents on a thread of its own: the driver's present (a copy to the
+    /// window system's buffer, about 1 ms here) is not the frame loop's.
+    presents: Option<std::sync::mpsc::Sender<wgpu::SurfaceTexture>>,
+    presenter: Option<std::thread::JoinHandle<()>>,
+}
+
+#[cfg(feature = "gpu")]
+impl GpuSurface {
+    fn present(&self, texture: wgpu::SurfaceTexture) {
+        if let Some(p) = &self.presents {
+            let _ = p.send(texture);
+        }
+    }
+}
+
+#[cfg(feature = "gpu")]
+impl Drop for GpuSurface {
+    /// The present thread ends (its last present done) before the surface
+    /// goes.
+    fn drop(&mut self) {
+        self.presents = None;
+        if let Some(t) = self.presenter.take() {
+            let _ = t.join();
+        }
+    }
 }
 
 /// A wgpu surface for `window` and a GPU to compose on that can draw to it.
@@ -97,7 +122,17 @@ fn gpu_surface(event_loop: &ActiveEventLoop, window: &Arc<Window>, size: (u32, u
     };
     surface.configure(&device, &config);
     let gpu = terse_bus::gpu::Gpu::new(&adapter, device, queue, view_format);
-    Ok((GpuSurface { surface, config, view_format }, gpu))
+    let (presents, textures) = std::sync::mpsc::channel::<wgpu::SurfaceTexture>();
+    let queue = gpu.queue.clone();
+    let presenter = std::thread::Builder::new()
+        .name("present".into())
+        .spawn(move || {
+            for t in textures {
+                queue.present(t);
+            }
+        })
+        .map_err(|e| e.to_string())?;
+    Ok((GpuSurface { surface, config, view_format, presents: Some(presents), presenter: Some(presenter) }, gpu))
 }
 
 /// One frame's timings (ms).
@@ -273,9 +308,7 @@ impl App {
                 if let Some(w) = &self.window {
                     w.pre_present_notify();
                 }
-                if let Some(gpu) = self.comp.gpu() {
-                    gpu.queue.present(texture);
-                }
+                g.present(texture);
             }
         }
         if let Some(surface) = &mut self.surface {
@@ -375,9 +408,7 @@ impl App {
             if let Some(texture) = acquire(g) {
                 let view = texture.texture.create_view(&wgpu::TextureViewDescriptor { format: Some(g.view_format), ..Default::default() });
                 self.comp.draw_gpu(&view, (g.config.width, g.config.height));
-                if let Some(gpu) = self.comp.gpu() {
-                    gpu.queue.present(texture);
-                }
+                g.present(texture);
             }
             return Ok(());
         }
@@ -636,6 +667,9 @@ impl ApplicationHandler for App {
             match gpu_surface(event_loop, &window, (size.width, size.height)) {
                 Ok((g, gpu)) => {
                     eprintln!("terse-bus: composing on the GPU: {}", gpu.name());
+                    if let Err(e) = gpu.warm((size.width.max(1), size.height.max(1))) {
+                        eprintln!("terse-bus: {e}");
+                    }
                     self.comp.use_gpu(gpu);
                     self.comp.offscreen = false;
                     self.gpu = Some(g);
@@ -810,6 +844,9 @@ pub fn run(bs: BusSystem, script: Script, native: (u32, u32), opts: Options) -> 
     };
     app.resizes = app.opts.resizes.iter().copied().collect();
     event_loop.run_app(&mut app).map_err(|e| e.to_string())?;
+    // The surface (and its present thread) before the GPU it was made on.
+    #[cfg(feature = "gpu")]
+    drop(app.gpu.take());
     for line in app.bs.own_late() {
         eprintln!("{line}");
     }

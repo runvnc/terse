@@ -104,3 +104,6 @@ pub fn address_wake(word: &AtomicU32) {
 
 /// macOS has no way to pin a thread: nothing.
 pub fn pin_to(_cpu: usize) {}
+
+/// Faults a mapping in ahead of reading it: nothing here (Linux only).
+pub fn populate(_ptr: *mut u8, _len: usize) {}
