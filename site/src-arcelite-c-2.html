@@ -3,16 +3,16 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>programs/arcelite/arcelite.c (2 of 6) - the Tersenet manual</title>
+<title>programs/arcelite/arcelite.c (2 of 7) - the Tersenet manual</title>
 <link rel="stylesheet" href="style.css">
 </head>
 <body>
 <header class="site"><nav><a href="index.html" class="home">Tersenet</a> <a href="index.html#download">Download</a> <a href="manual.html" aria-current="page">Manual</a> <a href="try.html">Try in browser</a> <a href="https://github.com/runvnc/terse">Source on GitHub</a></nav></header>
 <main>
 <article>
-<h1 id="programs-arcelite-arcelite-c-2-of-6">programs/arcelite/arcelite.c (2 of 6)</h1>
-<p>Lines 401 to 760 of the 1914 of <code>programs/arcelite/arcelite.c</code>, from the repository. A line wider than the column goes on in the next one, after <code>»</code>.</p>
-<p>In this part, by line: <code>tick_sfx</code> (401), <code>sfx_beep</code> (431), <code>tick_blue_danube</code> (446), <code>spawn_entity</code> (471), <code>spawn_explosion</code> (492), <code>init_stars</code> (508), <code>enter_system_space</code> (517), <code>dock_at_station</code> (561), <code>step_space</code> (576).</p>
+<h1 id="programs-arcelite-arcelite-c-2-of-7">programs/arcelite/arcelite.c (2 of 7)</h1>
+<p>Lines 397 to 674 of the 1898 of <code>programs/arcelite/arcelite.c</code>, from the repository. A line wider than the column goes on in the next one, after <code>»</code>.</p>
+<p>In this part, by line: <code>tick_sfx</code> (397), <code>sfx_beep</code> (427), <code>tick_blue_danube</code> (442), <code>spawn_entity</code> (467), <code>spawn_at</code> (489), <code>spawn_explosion</code> (496), <code>new_star</code> (510), <code>sky</code> (519), <code>enter_system_space</code> (526), <code>dock_at_station</code> (569), <code>destroy</code> (582), <code>fly_world</code> (601).</p>
 <pre><span class=k>static</span> <span class=t>void</span> tick_sfx(<span class=t>void</span>)
 {
     <span class=k>if</span> (!has_sound) <span class=k>return</span>;
@@ -85,19 +85,20 @@
 
 <span class=c>/* --- Universe &amp; Entities --- */</span>
 
-<span class=k>static</span> <span class=t>int</span> spawn_entity(<span class=t>uint8_t</span> cls, <span class=t>int32_t</span> x, <span class=t>int32_t</span> y,
-» <span class=t>int32_t</span> z, <span class=t>uint8_t</span> hostile)
+<span class=k>static</span> <span class=t>int</span> spawn_entity(<span class=t>uint8_t</span> cls, <span class=k>const</span> <span class=t>int32_t</span> pos[<span class=n>3</span>],
+» <span class=t>uint8_t</span> hostile)
 {
     <span class=k>for</span> (<span class=t>int</span> i = <span class=n>0</span>; i &lt; MAX_ENTITIES; i++) {
         <span class=k>if</span> (!ents[i].active) {
             entity *e = &amp;ents[i];
             memset(e, <span class=n>0</span>, <span class=k>sizeof</span>(*e));
+            memset(&amp;cam[i], <span class=n>0</span>, <span class=k>sizeof</span>(cam[i]));
             e-&gt;active = <span class=n>1</span>;
             e-&gt;cls = cls;
             e-&gt;mdl_override = <span class=n>0xFF</span>;
             e-&gt;hostile = hostile;
-            e-&gt;pos[<span class=n>0</span>] = x; e-&gt;pos[<span class=n>1</span>] = y; e-&gt;pos[<span class=n>2</span>] = z;
-            mat_ident(e-&gt;mat);
+            memcpy(e-&gt;pos, pos, <span class=k>sizeof</span>(e-&gt;pos));
+            memcpy(e-&gt;mat, IDENT, <span class=k>sizeof</span>(e-&gt;mat));
             e-&gt;hull = SHIP_CLASSES[cls].max_hull;
             e-&gt;speed = SHIP_CLASSES[cls].max_speed / <span class=n>2</span>;
             e-&gt;target_ent = -<span class=n>1</span>;
@@ -107,36 +108,56 @@
     <span class=k>return</span> -<span class=n>1</span>;
 }
 
+<span class=k>static</span> <span class=t>int</span> spawn_at(<span class=t>uint8_t</span> cls, <span class=t>int32_t</span> x, <span class=t>int32_t</span> y, <span class=t>int32_t</span>
+» z, <span class=t>uint8_t</span> hostile)
+{
+    <span class=t>int32_t</span> p[<span class=n>3</span>];
+    ahead(p, x * W, y * W, z * W);
+    <span class=k>return</span> spawn_entity(cls, p, hostile);
+}
+
 <span class=k>static</span> <span class=t>void</span> spawn_explosion(<span class=k>const</span> <span class=t>int32_t</span> pos[<span class=n>3</span>])
 {
     <span class=k>static</span> <span class=k>const</span> <span class=t>uint8_t</span> dmdls[<span class=n>4</span>] = { MDL_REDTRIANGLE,
     » MDL_YELLOWTRIANGLE, MDL_WHITETRIANGLE, MDL_GREYTRIANGLE };
     <span class=k>for</span> (<span class=t>int</span> k = <span class=n>0</span>; k &lt; <span class=n>4</span>; k++) {
-        <span class=t>int</span> idx = spawn_entity(<span class=n>22</span>, pos[<span class=n>0</span>], pos[<span class=n>1</span>], pos[<span class=n>2</span>], <span class=n>0</span>);
+        <span class=t>int</span> idx = spawn_entity(<span class=n>22</span>, pos, <span class=n>0</span>);
         <span class=k>if</span> (idx &gt;= <span class=n>0</span>) {
             ents[idx].mdl_override = dmdls[k];
-            ents[idx].vel[<span class=n>0</span>] = (<span class=t>int32_t</span>)(rng() % <span class=n>33</span>) - <span class=n>16</span>;
-            ents[idx].vel[<span class=n>1</span>] = (<span class=t>int32_t</span>)(rng() % <span class=n>33</span>) - <span class=n>16</span>;
-            ents[idx].vel[<span class=n>2</span>] = (<span class=t>int32_t</span>)(rng() % <span class=n>33</span>) - <span class=n>16</span>;
+            <span class=k>for</span> (<span class=t>int</span> j = <span class=n>0</span>; j &lt; <span class=n>3</span>; j++) ents[idx].vel[j] =
+            » rnd(-<span class=n>16</span>, <span class=n>33</span>) * W;
             ents[idx].ttl = <span class=n>38</span> + (<span class=t>int16_t</span>)(rng() % <span class=n>20</span>);
         }
     }
     sfx_explosion();
 }
 
-<span class=k>static</span> <span class=t>void</span> init_stars(<span class=t>void</span>)
+<span class=k>static</span> <span class=t>void</span> new_star(<span class=t>int16_t</span> s[<span class=n>3</span>], <span class=t>int16_t</span> z)
 {
-    <span class=k>for</span> (<span class=t>int</span> i = <span class=n>0</span>; i &lt; NUM_STARS; i++) {
-        stars[i][<span class=n>0</span>] = (<span class=t>int32_t</span>)(rng() % <span class=n>1400</span>) - <span class=n>700</span>;
-        stars[i][<span class=n>1</span>] = (<span class=t>int32_t</span>)(rng() % <span class=n>900</span>) - <span class=n>450</span>;
-        stars[i][<span class=n>2</span>] = <span class=n>120</span> + (<span class=t>int32_t</span>)(rng() % <span class=n>1400</span>);
-    }
+    s[<span class=n>0</span>] = (<span class=t>int16_t</span>)(rnd(-<span class=n>700</span>, <span class=n>1400</span>) * W);
+    s[<span class=n>1</span>] = (<span class=t>int16_t</span>)(rnd(-<span class=n>450</span>, <span class=n>900</span>) * W);
+    s[<span class=n>2</span>] = z;
+}
+
+<span class=c>/* Where the original&#39;s flatter sky projection (x&#39; = 320 + 480</span>
+<span class=c>» x / z,</span>
+<span class=c> * y&#39; = 160 - 480 y / z, y up) put a planet, as a camera-space</span>
+<span class=c> » point. */</span>
+<span class=k>static</span> <span class=t>void</span> sky(<span class=t>int32_t</span> out[<span class=n>3</span>], <span class=t>int32_t</span> x, <span class=t>int32_t</span> y, <span class=t>int32_t</span> z)
+{
+    out[<span class=n>0</span>] = x * W;
+    out[<span class=n>1</span>] = <span class=n>1280</span> - y * W - z * <span class=n>4</span> / <span class=n>3</span>;
+    out[<span class=n>2</span>] = (<span class=n>2</span> * z - <span class=n>1080</span>) * W;
 }
 
 <span class=k>static</span> <span class=t>void</span> enter_system_space(<span class=t>uint8_t</span> from_dock)
 {
     memset(ents, <span class=n>0</span>, <span class=k>sizeof</span>(ents));
-    init_stars();
+    memset(cam, <span class=n>0</span>, <span class=k>sizeof</span>(cam));
+    <span class=k>for</span> (<span class=t>int</span> i = <span class=n>0</span>; i &lt; NUM_STARS; i++) new_star(stars[i],
+    » (<span class=t>int16_t</span>)(rnd(<span class=n>120</span>, <span class=n>1400</span>) * W));
+    memset(pl_pos, <span class=n>0</span>, <span class=k>sizeof</span>(pl_pos));
+    memcpy(pl_mat, IDENT, <span class=k>sizeof</span>(pl_mat));
     pl_speed = from_dock ? <span class=n>18</span> : <span class=n>22</span>;
     pl_pitch = <span class=n>0</span>; pl_roll = <span class=n>0</span>;
     pl_fshield = <span class=n>100</span>; pl_ashield = <span class=n>100</span>; pl_energy = <span class=n>256</span>;
@@ -150,18 +171,13 @@
     <span class=c>/* Station: Dodo on high-tech worlds, Coriolis otherwise */</span>
     <span class=t>uint8_t</span> st_cls = (p-&gt;techlev &gt;= <span class=n>10</span>) ? <span class=n>1</span> : <span class=n>0</span>;
     <span class=k>if</span> (from_dock) {
-        <span class=c>/* Launch right out of the station, with station</span>
-<span class=c>        » ahead-right so player sees it cleanly */</span>
-        spawn_entity(st_cls, <span class=n>320</span>, <span class=n>120</span>, <span class=n>1650</span>, <span class=n>0</span>);
-        planet_pos[<span class=n>0</span>] = -<span class=n>2400</span>; planet_pos[<span class=n>1</span>] = <span class=n>400</span>;
-        » planet_pos[<span class=n>2</span>] = <span class=n>6500</span>;
+        spawn_at(st_cls, <span class=n>320</span>, -<span class=n>120</span>, <span class=n>1650</span>, <span class=n>0</span>);
+        sky(planet_pos, -<span class=n>2400</span>, <span class=n>400</span>, <span class=n>6500</span>);
     } <span class=k>else</span> {
-        <span class=c>/* Arrived from hyperspace */</span>
-        spawn_entity(st_cls, <span class=n>260</span>, <span class=n>140</span>, <span class=n>2100</span>, <span class=n>0</span>);
-        planet_pos[<span class=n>0</span>] = -<span class=n>1800</span>; planet_pos[<span class=n>1</span>] = <span class=n>200</span>;
-        » planet_pos[<span class=n>2</span>] = <span class=n>5200</span>;
+        spawn_at(st_cls, <span class=n>260</span>, -<span class=n>140</span>, <span class=n>2100</span>, <span class=n>0</span>);
+        sky(planet_pos, -<span class=n>1800</span>, <span class=n>200</span>, <span class=n>5200</span>);
     }
-    sun_pos[<span class=n>0</span>] = <span class=n>3600</span>; sun_pos[<span class=n>1</span>] = <span class=n>1800</span>; sun_pos[<span class=n>2</span>] = <span class=n>7800</span>;
+    sky(sun_pos, <span class=n>3600</span>, <span class=n>1800</span>, <span class=n>7800</span>);
 
     <span class=c>/* Spawn local Archimedes ships based on government danger</span>
 <span class=c>    » */</span>
@@ -170,16 +186,14 @@
     <span class=k>static</span> <span class=k>const</span> <span class=t>uint8_t</span> pirate_pool[] = { <span class=n>4</span>, <span class=n>5</span>, <span class=n>6</span>, <span class=n>8</span>, <span class=n>13</span>, <span class=n>15</span> };
     <span class=k>static</span> <span class=k>const</span> <span class=t>uint8_t</span> trader_pool[] = { <span class=n>2</span>, <span class=n>7</span>, <span class=n>10</span>, <span class=n>12</span>, <span class=n>14</span>, <span class=n>17</span>
     » };
-    <span class=k>for</span> (<span class=t>int</span> i = <span class=n>0</span>; i &lt; n_pirates; i++) {
-        <span class=t>uint8_t</span> c = pirate_pool[rng() % (<span class=k>sizeof</span>(pirate_pool))];
-        spawn_entity(c, (<span class=t>int32_t</span>)(rng() % <span class=n>700</span>) - <span class=n>350</span>,
-        » (<span class=t>int32_t</span>)(rng() % <span class=n>300</span>) - <span class=n>60</span>, <span class=n>1100</span> + i * <span class=n>320</span>, <span class=n>1</span>);
-    }
+    <span class=k>for</span> (<span class=t>int</span> i = <span class=n>0</span>; i &lt; n_pirates; i++)
+        spawn_at(pirate_pool[rng() % <span class=k>sizeof</span>(pirate_pool)],
+        » rnd(-<span class=n>350</span>, <span class=n>700</span>), rnd(-<span class=n>240</span>, <span class=n>300</span>), <span class=n>1100</span> + i * <span class=n>320</span>, <span class=n>1</span>);
     <span class=c>/* Friendly trader + Viper patrol + Asteroid */</span>
-    spawn_entity(trader_pool[rng() % <span class=k>sizeof</span>(trader_pool)],
-    » -<span class=n>240</span>, <span class=n>90</span>, <span class=n>1250</span>, <span class=n>0</span>);
-    spawn_entity(<span class=n>3</span>, <span class=n>140</span>, -<span class=n>20</span>, <span class=n>1050</span>, <span class=n>0</span>); <span class=c>/* Viper */</span>
-    spawn_entity(<span class=n>19</span>, -<span class=n>320</span>, -<span class=n>40</span>, <span class=n>1450</span>, <span class=n>0</span>); <span class=c>/* Asteroid */</span>
+    spawn_at(trader_pool[rng() % <span class=k>sizeof</span>(trader_pool)], -<span class=n>240</span>,
+    » -<span class=n>90</span>, <span class=n>1250</span>, <span class=n>0</span>);
+    spawn_at(<span class=n>3</span>, <span class=n>140</span>, <span class=n>20</span>, <span class=n>1050</span>, <span class=n>0</span>);   <span class=c>/* Viper */</span>
+    spawn_at(<span class=n>19</span>, -<span class=n>320</span>, <span class=n>40</span>, <span class=n>1450</span>, <span class=n>0</span>); <span class=c>/* Asteroid */</span>
 
     screen = SCR_SPACE;
     set_toast(from_dock ? <span class=s>&quot;LAUNCHED FROM STATION&quot;</span> : <span class=s>&quot;HYPERSPACE</span>
@@ -202,236 +216,109 @@
     set_toast(<span class=s>&quot;DOCKING COMPLETE&quot;</span>);
 }
 
-<span class=c>/* --- Simulation Step (Space) --- */</span>
-
-<span class=k>static</span> <span class=t>void</span> step_space(<span class=t>void</span>)
+<span class=k>static</span> <span class=t>void</span> destroy(<span class=t>int</span> i, <span class=t>int</span> kills, <span class=k>const</span> <span class=t>char</span> *msg)
 {
-    <span class=c>/* Controls */</span>
-    <span class=k>if</span> (k_pitch_up)      { pl_pitch += <span class=n>28</span>; <span class=k>if</span> (pl_pitch &gt; <span class=n>260</span>)
-    » pl_pitch = <span class=n>260</span>; }
-    <span class=k>else</span> <span class=k>if</span> (k_pitch_dn) { pl_pitch -= <span class=n>28</span>; <span class=k>if</span> (pl_pitch &lt; -<span class=n>260</span>)
-    » pl_pitch = -<span class=n>260</span>; }
-    <span class=k>else</span>                 { pl_pitch = (pl_pitch * <span class=n>7</span>) / <span class=n>8</span>; }
-
-    <span class=k>if</span> (k_roll_l)        { pl_roll -= <span class=n>36</span>; <span class=k>if</span> (pl_roll &lt; -<span class=n>340</span>)
-    » pl_roll = -<span class=n>340</span>; }
-    <span class=k>else</span> <span class=k>if</span> (k_roll_r)   { pl_roll += <span class=n>36</span>; <span class=k>if</span> (pl_roll &gt; <span class=n>340</span>)
-    » pl_roll = <span class=n>340</span>; }
-    <span class=k>else</span>                 { pl_roll = (pl_roll * <span class=n>7</span>) / <span class=n>8</span>; }
-
-    <span class=k>if</span> (k_spd_up &amp;&amp; pl_speed &lt; <span class=n>40</span>) pl_speed++;
-    <span class=k>if</span> (k_spd_dn &amp;&amp; pl_speed &gt; <span class=n>0</span>)  pl_speed--;
-
-    <span class=c>/* Gamepad support */</span>
-    terse_pad pad;
-    terse_pad_read(<span class=n>0</span>, &amp;pad);
-    <span class=k>if</span> (pad.connected) {
-        <span class=k>if</span> (pad.lx &lt; -<span class=n>20</span> || pad.lx &gt; <span class=n>20</span>) pl_roll =
-        » (<span class=t>int32_t</span>)pad.lx * <span class=n>3</span>;
-        <span class=k>if</span> (pad.ly &lt; -<span class=n>20</span> || pad.ly &gt; <span class=n>20</span>) pl_pitch =
-        » -(<span class=t>int32_t</span>)pad.ly * <span class=n>2</span>;
-        <span class=k>if</span> (pad.buttons &amp; PAD_A) k_fire = <span class=n>1</span>;
+    entity *e = &amp;ents[i];
+    <span class=t>uint16_t</span> b = SHIP_CLASSES[e-&gt;cls].bounty;
+    <span class=t>uint8_t</span> role = SHIP_CLASSES[e-&gt;cls].role;
+    e-&gt;active = <span class=n>0</span>;
+    <span class=k>if</span> (locked_ent == i) locked_ent = -<span class=n>1</span>;
+    spawn_explosion(e-&gt;pos);
+    <span class=k>if</span> (role == ROLE_ASTEROID) {
+        spawn_entity(<span class=n>20</span>, e-&gt;pos, <span class=n>0</span>); <span class=c>/* Cargo pod */</span>
+    } <span class=k>else</span> <span class=k>if</span> (b &gt; <span class=n>0</span>) {
+        cmdr.credits += b;
+        cmdr.kills += (role == ROLE_THARGOID) ? <span class=n>8</span> : kills;
+        set_toast(msg);
     }
+}
 
-    <span class=c>/* Docking computer autopilot */</span>
-    <span class=k>if</span> (dock_auto) {
-        tick_blue_danube();
-        <span class=k>if</span> (ents[<span class=n>0</span>].active &amp;&amp; SHIP_CLASSES[ents[<span class=n>0</span>].cls].role ==
-        » ROLE_STATION) {
-            entity *st = &amp;ents[<span class=n>0</span>];
-            pl_speed = <span class=n>24</span>;
-            <span class=c>/* Steer smoothly toward station */</span>
-            pl_roll  = (st-&gt;pos[<span class=n>0</span>] &gt; <span class=n>40</span>) ? <span class=n>140</span> : (st-&gt;pos[<span class=n>0</span>] &lt;
-            » -<span class=n>40</span>) ? -<span class=n>140</span> : <span class=n>0</span>;
-            pl_pitch = (st-&gt;pos[<span class=n>1</span>] &gt; <span class=n>40</span>) ? <span class=n>120</span> : (st-&gt;pos[<span class=n>1</span>] &lt;
-            » -<span class=n>40</span>) ? -<span class=n>120</span> : <span class=n>0</span>;
-            <span class=k>if</span> (st-&gt;pos[<span class=n>2</span>] &lt; <span class=n>360</span> &amp;&amp; iabs32(st-&gt;pos[<span class=n>0</span>]) &lt; <span class=n>240</span> &amp;&amp;
-            » iabs32(st-&gt;pos[<span class=n>1</span>]) &lt; <span class=n>240</span>) {
-                dock_at_station();
-                <span class=k>return</span>;
-            }
-        } <span class=k>else</span> {
-            dock_auto = <span class=n>0</span>;
-        }
-    }
+<span class=c>/* --- Flight: the display turns and moves everything (a list</span>
+<span class=c>» measured, not shown) --- */</span>
 
-    <span class=c>/* Build inverse player rotation step (rotate world</span>
-<span class=c>    » opposite to player pitch/roll) */</span>
-    <span class=t>int32_t</span> inv_m[<span class=n>9</span>];
-    mat_ident(inv_m);
-    m3_rot_step(inv_m, -pl_pitch, -pl_roll);
-
-    <span class=c>/* Move &amp; rotate stars (tuned to real Archimedes Elite ~25</span>
-<span class=c>    » fps pacing at 60 fps) */</span>
-    <span class=t>int32_t</span> move_step = (pl_speed + <span class=n>1</span>) &gt;&gt; <span class=n>1</span>;
-    <span class=k>for</span> (<span class=t>int</span> i = <span class=n>0</span>; i &lt; NUM_STARS; i++) {
-        <span class=t>int32_t</span> tmp[<span class=n>3</span>];
-        m3_vec_mul(inv_m, stars[i], tmp);
-        tmp[<span class=n>2</span>] -= move_step;
-        <span class=k>if</span> (tmp[<span class=n>2</span>] &lt; <span class=n>40</span>) {
-            tmp[<span class=n>0</span>] = (<span class=t>int32_t</span>)(rng() % <span class=n>1400</span>) - <span class=n>700</span>;
-            tmp[<span class=n>1</span>] = (<span class=t>int32_t</span>)(rng() % <span class=n>900</span>) - <span class=n>450</span>;
-            tmp[<span class=n>2</span>] = <span class=n>1450</span>;
-        }
-        stars[i][<span class=n>0</span>] = tmp[<span class=n>0</span>]; stars[i][<span class=n>1</span>] = tmp[<span class=n>1</span>]; stars[i][<span class=n>2</span>]
-        » = tmp[<span class=n>2</span>];
-    }
-
-    <span class=c>/* Rotate planet &amp; sun */</span>
-    {
-        <span class=t>int32_t</span> t[<span class=n>3</span>];
-        m3_vec_mul(inv_m, planet_pos, t);
-        planet_pos[<span class=n>0</span>] = t[<span class=n>0</span>]; planet_pos[<span class=n>1</span>] = t[<span class=n>1</span>];
-        » planet_pos[<span class=n>2</span>] = t[<span class=n>2</span>];
-        m3_vec_mul(inv_m, sun_pos, t);
-        sun_pos[<span class=n>0</span>] = t[<span class=n>0</span>]; sun_pos[<span class=n>1</span>] = t[<span class=n>1</span>]; sun_pos[<span class=n>2</span>] = t[<span class=n>2</span>];
-    }
-
-    <span class=c>/* Cool laser &amp; recharge shields/energy */</span>
-    <span class=k>if</span> (pl_ltemp &gt; <span class=n>0</span> &amp;&amp; (frame_no &amp; <span class=n>1</span>) == <span class=n>0</span>) pl_ltemp--;
-    <span class=k>if</span> (laser_flash &gt; <span class=n>0</span>) laser_flash--;
-    <span class=k>if</span> (laser_hit_flash &gt; <span class=n>0</span>) laser_hit_flash--;
-    <span class=k>if</span> (damage_flash &gt; <span class=n>0</span>) damage_flash--;
-    <span class=k>if</span> (ecm_timer &gt; <span class=n>0</span>) ecm_timer--;
-
-    <span class=k>if</span> ((frame_no &amp; <span class=n>3</span>) == <span class=n>0</span>) {
-        <span class=t>int</span> recharge = cmdr.energy_unit ? <span class=n>3</span> : <span class=n>1</span>;
-        <span class=k>if</span> (pl_energy &lt; <span class=n>256</span>) { pl_energy += recharge; <span class=k>if</span>
-        » (pl_energy &gt; <span class=n>256</span>) pl_energy = <span class=n>256</span>; }
-        <span class=k>if</span> (pl_fshield &lt; <span class=n>100</span> &amp;&amp; pl_energy &gt; <span class=n>40</span>) { pl_fshield++;
-        » pl_energy--; }
-        <span class=k>if</span> (pl_ashield &lt; <span class=n>100</span> &amp;&amp; pl_energy &gt; <span class=n>40</span>) { pl_ashield++;
-        » pl_energy--; }
-    }
-
-    <span class=c>/* Firing laser */</span>
-    <span class=k>if</span> (k_fire &amp;&amp; laser_flash == <span class=n>0</span> &amp;&amp; pl_ltemp &lt; <span class=n>92</span>) {
-        laser_flash = (cmdr.laser_type == <span class=n>1</span> || cmdr.laser_type
-        » == <span class=n>3</span>) ? <span class=n>4</span> : <span class=n>7</span>;
-        pl_ltemp += (cmdr.laser_type == <span class=n>3</span>) ? <span class=n>6</span> : <span class=n>8</span>;
-        sfx_laser();
-
-        <span class=t>int</span> dmg = (cmdr.laser_type == <span class=n>3</span>) ? <span class=n>28</span> :
-        » (cmdr.laser_type == <span class=n>1</span>) ? <span class=n>18</span> : <span class=n>12</span>;
-        <span class=c>/* Ray hit check against entities near center crosshair</span>
-<span class=c>        » */</span>
-        <span class=k>for</span> (<span class=t>int</span> i = <span class=n>0</span>; i &lt; MAX_ENTITIES; i++) {
-            entity *e = &amp;ents[i];
-            <span class=k>if</span> (!e-&gt;active || SHIP_CLASSES[e-&gt;cls].role ==
-            » ROLE_DEBRIS) <span class=k>continue</span>;
-            <span class=k>if</span> (e-&gt;pos[<span class=n>2</span>] &lt; <span class=n>80</span> || e-&gt;pos[<span class=n>2</span>] &gt; <span class=n>2800</span>) <span class=k>continue</span>;
-            <span class=t>int32_t</span> hit_r = (<span class=t>int32_t</span>)arc_models[SHIP_CLASSES[e-&gt;
-            » cls].near_mdl].radius * SHIP_CLASSES[e-&gt;cls].scale
-            » / <span class=n>256</span> + <span class=n>45</span>;
-            <span class=k>if</span> (iabs32(e-&gt;pos[<span class=n>0</span>]) &lt; hit_r &amp;&amp; iabs32(e-&gt;pos[<span class=n>1</span>])
-            » &lt; hit_r) {
-                laser_hit_flash = <span class=n>5</span>;
-                <span class=k>if</span> (SHIP_CLASSES[e-&gt;cls].role == ROLE_STATION) {
-                    set_toast(<span class=s>&quot;STATION HOSTILE! VIPERS</span>
-                    » LAUNCHED!<span class=s>&quot;);</span>
-                    cmdr.legal = <span class=n>60</span>;
-                    spawn_entity(<span class=n>3</span>, e-&gt;pos[<span class=n>0</span>] - <span class=n>120</span>, e-&gt;pos[<span class=n>1</span>],
-                    » e-&gt;pos[<span class=n>2</span>] - <span class=n>200</span>, <span class=n>1</span>);
-                    <span class=k>break</span>;
-                }
-                e-&gt;hostile = <span class=n>1</span>;
-                e-&gt;hull -= dmg;
-                <span class=k>if</span> (e-&gt;hull &lt;= <span class=n>0</span>) {
-                    <span class=t>int32_t</span> dpos[<span class=n>3</span>] = { e-&gt;pos[<span class=n>0</span>], e-&gt;pos[<span class=n>1</span>],
-                    » e-&gt;pos[<span class=n>2</span>] };
-                    <span class=t>uint16_t</span> b = SHIP_CLASSES[e-&gt;cls].bounty;
-                    <span class=t>uint8_t</span> role = SHIP_CLASSES[e-&gt;cls].role;
-                    e-&gt;active = <span class=n>0</span>;
-                    <span class=k>if</span> (locked_ent == i) locked_ent = -<span class=n>1</span>;
-                    spawn_explosion(dpos);
-                    <span class=k>if</span> (role == ROLE_ASTEROID) {
-                        spawn_entity(<span class=n>20</span>, dpos[<span class=n>0</span>], dpos[<span class=n>1</span>],
-                        » dpos[<span class=n>2</span>], <span class=n>0</span>); <span class=c>/* Cargo pod */</span>
-                    } <span class=k>else</span> <span class=k>if</span> (b &gt; <span class=n>0</span>) {
-                        cmdr.credits += b;
-                        cmdr.kills += (role == ROLE_THARGOID) ?
-                        » <span class=n>8</span> : <span class=n>2</span>;
-                        set_toast(<span class=s>&quot;RIGHT ON, COMMANDER!&quot;</span>);
-                    }
-                }
-                <span class=k>break</span>;
-            }
-        }
-    }
-
-    <span class=c>/* Update entities */</span>
+<span class=k>static</span> <span class=t>void</span> fly_world(<span class=t>void</span>)
+{
+    <span class=t>int16_t</span> step = (<span class=t>int16_t</span>)(((pl_speed + <span class=n>1</span>) &gt;&gt; <span class=n>1</span>) * W);
+    v3_begin(v3_buf, <span class=k>sizeof</span>(v3_buf));
+    <span class=c>/* The player turns about its own axes, flies along its</span>
+<span class=c>    » nose */</span>
+    v3_push();
+    v3_place(pl_pos, pl_mat);
+    v3_rotate(V3_AXIS_Z, (<span class=t>uint16_t</span>)pl_roll);
+    v3_rotate(V3_AXIS_X, (<span class=t>uint16_t</span>)pl_pitch);
+    v3_frame(F_PLAYER);
+    v3_mark(F_PLAYER_NEXT, <span class=n>0</span>, <span class=n>0</span>, step);
+    v3_pop();
+    <span class=c>/* So does every ship */</span>
     <span class=k>for</span> (<span class=t>int</span> i = <span class=n>0</span>; i &lt; MAX_ENTITIES; i++) {
         entity *e = &amp;ents[i];
         <span class=k>if</span> (!e-&gt;active) <span class=k>continue</span>;
-        <span class=k>const</span> ship_class *sc = &amp;SHIP_CLASSES[e-&gt;cls];
+        <span class=t>uint8_t</span> role = SHIP_CLASSES[e-&gt;cls].role;
+        <span class=t>int16_t</span> go = <span class=n>0</span>;
+        <span class=k>if</span> (role &gt;= ROLE_TRADER &amp;&amp; role &lt;= ROLE_THARGOID)
+            go = (<span class=t>int16_t</span>)(((e-&gt;speed + <span class=n>1</span>) &gt;&gt; <span class=n>1</span>) * W);
+        v3_push();
+        v3_place(e-&gt;pos, e-&gt;mat);
+        v3_rotate(V3_AXIS_X, (<span class=t>uint16_t</span>)e-&gt;pitch);
+        v3_rotate(V3_AXIS_Z, (<span class=t>uint16_t</span>)e-&gt;roll);
+        v3_rotate(V3_AXIS_Y, (<span class=t>uint16_t</span>)e-&gt;yaw);
+        v3_frame(F_AXES + i);
+        v3_mark(F_NEXT + i, <span class=n>0</span>, <span class=n>0</span>, go);
+        v3_pop();
+    }
+    <span class=c>/* Stars live in camera space: turned against the player and</span>
+<span class=c>     * streamed past. */</span>
+    v3_push(); v3_translate(<span class=n>0</span>, <span class=n>0</span>, -step);
+    v3_rotate(V3_AXIS_X, (<span class=t>uint16_t</span>)-pl_pitch);
+    v3_rotate(V3_AXIS_Z, (<span class=t>uint16_t</span>)-pl_roll);
+    <span class=k>for</span> (<span class=t>int</span> k = <span class=n>0</span>; k &lt; NUM_STARS; k++)
+        v3_mark(F_STAR + k, stars[k][<span class=n>0</span>], stars[k][<span class=n>1</span>],
+        » stars[k][<span class=n>2</span>]);
+    v3_pop();
+    <span class=c>/* Where the player lies seen from each hostile ship; where</span>
+<span class=c>    » a</span>
+<span class=c>     * missile&#39;s target lies. */</span>
+    <span class=k>for</span> (<span class=t>int</span> i = <span class=n>0</span>; i &lt; MAX_ENTITIES; i++) {
+        entity *e = &amp;ents[i];
+        <span class=t>uint8_t</span> role = SHIP_CLASSES[e-&gt;cls].role;
+        <span class=t>int</span> armed = role &gt;= ROLE_TRADER
+                    &amp;&amp; role &lt;= ROLE_THARGOID;
+        <span class=t>int8_t</span> t = e-&gt;target_ent;
+        <span class=k>if</span> (e-&gt;active &amp;&amp; role == ROLE_MISSILE
+            &amp;&amp; t &gt;= <span class=n>0</span> &amp;&amp; ents[t].active) {
+            v3_view(<span class=n>0</span>, <span class=n>0</span>, <span class=n>0</span>, e-&gt;pos, IDENT);
+            v3_place(ents[t].pos, IDENT);
+        } <span class=k>else</span> <span class=k>if</span> (e-&gt;active &amp;&amp; e-&gt;hostile &amp;&amp; armed) {
+            v3_view(<span class=n>0</span>, <span class=n>0</span>, <span class=n>0</span>, e-&gt;pos, e-&gt;mat);
+            v3_place(pl_pos, IDENT);
+        } <span class=k>else</span> <span class=k>continue</span>;
+        v3_mark(F_REL + i, <span class=n>0</span>, <span class=n>0</span>, <span class=n>0</span>);
+    }
+    v3_end();
+    v3_measure(v3_buf, v3_length(v3_buf), fly, F_MAX);
 
-        <span class=c>/* Apply inverse player rotation to entity position and</span>
-<span class=c>        » orientation */</span>
-        <span class=t>int32_t</span> np[<span class=n>3</span>];
-        m3_vec_mul(inv_m, e-&gt;pos, np);
-        e-&gt;pos[<span class=n>0</span>] = np[<span class=n>0</span>]; e-&gt;pos[<span class=n>1</span>] = np[<span class=n>1</span>]; e-&gt;pos[<span class=n>2</span>] = np[<span class=n>2</span>]
-        » - move_step;
+    memcpy(pl_mat, fly[F_PLAYER].f.m, <span class=k>sizeof</span>(pl_mat));
+    memcpy(pl_pos, fly[F_PLAYER_NEXT].p.q, <span class=k>sizeof</span>(pl_pos));
+    <span class=k>for</span> (<span class=t>int</span> k = <span class=n>0</span>; k &lt; NUM_STARS; k++) {
+        <span class=k>const</span> <span class=t>int32_t</span> *q = fly[F_STAR + k].p.q;
+        <span class=k>if</span> (q[<span class=n>2</span>] &lt; <span class=n>40</span> * W) new_star(stars[k], <span class=n>1450</span> * W);
+        <span class=k>else</span> <span class=k>for</span> (<span class=t>int</span> j = <span class=n>0</span>; j &lt; <span class=n>3</span>; j++) stars[k][j] =
+        » (<span class=t>int16_t</span>)q[j];
+    }
+    <span class=k>for</span> (<span class=t>int</span> i = <span class=n>0</span>; i &lt; MAX_ENTITIES; i++) {
+        <span class=k>if</span> (!ents[i].active) <span class=k>continue</span>;
+        memcpy(ents[i].mat, fly[F_AXES + i].f.m,
+        » <span class=k>sizeof</span>(ents[i].mat));
+        memcpy(ents[i].pos, fly[F_NEXT + i].p.q,
+        » <span class=k>sizeof</span>(ents[i].pos));
+    }
+}
 
-        <span class=c>/* Rotate entity basis rows by inv_m */</span>
-        <span class=k>for</span> (<span class=t>int</span> r = <span class=n>0</span>; r &lt; <span class=n>3</span>; r++) {
-            <span class=t>int32_t</span> nr[<span class=n>3</span>];
-            m3_vec_mul(inv_m, &amp;e-&gt;mat[r * <span class=n>3</span>], nr);
-            e-&gt;mat[r * <span class=n>3</span>] = nr[<span class=n>0</span>]; e-&gt;mat[r * <span class=n>3</span> + <span class=n>1</span>] = nr[<span class=n>1</span>];
-            » e-&gt;mat[r * <span class=n>3</span> + <span class=n>2</span>] = nr[<span class=n>2</span>];
-        }
-
-        <span class=k>if</span> (sc-&gt;role == ROLE_STATION) {
-            <span class=c>/* Classic Coriolis / Dodo slow spin about its</span>
-<span class=c>            » docking axis */</span>
-            m3_rot_step(e-&gt;mat, <span class=n>0</span>, <span class=n>75</span>);
-            mat_tidy(e-&gt;mat);
-            <span class=c>/* Manual docking check */</span>
-            <span class=k>if</span> (e-&gt;pos[<span class=n>2</span>] &gt; <span class=n>0</span> &amp;&amp; e-&gt;pos[<span class=n>2</span>] &lt; <span class=n>320</span> &amp;&amp;
-            » iabs32(e-&gt;pos[<span class=n>0</span>]) &lt; <span class=n>190</span> &amp;&amp; iabs32(e-&gt;pos[<span class=n>1</span>]) &lt;
-            » <span class=n>190</span>) {
-                dock_at_station();
-                <span class=k>return</span>;
-            }
-            <span class=k>continue</span>;
-        }
-
-        <span class=k>if</span> (sc-&gt;role == ROLE_DEBRIS) {
-            e-&gt;pos[<span class=n>0</span>] += e-&gt;vel[<span class=n>0</span>]; e-&gt;pos[<span class=n>1</span>] += e-&gt;vel[<span class=n>1</span>];
-            » e-&gt;pos[<span class=n>2</span>] += e-&gt;vel[<span class=n>2</span>];
-            m3_rot_step(e-&gt;mat, <span class=n>220</span>, <span class=n>290</span>);
-            mat_tidy(e-&gt;mat);
-            <span class=k>if</span> (--e-&gt;ttl &lt;= <span class=n>0</span>) e-&gt;active = <span class=n>0</span>;
-            <span class=k>continue</span>;
-        }
-
-        <span class=k>if</span> (sc-&gt;role == ROLE_ASTEROID || sc-&gt;role ==
-        » ROLE_CARGO) {
-            m3_rot_step(e-&gt;mat, <span class=n>48</span>, <span class=n>64</span>);
-            mat_tidy(e-&gt;mat);
-            <span class=c>/* Fuel scoop collection for cargo pods */</span>
-            <span class=k>if</span> (sc-&gt;role == ROLE_CARGO &amp;&amp; cmdr.scoops &amp;&amp;
-            » e-&gt;pos[<span class=n>2</span>] &gt; <span class=n>0</span> &amp;&amp; e-&gt;pos[<span class=n>2</span>] &lt; <span class=n>180</span>
-                &amp;&amp; iabs32(e-&gt;pos[<span class=n>0</span>]) &lt; <span class=n>130</span> &amp;&amp; e-&gt;pos[<span class=n>1</span>] &lt; <span class=n>0</span> &amp;&amp;
-                » e-&gt;pos[<span class=n>1</span>] &gt; -<span class=n>150</span>) {
-                <span class=k>if</span> (cmdr_cargo_used(&amp;cmdr) &lt; cmdr.cargo_cap) {
-                    <span class=t>uint8_t</span> item = (<span class=t>uint8_t</span>)(rng() % <span class=n>13</span>);
-                    cmdr.cargo[item]++;
-                    set_toast(<span class=s>&quot;CARGO SCOOPED!&quot;</span>);
-                    sfx_beep(<span class=n>880</span>);
-                }
-                e-&gt;active = <span class=n>0</span>;
-            }
-            <span class=k>continue</span>;
-        }
-
-        <span class=k>if</span> (sc-&gt;role == ROLE_MISSILE) {
-            <span class=k>if</span> (e-&gt;target_ent &gt;= <span class=n>0</span> &amp;&amp;
-            » ents[e-&gt;target_ent].active) {
-                entity *tgt = &amp;ents[e-&gt;target_ent];
-                <span class=t>int32_t</span> dx = tgt-&gt;pos[<span class=n>0</span>] - e-&gt;pos[<span class=n>0</span>];</pre>
-<p>Next: <a href="src-arcelite-c-3.html">programs/arcelite/arcelite.c (3 of 6)</a>, lines 761 to 1058.</p>
+<span class=c>/* --- Simulation Step (Space) --- */</span>
+</pre>
+<p>Next: <a href="src-arcelite-c-3.html">programs/arcelite/arcelite.c (3 of 7)</a>, lines 675 to 970.</p>
 </article>
-<nav class="pn"><a rel="prev" href="src-arcelite-c.html">← programs/arcelite/arcelite.c (1 of 6)</a><a rel="next" href="src-arcelite-c-3.html">programs/arcelite/arcelite.c (3 of 6) →</a></nav>
+<nav class="pn"><a rel="prev" href="src-arcelite-c.html">← programs/arcelite/arcelite.c (1 of 7)</a><a rel="next" href="src-arcelite-c-3.html">programs/arcelite/arcelite.c (3 of 7) →</a></nav>
 </main>
 <footer class="site"><p>Tersenet is free software under the <a href="https://github.com/runvnc/terse/blob/main/LICENSE">Apache License 2.0</a>. <a href="https://github.com/runvnc/terse">Source on GitHub</a>. Public relay: <code>relay.tersenet.org</code>. No cookies, no tracking.</p></footer>
 </body>

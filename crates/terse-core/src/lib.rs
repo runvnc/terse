@@ -24,6 +24,7 @@ pub mod terminal;
 pub mod text;
 pub mod vector;
 pub mod vector3;
+pub mod vector3_v1;
 pub mod wide;
 pub mod worst;
 

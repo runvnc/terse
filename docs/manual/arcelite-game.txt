@@ -1,6 +1,6 @@
 # ArcElite: the game loop and screens
 
-[arcelite.c](terse:{src-arcelite-c}) is the game: about 1,900 lines of C, one frame of the machine at a time. This page is its outline, its keys, its screens, saving and sound; [the next page](terse:{arcelite-space}) is flight and combat. A function named as a link opens the page of the file that holds it.
+[arcelite.c](terse:{src-arcelite-c}) is the game: about 1,850 lines of C, one frame of the machine at a time. This page is its outline, its keys, its screens, saving and sound; [the next page](terse:{arcelite-space}) is flight and combat. A function named as a link opens the page of the file that holds it.
 
 ## The loop
 
@@ -47,9 +47,9 @@ A key can mean two things on two screens: S pitches in space but sells in the ma
 | Status | [render_status](terse:{src-arcelite-c:render_status}) | the commander, rating and equipment |
 | Encyclopedia | [render_encyclopedia](terse:{src-arcelite-c:render_encyclopedia}) | each of the 80 models, turning |
 
-The screens that are not space draw their words with [vec_text](terse:{src-arcelite-c:vec_text}), a font of the game's own: each character is a string of strokes ([arc_glyph_strokes](terse:{src-arcelite-c:arc_glyph_strokes})), four digits each (two points on a 5 by 7 grid), drawn as 2D vector lines at any size. The terminal is used for nothing but its cleared black background. A message such as DOCKING COMPLETE is a "toast": [set_toast](terse:{src-arcelite-c:set_toast}) keeps it, and the space, market, equipment and status screens show it for 150 frames (the title screen does not).
+The screens that are not space draw their words with [vec_text](terse:{src-arcelite-c:vec_text}), a font of the game's own: each character is a string of strokes ([arc_glyph_strokes](terse:{src-arcelite-c:arc_glyph_strokes})), four digits each (two points on a 5 by 7 grid), drawn as 2D vector lines at any size. The terminal is used for nothing but its cleared black background. A message such as DOCKING COMPLETE is a "toast": [set_toast](terse:{src-arcelite-c:set_toast}) keeps it, and the title, space, market, equipment and status screens show it for 150 frames.
 
-The title and the encyclopedia turn a model a little every frame with [m3_rot_step](terse:{src-arcelite-math3d-s:m3_rot_step}) and draw it with the same function the space view uses, [emit_model_3d](terse:{src-arcelite-c:emit_model_3d}).
+The title and the encyclopedia show a model with [show_model](terse:{src-arcelite-c:show_model}): a 3D list of a Translate, two Rotates by angles that grow with the frame number, a Scale and a Call of the model, which [keep_models](terse:{src-arcelite-c:keep_models}) kept in the display at the start, as the space view draws the ships ([the 3D maths](terse:{arcelite-math})).
 
 ## Docked
 

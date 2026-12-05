@@ -11,9 +11,121 @@
 <main>
 <article>
 <h1 id="programs-lib-terse-h-3-of-5">programs/lib/terse.h (3 of 5)</h1>
-<p>Lines 567 to 807 of the 1137 of <code>programs/lib/terse.h</code>, from the repository. A line wider than the column goes on in the next one, after <code>»</code>.</p>
-<p>In this part, by line: <code>content_submit</code> (574).</p>
-<pre><span class=c>/* Submits the request (SPEC §content.submit): its handle</span>
+<p>Lines 575 to 797 of the 1224 of <code>programs/lib/terse.h</code>, from the repository. A line wider than the column goes on in the next one, after <code>»</code>.</p>
+<p>In this part, by line: <code>v3_keep</code> (608), <code>v3_measure</code> (613), <code>v3_submit_measure</code> (615), <code>content_submit</code> (661).</p>
+<pre><span class=c>/* Transform: M = M ∘ R (rows, Q14); M = M ∘ T(p) ∘ R with p</span>
+<span class=c>» 32-bit. */</span>
+<span class=t>void</span> v3_matrix(<span class=k>const</span> <span class=t>int16_t</span> r[<span class=n>9</span>]);
+<span class=t>void</span> v3_place(<span class=k>const</span> <span class=t>int32_t</span> p[<span class=n>3</span>], <span class=k>const</span> <span class=t>int16_t</span> r[<span class=n>9</span>]);
+<span class=c>/* A camera: the transform becomes T(o) ∘ R^T ∘ T(-c), camera</span>
+<span class=c>» space (the</span>
+<span class=c> * camera at c turned by R, looking along z) drawn with its</span>
+<span class=c> » origin at box</span>
+<span class=c> * point o (sixteenths). Each View is a new camera for the</span>
+<span class=c> » queries. */</span>
+<span class=t>void</span> v3_view(<span class=t>int16_t</span> ox, <span class=t>int16_t</span> oy, <span class=t>int16_t</span> oz, <span class=k>const</span> <span class=t>int32_t</span>
+» c[<span class=n>3</span>], <span class=k>const</span> <span class=t>int16_t</span> r[<span class=n>9</span>]);
+<span class=c>/* Records: the point (x, y, z); the transform&#39;s axes,</span>
+<span class=c>» orthonormal; the</span>
+<span class=c> * origin as a point, and a body of radius r there that queries</span>
+<span class=c> » whose mask</span>
+<span class=c> * shares a bit with `mask` find. */</span>
+<span class=t>void</span> v3_mark(<span class=t>uint8_t</span> id, <span class=t>int16_t</span> x, <span class=t>int16_t</span> y, <span class=t>int16_t</span> z);
+<span class=t>void</span> v3_frame(<span class=t>uint8_t</span> id);
+<span class=t>void</span> v3_body(<span class=t>uint8_t</span> id, <span class=t>uint16_t</span> r, <span class=t>uint8_t</span> mask);
+<span class=c>/* Queries over the bodies of the same camera: the nearest a</span>
+<span class=c>» ray from the</span>
+<span class=c> * origin along z meets (within reach, thickened by thick); the</span>
+<span class=c> » nearest</span>
+<span class=c> * within r of the origin; the nearest whose centre lands</span>
+<span class=c> » within r of</span>
+<span class=c> * screen point (x, y), sixteenths. */</span>
+<span class=t>void</span> v3_ray(<span class=t>uint8_t</span> id, <span class=t>uint32_t</span> reach, <span class=t>uint16_t</span> thick, <span class=t>uint8_t</span>
+» mask);
+<span class=t>void</span> v3_near(<span class=t>uint8_t</span> id, <span class=t>uint32_t</span> r, <span class=t>uint8_t</span> mask);
+<span class=t>void</span> v3_pick(<span class=t>uint8_t</span> id, <span class=t>int16_t</span> x, <span class=t>int16_t</span> y, <span class=t>uint16_t</span> r,
+» <span class=t>uint8_t</span> mask);
+<span class=c>/* Runs kept list `slot` here, between an implied Push and Pop.</span>
+<span class=c>» */</span>
+<span class=t>void</span> v3_call(<span class=t>uint8_t</span> slot);
+<span class=c>/* A one-sided face: drawn, with the edges whose bits are set</span>
+<span class=c>» in `edges`</span>
+<span class=c> * (bit k: corner k to the next), only when its corners run</span>
+<span class=c> » anticlockwise</span>
+<span class=c> * on the glass as the reference eye sees them; nothing</span>
+<span class=c> » otherwise. */</span>
+<span class=t>void</span> v3_facet3(<span class=t>uint8_t</span> edges, <span class=k>const</span> <span class=t>int16_t</span> *a, <span class=k>const</span> <span class=t>int16_t</span>
+» *b, <span class=k>const</span> <span class=t>int16_t</span> *c);
+<span class=t>void</span> v3_facet4(<span class=t>uint8_t</span> edges, <span class=k>const</span> <span class=t>int16_t</span> *a, <span class=k>const</span> <span class=t>int16_t</span>
+» *b, <span class=k>const</span> <span class=t>int16_t</span> *c, <span class=k>const</span> <span class=t>int16_t</span> *d);
+<span class=c>/* Draws what follows only within the rectangle x, y, w, h</span>
+<span class=c>» (screen units)</span>
+<span class=c> * on the glass; w or h 0: everywhere again. */</span>
+<span class=t>void</span> v3_clip(<span class=t>uint16_t</span> x, <span class=t>uint16_t</span> y, <span class=t>uint16_t</span> w, <span class=t>uint16_t</span> h);
+
+<span class=c>/* Keeps `len` bytes at `list` (RAM) in `slot` (not shown):</span>
+<span class=c>» VEC_DONE or</span>
+<span class=c> * VEC_REJECTED. */</span>
+<span class=k>static</span> <span class=k>inline</span> <span class=t>uint8_t</span> v3_keep(<span class=t>uint8_t</span> slot, <span class=k>const</span> <span class=t>void</span> *list,
+» <span class=t>uint32_t</span> len) { <span class=k>return</span> terse_call(CALL_V3_KEEP, slot,
+» (<span class=t>uint32_t</span>)list, len); }
+<span class=m>#define</span> v3_keep_list(slot, buf) v3_keep((slot), (buf),
+» v3_length(buf))
+<span class=c>/* Runs a list without showing it: records[0..max) is cleared,</span>
+<span class=c>» then each</span>
+<span class=c> * result lands at records[id]. Returns how many were written,</span>
+<span class=c> » or</span>
+<span class=c> * TERSE_ERR_BUFFER. */</span>
+<span class=k>static</span> <span class=k>inline</span> <span class=t>uint32_t</span> v3_measure(<span class=k>const</span> <span class=t>void</span> *list, <span class=t>uint32_t</span>
+» len, v3_rec *records, <span class=t>uint32_t</span> max) { <span class=k>return</span>
+» terse_call4(CALL_V3_MEASURE, (<span class=t>uint32_t</span>)list, len,
+» (<span class=t>uint32_t</span>)records, max); }
+<span class=c>/* Shows a list and measures it, copied once. */</span>
+<span class=k>static</span> <span class=k>inline</span> <span class=t>uint32_t</span> v3_submit_measure(<span class=k>const</span> <span class=t>void</span> *list,
+» <span class=t>uint32_t</span> len, v3_rec *records, <span class=t>uint32_t</span> max) { <span class=k>return</span>
+» terse_call4(CALL_V3_SUBMIT_MEASURE, (<span class=t>uint32_t</span>)list, len,
+» (<span class=t>uint32_t</span>)records, max); }
+
+<span class=c>/* Device 4, content (SPEC §content). */</span>
+<span class=m>#define</span> CONTENT_GET <span class=n>0x01</span>
+<span class=m>#define</span> CONTENT_PUT <span class=n>0x02</span>
+<span class=m>#define</span> CONTENT_SUBSCRIPTIONS <span class=n>0x03</span>
+<span class=m>#define</span> CONTENT_TIMELINE <span class=n>0x04</span>
+<span class=m>#define</span> CONTENT_SUBSCRIBE <span class=n>0x05</span>
+<span class=m>#define</span> CONTENT_UNSUBSCRIBE <span class=n>0x06</span>
+<span class=m>#define</span> CONTENT_PUBLISH <span class=n>0x07</span>
+<span class=m>#define</span> CONTENT_IDENTITY <span class=n>0x08</span>
+
+<span class=m>#define</span> STATUS_PENDING <span class=n>0x00</span>
+<span class=m>#define</span> STATUS_DONE <span class=n>0x01</span>
+<span class=m>#define</span> STATUS_NOT_FOUND <span class=n>0x02</span>
+<span class=m>#define</span> STATUS_FAILED <span class=n>0x03</span>
+<span class=m>#define</span> STATUS_BAD_REQUEST <span class=n>0x04</span>
+<span class=m>#define</span> STATUS_REFUSED <span class=n>0x05</span>
+<span class=m>#define</span> STATUS_NO_ROOM <span class=n>0x06</span>
+
+<span class=c>/* The 52-byte request block; it must lie in RAM. */</span>
+<span class=k>typedef</span> <span class=k>struct</span> {
+    <span class=t>uint8_t</span> op;
+    <span class=k>volatile</span> <span class=t>uint8_t</span> status;
+    <span class=t>uint8_t</span> reserved[<span class=n>2</span>];
+    <span class=t>uint8_t</span> id[<span class=n>32</span>];
+    <span class=t>uint32_t</span> offset;
+    <span class=k>volatile</span> <span class=t>uint32_t</span> length;
+    <span class=t>uint32_t</span> addr; <span class=c>/* a guest address */</span>
+    <span class=k>volatile</span> <span class=t>uint32_t</span> size;
+} content_req;
+
+<span class=m>#define</span> TIMELINE_LOCAL <span class=n>0x01</span>
+<span class=c>/* Programs record flag: a program of the host&#39;s program feed,</span>
+<span class=c>» a built-in</span>
+<span class=c> * that mach_start_named starts by the all-zero key (SPEC</span>
+<span class=c> » §content.feeds). */</span>
+<span class=m>#define</span> PROGRAM_BUILTIN <span class=n>0x02</span>
+
+<span class=t>uint32_t</span> get24(<span class=k>const</span> <span class=t>uint8_t</span> *p);
+
+<span class=c>/* Submits the request (SPEC §content.submit): its handle</span>
 <span class=c>» (1-8), 0 if it was rejected</span>
 <span class=c> * (r-&gt;status is STATUS_BAD_REQUEST if it was invalid;</span>
 <span class=c> » unchanged if eight</span>
@@ -237,144 +349,8 @@
 <span class=m>#define</span> CONTENT_SHARED_LIST <span class=n>0x16</span>
 <span class=m>#define</span> SHARED_PATH_MAX <span class=n>64</span>
 <span class=m>#define</span> SHARED_RECORD_SIZE <span class=n>68</span>
-
-<span class=c>/* The current version of each program of the subscribed feeds</span>
-<span class=c>» and of the</span>
-<span class=c> * host&#39;s program feed, from index `first`, as many as fit in</span>
-<span class=c> » `length`</span>
-<span class=c> * bytes: timeline records (L, flags with TIMELINE_LOCAL if the</span>
-<span class=c> » image is in</span>
-<span class=c> * the host&#39;s store and PROGRAM_BUILTIN for the program feed&#39;s,</span>
-<span class=c> » the entry</span>
-<span class=c> * without its signature: the name is the title). By feed key,</span>
-<span class=c> » then name. */</span>
-<span class=t>uint32_t</span> content_programs(content_req *r, <span class=t>uint32_t</span> first,
-» <span class=t>uint32_t</span> length, <span class=t>void</span> *buf);
-<span class=c>/* Named records: data this program keeps on this machine,</span>
-<span class=c>» under its</span>
-<span class=c> * identity (SPEC §content.records). `name` is 1 to 32 bytes up</span>
-<span class=c> » to its 0 (no control</span>
-<span class=c> * characters); a longer one is not cut: the call returns 0 and</span>
-<span class=c> » r-&gt;status</span>
-<span class=c> * is STATUS_BAD_REQUEST, as for any invalid name. A save</span>
-<span class=c> » copies `size` bytes (0 to 65,536, ROM or RAM) at</span>
-<span class=c> * submit and replaces the record; STATUS_NO_ROOM if the</span>
-<span class=c> » program would keep</span>
-<span class=c> * more than 256 records or 1,048,576 bytes. A load delivers up</span>
-<span class=c> » to `length`</span>
-<span class=c> * bytes (1 to 16,384) from `offset` to `buf`: r-&gt;length is the</span>
-<span class=c> » bytes</span>
-<span class=c> * delivered, r-&gt;size the record&#39;s size; STATUS_NOT_FOUND if</span>
-<span class=c> » there is no</span>
-<span class=c> * such record. A delete is done whether or not the record</span>
-<span class=c> » existed. */</span>
-<span class=t>uint32_t</span> record_save(content_req *r, <span class=k>const</span> <span class=t>char</span> *name, <span class=k>const</span>
-» <span class=t>void</span> *data, <span class=t>uint32_t</span> size);
-<span class=t>uint32_t</span> record_load(content_req *r, <span class=k>const</span> <span class=t>char</span> *name, <span class=t>uint32_t</span>
-» offset, <span class=t>uint32_t</span> length, <span class=t>void</span> *buf);
-<span class=t>uint32_t</span> record_delete(content_req *r, <span class=k>const</span> <span class=t>char</span> *name);
-<span class=c>/* The records, from index `first`, as many as fit in `length`</span>
-<span class=c>» bytes: 36</span>
-<span class=c> * bytes each, the name (zero padded to 32) and the size (4),</span>
-<span class=c> » by name. */</span>
-<span class=t>uint32_t</span> record_list(content_req *r, <span class=t>uint32_t</span> first, <span class=t>uint32_t</span>
-» length, <span class=t>void</span> *buf);
-
-<span class=c>/* Shared local records with `/` subdirectories (up to 64-byte</span>
-<span class=c>» paths) and</span>
-<span class=c> * per-top-level-folder consent. `shared_list` returns 68-byte</span>
-<span class=c> » records:</span>
-<span class=c> * 64-byte zero-padded path followed by 4-byte LE size. */</span>
-<span class=t>uint32_t</span> shared_save(content_req *r, <span class=k>const</span> <span class=t>char</span> *path, <span class=k>const</span>
-» <span class=t>void</span> *data, <span class=t>uint32_t</span> size);
-<span class=t>uint32_t</span> shared_load(content_req *r, <span class=k>const</span> <span class=t>char</span> *path, <span class=t>uint32_t</span>
-» offset, <span class=t>uint32_t</span> length, <span class=t>void</span> *buf);
-<span class=t>uint32_t</span> shared_delete(content_req *r, <span class=k>const</span> <span class=t>char</span> *path);
-<span class=t>uint32_t</span> shared_list(content_req *r, <span class=k>const</span> <span class=t>char</span> *prefix,
-» <span class=t>uint32_t</span> first, <span class=t>uint32_t</span> length, <span class=t>void</span> *buf);
-
-<span class=c>/* Device 6, sound (SPEC §sound): 16 voices of a wavetable</span>
-<span class=c>» synthesizer,</span>
-<span class=c> * 48,000 Hz stereo, 800 sample pairs a frame. A program sets</span>
-<span class=c> » the voices</span>
-<span class=c> * with a command list; the commands take effect from the next</span>
-<span class=c> » samples the</span>
-<span class=c> * device renders (at the end of the frame). */</span>
-<span class=m>#define</span> SND_VOICES <span class=n>16</span>
-<span class=m>#define</span> SND_WAVES <span class=n>32</span>
-<span class=m>#define</span> SND_WAVE_LEN <span class=n>64</span>
-<span class=m>#define</span> SND_SAMPLE_SLOTS <span class=n>4</span>
-<span class=m>#define</span> SND_MAX_SAMPLE <span class=n>65536</span>
-<span class=m>#define</span> SND_MAX_LIST <span class=n>4096</span>
-<span class=m>#define</span> SND_DONE <span class=n>0x00</span>
-<span class=m>#define</span> SND_REJECTED <span class=n>0x01</span>
-<span class=m>#define</span> SND_NONE <span class=n>0xFF</span>
-<span class=m>#define</span> SND_CAP_SAMPLES <span class=n>0x01</span>
-
-<span class=m>#define</span> SND_OP_END <span class=n>0x00</span>
-<span class=m>#define</span> SND_OP_VOICE <span class=n>0x01</span>
-<span class=m>#define</span> SND_OP_WAVE <span class=n>0x02</span>
-<span class=m>#define</span> SND_OP_NOISE <span class=n>0x03</span>
-<span class=m>#define</span> SND_OP_SAMPLE <span class=n>0x04</span>
-<span class=m>#define</span> SND_OP_FREQUENCY <span class=n>0x05</span>
-<span class=m>#define</span> SND_OP_VOLUME <span class=n>0x06</span>
-<span class=m>#define</span> SND_OP_PAN <span class=n>0x07</span>
-<span class=m>#define</span> SND_OP_ENVELOPE <span class=n>0x08</span>
-<span class=m>#define</span> SND_OP_KEY_ON <span class=n>0x09</span>
-<span class=m>#define</span> SND_OP_KEY_OFF <span class=n>0x0A</span>
-<span class=m>#define</span> SND_OP_MODULATOR <span class=n>0x0B</span>
-<span class=m>#define</span> SND_OP_FEEDBACK <span class=n>0x0C</span>
-<span class=m>#define</span> SND_OP_RING <span class=n>0x0D</span>
-<span class=m>#define</span> SND_OP_MIX <span class=n>0x0E</span>
-
-<span class=c>/* The phase increment of a wavetable or noise voice for `hz`</span>
-<span class=c>» (SPEC §sound.voices):</span>
-<span class=c> * round(hz * 2^32 / 48,000). A constant expression for a</span>
-<span class=c> » constant `hz`</span>
-<span class=c> * (folded by the compiler: no floating point at run time). */</span>
-<span class=m>#define</span> SND_HZ(hz) ((<span class=t>uint32_t</span>)((<span class=t>double</span>)(hz) * <span class=n>89478.48533333333</span>
-» + <span class=n>0.5</span>))
-<span class=c>/* The increment of a sample voice playing a sample recorded at</span>
-<span class=c>» `rate`</span>
-<span class=c> * samples per second (16.16 positions a sample). */</span>
-<span class=m>#define</span> SND_RATE(rate) ((<span class=t>uint32_t</span>)((<span class=t>double</span>)(rate) * <span class=n>65536.0</span> /
-» <span class=n>48000.0</span> + <span class=n>0.5</span>))
-
-<span class=c>/* Builder, like vec_: appends commands at snd_ptr into a</span>
-<span class=c>» buffer of `cap`</span>
-<span class=c> * bytes; a command that does not fit sets snd_overflow and is</span>
-<span class=c> » not written,</span>
-<span class=c> * nor is any later one. */</span>
-<span class=k>extern</span> <span class=t>uint8_t</span> *snd_ptr, *snd_limit;
-<span class=k>extern</span> <span class=t>uint8_t</span> snd_overflow;
-<span class=t>void</span> snd_begin(<span class=t>uint8_t</span> *buf, <span class=t>uint32_t</span> cap);
-<span class=m>#define</span> snd_length(buf) ((<span class=t>uint32_t</span>)(snd_ptr - (<span class=t>uint8_t</span> *)(buf)))
-<span class=t>void</span> snd_voice(<span class=t>uint8_t</span> v);
-<span class=t>void</span> snd_wave(<span class=t>uint8_t</span> slot);
-<span class=t>void</span> snd_noise(<span class=t>void</span>);
-<span class=t>void</span> snd_sample(<span class=t>uint8_t</span> slot);
-<span class=t>void</span> snd_frequency(<span class=t>uint32_t</span> increment);
-<span class=t>void</span> snd_volume(<span class=t>uint8_t</span> volume);
-<span class=t>void</span> snd_pan(<span class=t>uint8_t</span> left, <span class=t>uint8_t</span> right);
-<span class=c>/* Rates are envelope steps a sample (the level runs 0 to</span>
-<span class=c>» 0xFFFFFF); 0 is</span>
-<span class=c> * at once. Sustain is a level 0-255. */</span>
-<span class=t>void</span> snd_envelope(<span class=t>uint16_t</span> attack, <span class=t>uint16_t</span> decay, <span class=t>uint8_t</span>
-» sustain, <span class=t>uint16_t</span> release);
-<span class=t>void</span> snd_key_on(<span class=t>void</span>);
-<span class=t>void</span> snd_key_off(<span class=t>void</span>);
-<span class=c>/* Voice `m` (or SND_NONE) offsets this voice&#39;s wavetable phase</span>
-<span class=c>» by its</span>
-<span class=c> * output times `depth`. */</span>
-<span class=t>void</span> snd_modulator(<span class=t>uint8_t</span> m, <span class=t>uint8_t</span> depth);
-<span class=t>void</span> snd_feedback(<span class=t>uint8_t</span> depth);
-<span class=c>/* This voice&#39;s output is multiplied by voice `q`&#39;s (or</span>
-<span class=c>» SND_NONE). */</span>
-<span class=t>void</span> snd_ring(<span class=t>uint8_t</span> q);
-<span class=c>/* 1: the voice is heard; 0: muted (it may still modulate). */</span>
-<span class=t>void</span> snd_mix(<span class=t>uint8_t</span> on);
 </pre>
-<p>Next: <a href="src-lib-terse-h-4.html">programs/lib/terse.h (4 of 5)</a>, lines 808 to 1039.</p>
+<p>Next: <a href="src-lib-terse-h-4.html">programs/lib/terse.h (4 of 5)</a>, lines 798 to 1062.</p>
 </article>
 <nav class="pn"><a rel="prev" href="src-lib-terse-h-2.html">← programs/lib/terse.h (2 of 5)</a><a rel="next" href="src-lib-terse-h-4.html">programs/lib/terse.h (4 of 5) →</a></nav>
 </main>

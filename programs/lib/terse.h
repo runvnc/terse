@@ -75,6 +75,9 @@
 #define CALL_V3_CLEAR 0x901
 #define CALL_V3_STYLE 0x902
 #define CALL_V3_PERSISTENCE 0x903
+#define CALL_V3_KEEP 0x904
+#define CALL_V3_MEASURE 0x905
+#define CALL_V3_SUBMIT_MEASURE 0x906
 
 #define TERSE_ERR_UNKNOWN 0xFFFFFFFFu
 #define TERSE_ERR_BUFFER 0xFFFFFFFEu
@@ -526,6 +529,90 @@ static inline void v3_clear(void) { terse_call(CALL_V3_CLEAR, 0, 0, 0); }
 /* The display style and persistence, shared with device 3. */
 static inline uint8_t v3_style(uint32_t s) { return terse_call(CALL_V3_STYLE, s, 0, 0); }
 static inline uint8_t v3_persistence(uint32_t p) { return terse_call(CALL_V3_PERSISTENCE, p, 0, 0); }
+
+/* Device 9 version 1 (spec/vector3d.md §vector3d.v1): matrices and a camera
+ * in the list, results the program reads back, kept lists. An image that
+ * uses these lists `--device 9:1`. The builders append to the list begun
+ * with v3_begin, as the version 0 ones do. */
+#define V3_OP_MATRIX 0x0F
+#define V3_OP_PLACE 0x10
+#define V3_OP_VIEW 0x11
+#define V3_OP_MARK 0x12
+#define V3_OP_FRAME 0x13
+#define V3_OP_BODY 0x14
+#define V3_OP_RAY 0x15
+#define V3_OP_NEAR 0x16
+#define V3_OP_PICK 0x17
+#define V3_OP_CALL 0x18
+#define V3_OP_FACET 0x19
+#define V3_OP_CLIP 0x1A
+#define V3_ONE 16384          /* 1 in a matrix (Q14) */
+#define V3_SLOTS 128          /* kept lists */
+#define V3_KEPT_BYTES 49152   /* what they hold together */
+#define V3_MAX_RECORDS 256
+
+/* A result record, 32 bytes, written at records[id]. */
+#define V3_KIND_POINT 0
+#define V3_KIND_FRAME 1
+#define V3_KIND_RAY 2
+#define V3_KIND_NEAR 3
+#define V3_KIND_PICK 4
+#define V3_FRONT 0x01         /* beyond the near plane */
+#define V3_ON_SCREEN 0x02     /* in front, and its screen position on the screen */
+#define V3_HIT 0x40           /* a query found a body; `other` is its id */
+#define V3_VALID 0x80         /* the list wrote the record */
+typedef struct {
+    uint8_t id, kind, flags, other;
+    union {
+        struct { int32_t q[3], sx, sy, depth; uint32_t dist; } p;     /* Mark, Body */
+        struct { int16_t m[9]; } f;                                   /* Frame */
+        struct { int32_t along; uint32_t miss; int32_t at[3]; } ray;  /* Ray */
+        struct { uint32_t dist; int32_t at[3]; } near;                /* Near */
+        struct { int32_t depth; uint32_t off; } pick;                 /* Pick */
+    };
+} v3_rec;
+
+/* Transform: M = M ∘ R (rows, Q14); M = M ∘ T(p) ∘ R with p 32-bit. */
+void v3_matrix(const int16_t r[9]);
+void v3_place(const int32_t p[3], const int16_t r[9]);
+/* A camera: the transform becomes T(o) ∘ R^T ∘ T(-c), camera space (the
+ * camera at c turned by R, looking along z) drawn with its origin at box
+ * point o (sixteenths). Each View is a new camera for the queries. */
+void v3_view(int16_t ox, int16_t oy, int16_t oz, const int32_t c[3], const int16_t r[9]);
+/* Records: the point (x, y, z); the transform's axes, orthonormal; the
+ * origin as a point, and a body of radius r there that queries whose mask
+ * shares a bit with `mask` find. */
+void v3_mark(uint8_t id, int16_t x, int16_t y, int16_t z);
+void v3_frame(uint8_t id);
+void v3_body(uint8_t id, uint16_t r, uint8_t mask);
+/* Queries over the bodies of the same camera: the nearest a ray from the
+ * origin along z meets (within reach, thickened by thick); the nearest
+ * within r of the origin; the nearest whose centre lands within r of
+ * screen point (x, y), sixteenths. */
+void v3_ray(uint8_t id, uint32_t reach, uint16_t thick, uint8_t mask);
+void v3_near(uint8_t id, uint32_t r, uint8_t mask);
+void v3_pick(uint8_t id, int16_t x, int16_t y, uint16_t r, uint8_t mask);
+/* Runs kept list `slot` here, between an implied Push and Pop. */
+void v3_call(uint8_t slot);
+/* A one-sided face: drawn, with the edges whose bits are set in `edges`
+ * (bit k: corner k to the next), only when its corners run anticlockwise
+ * on the glass as the reference eye sees them; nothing otherwise. */
+void v3_facet3(uint8_t edges, const int16_t *a, const int16_t *b, const int16_t *c);
+void v3_facet4(uint8_t edges, const int16_t *a, const int16_t *b, const int16_t *c, const int16_t *d);
+/* Draws what follows only within the rectangle x, y, w, h (screen units)
+ * on the glass; w or h 0: everywhere again. */
+void v3_clip(uint16_t x, uint16_t y, uint16_t w, uint16_t h);
+
+/* Keeps `len` bytes at `list` (RAM) in `slot` (not shown): VEC_DONE or
+ * VEC_REJECTED. */
+static inline uint8_t v3_keep(uint8_t slot, const void *list, uint32_t len) { return terse_call(CALL_V3_KEEP, slot, (uint32_t)list, len); }
+#define v3_keep_list(slot, buf) v3_keep((slot), (buf), v3_length(buf))
+/* Runs a list without showing it: records[0..max) is cleared, then each
+ * result lands at records[id]. Returns how many were written, or
+ * TERSE_ERR_BUFFER. */
+static inline uint32_t v3_measure(const void *list, uint32_t len, v3_rec *records, uint32_t max) { return terse_call4(CALL_V3_MEASURE, (uint32_t)list, len, (uint32_t)records, max); }
+/* Shows a list and measures it, copied once. */
+static inline uint32_t v3_submit_measure(const void *list, uint32_t len, v3_rec *records, uint32_t max) { return terse_call4(CALL_V3_SUBMIT_MEASURE, (uint32_t)list, len, (uint32_t)records, max); }
 
 /* Device 4, content (SPEC §content). */
 #define CONTENT_GET 0x01

@@ -21,6 +21,7 @@ use std::collections::HashMap;
 
 use terse_bus::driver::{Background, Begin, CallIn, Device, DoubleLayer, Inputs, Mem, Present, PresentOut, Reply, Session};
 use terse_bus::proto::{CallEntry, DeviceInfo, LayerDecl, Open, SlotInfo, access, info_flags, property, rule, z};
+use terse_core::content::ram_range;
 use terse_core::machine::copy_charge;
 use terse_core::vector3::{SLOT as SLOT3, SceneView, Transform};
 use terse_core::{ERR_UNKNOWN, Vector, Vector3};
@@ -30,6 +31,8 @@ use terse_host::soft::base::IRect;
 use terse_host::soft::shapes::{Geom, Mode, Shape, visit};
 
 const LAYER: u8 = 0;
+/// The screen of every machine on the bus, in screen units.
+const SCREEN: (u16, u16) = (640, 480);
 
 fn table2() -> Vec<CallEntry> {
     let e = CallEntry::plain;
@@ -43,14 +46,25 @@ fn table2() -> Vec<CallEntry> {
 }
 
 /// Device 9 (SPEC §vector3d.calls): `submit` (1 to 16,384 bytes in RAM; both
-/// failures 1), `clear`, and `style` and `persistence`, device 3's.
+/// failures 1), `clear`, and `style` and `persistence`, device 3's; and
+/// version 1's answered calls (spec/vector3d.md §vector3d.v1.calls): `keep`
+/// (its list the buffer: 1 to 16,384 bytes in RAM, both failures 1; the
+/// slot and the store are the driver's), `measure` and `submit_measure`
+/// (the records the buffer, `a3` × 32 bytes written, `a1` at most 16,384;
+/// the list, which the driver reads, and its RAM are the driver's).
 fn table3() -> Vec<CallEntry> {
     let e = CallEntry::plain;
+    let max = terse_core::vector3::MAX_LIST as u32;
+    let records = (terse_core::vector3_v1::MAX_RECORDS * terse_core::vector3_v1::RECORD) as u32;
+    let measure = |f| e(f).buffer(2, 3, terse_core::vector3_v1::RECORD as u32, 0, records, access::WRITE).check(1, max).since(1);
     vec![
-        e(0).buffer(0, 1, 1, 1, terse_core::vector3::MAX_LIST as u32, access::READ).results(1, 1).batch(rule::CONSTANT, 0, 0, 0, 0).per4(),
+        e(0).buffer(0, 1, 1, 1, max, access::READ).results(1, 1).batch(rule::CONSTANT, 0, 0, 0, 0).per4(),
         e(1).batch(rule::CONSTANT, 0, 0, 0, 0),
         e(2).batch(rule::AT_MOST, 0, 1, 0, 0),
         e(3).batch(rule::AT_MOST, 0, 255, 0, 0),
+        e(4).buffer(1, 2, 1, 1, max, access::READ).results(1, 1).since(1),
+        measure(5),
+        measure(6),
     ]
 }
 
@@ -257,7 +271,8 @@ impl Device for VectorDriver {
             slots.push(SlotInfo { slot: 3, version: 0, layers: layer(z::VECTOR), table: table2() });
         }
         if session.asks(SLOT3) {
-            slots.push(SlotInfo { slot: SLOT3, version: 0, layers: layer(z::VECTOR3), table: table3() });
+            // Version 1, which gives version 0 too (SPEC §image).
+            slots.push(SlotInfo { slot: SLOT3, version: 1, layers: layer(z::VECTOR3), table: table3() });
         }
         DeviceInfo {
             name: "terse-dev-vector (Rust)".into(),
@@ -277,7 +292,7 @@ impl Device for VectorDriver {
         }
         let inst = Inst {
             v: Vector::default(),
-            v3: open.lists(SLOT3).then(Vector3::default),
+            v3: open.listed.iter().find(|l| l.0 == SLOT3).map(|l| Vector3::new(l.1, SCREEN)),
             lists2: open.lists(3),
             eye: (0.0, 0.0),
             view: SceneView::LISTED,
@@ -297,12 +312,12 @@ impl Device for VectorDriver {
         if let Some(i) = self.inst.get_mut(&instance) {
             i.v = Vector::default();
             if let Some(v3) = &mut i.v3 {
-                *v3 = Vector3::default();
+                *v3 = Vector3::new(v3.version(), SCREEN);
             }
         }
     }
 
-    fn call(&mut self, instance: u32, c: &CallIn, _: &mut dyn Mem) -> Reply {
+    fn call(&mut self, instance: u32, c: &CallIn, mem: &mut dyn Mem) -> Reply {
         let Some(i) = self.inst.get_mut(&instance) else { return Reply { a0: ERR_UNKNOWN, ..Default::default() } };
         let (a0, charge) = match (c.slot, c.function) {
             (3, 0) => {
@@ -320,6 +335,28 @@ impl Device for VectorDriver {
             (SLOT3, 1) if i.v3.is_some() => {
                 i.v3.as_mut().unwrap().clear();
                 (0, 0)
+            }
+            // Version 1 (the core has checked the buffer and `a1`).
+            (SLOT3, 4) if i.v3.as_ref().is_some_and(|v| v.version() >= 1) => {
+                let r = i.v3.as_mut().unwrap().keep(c.args[0], c.buf);
+                (r, if r == 0 { copy_charge(c.buf.len()) } else { 0 })
+            }
+            (SLOT3, 5 | 6) if i.v3.as_ref().is_some_and(|v| v.version() >= 1) => {
+                let v = i.v3.as_mut().unwrap();
+                let [at, len, out, max, ..] = c.args;
+                let list = (len >= 1).then(|| ram_range(mem.ram_len(), at, len as usize)).flatten().and_then(|_| mem.read(at, len as usize));
+                match list {
+                    None => (terse_core::ERR_BUFFER, 0),
+                    Some(list) => {
+                        if c.function == 6 {
+                            v.submit(&list);
+                        }
+                        let mut records = vec![0; max as usize * terse_core::vector3_v1::RECORD];
+                        let m = v.measure(&list, &mut records, max as usize);
+                        mem.write(out, &records);
+                        (m.written, copy_charge(list.len()) + copy_charge(records.len()) + m.work)
+                    }
+                }
             }
             // The style and persistence are device 3's (SPEC §vector3d.calls).
             (3 | SLOT3, 2) => (i.v.set_style(c.args[0]), 0),
@@ -371,7 +408,7 @@ impl Device for VectorDriver {
             }
             _ => {
                 let v3 = i.v3.as_mut()?;
-                let mut v = Vector3::default();
+                let mut v = Vector3::new(v3.version(), SCREEN);
                 v.restore(&mut r).ok()?;
                 *v3 = v;
                 Some(r.position())

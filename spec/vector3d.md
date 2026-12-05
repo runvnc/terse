@@ -1,4 +1,4 @@
-# §vector3d Device 9 — 3D vector display (version 0)
+# §vector3d Device 9 — 3D vector display (versions 0 and 1)
 
 Part of the Terse machine specification, v0 (draft): `SPEC.md` is the core
 machine and says how these documents fit together; this one is complete
@@ -12,7 +12,10 @@ machines it started as panels in the box (§machines.screens). The program gives
 a picture: the host projects it onto the screen from an eye it chooses
 (§vector3d.space), so it may let the viewer look around the models, and the
 program cannot observe that choice. As with device 3, nothing drawn can be
-read back.
+read back. Version 1 (§vector3d.v1) adds matrices and a camera, lists kept
+in the device, and results the program reads back: where points land,
+a transform's axes, and which things a ray, a sphere or a screen point
+meets, each computed exactly.
 
 **Builds on** `SPEC.md`: screen units (§screen), the call convention
 (§calls.convention), charges (§charges), and the 2D vector display
@@ -67,6 +70,8 @@ pointer a program reads is then always over what it drew there.
 | `901h` | `clear` | — | 0 | deferred |
 | `902h` | `style` | `a0` = style | 0 done, 1 rejected | deferred |
 | `903h` | `persistence` | `a0` = persistence | 0 done, 1 rejected | deferred |
+
+Version 1 adds `keep`, `measure` and `submit_measure` (§vector3d.v1.calls).
 
 - **`submit`** copies `a1` bytes from address `a0` into the device,
   replacing the previous list, and returns 0. It is rejected, returning 1
@@ -373,7 +378,8 @@ phosphor style everything that §vector.phosphor leaves to the host.
 
 ## §vector3d.determinism Determinism
 
-The device's state is the copy of the list (STATE.md 1.11); the style and
+The device's state is the copy of the list (STATE.md 1.11), and in version
+1 the kept lists (§vector3d.v1.determinism); the style and
 the persistence are device 3's (§vector.determinism, STATE.md 1.7), held once for
 both devices. It takes no input from the host: the eye is presentation,
 and so is what faces hide from it. Which Surfaces are in effect depends on
@@ -405,6 +411,269 @@ Provisional values (§provisional):
   units from the glass, at most 160 from the reference eye on each axis,
   and the near plane at z = −800 (§vector3d.space);
 - display lists of 1 to 16,384 bytes (§vector3d.calls).
+
+## §vector3d.v1 Version 1: placing, kept lists and results
+
+Version 1 adds to the list commands that place things with matrices and
+a camera, commands that record where things are and answer questions
+about them, lists kept in the device and run from another list, a
+one-sided face and a clip; and three calls: `keep`, and `measure` and
+`submit_measure`, which write the results into the program's RAM.
+Everything in version 0 is unchanged (§image: a device's later version
+includes the earlier ones). An image that uses version 1 lists
+`(9, 01h)` (`terse build` and `terse pack`: `--device 9:1`); a host that
+does not provide version 1 refuses it (§image), and a machine of version
+0 has none of this: opcodes `0Fh` to `1Ah` are unknown to it (a list ends
+there, §vector3d.list) and calls `904h` to `906h` are unknown calls
+(§calls.convention).
+
+Every result is exact integer arithmetic, given to the bit
+(§vector3d.v1.exact), so every host writes the same bytes, and they are
+machine state the moment they are written. What is drawn stays the
+host's floating-point projection, as in version 0.
+
+### §vector3d.v1.calls Calls
+
+| `a7` | Call | Arguments | Result | Class |
+|---|---|---|---|---|
+| `904h` | `keep` | `a0` = slot, `a1` = list address, `a2` = length | 0 done, 1 rejected | answered |
+| `905h` | `measure` | `a0` = list address, `a1` = length, `a2` = records (written), `a3` = count, at most 256 | the records written | answered |
+| `906h` | `submit_measure` | as `measure` | as `measure` | answered |
+
+- **`keep`** copies the `a2` bytes at `a1` into **slot** `a0` (0 to 127),
+  replacing what the slot held. It is not shown. It returns 1 and changes
+  nothing if the length is 0 or more than 16,384, the range is not wholly
+  in RAM, the slot is above 127, or the slots would then hold more than
+  **49,152** bytes together. After reset every slot is empty. A list run
+  by a Call is the slot's bytes (§vector3d.v1.list).
+- **`measure`** runs the list of `a1` bytes at `a0` as
+  §vector3d.v1.exact says and writes its **records**: first the `a3` ×
+  32 bytes at `a2` are set to zero; then each record the list makes is
+  written at `a2 + 32 × id`, its id being the one its command gives, and
+  one whose id is `a3` or more is not written. It returns the number of
+  records written (a record written twice counts twice). It shows nothing
+  and leaves the shown list as it is. It returns `FFFF_FFFEh` and does
+  nothing else if the list is not 1 to 16,384 bytes wholly in RAM, `a3`
+  is above 256, or the records' `a3` × 32 bytes are not wholly in RAM.
+- **`submit_measure`** does what `measure` does and, when it does not
+  return `FFFF_FFFEh`, also what an accepted `submit` of the same list
+  does: the list becomes the one shown.
+
+The three are answered calls (§charges): their results depend on the
+kept lists, which are the device's state. The results are in RAM when the
+call returns, in the same frame. They are a function of the list's
+bytes, the kept lists and the machine's screen (§screen) alone: the eye a
+host draws from never enters them (§vector3d.space).
+
+### §vector3d.v1.list Commands
+
+Operands are little-endian. A **matrix** R is 9 signed 16-bit numbers in
+rows, Q14: 16,384 is 1 (`R00 R01 R02 R10 … R22`). Any matrix is allowed.
+An **id** names the record a command writes (0 to 255); a **mask** is a
+byte of 8 groups.
+
+| Opcode | Command | Operands | Effect |
+|---|---|---|---|
+| `0Fh` | Matrix | R (18 bytes) | M ← M ∘ R |
+| `10h` | Place | x, y, z (4 bytes each, signed, sixteenths), R (18) | M ← M ∘ T(x, y, z) ∘ R |
+| `11h` | View | ox, oy, oz (2 bytes each, signed, sixteenths), cx, cy, cz (4 bytes each, signed), R (18) | M ← T(o) ∘ Rᵀ ∘ T(−c), and a new camera |
+| `12h` | Mark | id (1), x, y, z (2 bytes each, signed) | Records the point M(x, y, z) |
+| `13h` | Frame | id (1) | Records the axes of M, made orthonormal |
+| `14h` | Body | id (1), r (2 bytes, unsigned), mask (1) | Records the origin as a Mark does, and adds a body of radius r there |
+| `15h` | Ray | id (1), reach (4 bytes, unsigned), thickness (2 bytes, unsigned), mask (1) | Records the nearest body along the transform's z axis from its origin |
+| `16h` | Near | id (1), r (4 bytes, unsigned), mask (1) | Records the nearest body within r of the origin |
+| `17h` | Pick | id (1), x, y (2 bytes each, signed, sixteenths of the screen), r (2 bytes, unsigned), mask (1) | Records the nearest body whose centre is within r of (x, y) on the glass |
+| `18h` | Call | slot (1) | Runs kept list `slot` here, between a Push and a Pop |
+| `19h` | Facet | n (1: 3 or 4), edges (1), then n corners x, y, z | A one-sided face and its edges |
+| `1Ah` | Clip | x, y, w, h (2 bytes each, unsigned, screen units) | Draws what follows only within that rectangle |
+
+- **View** replaces the transform (not the stack) with T(o) ∘ Rᵀ ∘ T(−c):
+  R is a camera's orientation as a Place would give it (its columns are
+  the camera's x, y and z axes) and c its position. **Camera space** is
+  Rᵀ ∘ T(−c) of what follows: the camera at its origin, looking along z,
+  y down and x right. It is drawn with its origin at the box point o.
+  Each View starts a new **camera**; before any View the list's camera
+  is the box itself (o = 0). Bodies and queries meet only within one
+  camera.
+- **Mark, Frame, Body, Ray, Near and Pick** draw nothing and change no
+  drawing state. In a shown list they are run as in a measured one:
+  `submit` makes no records of them; `submit_measure` writes them.
+- **Call** runs the slot's bytes as a list (a **kept list**) as if its
+  commands stood here, after a Push and before as many Pops as bring the
+  stack back to where it was before that Push, which the list does not
+  spell: the transform is the caller's again after it, and the colour,
+  the width, the clip and the current point are as the kept list left
+  them. A Call ends the list if its slot is above 127 or 8 transforms are
+  saved; an empty slot runs nothing. A kept list ends at its own End,
+  unknown opcode or cut-off operands, at a Rotate whose axis is above 2,
+  a Face or Facet whose n is not 3 or 4 or a Screen whose handle is 0 or
+  above 8 (each of which would end a list, §vector3d.list), at a Call
+  (kept lists call none) and at a Pop with nothing pushed since its Call;
+  the list that called it goes on. A Push with 8 saved ends the whole
+  list, in a kept list too.
+- **A list runs at most 32,768 commands**, a Call and the commands of
+  its kept list each counting one (the Push and Pops a Call implies do
+  not count); the rest is not run. A command at which a list ends is not
+  run.
+- **A Facet** is drawn only if its front is seen from the reference eye E
+  (§vector3d.space): with its corners after M as c0, c1, c2, if ((c1 −
+  c0) × (c2 − c0)) · (E − c0) > 0, which is when its corners run
+  anticlockwise on the glass. Then it is a Face of its corners followed by
+  a Line from corner k to corner k + 1 (the last to corner 0) for each bit
+  k of `edges` set, k < n, in the colour and width in effect, not
+  changing the current point. Otherwise it is nothing and counts nothing.
+  The test is the host's floating point: a facet within rounding of edge
+  on may be drawn by one host and not by another.
+- **Clip** is drawing state, as the colour is: a list starts unclipped, w
+  or h 0 turns clipping off, and otherwise lines, points, circles, faces
+  and facets after it are drawn only within the four planes through the
+  reference eye and the edges of the rectangle x to x + w, y to y + h on
+  the glass, as §vector3d.v1.drawing says. Screens and Surfaces are not
+  clipped.
+
+### §vector3d.v1.drawing Drawing a list of version 1
+
+A list with no command of version 1 is drawn exactly as version 0 says.
+One with any is drawn by §vector3d.list, §vector3d.caps and
+§vector3d.presentation with these additions:
+
+- the transforms of Matrix, Place and View are applied as written, in
+  floating point, with x, y, z and c in sixteenths (a Place 16 to the
+  unit as a Translate is); Call, Facet and Clip as §vector3d.v1.list says;
+- **a circle** is its 64 chords, each drawn and counted as a Line (so a
+  cap may stop it part way);
+- **what a Clip leaves out** is not drawn and not counted: a line (or
+  chord or facet edge) is cut to its part within the four planes and is
+  counted as that part, and one wholly outside counts nothing; a point
+  outside is not drawn; a face or facet wholly within is one face, one
+  wholly outside is nothing, and one partly within is cut: what is left of
+  each of its triangles is drawn as triangles (a polygon of k corners as
+  k − 2), each counted as a face, and hides only within the rectangle;
+- **a Screen or Surface** is in effect and drawn only if no Matrix, Place
+  or View built its transform (one in force since the start of the list,
+  or since the Push the transform was restored from); any other is
+  decoded and does nothing.
+
+The caps (§vector3d.caps) count what is drawn, in list order, the Calls'
+commands included; a kept list counts nothing until it is called. The
+picture of a list is that of the kept lists as they are when it is shown:
+a `keep` after a `submit` changes what a Call in the shown list draws.
+
+### §vector3d.v1.records Records
+
+A record is 32 bytes, little-endian. Bytes 0 to 3 are its id, its kind,
+its flags and `other`. The flags are `01h` FRONT (the point is beyond the
+near plane), `02h` ON_SCREEN (FRONT, and its screen position is on the
+screen), `40h` HIT (a query found a body; `other` is its id) and `80h`
+VALID (the list wrote the record). Bytes 4 to 31 are by kind:
+
+| Kind | Written by | Bytes 4–31 |
+|---|---|---|
+| 0 point | Mark, Body | q (3 × 4 bytes, signed: camera space, sixteenths); sx, sy (4 bytes each, signed: on the glass, sixteenths); depth (4 bytes, signed: sixteenths from the eye along z); dist (4 bytes, unsigned: \|q\|) |
+| 1 frame | Frame | the 3 × 3 matrix (2 bytes each, signed, rows, Q14; its columns are the axes); 10 bytes of 0 |
+| 2 ray | Ray | along (4 bytes, signed: the distance along the ray to the body's centre); miss (4 bytes, unsigned: the centre's distance from the ray); at (3 × 4 bytes, signed: the point of the ray nearest the centre, camera space); 4 bytes of 0 |
+| 3 near | Near | dist (4 bytes, unsigned); at (3 × 4 bytes, signed: the body's centre); 12 bytes of 0 |
+| 4 pick | Pick | depth (4 bytes, signed); off (4 bytes, unsigned: the distance on the glass, sixteenths); 20 bytes of 0 |
+
+A query that finds no body writes a record that is VALID without HIT,
+with its other bytes 0 (`other` too). A point not FRONT has sx, sy 0 and
+not ON_SCREEN. Records the list did not write read as 0: VALID is clear.
+
+### §vector3d.v1.exact The arithmetic
+
+Every value is an integer and every intermediate result exact (128-bit
+arithmetic holds every one). Write **r14**(x) = ⌊(x + 8,192) / 16,384⌋,
+**sat**(x) for x clamped to −2³¹ … 2³¹ − 1, **isqrt**(n) = ⌊√n⌋,
+**rdiv**(a, b) = ⌊(2a + b) / 2b⌋ for b > 0, and A·v for the row-by-column
+products of a matrix and a vector, summed; a matrix product A ∘ B
+likewise, entry by entry.
+
+A run keeps the linear part L (3 × 3, Q14), the translation t (3 values,
+sixteenths), the box origin o and the camera, and saves and restores all
+four with Push and Pop. At its start L = 16,384 I, t = 0, o = 0 and the
+camera is the box's. Commands are run in order as §vector3d.v1.list
+says (the Calls with them):
+
+- **Translate** v: t ← sat(t + r14(L·v)). **Scale** s: each entry of L
+  becomes sat(⌊(L × s + 128) / 256⌋). **Matrix** R: L ← sat(r14(L ∘ R)),
+  entry by entry. **Place** p, R: t ← sat(t + r14(L·p)), then L ←
+  sat(r14(L ∘ R)). **Rotate** axis, a: as Matrix of the rotation with c =
+  round(16,384 cos 2πa / 65,536) and s = round(16,384 sin 2πa / 65,536):
+  about x the rows (16384, 0, 0), (0, c, −s), (0, s, c); about y (c, 0,
+  s), (0, 16384, 0), (−s, 0, c); about z (c, −s, 0), (s, c, 0), (0, 0,
+  16384). No value 16,384 cos θ or 16,384 sin θ at these angles lies
+  within 10⁻⁷ of a half, so every correct floating-point library rounds
+  them alike; a host may use a table.
+- **View** o, c, R: o ← o, L ← Rᵀ, t ← sat(r14(Rᵀ·(−c))), and a new camera.
+- **A point** p (Mark's x, y, z; a Body's is 0) is q = sat(t + r14(L·p)).
+  With b = o + q, its depth d = b.z + 15,360; it is FRONT if b.z > −12,800
+  (the near plane); then sx = 8w + ⌊(b.x − 8w) × 15,360 / d⌋ and sy = 8h +
+  ⌊(b.y − 8h) × 15,360 / d⌋, for a screen of w × h units (§screen; on
+  640 × 480, 5,120 + … and 3,840 + …), and it is ON_SCREEN if also
+  0 ≤ sx < 16w and 0 ≤ sy < 16h. dist = isqrt(q.x² + q.y² + q.z²), at most
+  2³² − 1. sx, sy and depth are recorded clamped by sat.
+- **Frame**: with a₀, a₁, a₂ the columns of L, z′ = N(a₂), x′ = N(a₁ × z′),
+  y′ = N(z′ × x′), where u × v = (r14(u_y v_z − u_z v_y), r14(u_z v_x −
+  u_x v_z), r14(u_x v_y − u_y v_x)) and N(v) = (rdiv(16,384 v_k,
+  isqrt(|v|²)))_k, or the unit x, y or z axis (16,384 on it) for x′, y′
+  or z′ if |v| = 0. The record holds the matrix whose columns are x′, y′,
+  z′, each value clamped to −32,768 … 32,767. Scale is left out: a
+  rotation built up again from its own Frame every frame does not drift.
+- **Body** r, mask: the point record of the origin (q = t), and, if the
+  list has added fewer than **256** bodies, a body: centre t, radius r,
+  mask, its sx, sy, depth and FRONT, in the current camera. A later Body
+  writes its record and adds no body.
+- **Ray** reach, thickness, mask: the origin t and the direction
+  dv = N(a₂) (the transform's z axis), in the current camera. **Near** r,
+  mask: the point t. **Pick** x, y, r, mask. A list asks at most **256**
+  queries: a later one is not asked and writes nothing. The queries are
+  answered after the whole list has run (a body after a query counts), in
+  list order, each against the bodies of its camera whose mask shares a
+  bit with its own:
+  - Ray: for a body, v = centre − origin and along = r14(v · dv); it is a
+    candidate if 0 ≤ along ≤ reach and e = |v|² − along², taken as 0 if
+    negative, is at most (r + thickness)². The candidate with the least
+    along is found (of equals, the earliest body). miss = isqrt(e); at =
+    sat(origin + r14(dv × along)), each value.
+  - Near: a body is a candidate if |centre − point|² ≤ r²; the least
+    wins, the earliest of equals; dist is isqrt of it.
+  - Pick: a body is a candidate if it is FRONT and (sx − x)² + (sy − y)²
+    ≤ r²; the least depth wins, the earliest of equals; off is isqrt of
+    the left side.
+
+### §vector3d.v1.charges Charges and limits
+
+`keep`, `measure` and `submit_measure` are answered calls: their base
+charge is 64 (§charges), also when they fail. In addition:
+
+| What | Charge |
+|---|---|
+| An accepted `keep` | 1 per 4 bytes copied, rounded up |
+| `measure` and `submit_measure`, when they do not return `FFFF_FFFEh` | 1 per 4 bytes of the list, rounded up (once); 8 per record of `a3` (its bytes cleared); and the work below |
+
+| Work of a run | Units |
+|---|---|
+| Each command run (a Call and its kept list's commands each one) | 3 |
+| A Matrix, Place, View, Rotate, Mark or Body, more | 12 |
+| A Frame, more | 42 |
+| Each query answered | 4, and 1 for each body of its camera |
+
+These are calibrated as §charges says (a frame spent in `measure` costs a
+host about what a frame of instructions costs:
+`crates/terse-core/tests/charges.rs`). A run is at most 32,768 commands
+and 256 queries of 256 bodies, so one call is at most about 1.5 million
+units of work.
+The limits, fixed: 128 slots holding at most 49,152 bytes together, each
+list 1 to 16,384 bytes; 32,768 commands run by one list; 256 records a
+call; 256 bodies and 256 queries a list. Drawing a list costs what
+§vector3d.charges says, its kept lists' bytes nothing more: a model kept
+once is drawn by a Call of 2 bytes.
+
+### §vector3d.v1.determinism Determinism
+
+The kept lists are device state: STATE.md 1.11 holds them after the
+list, in slot order. The records a call writes are RAM, machine state
+like any other; the picture is presentation, as in version 0.
 
 ## §vector3d.unspecified Not yet specified
 

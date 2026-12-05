@@ -11,8 +11,8 @@
 <main>
 <article>
 <h1 id="programs-lib-terse-h-1-of-5">programs/lib/terse.h (1 of 5)</h1>
-<p>Lines 1 to 321 of the 1137 of <code>programs/lib/terse.h</code>, from the repository. A line wider than the column goes on in the next one, after <code>»</code>.</p>
-<p>In this part, by line: <code>terse_call</code> (82), <code>terse_call4</code> (93), <code>terse_call5</code> (105), <code>terse_call6</code> (118), <code>terse_call2</code> (132), <code>terse_frame</code> (223), <code>terse_time</code> (224), <code>terse_exit</code> (225), <code>terse_random_byte</code> (228), <code>terse_open</code> (243), <code>terse_argument</code> (246), <code>terse_device</code> (253), <code>terse_has_device</code> (254), <code>terse_copy</code> (261), <code>terse_screen_size</code> (264), <code>terse_has_full_text</code> (279), <code>terse_pad_read</code> (289).</p>
+<p>Lines 1 to 324 of the 1224 of <code>programs/lib/terse.h</code>, from the repository. A line wider than the column goes on in the next one, after <code>»</code>.</p>
+<p>In this part, by line: <code>terse_call</code> (85), <code>terse_call4</code> (96), <code>terse_call5</code> (108), <code>terse_call6</code> (121), <code>terse_call2</code> (135), <code>terse_frame</code> (226), <code>terse_time</code> (227), <code>terse_exit</code> (228), <code>terse_random_byte</code> (231), <code>terse_open</code> (246), <code>terse_argument</code> (249), <code>terse_device</code> (256), <code>terse_has_device</code> (257), <code>terse_copy</code> (264), <code>terse_screen_size</code> (267), <code>terse_has_full_text</code> (282), <code>terse_pad_read</code> (292).</p>
 <pre><span class=c>/* terse.h: the Terse machine (SPEC.md, profile 1: RV32IMC) for</span>
 <span class=c>» C programs</span>
 <span class=c> * built with clang. Devices are reached with `ecall`: a7 =</span>
@@ -93,6 +93,9 @@
 <span class=m>#define</span> CALL_V3_CLEAR <span class=n>0x901</span>
 <span class=m>#define</span> CALL_V3_STYLE <span class=n>0x902</span>
 <span class=m>#define</span> CALL_V3_PERSISTENCE <span class=n>0x903</span>
+<span class=m>#define</span> CALL_V3_KEEP <span class=n>0x904</span>
+<span class=m>#define</span> CALL_V3_MEASURE <span class=n>0x905</span>
+<span class=m>#define</span> CALL_V3_SUBMIT_MEASURE <span class=n>0x906</span>
 
 <span class=m>#define</span> TERSE_ERR_UNKNOWN <span class=n>0xFFFFFFFFu</span>
 <span class=m>#define</span> TERSE_ERR_BUFFER <span class=n>0xFFFFFFFEu</span>
@@ -409,7 +412,7 @@
 <span class=c>/* The longest write call (SPEC §terminal.calls). */</span>
 <span class=m>#define</span> TERM_WRITE_MAX <span class=n>4096</span>
 </pre>
-<p>Next: <a href="src-lib-terse-h-2.html">programs/lib/terse.h (2 of 5)</a>, lines 322 to 566.</p>
+<p>Next: <a href="src-lib-terse-h-2.html">programs/lib/terse.h (2 of 5)</a>, lines 325 to 574.</p>
 </article>
 <nav class="pn"><a rel="prev" href="src-lib-terse-ld.html">← programs/lib/terse.ld</a><a rel="next" href="src-lib-terse-h-2.html">programs/lib/terse.h (2 of 5) →</a></nav>
 </main>

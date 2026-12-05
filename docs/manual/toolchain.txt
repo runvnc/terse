@@ -44,11 +44,11 @@ A program can carry its own options, so that it builds with nothing but its file
 
 ```c
 /* terse build: --ram-pages 16
- * terse build: --device 2:0 --device 3:0 --device 9:0
+ * terse build: --device 2:0 --device 3:0 --device 9:1
  * terse build: --optional 4:0 --optional 6:0 */
 ```
 
-These lines are in ArcElite's `arcelite.c`, after its opening comment; with them `terse build arcelite.c universe.c math3d.S` builds it with 16 RAM pages and those devices. Only the options that describe the image may be given so: `--title`, `--ram-pages`, `--device`, `--optional`, `--hint`, `--blob`, `--cflag`, `--no-lib` and `--linker-script`; `--blob` and `--linker-script` name files relative to the source. An option given on the command line replaces every value of it that a source gives (`--device 2:0` there replaces the source's whole device list). The programs of `programs/` declare their options so: each one's `build.sh` is one `terse build` line, after making any generated header (but `hello-as` and `hello-verbose`, which show GNU as by hand).
+These lines are in ArcElite's `arcelite.c`, after its opening comment; with them `terse build arcelite.c universe.c` builds it with 16 RAM pages and those devices. Only the options that describe the image may be given so: `--title`, `--ram-pages`, `--device`, `--optional`, `--hint`, `--blob`, `--cflag`, `--no-lib` and `--linker-script`; `--blob` and `--linker-script` name files relative to the source. An option given on the command line replaces every value of it that a source gives (`--device 2:0` there replaces the source's whole device list). The programs of `programs/` declare their options so: each one's `build.sh` is one `terse build` line, after making any generated header (but `hello-as` and `hello-verbose`, which show GNU as by hand).
 
 `terse build` prints the image's size, its RAM and its ID on standard error:
 
@@ -129,7 +129,7 @@ The ROM is the bytes of each loadable segment (program header `PT_LOAD` with a f
 | 6 | Sound | `6:0` |
 | 7 | Page | `7:0` |
 | 8 | Machines | `8:0`; only the shell of a system gets it |
-| 9 | 3D vector display | `9:0` |
+| 9 | 3D vector display | `9:0`, or `9:1` for version 1's kept lists and results read back ([Version 1 of the 3D display](terse:{device-vector3-v1})) |
 | 10 | Full text | `10:0` |
 | 240-255 | experimental | `--optional 240:0=<name>` only |
 

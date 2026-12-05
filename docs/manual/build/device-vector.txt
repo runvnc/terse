@@ -138,4 +138,4 @@ int main(void)
 }
 ```
 
-The list is 41 bytes, so each submit costs 4 + 11 units. The list stays on the screen until the next submit; a program whose picture does not change need not submit again. The next article, [the 3D vector display](terse:23703994af8381f1f48116da6dc4a077f3428576d27858456a6fc349481ca4c7), shares this display's style and layers.
+The list is 41 bytes, so each submit costs 4 + 11 units. The list stays on the screen until the next submit; a program whose picture does not change need not submit again. The next article, [the 3D vector display](terse:0e99809a550d821abe540235ffe84d62e5e36c0f89475d2073034f1ab56514cf), shares this display's style and layers.

@@ -1,11 +1,123 @@
 # programs/lib/terse.h (3 of 5)
 
-Lines 567 to 807 of the 1137 of `programs/lib/terse.h`, from the repository.
+Lines 575 to 797 of the 1224 of `programs/lib/terse.h`, from the repository.
 A line wider than the column goes on in the next one, after `»`.
 
-In this part, by line: `content_submit` (574).
+In this part, by line: `v3_keep` (608), `v3_measure` (613), `v3_submit_measure` (615), `content_submit` (661).
 
 ```c
+/* Transform: M = M ∘ R (rows, Q14); M = M ∘ T(p) ∘ R with p
+» 32-bit. */
+void v3_matrix(const int16_t r[9]);
+void v3_place(const int32_t p[3], const int16_t r[9]);
+/* A camera: the transform becomes T(o) ∘ R^T ∘ T(-c), camera
+» space (the
+ * camera at c turned by R, looking along z) drawn with its
+ » origin at box
+ * point o (sixteenths). Each View is a new camera for the
+ » queries. */
+void v3_view(int16_t ox, int16_t oy, int16_t oz, const int32_t
+» c[3], const int16_t r[9]);
+/* Records: the point (x, y, z); the transform's axes,
+» orthonormal; the
+ * origin as a point, and a body of radius r there that queries
+ » whose mask
+ * shares a bit with `mask` find. */
+void v3_mark(uint8_t id, int16_t x, int16_t y, int16_t z);
+void v3_frame(uint8_t id);
+void v3_body(uint8_t id, uint16_t r, uint8_t mask);
+/* Queries over the bodies of the same camera: the nearest a
+» ray from the
+ * origin along z meets (within reach, thickened by thick); the
+ » nearest
+ * within r of the origin; the nearest whose centre lands
+ » within r of
+ * screen point (x, y), sixteenths. */
+void v3_ray(uint8_t id, uint32_t reach, uint16_t thick, uint8_t
+» mask);
+void v3_near(uint8_t id, uint32_t r, uint8_t mask);
+void v3_pick(uint8_t id, int16_t x, int16_t y, uint16_t r,
+» uint8_t mask);
+/* Runs kept list `slot` here, between an implied Push and Pop.
+» */
+void v3_call(uint8_t slot);
+/* A one-sided face: drawn, with the edges whose bits are set
+» in `edges`
+ * (bit k: corner k to the next), only when its corners run
+ » anticlockwise
+ * on the glass as the reference eye sees them; nothing
+ » otherwise. */
+void v3_facet3(uint8_t edges, const int16_t *a, const int16_t
+» *b, const int16_t *c);
+void v3_facet4(uint8_t edges, const int16_t *a, const int16_t
+» *b, const int16_t *c, const int16_t *d);
+/* Draws what follows only within the rectangle x, y, w, h
+» (screen units)
+ * on the glass; w or h 0: everywhere again. */
+void v3_clip(uint16_t x, uint16_t y, uint16_t w, uint16_t h);
+
+/* Keeps `len` bytes at `list` (RAM) in `slot` (not shown):
+» VEC_DONE or
+ * VEC_REJECTED. */
+static inline uint8_t v3_keep(uint8_t slot, const void *list,
+» uint32_t len) { return terse_call(CALL_V3_KEEP, slot,
+» (uint32_t)list, len); }
+#define v3_keep_list(slot, buf) v3_keep((slot), (buf),
+» v3_length(buf))
+/* Runs a list without showing it: records[0..max) is cleared,
+» then each
+ * result lands at records[id]. Returns how many were written,
+ » or
+ * TERSE_ERR_BUFFER. */
+static inline uint32_t v3_measure(const void *list, uint32_t
+» len, v3_rec *records, uint32_t max) { return
+» terse_call4(CALL_V3_MEASURE, (uint32_t)list, len,
+» (uint32_t)records, max); }
+/* Shows a list and measures it, copied once. */
+static inline uint32_t v3_submit_measure(const void *list,
+» uint32_t len, v3_rec *records, uint32_t max) { return
+» terse_call4(CALL_V3_SUBMIT_MEASURE, (uint32_t)list, len,
+» (uint32_t)records, max); }
+
+/* Device 4, content (SPEC §content). */
+#define CONTENT_GET 0x01
+#define CONTENT_PUT 0x02
+#define CONTENT_SUBSCRIPTIONS 0x03
+#define CONTENT_TIMELINE 0x04
+#define CONTENT_SUBSCRIBE 0x05
+#define CONTENT_UNSUBSCRIBE 0x06
+#define CONTENT_PUBLISH 0x07
+#define CONTENT_IDENTITY 0x08
+
+#define STATUS_PENDING 0x00
+#define STATUS_DONE 0x01
+#define STATUS_NOT_FOUND 0x02
+#define STATUS_FAILED 0x03
+#define STATUS_BAD_REQUEST 0x04
+#define STATUS_REFUSED 0x05
+#define STATUS_NO_ROOM 0x06
+
+/* The 52-byte request block; it must lie in RAM. */
+typedef struct {
+    uint8_t op;
+    volatile uint8_t status;
+    uint8_t reserved[2];
+    uint8_t id[32];
+    uint32_t offset;
+    volatile uint32_t length;
+    uint32_t addr; /* a guest address */
+    volatile uint32_t size;
+} content_req;
+
+#define TIMELINE_LOCAL 0x01
+/* Programs record flag: a program of the host's program feed,
+» a built-in
+ * that mach_start_named starts by the all-zero key (SPEC
+ » §content.feeds). */
+#define PROGRAM_BUILTIN 0x02
+
+uint32_t get24(const uint8_t *p);
+
 /* Submits the request (SPEC §content.submit): its handle
 » (1-8), 0 if it was rejected
  * (r->status is STATUS_BAD_REQUEST if it was invalid;
@@ -231,142 +343,6 @@ uint32_t content_set_nickname(content_req *r, const uint8_t
 #define SHARED_PATH_MAX 64
 #define SHARED_RECORD_SIZE 68
 
-/* The current version of each program of the subscribed feeds
-» and of the
- * host's program feed, from index `first`, as many as fit in
- » `length`
- * bytes: timeline records (L, flags with TIMELINE_LOCAL if the
- » image is in
- * the host's store and PROGRAM_BUILTIN for the program feed's,
- » the entry
- * without its signature: the name is the title). By feed key,
- » then name. */
-uint32_t content_programs(content_req *r, uint32_t first,
-» uint32_t length, void *buf);
-/* Named records: data this program keeps on this machine,
-» under its
- * identity (SPEC §content.records). `name` is 1 to 32 bytes up
- » to its 0 (no control
- * characters); a longer one is not cut: the call returns 0 and
- » r->status
- * is STATUS_BAD_REQUEST, as for any invalid name. A save
- » copies `size` bytes (0 to 65,536, ROM or RAM) at
- * submit and replaces the record; STATUS_NO_ROOM if the
- » program would keep
- * more than 256 records or 1,048,576 bytes. A load delivers up
- » to `length`
- * bytes (1 to 16,384) from `offset` to `buf`: r->length is the
- » bytes
- * delivered, r->size the record's size; STATUS_NOT_FOUND if
- » there is no
- * such record. A delete is done whether or not the record
- » existed. */
-uint32_t record_save(content_req *r, const char *name, const
-» void *data, uint32_t size);
-uint32_t record_load(content_req *r, const char *name, uint32_t
-» offset, uint32_t length, void *buf);
-uint32_t record_delete(content_req *r, const char *name);
-/* The records, from index `first`, as many as fit in `length`
-» bytes: 36
- * bytes each, the name (zero padded to 32) and the size (4),
- » by name. */
-uint32_t record_list(content_req *r, uint32_t first, uint32_t
-» length, void *buf);
-
-/* Shared local records with `/` subdirectories (up to 64-byte
-» paths) and
- * per-top-level-folder consent. `shared_list` returns 68-byte
- » records:
- * 64-byte zero-padded path followed by 4-byte LE size. */
-uint32_t shared_save(content_req *r, const char *path, const
-» void *data, uint32_t size);
-uint32_t shared_load(content_req *r, const char *path, uint32_t
-» offset, uint32_t length, void *buf);
-uint32_t shared_delete(content_req *r, const char *path);
-uint32_t shared_list(content_req *r, const char *prefix,
-» uint32_t first, uint32_t length, void *buf);
-
-/* Device 6, sound (SPEC §sound): 16 voices of a wavetable
-» synthesizer,
- * 48,000 Hz stereo, 800 sample pairs a frame. A program sets
- » the voices
- * with a command list; the commands take effect from the next
- » samples the
- * device renders (at the end of the frame). */
-#define SND_VOICES 16
-#define SND_WAVES 32
-#define SND_WAVE_LEN 64
-#define SND_SAMPLE_SLOTS 4
-#define SND_MAX_SAMPLE 65536
-#define SND_MAX_LIST 4096
-#define SND_DONE 0x00
-#define SND_REJECTED 0x01
-#define SND_NONE 0xFF
-#define SND_CAP_SAMPLES 0x01
-
-#define SND_OP_END 0x00
-#define SND_OP_VOICE 0x01
-#define SND_OP_WAVE 0x02
-#define SND_OP_NOISE 0x03
-#define SND_OP_SAMPLE 0x04
-#define SND_OP_FREQUENCY 0x05
-#define SND_OP_VOLUME 0x06
-#define SND_OP_PAN 0x07
-#define SND_OP_ENVELOPE 0x08
-#define SND_OP_KEY_ON 0x09
-#define SND_OP_KEY_OFF 0x0A
-#define SND_OP_MODULATOR 0x0B
-#define SND_OP_FEEDBACK 0x0C
-#define SND_OP_RING 0x0D
-#define SND_OP_MIX 0x0E
-
-/* The phase increment of a wavetable or noise voice for `hz`
-» (SPEC §sound.voices):
- * round(hz * 2^32 / 48,000). A constant expression for a
- » constant `hz`
- * (folded by the compiler: no floating point at run time). */
-#define SND_HZ(hz) ((uint32_t)((double)(hz) * 89478.48533333333
-» + 0.5))
-/* The increment of a sample voice playing a sample recorded at
-» `rate`
- * samples per second (16.16 positions a sample). */
-#define SND_RATE(rate) ((uint32_t)((double)(rate) * 65536.0 /
-» 48000.0 + 0.5))
-
-/* Builder, like vec_: appends commands at snd_ptr into a
-» buffer of `cap`
- * bytes; a command that does not fit sets snd_overflow and is
- » not written,
- * nor is any later one. */
-extern uint8_t *snd_ptr, *snd_limit;
-extern uint8_t snd_overflow;
-void snd_begin(uint8_t *buf, uint32_t cap);
-#define snd_length(buf) ((uint32_t)(snd_ptr - (uint8_t *)(buf)))
-void snd_voice(uint8_t v);
-void snd_wave(uint8_t slot);
-void snd_noise(void);
-void snd_sample(uint8_t slot);
-void snd_frequency(uint32_t increment);
-void snd_volume(uint8_t volume);
-void snd_pan(uint8_t left, uint8_t right);
-/* Rates are envelope steps a sample (the level runs 0 to
-» 0xFFFFFF); 0 is
- * at once. Sustain is a level 0-255. */
-void snd_envelope(uint16_t attack, uint16_t decay, uint8_t
-» sustain, uint16_t release);
-void snd_key_on(void);
-void snd_key_off(void);
-/* Voice `m` (or SND_NONE) offsets this voice's wavetable phase
-» by its
- * output times `depth`. */
-void snd_modulator(uint8_t m, uint8_t depth);
-void snd_feedback(uint8_t depth);
-/* This voice's output is multiplied by voice `q`'s (or
-» SND_NONE). */
-void snd_ring(uint8_t q);
-/* 1: the voice is heard; 0: muted (it may still modulate). */
-void snd_mix(uint8_t on);
-
 ```
 
-Next: [programs/lib/terse.h (4 of 5)](terse:3111dc75e0ceefa10d5f7ba5bf2d5a071485b78522d0926ae7d622394c45776a), lines 808 to 1039.
+Next: [programs/lib/terse.h (4 of 5)](terse:485a78ae27c2098346916e39354a63239a5489953f5b99ee52ca9ca7df00df1c), lines 798 to 1062.

@@ -3,32 +3,32 @@
 ArcElite is built with `terse build`, like any C program here: it needs clang for RISC-V and ld.lld (see "Building a program" for installing them). In `programs/arcelite`:
 
 ```sh
-terse build arcelite.c universe.c math3d.S
+terse build arcelite.c universe.c
 ```
 
-It writes `arcelite.terse` beside the sources. [build.sh](terse:485eb0f860a637a7dd83ac6965511950c029a57b67021bc4ecb5f016ee8915d8) runs the same command from anywhere (`programs/arcelite/build.sh`, or with a directory to write the image there instead); it runs `terse` from your PATH, or the one `TERSE` names. Then run it in a window:
+It writes `arcelite.terse` beside the sources. [build.sh](terse:71f537936e292dbb7d1ffb20550a7dc2ad07bac163bc6f8048d7cf72e6ace989) runs the same command from anywhere (`programs/arcelite/build.sh`, or with a directory to write the image there instead); it runs `terse` from your PATH, or the one `TERSE` names. Then run it in a window:
 
 ```sh
 terse-host programs/arcelite/arcelite.terse
 ```
 
-The ships are drawn as their edges, over faces. Faces themselves draw nothing (they only hide what is behind them, see [the 3D vector display](terse:23703994af8381f1f48116da6dc4a077f3428576d27858456a6fc349481ca4c7)); `terse-host --3d-fill` fills and shades them too, as the browser's try page does unless its 3D Fill box is cleared. W turns the edges off, leaving the faces alone (invisible without the fill).
+The ships are drawn as their edges, over faces. Faces themselves draw nothing (they only hide what is behind them, see [the 3D vector display](terse:0e99809a550d821abe540235ffe84d62e5e36c0f89475d2073034f1ab56514cf)); `terse-host --3d-fill` fills and shades them too, as the browser's try page does unless its 3D Fill box is cleared. W turns the edges off, leaving the faces alone (invisible without the fill).
 
 ## What the command does
 
-`terse build` compiles the game's three source files and two of its own library's (`crt0.S`, the start code, first, and `terse.c` last) for RV32IMC, each with `-Os`, `-ffreestanding` and `-nostdlib`, with one assembly file of the game's own, `math3d.S`, among the C files. It links them with the library's `terse.ld`, dropping unused sections, takes the ROM out of the linked file, and writes the image. The first file names the image and its title, `arcelite`. "Building a program" gives every flag and why.
+`terse build` compiles the game's two C files and two of its own library's (`crt0.S`, the start code, first, and `terse.c` last) for RV32IMC, each with `-Os`, `-ffreestanding` and `-nostdlib`. It links them with the library's `terse.ld`, dropping unused sections, takes the ROM out of the linked file, and writes the image. The first file names the image and its title, `arcelite`. "Building a program" gives every flag and why.
 
 The rest of the image's header is in `arcelite.c` itself, on lines `terse build` reads:
 
 ```c programs/arcelite/arcelite.c /nothing here is for sale/ /#include <stdint.h>/
 /* terse build: --ram-pages 16
- * terse build: --device 2:0 --device 3:0 --device 9:0
+ * terse build: --device 2:0 --device 3:0 --device 9:1
  * terse build: --optional 4:0 --optional 6:0 */
 ```
 
-16 pages of RAM are 128 KiB: the display lists alone are 48 KiB (32 KiB for the 2D list, 16 KiB for the 3D one), the galaxy's 256 systems a few more. The terminal and both vector displays are required, so a host without device 9 refuses to start it; content (for saves) and sound are optional, and the game asks for them with `terse_has_device` before it uses them. An option given on the command line replaces the file's: `terse build arcelite.c universe.c math3d.S --ram-pages 20` gives more RAM.
+16 pages of RAM are 128 KiB: the display lists alone are 48 KiB (32 KiB for the 2D list, 16 KiB for the 3D one), the galaxy's 256 systems a few more. The terminal and both vector displays are required, the 3D one in its version 1 (`9:1`, [Version 1 of the 3D display](terse:2b9a02b3b6c0eca0481a853fc5a8fc6690135a4b59b7c9e6d6a364ff761cc4de)), so a host without device 9 version 1 refuses to start it; content (for saves) and sound are optional, and the game asks for them with `terse_has_device` before it uses them. An option given on the command line replaces the file's: `terse build arcelite.c universe.c --ram-pages 20` gives more RAM.
 
-`ships_data.h` is not made by the build: it is checked in. Only someone changing how the models are converted runs `gen_ships.py`, on the original source file (see [the ship models](terse:594224cd66b1458cab3b5a30200289cfb48be844052039db90b06b53182ca413)).
+`ships_data.h` is not made by the build: it is checked in. Only someone changing how the models are converted runs `gen_ships.py`, on the original source file (see [the ship models](terse:4676dd992fdcfaf65c34013726abfcc61bbe43d1cc40659c3f507e715f651784)).
 
 ## Running it headless and in a test
 
@@ -57,4 +57,4 @@ The site carries its own copy too, `arcelite.terse`, next to the page, which `tr
 
 A commander saved from a file, here or in `terse-host`, belongs to that exact image: the records of a program run from a file are owned by its image ID ([Content: named records](terse:aebc16d1366641463e42d3c117f85020411ce55d536901930fe6328d5f40ce92)), so a rebuilt image starts with no saved commander.
 
-Next: [the game loop and screens](terse:2c0ff79f37e16cc3906e180a7d82c6eb0aa2eaf76bb5f396b2f67933756b9e8b).
+Next: [the game loop and screens](terse:8297c6f3425b299a33912f0d550e17a58411c6198ae5ddd5c18a4692b6ac261a).

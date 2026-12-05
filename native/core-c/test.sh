@@ -74,6 +74,10 @@ head -30 "$P/conform-program/expected-screen.txt" | cmp -s - "$T/s" && ok "confo
 tc "$P/conform-program/conform-program.terse" --events "$P/conform-program/conform-program.events" --frames 200 --hash-every 10 --no-batch \
     | cmp -s - "$P/conform-program/expected-hashes.txt" && ok "conform-program, no batching (drivers agree with the call tables)" || no "conform-program --no-batch"
 
+tc "$P/arcelite/arcelite.terse" --events "$P/arcelite/sessions/flight.txt" --frames 240 --hash-every 30 > "$T/h" 2> "$T/e"
+if cmp -s "$T/h" "$P/arcelite/expected/flight-hashes.txt"; then ok "arcelite (device 9 version 1): its flight session's hashes"
+else no "arcelite: $(diff "$T/h" "$P/arcelite/expected/flight-hashes.txt" | sed -n 2p)"; head -2 "$T/e"; fi
+
 echo "== other programs against the reference host"
 same "holo (device 9 without 3)" "$P/holo/holo.terse" --frames 240 --hash-every 20
 same "sketch (optional content granted)" "$P/sketch/sketch.terse" --frames 120 --hash-every 20

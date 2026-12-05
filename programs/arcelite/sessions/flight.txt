@@ -1,0 +1,18 @@
+# ArcElite: launch, turn, fire, arm a missile and fire it, look at the
+# encyclopedia and fly again: device 9's read-back on the way (spec/vector3d.md
+# §vector3d.v1). Numbered lines only, so every implementation reads it.
+5 press space
+30 down up
+50 up up
+55 down left
+75 up left
+80 down a
+100 up a
+105 press t
+120 down right
+140 up right
+145 down a
+160 up a
+165 press m
+190 press 8
+210 press 1

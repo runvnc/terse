@@ -120,6 +120,10 @@ pub mod call {
     pub const V3_CLEAR: u32 = 0x901;
     pub const V3_STYLE: u32 = 0x902;
     pub const V3_PERSISTENCE: u32 = 0x903;
+    /// Version 1 (spec/vector3d.md §vector3d.v1.calls).
+    pub const V3_KEEP: u32 = 0x904;
+    pub const V3_MEASURE: u32 = 0x905;
+    pub const V3_SUBMIT_MEASURE: u32 = 0x906;
 
     pub const SOUND_SUBMIT: u32 = 0x600;
     pub const SOUND_WAVE: u32 = 0x601;
@@ -131,7 +135,7 @@ pub mod call {
     /// 2–7 and 9 is deferred; System and Machines calls are the machine's
     /// own, never carried to a device elsewhere, and charged as deferred.
     pub fn answered(n: u32) -> bool {
-        matches!(n, TERM_GET_CURSOR | TERM_GET_COLOURS | TERM_CELLS_READ | CONTENT_SUBMIT | PAGE_LOCATE)
+        matches!(n, TERM_GET_CURSOR | TERM_GET_COLOURS | TERM_CELLS_READ | CONTENT_SUBMIT | PAGE_LOCATE | V3_KEEP | V3_MEASURE | V3_SUBMIT_MEASURE)
     }
 }
 
@@ -740,12 +744,12 @@ impl<D: Devices> Machine<D> {
                         s @ 0..=255 => self.has.has(s as u8),
                         _ => false,
                     };
-                    // Every numbered device of profile 1 is version 0; an
-                    // experimental one has its entry's version.
-                    match self.experimental.iter().find(|e| e.0 as u32 == a0) {
+                    // The version its image lists (an experimental one's
+                    // entry's version too); device 8's is 0.
+                    match a0 {
                         _ if !present => ERR_UNKNOWN,
-                        Some(&(_, v)) => v as u32,
-                        None => 0,
+                        s if s == crate::machines::SLOT as u32 => 0,
+                        s => self.has.version(s as u8) as u32,
                     }
                 }
                 // SPEC §system: text for the clipboard, taken only in answer

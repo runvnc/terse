@@ -1,11 +1,147 @@
 # programs/lib/terse.h (4 of 5)
 
-Lines 808 to 1039 of the 1137 of `programs/lib/terse.h`, from the repository.
+Lines 798 to 1062 of the 1224 of `programs/lib/terse.h`, from the repository.
 A line wider than the column goes on in the next one, after `»`.
 
-In this part, by line: `snd_submit` (810), `snd_load_wave` (814), `snd_load_sample` (817), `snd_info` (822), `page_submit` (833), `page_clear` (836), `page_region` (838), `page_scroll` (841), `page_locate` (847), `page_layer` (875), `page_background` (881), `mach_start` (1005), `mach_stop` (1006), `mach_place` (1009), `mach_run` (1013), `mach_focus` (1015), `mach_info` (1016), `mach_builtin` (1018), `mach_start_program` (1025), `mach_identity` (1030), `mach_request` (1035), `mach_argument` (1038).
+In this part, by line: `snd_submit` (897), `snd_load_wave` (901), `snd_load_sample` (904), `snd_info` (909), `page_submit` (920), `page_clear` (923), `page_region` (925), `page_scroll` (928), `page_locate` (934), `page_layer` (962), `page_background` (968).
 
 ```c
+/* The current version of each program of the subscribed feeds
+» and of the
+ * host's program feed, from index `first`, as many as fit in
+ » `length`
+ * bytes: timeline records (L, flags with TIMELINE_LOCAL if the
+ » image is in
+ * the host's store and PROGRAM_BUILTIN for the program feed's,
+ » the entry
+ * without its signature: the name is the title). By feed key,
+ » then name. */
+uint32_t content_programs(content_req *r, uint32_t first,
+» uint32_t length, void *buf);
+/* Named records: data this program keeps on this machine,
+» under its
+ * identity (SPEC §content.records). `name` is 1 to 32 bytes up
+ » to its 0 (no control
+ * characters); a longer one is not cut: the call returns 0 and
+ » r->status
+ * is STATUS_BAD_REQUEST, as for any invalid name. A save
+ » copies `size` bytes (0 to 65,536, ROM or RAM) at
+ * submit and replaces the record; STATUS_NO_ROOM if the
+ » program would keep
+ * more than 256 records or 1,048,576 bytes. A load delivers up
+ » to `length`
+ * bytes (1 to 16,384) from `offset` to `buf`: r->length is the
+ » bytes
+ * delivered, r->size the record's size; STATUS_NOT_FOUND if
+ » there is no
+ * such record. A delete is done whether or not the record
+ » existed. */
+uint32_t record_save(content_req *r, const char *name, const
+» void *data, uint32_t size);
+uint32_t record_load(content_req *r, const char *name, uint32_t
+» offset, uint32_t length, void *buf);
+uint32_t record_delete(content_req *r, const char *name);
+/* The records, from index `first`, as many as fit in `length`
+» bytes: 36
+ * bytes each, the name (zero padded to 32) and the size (4),
+ » by name. */
+uint32_t record_list(content_req *r, uint32_t first, uint32_t
+» length, void *buf);
+
+/* Shared local records with `/` subdirectories (up to 64-byte
+» paths) and
+ * per-top-level-folder consent. `shared_list` returns 68-byte
+ » records:
+ * 64-byte zero-padded path followed by 4-byte LE size. */
+uint32_t shared_save(content_req *r, const char *path, const
+» void *data, uint32_t size);
+uint32_t shared_load(content_req *r, const char *path, uint32_t
+» offset, uint32_t length, void *buf);
+uint32_t shared_delete(content_req *r, const char *path);
+uint32_t shared_list(content_req *r, const char *prefix,
+» uint32_t first, uint32_t length, void *buf);
+
+/* Device 6, sound (SPEC §sound): 16 voices of a wavetable
+» synthesizer,
+ * 48,000 Hz stereo, 800 sample pairs a frame. A program sets
+ » the voices
+ * with a command list; the commands take effect from the next
+ » samples the
+ * device renders (at the end of the frame). */
+#define SND_VOICES 16
+#define SND_WAVES 32
+#define SND_WAVE_LEN 64
+#define SND_SAMPLE_SLOTS 4
+#define SND_MAX_SAMPLE 65536
+#define SND_MAX_LIST 4096
+#define SND_DONE 0x00
+#define SND_REJECTED 0x01
+#define SND_NONE 0xFF
+#define SND_CAP_SAMPLES 0x01
+
+#define SND_OP_END 0x00
+#define SND_OP_VOICE 0x01
+#define SND_OP_WAVE 0x02
+#define SND_OP_NOISE 0x03
+#define SND_OP_SAMPLE 0x04
+#define SND_OP_FREQUENCY 0x05
+#define SND_OP_VOLUME 0x06
+#define SND_OP_PAN 0x07
+#define SND_OP_ENVELOPE 0x08
+#define SND_OP_KEY_ON 0x09
+#define SND_OP_KEY_OFF 0x0A
+#define SND_OP_MODULATOR 0x0B
+#define SND_OP_FEEDBACK 0x0C
+#define SND_OP_RING 0x0D
+#define SND_OP_MIX 0x0E
+
+/* The phase increment of a wavetable or noise voice for `hz`
+» (SPEC §sound.voices):
+ * round(hz * 2^32 / 48,000). A constant expression for a
+ » constant `hz`
+ * (folded by the compiler: no floating point at run time). */
+#define SND_HZ(hz) ((uint32_t)((double)(hz) * 89478.48533333333
+» + 0.5))
+/* The increment of a sample voice playing a sample recorded at
+» `rate`
+ * samples per second (16.16 positions a sample). */
+#define SND_RATE(rate) ((uint32_t)((double)(rate) * 65536.0 /
+» 48000.0 + 0.5))
+
+/* Builder, like vec_: appends commands at snd_ptr into a
+» buffer of `cap`
+ * bytes; a command that does not fit sets snd_overflow and is
+ » not written,
+ * nor is any later one. */
+extern uint8_t *snd_ptr, *snd_limit;
+extern uint8_t snd_overflow;
+void snd_begin(uint8_t *buf, uint32_t cap);
+#define snd_length(buf) ((uint32_t)(snd_ptr - (uint8_t *)(buf)))
+void snd_voice(uint8_t v);
+void snd_wave(uint8_t slot);
+void snd_noise(void);
+void snd_sample(uint8_t slot);
+void snd_frequency(uint32_t increment);
+void snd_volume(uint8_t volume);
+void snd_pan(uint8_t left, uint8_t right);
+/* Rates are envelope steps a sample (the level runs 0 to
+» 0xFFFFFF); 0 is
+ * at once. Sustain is a level 0-255. */
+void snd_envelope(uint16_t attack, uint16_t decay, uint8_t
+» sustain, uint16_t release);
+void snd_key_on(void);
+void snd_key_off(void);
+/* Voice `m` (or SND_NONE) offsets this voice's wavetable phase
+» by its
+ * output times `depth`. */
+void snd_modulator(uint8_t m, uint8_t depth);
+void snd_feedback(uint8_t depth);
+/* This voice's output is multiplied by voice `q`'s (or
+» SND_NONE). */
+void snd_ring(uint8_t q);
+/* 1: the voice is heard; 0: muted (it may still modulate). */
+void snd_mix(uint8_t on);
+
 /* Carries out `len` bytes of commands at `list` (ROM or RAM, 1
 » to 4,096
  * bytes); SND_DONE or SND_REJECTED. Costs 2 units a byte. */
@@ -248,104 +384,6 @@ void path_layer(uint8_t id);
  * alternating in `xy`. */
 void path_points(uint8_t op, uint32_t n, const int16_t *xy);
 
-/* Device 8, machines (SPEC §machines): only the shell has it.
-» Handles 1-8. */
-#define MACH_MAX 8
-#define MACH_NONE 0
-#define MACH_LOADING 1
-#define MACH_RUNNING 2
-#define MACH_PAUSED 3
-#define MACH_EXITED 4
-#define MACH_FAULTED 5
-#define MACH_FAILED 6
-#define MACH_HALTED 7 /* stopped by the host: a device it used
-» did not keep up; exit_code is the device's slot */
-
-/* Why a start failed (mach_record.failure, when the state is
-» failed). */
-#define MACH_FAIL_NOT_FOUND 1
-#define MACH_FAIL_INVALID 2
-#define MACH_FAIL_NEEDS_DEVICE 3
-#define MACH_FAIL_NO_ROOM 4
-#define MACH_FAIL_SNAPSHOT 5 /* restore: no snapshot,
-» unreadable, or not of its image */
-
-/* The 48-byte record of mach_info. */
-typedef struct {
-    uint8_t state, exit_code, fault_kind, failure;
-    uint32_t units;    /* units used in the machine's last
-    » frame */
-    uint32_t frames;   /* its frame counter */
-    uint32_t fault_pc;
-    uint8_t image[32]; /* the image's blob ID */
-} mach_record;
-
-/* Starts the image with blob ID `id` (32 bytes): its handle, 0
-» if none is
- * free. The machine is loading until the host has the image. */
-static inline uint32_t mach_start(const uint8_t *id) { return
-» terse_call(CALL_MACH_START, (uint32_t)id, 0, 0); }
-static inline uint32_t mach_stop(uint32_t h) { return
-» terse_call(CALL_MACH_STOP, h, 0, 0); }
-/* Shows machine h's screen in the rectangle (scaled to fit,
-» centred);
- * w or h 0 hides it. */
-static inline uint32_t mach_place(uint32_t h, uint32_t x,
-» uint32_t y, uint32_t w, uint32_t ht)
-{
-    return terse_call5(CALL_MACH_PLACE, h, x, y, w, ht);
-}
-static inline uint32_t mach_run(uint32_t h, uint32_t run) {
-» return terse_call(CALL_MACH_RUN, h, run, 0); }
-/* Keyboard and controllers go to machine h (0: the shell); 1
-» if done. */
-static inline uint32_t mach_focus(uint32_t h) { return
-» terse_call(CALL_MACH_FOCUS, h, 0, 0); }
-static inline uint32_t mach_info(uint32_t h, mach_record *r) {
-» return terse_call(CALL_MACH_INFO, h, (uint32_t)r, 0); }
-/* The blob ID of the host's nth built-in program: 1, or 0 past
-» the end. */
-static inline uint32_t mach_builtin(uint32_t n, uint8_t *id) {
-» return terse_call(CALL_MACH_BUILTIN, n, (uint32_t)id, 0); }
-/* Starts the current version of a program by its identity:
-» `record` is the
- * publisher's feed key (32 bytes; all zero: a built-in, by
- » title), the
- * name's length (1) and the name (1 to 48 bytes). Its handle,
- » 0 if none is
- * free; TERSE_ERR_BUFFER if the name is not a valid name.
- » Loading until the
- * host has the image; failed (MACH_FAIL_NOT_FOUND) if it holds
- » no such
- * program. */
-static inline uint32_t mach_start_program(const uint8_t
-» *record) { return terse_call(CALL_MACH_START_PROGRAM,
-» (uint32_t)record, 0, 0); }
-/* The same, with the key and the name given apart. */
-uint32_t mach_start_named(const uint8_t *key, const void *name,
-» uint32_t len);
-/* Machine h's identity into 81 bytes at `out`: feed key (32),
-» name length
- * (1), name (48, zero padded); 1, or 0 if it has none. */
-static inline uint32_t mach_identity(uint32_t h, uint8_t *out)
-» { return terse_call(CALL_MACH_IDENTITY, h, (uint32_t)out, 0);
-» }
-
-/* Machine h's open request (after EV_OPEN_REQUESTED) into 82
-» bytes of RAM:
- * the kind, then the blob ID, or the feed key, name length and
- » name (zero
- * padded to 48). 1, and the request is no longer waiting; 0 if
- » none waits. */
-static inline uint32_t mach_request(uint32_t h, uint8_t *out) {
-» return terse_call(CALL_MACH_REQUEST, h, (uint32_t)out, 0); }
-/* Gives loading machine h the blob ID `id` as its argument
-» (terse_argument);
- * 1, or 0 if h is not loading. */
-static inline uint32_t mach_argument(uint32_t h, const uint8_t
-» *id) { return terse_call(CALL_MACH_ARGUMENT, h, (uint32_t)id,
-» 0); }
-
 ```
 
-Next: [programs/lib/terse.h (5 of 5)](terse:5379ff430132de164a023a05fc4a6d1572d4bc504dc400a5887641778548f905), lines 1040 to 1137.
+Next: [programs/lib/terse.h (5 of 5)](terse:3b2302fcbbf2b96f6927e43178236d8b4f96e2bb5833c39f6ad2b5c05c6305f5), lines 1063 to 1224.

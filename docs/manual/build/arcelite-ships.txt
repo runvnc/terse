@@ -29,14 +29,14 @@ A colour in the original is a byte of the Archimedes' 256-colour mode, in which 
     return (r, g, b)
 ```
 
-`ships_data.h` holds the whole table, 256 entries, as `vidc_rgb`, and each triangle keeps its byte; the game looks the colour up when it draws.
+`ships_data.h` holds the whole table, 256 entries, as `vidc_rgb`, and each triangle keeps its byte; the game looks the colour up when it keeps the models in the 3D display ([keep_models](terse:6d1714bc90441dd90df9eb30140cf3e5a4fea08dfbd1c06e873d01b10333ba6c)).
 
 ## Fixing what solid drawing shows
 
 Drawn as faces that hide one another, two things in those models go wrong, and the script fixes both.
 
 - **Decals.** Windows, exhausts and stripes are triangles of another colour lying exactly in a hull triangle's plane. Two faces in one plane flicker as either hides the other. The script finds them (a triangle facing within about 11 degrees of an earlier one of another colour, within 3.5 units of its plane, and touching no "structural" vertex, one where faces of two different directions meet) and lifts its vertices a little outward along its normal, so the decal sits just above the hull. Since structural vertices are never moved, lifting never opens a crack in the hull.
-- **Edges.** The game draws each triangle's edges (always in the glowing mode, and in the solid one unless W turns them off). A four-sided panel is two triangles, and the diagonal between them is not an edge of the ship. For each triangle the script keeps a mask of three bits, one per edge, clear for an edge shared with a triangle of the same colour in the same plane, and the game draws only the edges whose bits are set.
+- **Edges.** The game draws each triangle's edges (always in the glowing mode, and in the solid one unless W turns them off). A four-sided panel is two triangles, and the diagonal between them is not an edge of the ship. For each triangle the script keeps a mask of three bits, one per edge, clear for an edge shared with a triangle of the same colour in the same plane, and the game gives each triangle's mask to its Facet, which draws only the edges whose bits are set.
 
 The faces' normals are computed from the original's winding, which turns the other way from what the cross product gives for an outward face, so the script negates it; the game culls back faces with the same winding.
 
@@ -53,8 +53,8 @@ The output, [ships_data.h](terse:a75ba7b4c2879f629f0be40c0548b1d463dad81e77c20ca
 | `arc_emasks[]` | each triangle's edge mask |
 | `arc_models[80]` | each model's name, where its vertices and triangles start, how many, and its radius |
 
-Every model's data is in the same three arrays, one after another: a model is a slice of each, given by its offsets and counts. The radius is the largest coordinate, which the game uses to decide what a laser hits and to size a model in the encyclopedia. Together they are 1,098 vertices and 1,132 triangles, about 13 KB with the palette. Each ship class in `arcelite.c` names its near and far models by their `MDL_` names: the far ones are the original's simpler versions, drawn beyond 1,400 units.
+Every model's data is in the same three arrays, one after another: a model is a slice of each, given by its offsets and counts. The radius is the largest coordinate, which the game uses for the sphere of a ship's Body, which the laser and the other questions find, and to size a model in the encyclopedia. Together they are 1,098 vertices and 1,132 triangles, about 13 KB with the palette. Each ship class in `arcelite.c` names its near and far models by their `MDL_` names: the far ones are the original's simpler versions, drawn beyond 1,400 units.
 
 ## What you have now
 
-The whole port: the image and how it is built, the game loop, flight and combat, the galaxies, the arithmetic, and the ships. To change it, edit the files in `programs/arcelite`, build it again with `terse build arcelite.c universe.c math3d.S`, and run the image as on the building page.
+The whole port: the image and how it is built, the game loop, flight and combat, the galaxies, the 3D questions the display answers, and the ships. To change it, edit the files in `programs/arcelite`, build it again with `terse build arcelite.c universe.c`, and run the image as on the building page.

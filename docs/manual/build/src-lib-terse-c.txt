@@ -1,6 +1,6 @@
 # programs/lib/terse.c (1 of 3)
 
-Lines 1 to 468 of the 1172 of `programs/lib/terse.c`, from the repository.
+Lines 1 to 468 of the 1290 of `programs/lib/terse.c`, from the repository.
 A line wider than the column goes on in the next one, after `»`.
 
 In this part, by line: `terse_event_pop` (5), `terse_wait_frame` (14), `terse_random` (22), `term_write` (33), `term_putc` (46), `term_puts` (51), `term_fg` (59), `term_put_ascii` (64), `term_put_cp` (74), `term_fill` (100), `term_is_wide` (135), `get24` (152), `content_get` (157), `content_feed` (167), `content_put` (176), `follow_hints` (184), `content_follow` (193), `content_subscribe` (198), `content_publish` (203), `content_publish_kind` (208), `content_identity` (218), `content_identity_hints` (223), `content_names` (232), `content_find` (237), `content_find_more` (249), `content_replies` (258), `content_article` (268), `content_write_reply` (277), `content_publish_reply` (284), `content_set_profile` (294), `content_set_nickname` (303), `content_programs` (313), `record_name` (322), `record_save` (336), `record_load` (346), `record_delete` (357), `record_list` (365), `shared_path` (370), `shared_save` (391), `shared_load` (401), `shared_delete` (412), `shared_list` (420), `mach_start_named` (432), `vec_begin` (448), `vec_room` (457).
@@ -530,4 +530,4 @@ static uint8_t *vec_room(uint32_t n, uint8_t op)
 
 ```
 
-Next: [programs/lib/terse.c (2 of 3)](terse:07edde55666d46de670a896d3959755d1d32b7882b3699bc20d37c12684c590a), lines 469 to 922.
+Next: [programs/lib/terse.c (2 of 3)](terse:3610823635b6c637d88df2953a39d29347e4b2c418456daeef3e7be3eef2bffd), lines 469 to 866.

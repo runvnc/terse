@@ -1,49 +1,173 @@
-# programs/arcelite/arcelite.c (4 of 6)
+# programs/arcelite/arcelite.c (4 of 7)
 
-Lines 1059 to 1343 of the 1914 of `programs/arcelite/arcelite.c`, from the repository.
+Lines 971 to 1286 of the 1898 of `programs/arcelite/arcelite.c`, from the repository.
 A line wider than the column goes on in the next one, after `»`.
 
-In this part, by line: `render_space_frame` (1059), `render_title` (1308).
+In this part, by line: `arc_glyph_strokes` (971), `vec_text` (1029), `vec_text_center` (1057), `draw_bar` (1069), `sky_disc` (1084), `render_space_frame` (1096).
 
 ```c
+static const char *arc_glyph_strokes(char ch)
+{
+    if (ch >= 'a' && ch <= 'z') ch = (char)(ch - 'a' + 'A');
+    switch (ch) {
+    case 'A': return "06020220204242460444";
+    case 'B': return "0006003030414142423303333344444545363606";
+    case 'C': return "4130301010010105051616363645";
+    case 'D': return "000600303041414545363606";
+    case 'E': return "4000000606460333";
+    case 'F': return "400000060333";
+    case 'G': return "413030101001010505161636364545434323";
+    case 'H': return "000640460343";
+    case 'I': return "103020261636";
+    case 'J': return "10403035352626161605";
+    case 'K': return "000640030346";
+    case 'L': return "00060646";
+    case 'M': return "0600002323404046";
+    case 'N': return "060000464640";
+    case 'O': return "10303041414545363616160505010110";
+    case 'P': return "060000303041414242333303";
+    case 'Q': return "103030414145453636161605050101102446";
+    case 'R': return "0600003030414142423333032346";
+    case 'S': return "413030101001010202131333334444454536361616
+    » 05";
+    case 'T': return "00402026";
+    case 'U': return "00050516163636454540";
+    case 'V': return "00262640";
+    case 'W': return "0006062323464640";
+    case 'X': return "00464006";
+    case 'Y': return "002340232326";
+    case 'Z': return "004040060646";
+    case '0': return "103030414145453636161605050101100541";
+    case '1': return "112020261636";
+    case '2': return "011010303041414242060646";
+    case '3': return "011010303041414242333323334444454536361616
+    » 05";
+    case '4': return "363030040444";
+    case '5': return "40000003033333444445453636161605";
+    case '6': return "301010010105051616363645454444333303";
+    case '7': return "00404016";
+    case '8': return "103030414142423333131302020101101304040505
+    » 161636364545444433";
+    case '9': return "453636164245423333131302020101101030304141
+    » 42";
+    case ':': return "22222525";
+    case '.': return "2526";
+    case ',': return "2516";
+    case '/': return "0640";
+    case '-': return "1333";
+    case '+': return "21250343";
+    case '(': return "301212141436";
+    case ')': return "103232343416";
+    case '[': return "301010161636";
+    case ']': return "103030363616";
+    case '>': return "11333315";
+    case '<': return "31131335";
+    case '!': return "20242626";
+    case '_': return "0646";
+    default:  return 0;
+    }
+}
+
+static void vec_text(int16_t x, int16_t y, int16_t sc, uint16_t
+» w,
+                     uint8_t r, uint8_t g, uint8_t b, const
+                     » char *s)
+{
+    vec_colour(r, g, b, 255);
+    vec_width(w);
+    int16_t adv = (int16_t)(sc * 6);
+    int16_t cx = x * U;
+    int16_t cy = y * U;
+    while (*s) {
+        const char *gl = arc_glyph_strokes(*s);
+        if (gl) {
+            int16_t px = -32768, py = -32768;
+            while (gl[0] && gl[1] && gl[2] && gl[3]) {
+                int16_t x0 = (int16_t)(cx + (gl[0] - '0') * sc
+                » * U / 2);
+                int16_t y0 = (int16_t)(cy + (gl[1] - '0') * sc
+                » * U / 2);
+                int16_t x1 = (int16_t)(cx + (gl[2] - '0') * sc
+                » * U / 2);
+                int16_t y1 = (int16_t)(cy + (gl[3] - '0') * sc
+                » * U / 2);
+                if (x0 != px || y0 != py) vec_move(x0, y0);
+                vec_line(x1, y1);
+                px = x1; py = y1;
+                gl += 4;
+            }
+        }
+        cx = (int16_t)(cx + adv * U / 2);
+        s++;
+    }
+}
+
+static void vec_text_center(int16_t y, int16_t sc, uint16_t w,
+                            uint8_t r, uint8_t g, uint8_t b,
+                            » const char *s)
+{
+    int len = 0;
+    while (s[len]) len++;
+    if (len == 0) return;
+    int16_t total_w = (int16_t)(((len * 6 - 2) * sc) / 2);
+    vec_text((int16_t)(320 - total_w / 2), y, sc, w, r, g, b,
+    » s);
+}
+
+/* --- Cockpit Dashboard (Device 3 2D Vector) --- */
+
+static void draw_bar(int16_t x, int16_t y, int16_t w, int16_t
+» h, int32_t val, int32_t max_val,
+                     uint8_t r, uint8_t g, uint8_t b)
+{
+    if (val < 0) val = 0;
+    if (val > max_val) val = max_val;
+    int16_t fw = (int16_t)((int32_t)w * val / (max_val > 0 ?
+    » max_val : 1));
+    vec_colour(48, 56, 72, 255);
+    vec_move(x * U, y * U); vec_rect((x + w) * U, (y + h) * U);
+    if (fw > 0) {
+        vec_colour(r, g, b, 255);
+        vec_move(x * U, y * U); vec_rect((x + fw) * U, (y + h)
+        » * U);
+    }
+}
+
+/* A disc at a marked point, sized by its depth (planet, sun).
+» */
+static void sky_disc(const v3_rec *r, int32_t k, int32_t lo,
+» int32_t hi, int32_t margin, uint8_t cr, uint8_t cg, uint8_t
+» cb)
+{
+    if (!(r->flags & V3_FRONT)) return;
+    int32_t sx = r->p.sx / U, sy = r->p.sy / U, sr = k /
+    » r->p.depth;
+    if (sr < lo) sr = lo; if (sr > hi) sr = hi;
+    if (sx > -margin && sx < 640 + margin && sy > -margin && sy
+    » < 310) {
+        vec_colour(cr, cg, cb, 255);
+        vec_move((int16_t)r->p.sx, (int16_t)r->p.sy);
+        vec_disc((uint16_t)(sr * U));
+    }
+}
+
 static void render_space_frame(void)
 {
+    /* The 3D first: the 2D overlays show what its marks found.
+    » */
+    draw_space_3d();
+
     /* --- 2D Cockpit & Space Overlays (Device 3) --- */
     vec_begin(v2_buf, sizeof(v2_buf));
 
-    /* Project Planet & Sun discs into upper space viewport (y
-    » = 0..318) */
-    if (planet_pos[2] > 300) {
-        int32_t sx = 320 + (planet_pos[0] * 480) /
-        » planet_pos[2];
-        int32_t sy = 160 - (planet_pos[1] * 480) /
-        » planet_pos[2];
-        int32_t sr = (420 * 480) / planet_pos[2];
-        if (sr < 8) sr = 8; if (sr > 84) sr = 84;
-        if (sx > -90 && sx < 730 && sy > -90 && sy < 310) {
-            const planet_info *p = &galaxy[cmdr.planet_idx];
-            uint8_t pr = (uint8_t)(60 + ((p->economy * 27) &
-            » 127));
-            uint8_t pg = (uint8_t)(95 + ((p->govtype * 23) &
-            » 127));
-            uint8_t pb = (uint8_t)(130 + ((p->techlev * 19) &
-            » 110));
-            vec_colour(pr, pg, pb, 255);
-            vec_move((int16_t)(sx * U), (int16_t)(sy * U));
-            vec_disc((uint16_t)(sr * U));
-        }
-    }
-    if (sun_pos[2] > 300) {
-        int32_t sx = 320 + (sun_pos[0] * 480) / sun_pos[2];
-        int32_t sy = 160 - (sun_pos[1] * 480) / sun_pos[2];
-        int32_t sr = (260 * 480) / sun_pos[2];
-        if (sr < 6) sr = 6; if (sr > 52) sr = 52;
-        if (sx > -60 && sx < 700 && sy > -60 && sy < 310) {
-            vec_colour(255, 232, 110, 255);
-            vec_move((int16_t)(sx * U), (int16_t)(sy * U));
-            vec_disc((uint16_t)(sr * U));
-        }
-    }
+    /* Planet & Sun discs in the upper space viewport (y =
+    » 0..318) */
+    const planet_info *p = &galaxy[cmdr.planet_idx];
+    sky_disc(&cam[R_PLANET], 3225600, 8, 84, 90, (uint8_t)(60 +
+    » ((p->economy * 27) & 127)),
+             (uint8_t)(95 + ((p->govtype * 23) & 127)),
+             » (uint8_t)(130 + ((p->techlev * 19) & 110)));
+    sky_disc(&cam[R_SUN], 1996800, 6, 52, 60, 255, 232, 110);
 
     /* Crosshair in center of space view (320, 160) */
     vec_colour(laser_hit_flash ? 255 : 180, laser_hit_flash ?
@@ -139,14 +263,16 @@ static void render_space_frame(void)
     vec_line(432 * U, 456 * U); vec_line(208 * U, 456 * U);
     » vec_line(208 * U, 360 * U);
 
-    /* Scanner blips with vertical lollipop stalks */
+    /* Scanner blips with vertical lollipop stalks, where the
+    » cockpit list marked each ship */
     for (int i = 0; i < MAX_ENTITIES; i++) {
         entity *e = &ents[i];
         if (!e->active || SHIP_CLASSES[e->cls].role ==
-        » ROLE_DEBRIS) continue;
-        int32_t sx = 320 + (e->pos[0] * 104) / 3600;
-        int32_t sz = 408 - (e->pos[2] * 42) / 3600;
-        int32_t sy = sz - (e->pos[1] * 26) / 3600;
+        » ROLE_DEBRIS || !(cam[i].flags & V3_VALID)) continue;
+        const int32_t *q = cam[i].p.q;
+        int32_t sx = 320 + (q[0] * 104) / (3600 * W);
+        int32_t sz = 408 - (q[2] * 42) / (3600 * W);
+        int32_t sy = sz + (q[1] * 26) / (3600 * W);
         if (sx < 212) sx = 212; if (sx > 428) sx = 428;
         if (sz < 364) sz = 364; if (sz > 452) sz = 452;
         if (sy < 356) sy = 356; if (sy > 456) sy = 456;
@@ -177,15 +303,12 @@ static void render_space_frame(void)
     vec_colour(70, 165, 220, 255);
     vec_width(18);
     vec_move(456 * U, 350 * U); vec_circle(18 * U);
-    if (ents[0].active) {
-        int32_t dx = ents[0].pos[0], dy = ents[0].pos[1], dz =
-        » ents[0].pos[2];
-        int32_t d = (int32_t)isqrt32((uint32_t)(dx*dx + dy*dy +
-        » dz*dz));
-        if (d < 1) d = 1;
-        int16_t cx = (int16_t)(456 + dx * 14 / d);
-        int16_t cy = (int16_t)(350 - dy * 14 / d);
-        if (dz >= 0) {
+    if (ents[0].active && cam[0].p.dist > 0) {
+        const int32_t *q = cam[0].p.q;
+        int32_t d = (int32_t)cam[0].p.dist;
+        int16_t cx = (int16_t)(456 + q[0] * 14 / d);
+        int16_t cy = (int16_t)(350 + q[1] * 14 / d);
+        if (q[2] >= 0) {
             vec_colour(80, 255, 120, 255);
             vec_move(cx * U, cy * U); vec_disc(3 * U);
         } else {
@@ -247,53 +370,6 @@ static void render_space_frame(void)
     vec_end();
     vec_submit_list(v2_buf);
 
-    /* --- 3D Space View (Device 9: stars + solid Archimedes
-    » ships) --- */
-    v3_begin(v3_buf, sizeof(v3_buf));
-
-    /* 3D Stars */
-    v3_colour(210, 224, 245, 255);
-    v3_width(18);
-    for (int i = 0; i < NUM_STARS; i++) {
-        int32_t sx = (320 + stars[i][0] / 2) * U;
-        int32_t sy = (160 - stars[i][1] / 2) * U;
-        int32_t sz = (stars[i][2] / 2 - 420) * U;
-        if (sz > -14000 && sy < 314 * U) {
-            v3_move(clamp16(sx), clamp16(sy), clamp16(sz));
-            v3_point();
-        }
-    }
-
-    /* Sort active entities far-to-near and emit solid 3D
-    » Archimedes triangles */
-    int order[MAX_ENTITIES], n_act = 0;
-    for (int i = 0; i < MAX_ENTITIES; i++) if (ents[i].active)
-    » order[n_act++] = i;
-    for (int i = 0; i < n_act; i++) {
-        for (int j = i + 1; j < n_act; j++) {
-            if (ents[order[j]].pos[2] > ents[order[i]].pos[2]) {
-                int tmp = order[i]; order[i] = order[j];
-                » order[j] = tmp;
-            }
-        }
-    }
-
-    uint16_t faces_left = 248; /* keep under v0 FACE_CAP = 256
-    » */
-    for (int i = 0; i < n_act; i++) {
-        entity *e = &ents[order[i]];
-        const ship_class *sc = &SHIP_CLASSES[e->cls];
-        uint8_t mdl = (e->mdl_override != 0xFF) ?
-        » e->mdl_override
-                    : (e->pos[2] > 1400) ? sc->far_mdl :
-                    » sc->near_mdl;
-        emit_model_3d(mdl, e->mat, e->pos, sc->scale, 160, 316,
-        » &faces_left);
-    }
-
-    v3_end();
-    v3_submit_list(v3_buf);
-
     /* Clear terminal so pure vector HUD shines through cleanly
     » */
     term_color(PAL_WHITE, PAL_BLACK);
@@ -303,54 +379,6 @@ static void render_space_frame(void)
 /* --- Non-Space Screens (Title, Market, Equip, Charts, System
 » Data, Status, Encyclopedia) --- */
 
-static void render_title(void)
-{
-    m3_rot_step(enc_mat, 60, 85);
-    mat_tidy(enc_mat);
-
-    vec_begin(v2_buf, sizeof(v2_buf));
-    vec_colour(64, 110, 175, 255);
-    vec_width(24);
-    vec_move(24 * U, 24 * U); vec_line(616 * U, 24 * U);
-    vec_line(616 * U, 456 * U); vec_line(24 * U, 456 * U);
-    » vec_line(24 * U, 24 * U);
-
-    vec_text_center(48, 6, 26, 255, 224, 96, "ARCHIMEDES
-    » ELITE");
-    vec_text_center(86, 3, 18, 100, 232, 245, "TERSE32 RV32IMC
-    » PORT - 80 SOLID 3D MODELS");
-    /* Credits: the game and the models are theirs; this port
-    » is free and unofficial. */
-    vec_text_center(110, 2, 14, 225, 235, 245, "ELITE BY IAN
-    » BELL AND DAVID BRABEN");
-    vec_text_center(124, 2, 14, 225, 235, 245, "ARCHIMEDES
-    » ELITE BY WARREN BURCH AND CLIVE GRINGRAS (HYBRID, 1991)");
-    vec_text_center(138, 2, 14, 225, 235, 245, "SHIP MODELS
-    » FROM IAN BELLS ELITE ARCHIVE (B5052480)");
-    vec_text_center(334, 2, 14, 255, 160, 96, "UNOFFICIAL FAN
-    » PORT - FREE AND NON-COMMERCIAL - NOT FOR SALE");
-    vec_text_center(360, 3, 18,  95, 235, 130, "SPACE / ENTER :
-    » LAUNCH FROM LAVE");
-    vec_text_center(386, 3, 18, 225, 235, 245, "8 : SHIP
-    » ENCYCLOPEDIA (ALL 80 MODELS)");
-    vec_text_center(410, 3, 18, 100, 232, 245, "P : TOGGLE
-    » PHOSPHOR VECTOR / SOLID 3D");
-    vec_text_center(434, 2, 16, 145, 162, 186, "L : LOAD SAVED
-    » COMMANDER JAMESON");
-    vec_end();
-    vec_submit_list(v2_buf);
-
-    v3_begin(v3_buf, sizeof(v3_buf));
-    int32_t pos[3] = { 0, 10, 420 };
-    uint16_t fl = 240;
-    emit_model_3d(MDL_COBRA, enc_mat, pos, 540, 225, 440, &fl);
-    v3_end();
-    v3_submit_list(v3_buf);
-
-    term_color(PAL_WHITE, PAL_BLACK);
-    term_cmd(TERM_CLEAR);
-}
-
 ```
 
-Next: [programs/arcelite/arcelite.c (5 of 6)](terse:a84148a4d6c6bdf863215d2d98a192ed34090accbcba28f1c6c0a2791ff35e4e), lines 1344 to 1621.
+Next: [programs/arcelite/arcelite.c (5 of 7)](terse:2733e75b3d5ef60ac8f037c4a6c1b3dba42bd6abb935af8f9e87cc696785ddfb), lines 1287 to 1585.

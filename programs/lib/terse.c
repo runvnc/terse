@@ -746,6 +746,124 @@ void v3_colour(uint8_t r, uint8_t g, uint8_t b, uint8_t a)
         rgba(p, r, g, b, a);
 }
 
+/* Device 9 version 1's commands (terse.h). */
+static uint8_t *v3_put(uint8_t *p, uint32_t v, int n)
+{
+    for (int i = 0; i < n; i++)
+        *p++ = (uint8_t)(v >> (8 * i));
+    return p;
+}
+
+static uint8_t *v3_mat(uint8_t *p, const int16_t r[9])
+{
+    for (int i = 0; i < 9; i++)
+        p = v3_put(p, (uint16_t)r[i], 2);
+    return p;
+}
+
+void v3_matrix(const int16_t r[9])
+{
+    uint8_t *p = v3_room(19, V3_OP_MATRIX);
+    if (p)
+        v3_mat(p, r);
+}
+
+void v3_place(const int32_t c[3], const int16_t r[9])
+{
+    uint8_t *p = v3_room(31, V3_OP_PLACE);
+    if (p)
+        v3_mat(v3_put(v3_put(v3_put(p, c[0], 4), c[1], 4), c[2], 4), r);
+}
+
+void v3_view(int16_t ox, int16_t oy, int16_t oz, const int32_t c[3], const int16_t r[9])
+{
+    uint8_t *p = v3_room(37, V3_OP_VIEW);
+    if (p) {
+        p = v3_put(v3_put(v3_put(p, (uint16_t)ox, 2), (uint16_t)oy, 2), (uint16_t)oz, 2);
+        v3_mat(v3_put(v3_put(v3_put(p, c[0], 4), c[1], 4), c[2], 4), r);
+    }
+}
+
+void v3_mark(uint8_t id, int16_t x, int16_t y, int16_t z)
+{
+    uint8_t *p = v3_room(8, V3_OP_MARK);
+    if (p)
+        v3_put(v3_put(v3_put(v3_put(p, id, 1), (uint16_t)x, 2), (uint16_t)y, 2), (uint16_t)z, 2);
+}
+
+void v3_frame(uint8_t id)
+{
+    uint8_t *p = v3_room(2, V3_OP_FRAME);
+    if (p)
+        *p = id;
+}
+
+void v3_call(uint8_t slot)
+{
+    uint8_t *p = v3_room(2, V3_OP_CALL);
+    if (p)
+        *p = slot;
+}
+
+void v3_body(uint8_t id, uint16_t r, uint8_t mask)
+{
+    uint8_t *p = v3_room(5, V3_OP_BODY);
+    if (p)
+        v3_put(v3_put(v3_put(p, id, 1), r, 2), mask, 1);
+}
+
+void v3_ray(uint8_t id, uint32_t reach, uint16_t thick, uint8_t mask)
+{
+    uint8_t *p = v3_room(9, V3_OP_RAY);
+    if (p)
+        v3_put(v3_put(v3_put(v3_put(p, id, 1), reach, 4), thick, 2), mask, 1);
+}
+
+void v3_near(uint8_t id, uint32_t r, uint8_t mask)
+{
+    uint8_t *p = v3_room(7, V3_OP_NEAR);
+    if (p)
+        v3_put(v3_put(v3_put(p, id, 1), r, 4), mask, 1);
+}
+
+void v3_pick(uint8_t id, int16_t x, int16_t y, uint16_t r, uint8_t mask)
+{
+    uint8_t *p = v3_room(9, V3_OP_PICK);
+    if (p)
+        v3_put(v3_put(v3_put(v3_put(v3_put(p, id, 1), (uint16_t)x, 2), (uint16_t)y, 2), r, 2), mask, 1);
+}
+
+static void v3_facet(uint8_t n, uint8_t edges, const int16_t *const *corners)
+{
+    uint8_t *p = v3_room(3 + 6 * (uint32_t)n, V3_OP_FACET);
+    if (!p)
+        return;
+    *p++ = n;
+    *p++ = edges;
+    for (uint8_t i = 0; i < n; i++)
+        for (uint8_t k = 0; k < 3; k++)
+            p = v3_put(p, (uint16_t)corners[i][k], 2);
+}
+
+void v3_facet3(uint8_t edges, const int16_t *a, const int16_t *b, const int16_t *c)
+{
+    const int16_t *corners[3] = { a, b, c };
+    v3_facet(3, edges, corners);
+}
+
+void v3_facet4(uint8_t edges, const int16_t *a, const int16_t *b, const int16_t *c, const int16_t *d)
+{
+    const int16_t *corners[4] = { a, b, c, d };
+    v3_facet(4, edges, corners);
+}
+
+void v3_clip(uint16_t x, uint16_t y, uint16_t w, uint16_t h)
+{
+    uint8_t *p = v3_room(9, V3_OP_CLIP);
+    if (p)
+        v3_put(v3_put(v3_put(v3_put(p, x, 2), y, 2), w, 2), h, 2);
+}
+
 /* What the compiler may call. memcpy copies whole words where it can (about
  * 1.5 units a byte instead of 5): a word at a time when both pointers have
  * the same alignment, else shifting words together (never reading a word

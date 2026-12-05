@@ -382,6 +382,13 @@ by the ROM contents.
   built-in program whose title is not a valid display name (§display-names)
   has no identity `start_program` can name (§machines.calls); it can still
   be started by its image ID.
+- **Each version of a device includes the ones before it**: everything an
+  earlier version defines means the same in the later one, so a host that
+  provides a version of a device provides every earlier version too. A
+  machine has the version its image lists, with that version's calls,
+  commands and state (a later version's calls are unknown to it, and its
+  state is that of its own version); `device` returns it (§system).
+  Device 9 is the only device with a version above 0 (§vector3d.v1).
 - A host must refuse an image whose profile or required device versions it
   does not implement. This holds for an image a shell starts too: the start
   fails (§machines.calls, reason 3) and the machine never runs. A device not
@@ -408,7 +415,7 @@ by the ROM contents.
 | 6 | Sound | 0 | specified (§sound, `spec/sound.md`) |
 | 7 | Page | 0 | specified (§page, `spec/page.md`); **reading profile** |
 | 8 | Machines | 0 | specified (§machines, `spec/machines.md`); only the shell of a system has it |
-| 9 | 3D vector display | 0 | specified (§vector3d, `spec/vector3d.md`) |
+| 9 | 3D vector display | 0, 1 | specified (§vector3d, `spec/vector3d.md`); version 1 adds matrices, a camera, kept lists and results read back (§vector3d.v1) |
 | 10 | Full text | 0 | specified (§terminal.text): a capability, no calls; **reading profile** |
 
 Other slots are free; 0 and 11–239 are not devices in v0. Slots 240–255
@@ -630,9 +637,10 @@ buffers it is said to write. `pc` continues after the `ecall`.
   wholly in RAM. A buffer of length 0 is valid at any address, for every
   call and for every data range of a content request block (§content.request). Otherwise the call returns `FFFF_FFFEh` and does nothing else;
   this is not a fault.
-- Five calls answer a buffer that is not where it must be in their own
+- Six calls answer a buffer that is not where it must be in their own
   way instead: the `submit` of each vector display (§vector.calls, §vector3d.calls)
-  rejects a list not wholly in RAM with 1, as it rejects a bad length, and
+  and device 9's `keep` (§vector3d.v1.calls)
+  reject a list not wholly in RAM with 1, as they reject a bad length, and
   so does the sound device's `submit` a list not wholly in ROM or RAM
   (§sound.calls);
   content `submit` rejects a request block not wholly in RAM with handle
@@ -781,8 +789,8 @@ machine's own and cost 4.
   device 1, every device its image requires, and every optional device
   it was granted (§image); 8 only for a shell (§machines.shell). The
   version is the one the image lists (every numbered device of profile 1
-  is version 0; an experimental device's is its entry's,
-  §experimental.grants). For any other `a0`, also one above 255, it
+  is version 0 but device 9, which may be 0 or 1; an experimental
+  device's is its entry's, §experimental.grants). For any other `a0`, also one above 255, it
   returns `FFFF_FFFFh`. The answer is
   fixed at reset, so a program asks once at start and branches on it.
 
@@ -1404,9 +1412,10 @@ one of its arguments, or a simple function of its arguments and of where
 its buffer lies) and its charge depends only on its arguments; it is
 **answered** if its result or its charge depends on the device's state.
 §calls.table gives every call's class. The answered calls are the
-terminal's `get_cursor`, `get_colours` and `cells_read`, content `submit`
-and page `locate`; every other call of devices 2, 3, 4, 6, 7 and 9 is
-deferred. A host that keeps a device elsewhere (another process, a socket)
+terminal's `get_cursor`, `get_colours` and `cells_read`, content `submit`,
+page `locate` and device 9's `keep`, `measure` and `submit_measure`
+(version 1: their results depend on the lists it keeps); every other
+call of devices 2, 3, 4, 6, 7 and 9 is deferred. A host that keeps a device elsewhere (another process, a socket)
 can carry out its deferred calls later, together, without waiting for
 them, while an answered call needs a round trip, which its base charge of
 64 pays for. Devices 1 (System) and 8 (Machines) are the machine's own:
@@ -1671,6 +1680,9 @@ the same.
 | `901h` | `clear` | — | 0 | deferred |
 | `902h` | `style` | `a0` = style | 0 done, 1 rejected | deferred |
 | `903h` | `persistence` | `a0` = persistence | 0 done, 1 rejected | deferred |
+| `904h` | `keep` | `a0` = slot, `a1` = list address, `a2` = length | 0 done, 1 rejected | answered |
+| `905h` | `measure` | `a0` = list address, `a1` = length, `a2` = records (written), `a3` = count, at most 256 | the records written | answered |
+| `906h` | `submit_measure` | as `measure` | as `measure` | answered |
 
 ### §index.events Events
 

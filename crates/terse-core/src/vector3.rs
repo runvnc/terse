@@ -71,16 +71,56 @@ pub const WHOLE_SCREEN: [u16; 4] = [0, 0, 640, 480];
 pub const BUTT_START: u8 = 1;
 pub const BUTT_END: u8 = 2;
 
-/// The device state (SPEC §vector3d.determinism): the copy of the list. The style and the
-/// persistence are device 3's.
-#[derive(Clone, Debug, Default, PartialEq, Eq)]
+/// The device state (SPEC §vector3d.determinism): the copy of the list and,
+/// in version 1, the kept lists (spec/vector3d.md §vector3d.v1.calls). The
+/// style and the persistence are device 3's.
+#[derive(Clone, Debug, Default)]
 pub struct Vector3 {
+    /// The version the machine has (its image lists): 0 or 1.
+    version: u8,
+    /// The machine's screen in screen units, (0, 0) for 640 × 480: the
+    /// reference eye is over its centre.
+    screen: (u16, u16),
     list: Vec<u8>,
+    /// Version 1: the kept lists, [`crate::vector3_v1::SLOTS`] of them
+    /// (empty: nothing kept).
+    kept: Vec<Vec<u8>>,
+    /// Whether the list has a command of version 1 (and the machine has
+    /// version 1): then [`Vector3::list`] is it drawn as version 0
+    /// commands (not machine state).
+    lowers: bool,
+    /// That list, made when it is first asked for (not machine state).
+    drawn: std::cell::OnceCell<Vec<u8>>,
     /// Changes whenever the list's contents change (not machine state).
     generation: u64,
 }
 
+impl PartialEq for Vector3 {
+    fn eq(&self, other: &Self) -> bool {
+        (self.version, self.screen(), &self.list, &self.kept, self.generation) == (other.version, other.screen(), &other.list, &other.kept, other.generation)
+    }
+}
+
+impl Eq for Vector3 {}
+
 impl Vector3 {
+    /// The device in `version` (0 or 1) on a screen of `screen` (w, h)
+    /// screen units, at reset.
+    pub fn new(version: u8, screen: (u16, u16)) -> Self {
+        let kept = if version >= 1 { vec![Vec::new(); crate::vector3_v1::SLOTS] } else { Vec::new() };
+        Vector3 { version, screen, kept, ..Vector3::default() }
+    }
+
+    /// The version the machine has.
+    pub fn version(&self) -> u8 {
+        self.version
+    }
+
+    /// The machine's screen, (w, h) in screen units.
+    pub fn screen(&self) -> (u16, u16) {
+        if self.screen == (0, 0) { (crate::SCREEN_WIDTH, crate::SCREEN_HEIGHT) } else { self.screen }
+    }
+
     /// Replaces the list with `bytes` if it is 1 to 16,384 bytes long;
     /// returns 0, or 1 (rejected; the list is kept). The caller checks that
     /// the bytes lie in RAM.
@@ -91,20 +131,88 @@ impl Vector3 {
         if self.list != bytes {
             self.list.clear();
             self.list.extend_from_slice(bytes);
-            self.generation += 1;
+            self.changed();
         }
         crate::vector::RESULT_DONE
+    }
+
+    /// Shows `drawn`, a list of version 0 commands of any length: a copy
+    /// of another device's [`Vector3::list`] that a host keeps to draw it,
+    /// not a submit.
+    pub fn show(&mut self, drawn: &[u8]) {
+        if self.version != 0 || self.lowers || self.list != drawn {
+            let generation = self.generation + 1;
+            *self = Vector3 { list: drawn.to_vec(), generation, ..Vector3::default() };
+        }
     }
 
     /// Empties the list.
     pub fn clear(&mut self) {
         if !self.list.is_empty() {
             self.list.clear();
-            self.generation += 1;
+            self.changed();
         }
     }
 
+    /// Version 1's `keep` (spec/vector3d.md §vector3d.v1.calls): `bytes` (1
+    /// to 16,384, in RAM: the caller checks) into slot `slot`; 0, or 1
+    /// (rejected: the slot is above 127, or the kept lists would hold more
+    /// than 49,152 bytes; nothing changes).
+    pub fn keep(&mut self, slot: u32, bytes: &[u8]) -> u32 {
+        use crate::vector3_v1::{KEPT_BYTES, SLOTS};
+        let slot = slot as usize;
+        if self.version == 0 || slot >= SLOTS || bytes.is_empty() || bytes.len() > MAX_LIST {
+            return crate::vector::RESULT_REJECTED;
+        }
+        let total = self.kept_bytes() - self.kept[slot].len() + bytes.len();
+        if total > KEPT_BYTES {
+            return crate::vector::RESULT_REJECTED;
+        }
+        if self.kept[slot] != bytes {
+            self.kept[slot] = bytes.to_vec();
+            if self.lowers {
+                self.changed();
+            }
+        }
+        crate::vector::RESULT_DONE
+    }
+
+    /// The kept lists (version 1; none in version 0).
+    pub fn kept(&self) -> &[Vec<u8>] {
+        &self.kept
+    }
+
+    /// The bytes the kept lists hold together.
+    pub fn kept_bytes(&self) -> usize {
+        self.kept.iter().map(Vec::len).sum()
+    }
+
+    /// Version 1's `measure` of `list` (1 to 16,384 bytes; the caller
+    /// checks it and the records' place): the records into `out`, `max` of
+    /// them (at most 256).
+    pub fn measure(&self, list: &[u8], out: &mut [u8], max: usize) -> crate::vector3_v1::Measured {
+        crate::vector3_v1::measure(list, &self.kept, self.screen(), out, max)
+    }
+
+    fn changed(&mut self) {
+        self.lowers = self.version >= 1 && crate::vector3_v1::uses_v1(&self.list);
+        self.drawn = std::cell::OnceCell::new();
+        self.generation += 1;
+    }
+
+    /// The list as it is drawn: the list itself, or for a list with
+    /// commands of version 1, the same picture in version 0 commands
+    /// (spec/vector3d.md §vector3d.v1.drawing), of any length. Every
+    /// renderer draws this.
     pub fn list(&self) -> &[u8] {
+        if !self.lowers {
+            return &self.list;
+        }
+        self.drawn.get_or_init(|| crate::vector3_v1::lower(&self.list, &self.kept, self.screen()))
+    }
+
+    /// The list as the program submitted it (machine state).
+    pub fn submitted(&self) -> &[u8] {
         &self.list
     }
 
@@ -113,18 +221,50 @@ impl Vector3 {
         self.generation
     }
 
-    /// The list's length and bytes (STATE.md 1.11).
+    /// The list's length and bytes, and in version 1 the kept lists
+    /// (STATE.md 1.11).
     pub fn write_state(&self, out: &mut Vec<u8>) {
         out.extend_from_slice(&(self.list.len() as u32).to_le_bytes());
         out.extend_from_slice(&self.list);
+        if self.version >= 1 {
+            let held = self.kept.iter().filter(|k| !k.is_empty()).count();
+            out.push(held as u8);
+            for (slot, k) in self.kept.iter().enumerate().filter(|(_, k)| !k.is_empty()) {
+                out.push(slot as u8);
+                out.extend_from_slice(&(k.len() as u16).to_le_bytes());
+                out.extend_from_slice(k);
+            }
+        }
     }
 
     pub fn restore(&mut self, r: &mut crate::snapshot::Reader) -> Result<(), crate::snapshot::RestoreError> {
+        use crate::snapshot::bad;
         let m = r.u32()? as usize;
         if m > MAX_LIST {
-            return Err(crate::snapshot::bad("3D display list length"));
+            return Err(bad("3D display list length"));
         }
-        self.list = r.take(m)?.to_vec();
+        let list = r.take(m)?.to_vec();
+        let mut kept = Vec::new();
+        if self.version >= 1 {
+            kept = vec![Vec::new(); crate::vector3_v1::SLOTS];
+            let held = r.u8()? as usize;
+            let mut next = 0;
+            for _ in 0..held {
+                let slot = r.u8()? as usize;
+                let n = u16::from_le_bytes([r.u8()?, r.u8()?]) as usize;
+                if slot < next || slot >= crate::vector3_v1::SLOTS || n == 0 || n > MAX_LIST {
+                    return Err(bad("3D display kept list"));
+                }
+                kept[slot] = r.take(n)?.to_vec();
+                next = slot + 1;
+            }
+            if kept.iter().map(Vec::len).sum::<usize>() > crate::vector3_v1::KEPT_BYTES {
+                return Err(bad("3D display kept lists' bytes"));
+            }
+        }
+        self.list = list;
+        self.kept = kept;
+        self.changed();
         self.generation = !self.list.is_empty() as u64;
         Ok(())
     }
@@ -133,16 +273,19 @@ impl Vector3 {
     /// commands one per line, and what the reference eye sees.
     pub fn dump(&self) -> String {
         let mut out = format!("-- 3d vectors: {} list bytes --\n", self.list.len());
-        for c in decode(&self.list) {
+        if self.lowers {
+            out.push_str(&format!("-- drawn as {} bytes of version 0 commands --\n", self.list().len()));
+        }
+        for c in decode(self.list()) {
             out.push_str(&format!("{c}\n"));
         }
         let mut segments = Vec::new();
-        let p = project(&self.list, (0.0, 0.0), &mut segments);
+        let p = project(self.list(), (0.0, 0.0), &mut segments);
         let faces = if p.faces > 0 { format!(", {} faces", p.faces) } else { String::new() };
         out.push_str(&format!("-- 3d: {} segments, length {:.1} units{faces}{} --\n", p.segments, p.length, if p.capped { ", capped" } else { "" }));
         // The Surfaces in effect: what they show, and where the reference
         // eye sees their corners on the glass.
-        let (panels, _) = surfaces(&self.list, (0.0, 0.0));
+        let (panels, _) = surfaces(self.list(), (0.0, 0.0));
         for r in p.surface_rects() {
             out.push_str(&format!("-- surface {} {} {} {}", r[0], r[1], r[2], r[3]));
             match panels.iter().find(|q| q.source == *r) {

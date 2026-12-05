@@ -672,9 +672,10 @@ impl Bus {
         Ok(())
     }
 
-    /// Whether a driver gives device `d` (its slot, in its version).
+    /// Whether a driver gives device `d` (its slot, in its version: a
+    /// driver of a later version gives the earlier ones, SPEC §image).
     pub fn provides(&self, d: &DeviceReq) -> bool {
-        self.by_slot[d.slot as usize].is_some_and(|p| self.procs[p].experimental.is_none() && self.procs[p].info.slots.iter().any(|s| s.slot == d.slot && s.version == d.version))
+        self.by_slot[d.slot as usize].is_some_and(|p| self.procs[p].experimental.is_none() && self.procs[p].info.slots.iter().any(|s| s.slot == d.slot && s.version >= d.version))
     }
 
     /// Whether a driver gives the experimental device `d` named `name`, in
@@ -742,7 +743,10 @@ impl Bus {
                 }
             };
             let version = if d.experimental() { Some(d.version) } else { bus.procs[p].info.slots.iter().find(|s| s.slot == d.slot).map(|s| s.version) };
-            if version != Some(d.version) {
+            // A numbered device's later version includes the earlier ones
+            // (SPEC §image): the machine gets the calls of its own (DEVICES.md 5).
+            let given = if d.experimental() { version == Some(d.version) } else { version.is_some_and(|v| v >= d.version) };
+            if !given {
                 return Err(StartFailure {
                     reason: failure::NEEDS_DEVICE,
                     image: Some(image.id),
@@ -817,6 +821,7 @@ impl Bus {
             instance,
             procs,
             slot_proc,
+            versions: std::array::from_fn(|s| has.version(s as u8)),
             layers: layers.into_iter().map(|(_, s, _, l)| (s, l)).collect(),
             list: RefCell::new(None),
             vector: RefCell::new(None),
@@ -1014,6 +1019,8 @@ pub struct BusDevices {
     procs: Vec<usize>,
     /// The driver of each slot it lists (3 also for an image with 9 only).
     slot_proc: [Option<usize>; 256],
+    /// The version of each device it has, as its image lists it.
+    versions: [u8; 256],
     /// Its layers bottom to top: (slot, layer).
     pub layers: Vec<(u8, LayerDecl)>,
     /// Device 9's list as last read (`vector3.list`).
@@ -1411,6 +1418,10 @@ impl Devices for BusDevices {
         let batching = bus.config.batching;
         let d = &mut bus.procs[p];
         let Some(e) = d.table(slot).and_then(|t| t[function as usize]) else { return unknown };
+        // A function of a later version than the machine's (DEVICES.md 5).
+        if e.since > self.versions[slot as usize] {
+            return unknown;
+        }
         // An answered call's base charge, also when a check fails (SPEC §charges).
         let base = e.base_extra();
         // DEVICES.md 5: the core's checks.

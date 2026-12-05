@@ -792,7 +792,7 @@ impl Screen {
         });
         match self.show.list3.as_deref() {
             Some(l) if !l.is_empty() => {
-                tube.v3.submit(l);
+                tube.v3.show(l);
             }
             _ => tube.v3.clear(),
         }

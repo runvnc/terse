@@ -1,9 +1,9 @@
 # programs/lib/terse.c (2 of 3)
 
-Lines 469 to 922 of the 1172 of `programs/lib/terse.c`, from the repository.
+Lines 469 to 866 of the 1290 of `programs/lib/terse.c`, from the repository.
 A line wider than the column goes on in the next one, after `»`.
 
-In this part, by line: `put16` (469), `vec_xy` (475), `vec_r` (484), `vec_move` (491), `vec_line` (492), `vec_rect` (493), `vec_origin` (494), `vec_circle` (495), `vec_disc` (496), `vec_width` (498), `vec_end` (505), `rgba` (510), `vec_colour` (518), `vec_tri` (525), `stroke_ink` (538), `vec_line_ink` (548), `vec_circle_ink` (554), `vec_fill_ink` (559), `min3` (573), `max3` (574), `vec_list_ink` (576), `v3_begin` (639), `v3_room` (648), `v3_xyz` (660), `v3_u16` (670), `v3_move` (677), `v3_line` (678), `v3_translate` (679), `v3_width` (680), `v3_circle` (681), `v3_scale` (682), `v3_point` (683), `v3_push` (684), `v3_pop` (685), `v3_end` (686), `v3_screen` (688), `v3_surface` (697), `v3_rotate` (709), `v3_face` (719), `v3_face3` (730), `v3_face4` (736), `v3_colour` (742), `memcpy` (753), `memmove` (787), `memset` (798), `memcmp` (806), `doc_begin` (819), `doc_room` (827), `doc_cut` (842), `doc_text` (850), `doc_font` (881), `doc_size` (891), `doc_colour` (900), `doc_paragraph` (911).
+In this part, by line: `put16` (469), `vec_xy` (475), `vec_r` (484), `vec_move` (491), `vec_line` (492), `vec_rect` (493), `vec_origin` (494), `vec_circle` (495), `vec_disc` (496), `vec_width` (498), `vec_end` (505), `rgba` (510), `vec_colour` (518), `vec_tri` (525), `stroke_ink` (538), `vec_line_ink` (548), `vec_circle_ink` (554), `vec_fill_ink` (559), `min3` (573), `max3` (574), `vec_list_ink` (576), `v3_begin` (639), `v3_room` (648), `v3_xyz` (660), `v3_u16` (670), `v3_move` (677), `v3_line` (678), `v3_translate` (679), `v3_width` (680), `v3_circle` (681), `v3_scale` (682), `v3_point` (683), `v3_push` (684), `v3_pop` (685), `v3_end` (686), `v3_screen` (688), `v3_surface` (697), `v3_rotate` (709), `v3_face` (719), `v3_face3` (730), `v3_face4` (736), `v3_colour` (742), `v3_put` (750), `v3_mat` (757), `v3_matrix` (764), `v3_place` (771), `v3_view` (778), `v3_mark` (787), `v3_frame` (794), `v3_call` (801), `v3_body` (808), `v3_ray` (815), `v3_near` (822), `v3_pick` (829), `v3_facet` (836), `v3_facet3` (848), `v3_facet4` (854), `v3_clip` (860).
 
 ```c
 static void put16(uint8_t *p, uint32_t v)
@@ -329,190 +329,137 @@ void v3_colour(uint8_t r, uint8_t g, uint8_t b, uint8_t a)
         rgba(p, r, g, b, a);
 }
 
-/* What the compiler may call. memcpy copies whole words where
-» it can (about
- * 1.5 units a byte instead of 5): a word at a time when both
- » pointers have
- * the same alignment, else shifting words together (never
- » reading a word
- * that holds no byte of the source). */
-void *memcpy(void *d, const void *s, size_t n)
+/* Device 9 version 1's commands (terse.h). */
+static uint8_t *v3_put(uint8_t *p, uint32_t v, int n)
 {
-    uint8_t *dp = d;
-    const uint8_t *sp = s;
-    if (n >= 8) {
-        uint32_t *dw;
-        while ((uint32_t)dp & 3) {
-            *dp++ = *sp++;
-            n--;
-        }
-        dw = (uint32_t *)dp;
-        if (!((uint32_t)sp & 3)) {
-            const uint32_t *sw = (const uint32_t *)sp;
-            for (; n >= 4; n -= 4)
-                *dw++ = *sw++;
-            sp = (const uint8_t *)sw;
-        } else {
-            uint32_t sh = ((uint32_t)sp & 3) * 8;
-            const uint32_t *sw = (const uint32_t
-            » *)((uint32_t)sp & ~3u);
-            uint32_t w = *sw++;
-            for (; n >= 8; n -= 4) {
-                uint32_t next = *sw++;
-                *dw++ = w >> sh | next << (32 - sh);
-                w = next;
-                sp += 4;
-            }
-        }
-        dp = (uint8_t *)dw;
-    }
-    while (n--)
-        *dp++ = *sp++;
-    return d;
-}
-
-void *memmove(void *d, const void *s, size_t n)
-{
-    uint8_t *dp = d;
-    const uint8_t *sp = s;
-    if (dp < sp)
-        return memcpy(d, s, n);
-    while (n--)
-        dp[n] = sp[n];
-    return d;
-}
-
-void *memset(void *d, int c, size_t n)
-{
-    uint8_t *dp = d;
-    while (n--)
-        *dp++ = c;
-    return d;
-}
-
-int memcmp(const void *a, const void *b, size_t n)
-{
-    const uint8_t *p = a, *q = b;
-    for (; n; n--, p++, q++)
-        if (*p != *q)
-            return *p - *q;
-    return 0;
-}
-
-/* Device 7 document builder. */
-uint8_t *doc_ptr, *doc_limit;
-uint8_t doc_overflow;
-
-void doc_begin(uint8_t *buf, uint32_t cap)
-{
-    doc_ptr = buf;
-    doc_limit = buf + cap;
-    doc_overflow = 0;
-}
-
-/* Room for an n-byte command at doc_ptr, or 0 (and
-» doc_overflow set). */
-static uint8_t *doc_room(uint32_t n)
-{
-    if (doc_overflow || (uint32_t)(doc_limit - doc_ptr) < n) {
-        doc_overflow = 1;
-        return 0;
-    }
-    uint8_t *p = doc_ptr;
-    doc_ptr = p + n;
+    for (int i = 0; i < n; i++)
+        *p++ = (uint8_t)(v >> (8 * i));
     return p;
 }
 
-/* Where to cut the text at p (longer than n) at most n bytes
-» in: moves the
- * cut back to the start of a character (ASCII or a lead byte),
- » at most 3
- * bytes; a longer run of continuation bytes is malformed
- » anyway and is cut
- * where it is. */
-static uint32_t doc_cut(const uint8_t *p, uint32_t n)
+static uint8_t *v3_mat(uint8_t *p, const int16_t r[9])
 {
-    uint32_t k = n;
-    while (k && n - k < 3 && (p[k] & 0xC0) == 0x80)
-        k--;
-    return (p[k] & 0xC0) == 0x80 ? n : k;
+    for (int i = 0; i < 9; i++)
+        p = v3_put(p, (uint16_t)r[i], 2);
+    return p;
 }
 
-uint32_t doc_text(const void *src, uint32_t len)
+void v3_matrix(const int16_t r[9])
 {
-    const uint8_t *p = src;
-    uint32_t done = 0;
-    while (len) {
-        uint32_t n = len > DOC_TEXT_MAX ? DOC_TEXT_MAX : len;
-        uint32_t room = doc_overflow ? 0 : (uint32_t)(doc_limit
-        » - doc_ptr);
-        uint8_t full = room < 3 + n;
-        if (full)
-            n = room > 3 ? room - 3 : 0;
-        if (n < len)
-            n = doc_cut(p, n);
-        if (n) {
-            uint8_t *d = doc_ptr;
-            d[0] = DOC_OP_TEXT;
-            d[1] = n;
-            d[2] = n >> 8;
-            memcpy(d + 3, p, n);
-            doc_ptr = d + 3 + n;
-        }
-        p += n;
-        len -= n;
-        done += n;
-        if (full) {
-            doc_overflow = 1;
-            break;
-        }
-    }
-    return done;
+    uint8_t *p = v3_room(19, V3_OP_MATRIX);
+    if (p)
+        v3_mat(p, r);
 }
 
-void doc_font(uint8_t face, uint8_t flags)
+void v3_place(const int32_t c[3], const int16_t r[9])
 {
-    uint8_t *p = doc_room(3);
+    uint8_t *p = v3_room(31, V3_OP_PLACE);
+    if (p)
+        v3_mat(v3_put(v3_put(v3_put(p, c[0], 4), c[1], 4),
+        » c[2], 4), r);
+}
+
+void v3_view(int16_t ox, int16_t oy, int16_t oz, const int32_t
+» c[3], const int16_t r[9])
+{
+    uint8_t *p = v3_room(37, V3_OP_VIEW);
     if (p) {
-        p[0] = DOC_OP_FONT;
-        p[1] = face;
-        p[2] = flags;
+        p = v3_put(v3_put(v3_put(p, (uint16_t)ox, 2),
+        » (uint16_t)oy, 2), (uint16_t)oz, 2);
+        v3_mat(v3_put(v3_put(v3_put(p, c[0], 4), c[1], 4),
+        » c[2], 4), r);
     }
 }
 
-void doc_size(uint8_t size)
+void v3_mark(uint8_t id, int16_t x, int16_t y, int16_t z)
 {
-    uint8_t *p = doc_room(2);
-    if (p) {
-        p[0] = DOC_OP_SIZE;
-        p[1] = size;
-    }
+    uint8_t *p = v3_room(8, V3_OP_MARK);
+    if (p)
+        v3_put(v3_put(v3_put(v3_put(p, id, 1), (uint16_t)x, 2),
+        » (uint16_t)y, 2), (uint16_t)z, 2);
 }
 
-void doc_colour(uint8_t r, uint8_t g, uint8_t b)
+void v3_frame(uint8_t id)
 {
-    uint8_t *p = doc_room(4);
-    if (p) {
-        p[0] = DOC_OP_COLOUR;
-        p[1] = r;
-        p[2] = g;
-        p[3] = b;
-    }
+    uint8_t *p = v3_room(2, V3_OP_FRAME);
+    if (p)
+        *p = id;
 }
 
-void doc_paragraph(uint8_t align, uint8_t indent, uint8_t
-» space, uint8_t flags)
+void v3_call(uint8_t slot)
 {
-    uint8_t *p = doc_room(5);
-    if (p) {
-        p[0] = DOC_OP_PARAGRAPH;
-        p[1] = align;
-        p[2] = indent;
-        p[3] = space;
-        p[4] = flags;
-    }
+    uint8_t *p = v3_room(2, V3_OP_CALL);
+    if (p)
+        *p = slot;
+}
+
+void v3_body(uint8_t id, uint16_t r, uint8_t mask)
+{
+    uint8_t *p = v3_room(5, V3_OP_BODY);
+    if (p)
+        v3_put(v3_put(v3_put(p, id, 1), r, 2), mask, 1);
+}
+
+void v3_ray(uint8_t id, uint32_t reach, uint16_t thick, uint8_t
+» mask)
+{
+    uint8_t *p = v3_room(9, V3_OP_RAY);
+    if (p)
+        v3_put(v3_put(v3_put(v3_put(p, id, 1), reach, 4),
+        » thick, 2), mask, 1);
+}
+
+void v3_near(uint8_t id, uint32_t r, uint8_t mask)
+{
+    uint8_t *p = v3_room(7, V3_OP_NEAR);
+    if (p)
+        v3_put(v3_put(v3_put(p, id, 1), r, 4), mask, 1);
+}
+
+void v3_pick(uint8_t id, int16_t x, int16_t y, uint16_t r,
+» uint8_t mask)
+{
+    uint8_t *p = v3_room(9, V3_OP_PICK);
+    if (p)
+        v3_put(v3_put(v3_put(v3_put(v3_put(p, id, 1),
+        » (uint16_t)x, 2), (uint16_t)y, 2), r, 2), mask, 1);
+}
+
+static void v3_facet(uint8_t n, uint8_t edges, const int16_t
+» *const *corners)
+{
+    uint8_t *p = v3_room(3 + 6 * (uint32_t)n, V3_OP_FACET);
+    if (!p)
+        return;
+    *p++ = n;
+    *p++ = edges;
+    for (uint8_t i = 0; i < n; i++)
+        for (uint8_t k = 0; k < 3; k++)
+            p = v3_put(p, (uint16_t)corners[i][k], 2);
+}
+
+void v3_facet3(uint8_t edges, const int16_t *a, const int16_t
+» *b, const int16_t *c)
+{
+    const int16_t *corners[3] = { a, b, c };
+    v3_facet(3, edges, corners);
+}
+
+void v3_facet4(uint8_t edges, const int16_t *a, const int16_t
+» *b, const int16_t *c, const int16_t *d)
+{
+    const int16_t *corners[4] = { a, b, c, d };
+    v3_facet(4, edges, corners);
+}
+
+void v3_clip(uint16_t x, uint16_t y, uint16_t w, uint16_t h)
+{
+    uint8_t *p = v3_room(9, V3_OP_CLIP);
+    if (p)
+        v3_put(v3_put(v3_put(v3_put(p, x, 2), y, 2), w, 2), h,
+        » 2);
 }
 
 ```
 
-Next: [programs/lib/terse.c (3 of 3)](terse:3b87610d9a5ca5d40dcf0ba22a94422755888621cd08b1b8cd2040087adbb2de), lines 923 to 1172.
+Next: [programs/lib/terse.c (3 of 3)](terse:a612e9c833dd2f985c1fb16ca66adcaf7835ddd5426c1387ed1e1307ba3a6754), lines 867 to 1290.

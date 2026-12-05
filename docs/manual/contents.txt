@@ -115,5 +115,6 @@ The devices:
 - [The 3D vector display (device 9)](terse:{device-vector3}): lines, points and circles in a box, seen from the host's eye.
 - [Caps, presentation and state (device 9)](terse:{device-vector3-caps}): clipping, how much a list may draw, how it is shown, charges and state.
 - [Surfaces](terse:{device-vector3-surfaces}): a program's own screen placed in its 3D scene.
+- [Version 1: placing, kept lists and results](terse:{device-vector3-v1}): matrices, a camera, kept lists, and exact answers read back.
 - [The reference host's look](terse:{reference-look}): how terse-host draws the phosphor style, the 3D eye and the shell; a description of one host, not a requirement.
 - [Experimental devices](terse:{experimental}): slots 240 to 255, a name, optional only: a device tried out before it is specified.

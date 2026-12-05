@@ -184,7 +184,7 @@ impl InProcess {
                 Terminal::with_size(screen_w as usize / 8, screen_h as usize / 16, has.has(crate::text::FULL_TEXT))
             }),
             vector: (has.has(3) || has.has(crate::vector3::SLOT)).then(Vector::default),
-            vector3: has.has(crate::vector3::SLOT).then(Vector3::default),
+            vector3: has.has(crate::vector3::SLOT).then(|| Vector3::new(has.version(crate::vector3::SLOT), (screen_w, screen_h))),
             content: has.has(4).then(Content::default),
             page: has.has(7).then(Page::default),
             sound: has.has(crate::sound::SLOT).then(Sound::default),
@@ -384,7 +384,35 @@ impl Devices for InProcess {
                     // The style and persistence are device 3's (SPEC §vector3d.calls).
                     call::V3_STYLE => self.vector.as_mut().unwrap().set_style(a0),
                     call::V3_PERSISTENCE => self.vector.as_mut().unwrap().set_persistence(a0),
-                    _ => ERR_UNKNOWN,
+                    // Version 1 (spec/vector3d.md §vector3d.v1.calls).
+                    call::V3_KEEP if v.version() >= 1 => match ram_range(ram.len(), a1, a2 as usize).filter(|_| (1..=crate::vector3::MAX_LIST as u32).contains(&a2)) {
+                        Some(at) if v.keep(a0, &ram[at..at + a2 as usize]) == crate::vector::RESULT_DONE => {
+                            units += copy_charge(a2 as usize);
+                            crate::vector::RESULT_DONE
+                        }
+                        _ => crate::vector::RESULT_REJECTED,
+                    },
+                    call::V3_MEASURE | call::V3_SUBMIT_MEASURE if v.version() >= 1 => {
+                        let (list, max) = (a1 as usize, a3 as usize);
+                        let records = if max <= crate::vector3_v1::MAX_RECORDS { max * crate::vector3_v1::RECORD } else { usize::MAX };
+                        match (ram_range(ram.len(), a0, list).filter(|_| (1..=crate::vector3::MAX_LIST).contains(&list)), ram_range(ram.len(), a2, records)) {
+                            (Some(at), Some(out)) => {
+                                let list = ram[at..at + list].to_vec();
+                                if n == call::V3_SUBMIT_MEASURE {
+                                    v.submit(&list);
+                                }
+                                let m = v.measure(&list, &mut ram[out..out + records], max);
+                                units += copy_charge(list.len()) + copy_charge(records) + m.work;
+                                m.written
+                            }
+                            _ => ERR_BUFFER,
+                        }
+                    }
+                    // Version 1's calls are unknown in version 0: 4, not 64.
+                    _ => {
+                        units = 0;
+                        ERR_UNKNOWN
+                    }
                 }
             }
             4 if n == call::CONTENT_SUBMIT => {

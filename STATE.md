@@ -259,7 +259,7 @@ its state: each has a state of its own, serialized as for any machine (it
 never has device 8, so its section 1.10 is `00h` if its image lists device 8,
 and absent otherwise).
 
-### 1.11 3D vector display (0 or 4 + m bytes)
+### 1.11 3D vector display (0, 4 + m, or 5 + m + k bytes)
 
 This section is there only if the machine has device 9; for any other
 image it is empty, so the hashes of images without device 9 are as they
@@ -270,7 +270,17 @@ were before device 9 existed.
 | D | 4 | m (u32): length of the list the device holds, 0–16,384 |
 | D + 4 | m | The list (the bytes of the last accepted submit; empty after reset or clear) |
 
-`D` is the offset after section 1.10. The style and persistence are in
+A machine of version 1 (its image lists `(9, 01h)`, SPEC §vector3d.v1)
+has its kept lists after the list; one of version 0 has nothing more, so
+its section is as it was before version 1 existed:
+
+| Offset | Size | Field |
+|---|---|---|
+| D + 4 + m | 1 | n: the slots that hold a list, 0–128 |
+| D + 5 + m | k | n entries in increasing slot order, each: the slot (u8, 0–127), the list's length ℓ (u16, 1–16,384) and its ℓ bytes |
+
+The lengths of the n lists are at most 49,152 together; an empty slot has
+no entry. `D` is the offset after section 1.10. The style and persistence are in
 section 1.7; the eye a host draws from (SPEC §vector3d.space) is presentation and is
 not included.
 

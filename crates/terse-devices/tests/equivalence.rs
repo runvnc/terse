@@ -204,6 +204,38 @@ fn conform_hashes() {
     }
 }
 
+/// programs/arcelite, which uses device 9 version 1 (spec/vector3d.md
+/// §vector3d.v1): its flight session gives the checked-in hashes with the
+/// devices built in and on the bus (both transports), every result the
+/// device reads back the same; a snapshot the
+/// bus takes in flight, its kept lists in it, goes on in `terse run`
+/// exactly.
+#[test]
+fn arcelite_version_1_hashes() {
+    let dir = programs().join("arcelite");
+    let img = image(&dir.join("arcelite.terse"));
+    assert!(img.devices.iter().any(|d| d.slot == 9 && d.version == 1), "ArcElite lists 9:1");
+    let s = script(&dir.join("sessions/flight.txt"));
+    let want: Vec<String> = std::fs::read_to_string(dir.join("expected/flight-hashes.txt")).unwrap().lines().map(str::to_string).collect();
+    let dirs = Dirs::new();
+    assert_eq!(reference_hashes(&img, &s, 240, 30, &dirs.options()), want, "devices built in");
+    for run in [Run::default(), Run { socket: true, ..Default::default() }] {
+        let dirs = Dirs::new();
+        let got = bus_hashes(&img, &s, 240, 30, &run, &dirs.options());
+        assert_eq!(got, want, "socket {}, no batch {}", run.socket, run.no_batch);
+    }
+    // In flight on the bus, then in `terse run`.
+    let tmp = tempfile::tempdir().unwrap();
+    let snap = tmp.path().join("flight.snap").display().to_string();
+    let dirs = Dirs::new();
+    let (image, events) = (dir.join("arcelite.terse").display().to_string(), dir.join("sessions/flight.txt").display().to_string());
+    let saved = Command::new(terse_bus()).args([&image, "--events", &events, "--frames", "150", "--save-state", &snap]).args(dirs.args()).output().unwrap();
+    assert!(saved.status.success(), "{}", String::from_utf8_lossy(&saved.stderr));
+    let later = stdout(Command::new(terse()).args(["run", &image, "--events", &events, "--frames", "90", "--hash-every", "30", "--load-state", &snap]).args(dirs.args()));
+    let tail: Vec<&str> = want.iter().map(String::as_str).filter(|l| l.split(' ').next().unwrap().parse::<u32>().unwrap() > 150).collect();
+    assert_eq!(later.lines().collect::<Vec<_>>(), tail);
+}
+
 /// programs/conform-reading with its script: the checked-in hashes.
 #[test]
 fn conform_reading_hashes() {

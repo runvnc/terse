@@ -47,9 +47,9 @@
 <h2 id="options-in-the-source">Options in the source</h2>
 <p>A program can carry its own options, so that it builds with nothing but its file names. A comment line that, after its comment marks (<code>/*</code>, <code>*</code>, <code>//</code>, <code>#</code>, <code>;</code>) and blanks, starts with <code>terse build:</code> gives options as on the command line; there may be several such lines, in any of the sources:</p>
 <pre><span class=c>/* terse build: --ram-pages 16</span>
-<span class=c> * terse build: --device 2:0 --device 3:0 --device 9:0</span>
+<span class=c> * terse build: --device 2:0 --device 3:0 --device 9:1</span>
 <span class=c> * terse build: --optional 4:0 --optional 6:0 */</span></pre>
-<p>These lines are in ArcElite&#39;s <code>arcelite.c</code>, after its opening comment; with them <code>terse build arcelite.c universe.c math3d.S</code> builds it with 16 RAM pages and those devices. Only the options that describe the image may be given so: <code>--title</code>, <code>--ram-pages</code>, <code>--device</code>, <code>--optional</code>, <code>--hint</code>, <code>--blob</code>, <code>--cflag</code>, <code>--no-lib</code> and <code>--linker-script</code>; <code>--blob</code> and <code>--linker-script</code> name files relative to the source. An option given on the command line replaces every value of it that a source gives (<code>--device 2:0</code> there replaces the source&#39;s whole device list). The programs of <code>programs/</code> declare their options so: each one&#39;s <code>build.sh</code> is one <code>terse build</code> line, after making any generated header (but <code>hello-as</code> and <code>hello-verbose</code>, which show GNU as by hand).</p>
+<p>These lines are in ArcElite&#39;s <code>arcelite.c</code>, after its opening comment; with them <code>terse build arcelite.c universe.c</code> builds it with 16 RAM pages and those devices. Only the options that describe the image may be given so: <code>--title</code>, <code>--ram-pages</code>, <code>--device</code>, <code>--optional</code>, <code>--hint</code>, <code>--blob</code>, <code>--cflag</code>, <code>--no-lib</code> and <code>--linker-script</code>; <code>--blob</code> and <code>--linker-script</code> name files relative to the source. An option given on the command line replaces every value of it that a source gives (<code>--device 2:0</code> there replaces the source&#39;s whole device list). The programs of <code>programs/</code> declare their options so: each one&#39;s <code>build.sh</code> is one <code>terse build</code> line, after making any generated header (but <code>hello-as</code> and <code>hello-verbose</code>, which show GNU as by hand).</p>
 <p><code>terse build</code> prints the image&#39;s size, its RAM and its ID on standard error:</p>
 <pre>hello.terse: 386 bytes (ROM 350), RAM 2 pages
     (4 bytes of data, the rest stack), id 54c6bd79...</pre>
@@ -107,7 +107,7 @@ RAM (rw) : ORIGIN = 0x00100000, LENGTH = 768K
 <tr><td>6</td><td>Sound</td><td><code>6:0</code></td></tr>
 <tr><td>7</td><td>Page</td><td><code>7:0</code></td></tr>
 <tr><td>8</td><td>Machines</td><td><code>8:0</code>; only the shell of a system gets it</td></tr>
-<tr><td>9</td><td>3D vector display</td><td><code>9:0</code></td></tr>
+<tr><td>9</td><td>3D vector display</td><td><code>9:0</code>, or <code>9:1</code> for version 1&#39;s kept lists and results read back (<a href="device-vector3-v1.html">Version 1 of the 3D display</a>)</td></tr>
 <tr><td>10</td><td>Full text</td><td><code>10:0</code></td></tr>
 <tr><td>240-255</td><td>experimental</td><td><code>--optional 240:0=&lt;name&gt;</code> only</td></tr>
 </tbody></table></div>

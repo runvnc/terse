@@ -1,9 +1,9 @@
-# programs/arcelite/arcelite.c (1 of 6)
+# programs/arcelite/arcelite.c (1 of 7)
 
-Lines 1 to 400 of the 1914 of `programs/arcelite/arcelite.c`, from the repository.
+Lines 1 to 396 of the 1898 of `programs/arcelite/arcelite.c`, from the repository.
 A line wider than the column goes on in the next one, after `»`.
 
-In this part, by line: `snd_end` (62), `apply_display_style` (180), `rng` (248), `iabs32` (258), `isqrt32` (260), `mat_ident` (272), `vec_norm_q14` (278), `mat_tidy` (289), `set_toast` (298), `put_at` (306), `fmt_u32` (313), `fmt_tenths` (323), `sound_init` (334), `sfx_laser` (350), `sfx_explosion` (376).
+In this part, by line: `snd_end` (68), `apply_display_style` (215), `rng` (281), `iabs32` (291), `rnd` (292), `ahead` (295), `set_toast` (301), `fmt_u32` (309), `fmt_tenths` (319), `sound_init` (330), `sfx_laser` (346), `sfx_explosion` (372).
 
 ```c
 /* arcelite.c: Acorn Archimedes Elite port for Terse32 (RV32IMC
@@ -11,14 +11,25 @@ In this part, by line: `snd_end` (62), `apply_display_style` (180), `rng` (248),
  *
  * Uses the original 80 Acorn Archimedes Elite 3D ship/station
  » models (B5052480.C) with
- * RISC OS VIDC1 256-colour palettes, RV32IMC assembly 3D math
- » kernel (math3d.S),
- * authentic 8-galaxy procedural universe (universe.c), 3D
- » solid-polygon rendering via
- * Device 9 (--3d-fill --3d-shade), 2D cockpit/radar scanner
- » via Device 3, terminal screens
- * via Device 2, persistent Commander JAMESON saves via Device
- » 4, and SCC audio via Device 6.
+ * RISC OS VIDC1 256-colour palettes, authentic 8-galaxy
+ » procedural universe (universe.c),
+ * 3D solid-polygon rendering via Device 9 (--3d-fill
+ » --3d-shade), 2D cockpit/radar
+ * scanner via Device 3, terminal screens via Device 2,
+ » persistent Commander JAMESON saves
+ * via Device 4, and SCC audio via Device 6.
+ *
+ * The 3D maths is Device 9's (version 1, spec/vector3d.md
+ » §vector3d.v1): ships turn
+ * and fly by Place, Rotate and Frame in a list that is
+ » measured, not shown; the cockpit
+ * view is a View whose Marks, Bodies, Rays and Nears say where
+ » everything is, what the
+ * laser hits, what a missile locks on, when the ship docks or
+ » scoops. Ship models are
+ * kept in the device once and called. The game keeps world
+ » positions and orientations
+ * and does no matrix or projection arithmetic of its own.
  *
  * Credits: Elite by Ian Bell and David Braben; Archimedes
  » Elite by Warren Burch and
@@ -28,17 +39,17 @@ In this part, by line: `snd_end` (62), `apply_display_style` (180), `rng` (248),
  » here is for sale. */
 
 /* terse build: --ram-pages 16
- * terse build: --device 2:0 --device 3:0 --device 9:0
+ * terse build: --device 2:0 --device 3:0 --device 9:1
  * terse build: --optional 4:0 --optional 6:0 */
 
 #include <stdint.h>
 #include "terse.h"
-#include "math3d.h"
 #include "universe.h"
 #include "ships_data.h"
 
 #define U 16 /* sixteenths per screen unit */
-
+#define W 8  /* sixteenths per unit of the original game's
+» space */
 /* Standard USB HID keyboard usages (SPEC §events) */
 #define KEY_A     0x04
 #define KEY_B     0x05
@@ -191,17 +202,45 @@ typedef struct {
     uint8_t cls;
     uint8_t mdl_override; /* for coloured debris */
     uint8_t hostile;
-    int32_t pos[3];       /* world space relative to player (x
-    » right, y up, z forward) */
-    int32_t mat[9];       /* orientation basis (Q14) */
-    int32_t vel[3];       /* velocity (used for debris /
-    » asteroids) */
+    int32_t pos[3];       /* world, sixteenths: x right, y
+    » down, z ahead at launch */
+    int16_t mat[9];       /* orientation, body to world (Q14
+    » rows) */
+    int32_t vel[3];       /* drift per frame (debris) */
     int16_t hull;
     int16_t speed;
     int16_t ttl;          /* >0 for debris/missiles */
+    int16_t pitch, roll, yaw; /* this frame's turn, 1/65,536 of
+    » a turn */
     uint8_t fire_cd;
     int8_t  target_ent;   /* for missiles */
 } entity;
+
+/* Result ids. The cockpit list: entity i at i, then the planet,
+ * the sun and the queries. */
+enum {
+    R_PLANET = MAX_ENTITIES, R_SUN,
+    R_LASER, R_LOCK, R_SCOOP, R_MAX
+};
+/* The flight list: entity i's new axes, new position and where
+ * the player (a missile's target) lies from it; the player; the
+ * stars. */
+enum {
+    F_AXES = 0, F_NEXT = 16, F_REL = 32, F_PLAYER = 48,
+    F_PLAYER_NEXT, F_STAR, F_MAX = F_STAR + NUM_STARS
+};
+/* Body masks: what each query looks for. */
+enum { M_SHIP = 1, M_STATION = 2, M_CARGO = 4 };
+
+/* Camera space is shown with the player at (320, 160, -420):
+» the original's view. */
+#define OX (320 * U)
+#define OY (160 * U)
+#define OZ (-420 * U)
+
+static const int16_t IDENT[9] = { V3_ONE, 0, 0, 0, V3_ONE, 0,
+» 0, 0, V3_ONE };
+static const int32_t ORIGIN[3];
 
 /* --- Global state --- */
 static planet_info galaxy[256];
@@ -210,9 +249,16 @@ static uint16_t mkt_price[NUM_COMMODITIES];
 static uint8_t  mkt_qty[NUM_COMMODITIES];
 
 static entity ents[MAX_ENTITIES];
-static int32_t stars[NUM_STARS][3];
-static int32_t planet_pos[3];
+static int16_t stars[NUM_STARS][3]; /* camera space */
+static int32_t planet_pos[3];       /* sky: seen turning, never
+» nearer */
 static int32_t sun_pos[3];
+static int32_t pl_pos[3];
+static int16_t pl_mat[9];
+static v3_rec  cam[R_MAX];          /* the cockpit list's
+» results */
+static v3_rec  fly[F_MAX];          /* the flight list's
+» results */
 
 static uint8_t  screen = SCR_TITLE;
 static uint8_t  docked = 1;
@@ -252,8 +298,9 @@ static uint8_t  missile_armed = 0;
 
 /* Player flight state */
 static int32_t  pl_speed = 0;     /* 0..40 */
-static int32_t  pl_pitch = 0;     /* -280..280 Q14/frame */
-static int32_t  pl_roll  = 0;     /* -360..360 Q14/frame */
+static int32_t  pl_pitch = 0;     /* -165..165 of 65,536 of a
+» turn per frame */
+static int32_t  pl_roll  = 0;     /* -216..216 */
 static int16_t  pl_fshield = 100;
 static int16_t  pl_ashield = 100;
 static int16_t  pl_energy  = 256; /* 4 banks of 64 */
@@ -263,8 +310,6 @@ static int16_t  pl_ctemp   = 15;  /* 0..100 */
 /* UI selection state */
 static uint8_t  sel_idx = 0;
 static uint8_t  enc_mdl = MDL_COBRA;
-static int32_t  enc_mat[9];
-static uint8_t  chart_cursor_x = 0, chart_cursor_y = 0;
 static uint32_t frame_no = 0;
 static uint32_t rng_state = 0x12345678u;
 
@@ -309,45 +354,16 @@ static uint32_t rng(void)
 }
 
 static int32_t iabs32(int32_t x) { return x < 0 ? -x : x; }
+static int32_t rnd(int32_t lo, int32_t span) { return lo +
+» (int32_t)(rng() % (uint32_t)span); }
 
-static uint32_t isqrt32(uint32_t n)
+/* A point in the player's frame (sixteenths), in the world. */
+static void ahead(int32_t out[3], int32_t x, int32_t y, int32_t
+» z)
 {
-    uint32_t x = 0, bit = 1u << 30;
-    while (bit > n) bit >>= 2;
-    while (bit != 0) {
-        if (n >= x + bit) { n -= x + bit; x = (x >> 1) + bit; }
-        else x >>= 1;
-        bit >>= 2;
-    }
-    return x;
-}
-
-static void mat_ident(int32_t m[9])
-{
-    memset(m, 0, 36);
-    m[0] = Q14_ONE; m[4] = Q14_ONE; m[8] = Q14_ONE;
-}
-
-static void vec_norm_q14(int32_t v[3])
-{
-    uint32_t l2 = (uint32_t)(v[0] * v[0] + v[1] * v[1] + v[2] *
-    » v[2]);
-    int32_t l = (int32_t)isqrt32(l2);
-    if (l < 1) { v[0] = 0; v[1] = 0; v[2] = Q14_ONE; return; }
-    int32_t inv = (1 << 24) / l; /* Q10 reciprocal */
-    v[0] = (v[0] * inv) >> 10;
-    v[1] = (v[1] * inv) >> 10;
-    v[2] = (v[2] * inv) >> 10;
-}
-
-static void mat_tidy(int32_t m[9])
-{
-    /* Orthonormalize rows: fwd = norm(fwd), right = norm(up x
-    » fwd), up = fwd x right */
-    vec_norm_q14(&m[6]);
-    m3_cross(&m[3], &m[6], &m[0]);
-    vec_norm_q14(&m[0]);
-    m3_cross(&m[6], &m[0], &m[3]);
+    for (int k = 0; k < 3; k++)
+        out[k] = pl_pos[k] + ((pl_mat[3 * k] * x + pl_mat[3 * k
+        » + 1] * y + pl_mat[3 * k + 2] * z) >> 14);
 }
 
 static void set_toast(const char *msg)
@@ -356,14 +372,6 @@ static void set_toast(const char *msg)
     while (msg[i] && i < 47) { toast[i] = msg[i]; i++; }
     toast[i] = 0;
     toast_timer = 150;
-}
-
-static void put_at(uint8_t col, uint8_t row, uint8_t fg,
-» uint8_t bg, const char *s)
-{
-    term_goto(col, row);
-    term_color(fg, bg);
-    term_puts(s);
 }
 
 static void fmt_u32(char *out, uint32_t v)
@@ -460,4 +468,4 @@ static void sfx_explosion(void)
 
 ```
 
-Next: [programs/arcelite/arcelite.c (2 of 6)](terse:7f41c9c4d85cde73c3fa96806ac43cb1795d30d7bdc22aa4c7ee8bcbb11fc0ef), lines 401 to 760.
+Next: [programs/arcelite/arcelite.c (2 of 7)](terse:9291fe25694ad84d1e80d1b84de05154dbad929abda84035a2b08ef61fe883f1), lines 397 to 674.

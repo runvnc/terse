@@ -3,21 +3,61 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>programs/arcelite/arcelite.c (5 of 6) - the Tersenet manual</title>
+<title>programs/arcelite/arcelite.c (5 of 7) - the Tersenet manual</title>
 <link rel="stylesheet" href="style.css">
 </head>
 <body>
 <header class="site"><nav><a href="index.html" class="home">Tersenet</a> <a href="index.html#download">Download</a> <a href="manual.html" aria-current="page">Manual</a> <a href="try.html">Try in browser</a> <a href="https://github.com/runvnc/terse">Source on GitHub</a></nav></header>
 <main>
 <article>
-<h1 id="programs-arcelite-arcelite-c-5-of-6">programs/arcelite/arcelite.c (5 of 6)</h1>
-<p>Lines 1344 to 1621 of the 1914 of <code>programs/arcelite/arcelite.c</code>, from the repository. A line wider than the column goes on in the next one, after <code>»</code>.</p>
-<p>In this part, by line: <code>render_encyclopedia</code> (1344), <code>draw_nav_footer</code> (1383), <code>render_market</code> (1392), <code>render_equip</code> (1436), <code>render_local_chart</code> (1479), <code>render_gal_chart</code> (1539), <code>render_system_data</code> (1574).</p>
-<pre><span class=k>static</span> <span class=t>void</span> render_encyclopedia(<span class=t>void</span>)
+<h1 id="programs-arcelite-arcelite-c-5-of-7">programs/arcelite/arcelite.c (5 of 7)</h1>
+<p>Lines 1287 to 1585 of the 1898 of <code>programs/arcelite/arcelite.c</code>, from the repository. A line wider than the column goes on in the next one, after <code>»</code>.</p>
+<p>In this part, by line: <code>render_title</code> (1287), <code>render_encyclopedia</code> (1316), <code>draw_nav_footer</code> (1347), <code>render_market</code> (1356), <code>render_equip</code> (1400), <code>render_local_chart</code> (1443), <code>render_gal_chart</code> (1503), <code>render_system_data</code> (1538).</p>
+<pre><span class=k>static</span> <span class=t>void</span> render_title(<span class=t>void</span>)
 {
-    m3_rot_step(enc_mat, <span class=n>55</span>, <span class=n>78</span>);
-    mat_tidy(enc_mat);
+    vec_begin(v2_buf, <span class=k>sizeof</span>(v2_buf));
+    vec_colour(<span class=n>64</span>, <span class=n>110</span>, <span class=n>175</span>, <span class=n>255</span>);
+    vec_width(<span class=n>24</span>);
+    vec_move(<span class=n>24</span> * U, <span class=n>24</span> * U); vec_line(<span class=n>616</span> * U, <span class=n>24</span> * U);
+    vec_line(<span class=n>616</span> * U, <span class=n>456</span> * U); vec_line(<span class=n>24</span> * U, <span class=n>456</span> * U);
+    » vec_line(<span class=n>24</span> * U, <span class=n>24</span> * U);
 
+    vec_text_center(<span class=n>48</span>, <span class=n>6</span>, <span class=n>26</span>, <span class=n>255</span>, <span class=n>224</span>, <span class=n>96</span>, <span class=s>&quot;ARCHIMEDES</span>
+    » ELITE<span class=s>&quot;);</span>
+    vec_text_center(<span class=n>86</span>, <span class=n>3</span>, <span class=n>18</span>, <span class=n>100</span>, <span class=n>232</span>, <span class=n>245</span>, <span class=s>&quot;TERSE32 RV32IMC</span>
+    » PORT - <span class=n>80</span> SOLID <span class=n>3D</span> MODELS<span class=s>&quot;);</span>
+    <span class=c>/* Credits: the game and the models are theirs; this port</span>
+<span class=c>    » is free and unofficial. */</span>
+    vec_text_center(<span class=n>110</span>, <span class=n>2</span>, <span class=n>14</span>, <span class=n>225</span>, <span class=n>235</span>, <span class=n>245</span>, <span class=s>&quot;ELITE BY IAN</span>
+    » BELL AND DAVID BRABEN<span class=s>&quot;);</span>
+    vec_text_center(<span class=n>124</span>, <span class=n>2</span>, <span class=n>14</span>, <span class=n>225</span>, <span class=n>235</span>, <span class=n>245</span>, <span class=s>&quot;ARCHIMEDES</span>
+    » ELITE BY WARREN BURCH AND CLIVE GRINGRAS (HYBRID, <span class=n>1991</span>)<span class=s>&quot;);</span>
+    vec_text_center(<span class=n>138</span>, <span class=n>2</span>, <span class=n>14</span>, <span class=n>225</span>, <span class=n>235</span>, <span class=n>245</span>, <span class=s>&quot;SHIP MODELS</span>
+    » FROM IAN BELLS ELITE ARCHIVE (B5052480)<span class=s>&quot;);</span>
+    vec_text_center(<span class=n>334</span>, <span class=n>2</span>, <span class=n>14</span>, <span class=n>255</span>, <span class=n>160</span>, <span class=n>96</span>, <span class=s>&quot;UNOFFICIAL FAN</span>
+    » PORT - FREE AND NON-COMMERCIAL - NOT FOR SALE<span class=s>&quot;);</span>
+    vec_text_center(<span class=n>360</span>, <span class=n>3</span>, <span class=n>18</span>,  <span class=n>95</span>, <span class=n>235</span>, <span class=n>130</span>, <span class=s>&quot;SPACE / ENTER :</span>
+    » LAUNCH FROM LAVE<span class=s>&quot;);</span>
+    vec_text_center(<span class=n>386</span>, <span class=n>3</span>, <span class=n>18</span>, <span class=n>225</span>, <span class=n>235</span>, <span class=n>245</span>, <span class=s>&quot;8 : SHIP</span>
+    » ENCYCLOPEDIA (ALL <span class=n>80</span> MODELS)<span class=s>&quot;);</span>
+    vec_text_center(<span class=n>410</span>, <span class=n>3</span>, <span class=n>18</span>, <span class=n>100</span>, <span class=n>232</span>, <span class=n>245</span>, <span class=s>&quot;P : TOGGLE</span>
+    » PHOSPHOR VECTOR / SOLID <span class=n>3D</span><span class=s>&quot;);</span>
+    vec_text_center(<span class=n>434</span>, <span class=n>2</span>, <span class=n>16</span>, <span class=n>145</span>, <span class=n>162</span>, <span class=n>186</span>, <span class=s>&quot;L : LOAD SAVED</span>
+    » COMMANDER JAMESON<span class=s>&quot;);</span>
+    <span class=k>if</span> (toast_timer &gt; <span class=n>0</span>) { toast_timer--; vec_text_center(<span class=n>306</span>,
+    » <span class=n>2</span>, <span class=n>18</span>, <span class=n>255</span>, <span class=n>224</span>, <span class=n>96</span>, toast); }
+    vec_end();
+    vec_submit_list(v2_buf);
+
+    show_model(MDL_COBRA, <span class=n>225</span> * U - <span class=n>10</span> * W, <span class=n>420</span> * W + OZ, <span class=n>540</span> *
+    » W);
+
+    term_color(PAL_WHITE, PAL_BLACK);
+    term_cmd(TERM_CLEAR);
+}
+
+<span class=k>static</span> <span class=t>void</span> render_encyclopedia(<span class=t>void</span>)
+{
     <span class=k>const</span> arc_model *m = &amp;arc_models[enc_mdl];
     <span class=t>char</span> buf[<span class=n>32</span>];
 
@@ -43,16 +83,12 @@
     vec_end();
     vec_submit_list(v2_buf);
 
-    v3_begin(v3_buf, <span class=k>sizeof</span>(v3_buf));
     <span class=t>int32_t</span> scale = (m-&gt;radius &gt; <span class=n>0</span>) ? (<span class=n>56000</span> /
     » (<span class=t>int32_t</span>)m-&gt;radius) : <span class=n>320</span>;
     <span class=k>if</span> (scale &gt; <span class=n>900</span>) scale = <span class=n>900</span>;
     <span class=k>if</span> (scale &lt; <span class=n>64</span>) scale = <span class=n>64</span>;
-    <span class=t>int32_t</span> pos[<span class=n>3</span>] = { <span class=n>0</span>, <span class=n>0</span>, <span class=n>460</span> };
-    <span class=t>uint16_t</span> fl = <span class=n>248</span>;
-    emit_model_3d(enc_mdl, enc_mat, pos, scale, <span class=n>225</span>, <span class=n>385</span>, &amp;fl);
-    v3_end();
-    v3_submit_list(v3_buf);
+    show_model(enc_mdl, <span class=n>225</span> * U, <span class=n>460</span> * W + OZ, (<span class=t>uint16_t</span>)(scale
+    » * W));
 
     term_color(PAL_WHITE, PAL_BLACK);
     term_cmd(TERM_CLEAR);
@@ -344,9 +380,9 @@
     vec_submit_list(v2_buf);
 }
 </pre>
-<p>Next: <a href="src-arcelite-c-6.html">programs/arcelite/arcelite.c (6 of 6)</a>, lines 1622 to 1914.</p>
+<p>Next: <a href="src-arcelite-c-6.html">programs/arcelite/arcelite.c (6 of 7)</a>, lines 1586 to 1850.</p>
 </article>
-<nav class="pn"><a rel="prev" href="src-arcelite-c-4.html">← programs/arcelite/arcelite.c (4 of 6)</a><a rel="next" href="src-arcelite-c-6.html">programs/arcelite/arcelite.c (6 of 6) →</a></nav>
+<nav class="pn"><a rel="prev" href="src-arcelite-c-4.html">← programs/arcelite/arcelite.c (4 of 7)</a><a rel="next" href="src-arcelite-c-6.html">programs/arcelite/arcelite.c (6 of 7) →</a></nav>
 </main>
 <footer class="site"><p>Tersenet is free software under the <a href="https://github.com/runvnc/terse/blob/main/LICENSE">Apache License 2.0</a>. <a href="https://github.com/runvnc/terse">Source on GitHub</a>. Public relay: <code>relay.tersenet.org</code>. No cookies, no tracking.</p></footer>
 </body>

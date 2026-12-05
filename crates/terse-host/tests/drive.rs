@@ -213,3 +213,56 @@ fn a_figure_does_not_blink_when_the_words_around_it_change() {
         assert!(!out.contains("blinks"), "{renderer}: the figure blinked: {}", text(&o));
     }
 }
+
+/// The pixels of a PNG screenshot that are not black, in the rectangle
+/// x0..x1, y0..y1.
+fn lit(path: &Path, (x0, y0, x1, y1): (usize, usize, usize, usize)) -> usize {
+    let mut r = png::Decoder::new(std::io::BufReader::new(std::fs::File::open(path).unwrap())).read_info().unwrap();
+    let mut buf = vec![0; r.output_buffer_size().unwrap()];
+    let info = r.next_frame(&mut buf).unwrap();
+    let n = info.color_type.samples();
+    let w = info.width as usize;
+    (y0..y1.min(info.height as usize)).flat_map(|y| (x0..x1.min(w)).map(move |x| (y * w + x) * n)).filter(|&i| buf[i..i + 3].iter().any(|&c| c > 40)).count()
+}
+
+/// ArcElite, which uses device 9 version 1 (its lists are measured,
+/// kept lists called, facets culled and the view clipped above the
+/// console), flown in the window with both renderers: the ships are
+/// drawn in the space view, in the solid and the glowing style, and no
+/// frame is late. (The GPU renderer on a CPU adapter, as a headless
+/// compositor may give it, is late with the version 0 game too: then
+/// only the pictures are checked.)
+#[test]
+fn arcelite_flies_in_the_window() {
+    terse_testkit::slow!();
+    let _one = ONE_AT_A_TIME.lock().unwrap_or_else(|e| e.into_inner());
+    if !have_weston() {
+        return;
+    }
+    let dir = tempfile::tempdir().unwrap();
+    let image = terse_testkit::workspace().join("programs/arcelite/arcelite.terse");
+    let script = "wait 60\npress space\nwait 90\nshot launched.png\ndown up\nwait 20\nup up\ndown a\nwait 20\nup a\nwait 30\nshot flying.png\npress p\nwait 30\nshot glowing.png\nexpect no-slow\nquit\n";
+    for renderer in ["software", "gpu"] {
+        let o = drive_with(dir.path(), &image, script, renderer, &["--size", "800x600"]);
+        let err = String::from_utf8_lossy(&o.stderr);
+        if renderer == "gpu" && err.contains("no graphics adapter") {
+            terse_testkit::skip!("gpu", "no graphics adapter in the compositor");
+            continue;
+        }
+        let out = String::from_utf8_lossy(&o.stdout).to_string();
+        let cpu_adapter = renderer == "gpu" && err.contains("Cpu)");
+        if cpu_adapter && out.contains("FAIL: expect no-slow") {
+            terse_testkit::skip!("gpu", "the GPU renderer on a CPU adapter is late in this compositor (so is the version 0 game)");
+        } else {
+            assert!(o.status.success(), "{renderer}: {}", text(&o));
+            assert!(out.contains("ok: no slow frames"), "{renderer}: {}", text(&o));
+        }
+        // The space view (above the console: at 800 × 600 the top 400
+        // pixels) holds stars, the planet, the sun and the ships.
+        for shot in ["launched.png", "flying.png", "glowing.png"] {
+            let n = lit(&dir.path().join(shot), (0, 40, 800, 390));
+            assert!(n > 2_000, "{renderer} {shot}: {n} lit pixels");
+            std::fs::rename(dir.path().join(shot), dir.path().join(format!("{renderer}-{shot}"))).unwrap();
+        }
+    }
+}

@@ -3,29 +3,40 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>programs/arcelite/arcelite.c (1 of 6) - the Tersenet manual</title>
+<title>programs/arcelite/arcelite.c (1 of 7) - the Tersenet manual</title>
 <link rel="stylesheet" href="style.css">
 </head>
 <body>
 <header class="site"><nav><a href="index.html" class="home">Tersenet</a> <a href="index.html#download">Download</a> <a href="manual.html" aria-current="page">Manual</a> <a href="try.html">Try in browser</a> <a href="https://github.com/runvnc/terse">Source on GitHub</a></nav></header>
 <main>
 <article>
-<h1 id="programs-arcelite-arcelite-c-1-of-6">programs/arcelite/arcelite.c (1 of 6)</h1>
-<p>Lines 1 to 400 of the 1914 of <code>programs/arcelite/arcelite.c</code>, from the repository. A line wider than the column goes on in the next one, after <code>»</code>.</p>
-<p>In this part, by line: <code>snd_end</code> (62), <code>apply_display_style</code> (180), <code>rng</code> (248), <code>iabs32</code> (258), <code>isqrt32</code> (260), <code>mat_ident</code> (272), <code>vec_norm_q14</code> (278), <code>mat_tidy</code> (289), <code>set_toast</code> (298), <code>put_at</code> (306), <code>fmt_u32</code> (313), <code>fmt_tenths</code> (323), <code>sound_init</code> (334), <code>sfx_laser</code> (350), <code>sfx_explosion</code> (376).</p>
+<h1 id="programs-arcelite-arcelite-c-1-of-7">programs/arcelite/arcelite.c (1 of 7)</h1>
+<p>Lines 1 to 396 of the 1898 of <code>programs/arcelite/arcelite.c</code>, from the repository. A line wider than the column goes on in the next one, after <code>»</code>.</p>
+<p>In this part, by line: <code>snd_end</code> (68), <code>apply_display_style</code> (215), <code>rng</code> (281), <code>iabs32</code> (291), <code>rnd</code> (292), <code>ahead</code> (295), <code>set_toast</code> (301), <code>fmt_u32</code> (309), <code>fmt_tenths</code> (319), <code>sound_init</code> (330), <code>sfx_laser</code> (346), <code>sfx_explosion</code> (372).</p>
 <pre><span class=c>/* arcelite.c: Acorn Archimedes Elite port for Terse32 (RV32IMC</span>
 <span class=c>» + Devices 2, 3, 4, 6, 9).</span>
 <span class=c> *</span>
 <span class=c> * Uses the original 80 Acorn Archimedes Elite 3D ship/station</span>
 <span class=c> » models (B5052480.C) with</span>
-<span class=c> * RISC OS VIDC1 256-colour palettes, RV32IMC assembly 3D math</span>
-<span class=c> » kernel (math3d.S),</span>
-<span class=c> * authentic 8-galaxy procedural universe (universe.c), 3D</span>
-<span class=c> » solid-polygon rendering via</span>
-<span class=c> * Device 9 (--3d-fill --3d-shade), 2D cockpit/radar scanner</span>
-<span class=c> » via Device 3, terminal screens</span>
-<span class=c> * via Device 2, persistent Commander JAMESON saves via Device</span>
-<span class=c> » 4, and SCC audio via Device 6.</span>
+<span class=c> * RISC OS VIDC1 256-colour palettes, authentic 8-galaxy</span>
+<span class=c> » procedural universe (universe.c),</span>
+<span class=c> * 3D solid-polygon rendering via Device 9 (--3d-fill</span>
+<span class=c> » --3d-shade), 2D cockpit/radar</span>
+<span class=c> * scanner via Device 3, terminal screens via Device 2,</span>
+<span class=c> » persistent Commander JAMESON saves</span>
+<span class=c> * via Device 4, and SCC audio via Device 6.</span>
+<span class=c> *</span>
+<span class=c> * The 3D maths is Device 9&#39;s (version 1, spec/vector3d.md</span>
+<span class=c> » §vector3d.v1): ships turn</span>
+<span class=c> * and fly by Place, Rotate and Frame in a list that is</span>
+<span class=c> » measured, not shown; the cockpit</span>
+<span class=c> * view is a View whose Marks, Bodies, Rays and Nears say where</span>
+<span class=c> » everything is, what the</span>
+<span class=c> * laser hits, what a missile locks on, when the ship docks or</span>
+<span class=c> » scoops. Ship models are</span>
+<span class=c> * kept in the device once and called. The game keeps world</span>
+<span class=c> » positions and orientations</span>
+<span class=c> * and does no matrix or projection arithmetic of its own.</span>
 <span class=c> *</span>
 <span class=c> * Credits: Elite by Ian Bell and David Braben; Archimedes</span>
 <span class=c> » Elite by Warren Burch and</span>
@@ -35,17 +46,17 @@
 <span class=c> » here is for sale. */</span>
 
 <span class=c>/* terse build: --ram-pages 16</span>
-<span class=c> * terse build: --device 2:0 --device 3:0 --device 9:0</span>
+<span class=c> * terse build: --device 2:0 --device 3:0 --device 9:1</span>
 <span class=c> * terse build: --optional 4:0 --optional 6:0 */</span>
 
 <span class=m>#include</span> <span class=s>&lt;stdint.h&gt;</span>
 <span class=m>#include</span> <span class=s>&quot;terse.h&quot;</span>
-<span class=m>#include</span> <span class=s>&quot;math3d.h&quot;</span>
 <span class=m>#include</span> <span class=s>&quot;universe.h&quot;</span>
 <span class=m>#include</span> <span class=s>&quot;ships_data.h&quot;</span>
 
 <span class=m>#define</span> U <span class=n>16</span> <span class=c>/* sixteenths per screen unit */</span>
-
+<span class=m>#define</span> W <span class=n>8</span>  <span class=c>/* sixteenths per unit of the original game&#39;s</span>
+<span class=c>» space */</span>
 <span class=c>/* Standard USB HID keyboard usages (SPEC §events) */</span>
 <span class=m>#define</span> KEY_A     <span class=n>0x04</span>
 <span class=m>#define</span> KEY_B     <span class=n>0x05</span>
@@ -198,17 +209,45 @@
     <span class=t>uint8_t</span> cls;
     <span class=t>uint8_t</span> mdl_override; <span class=c>/* for coloured debris */</span>
     <span class=t>uint8_t</span> hostile;
-    <span class=t>int32_t</span> pos[<span class=n>3</span>];       <span class=c>/* world space relative to player (x</span>
-<span class=c>    » right, y up, z forward) */</span>
-    <span class=t>int32_t</span> mat[<span class=n>9</span>];       <span class=c>/* orientation basis (Q14) */</span>
-    <span class=t>int32_t</span> vel[<span class=n>3</span>];       <span class=c>/* velocity (used for debris /</span>
-<span class=c>    » asteroids) */</span>
+    <span class=t>int32_t</span> pos[<span class=n>3</span>];       <span class=c>/* world, sixteenths: x right, y</span>
+<span class=c>    » down, z ahead at launch */</span>
+    <span class=t>int16_t</span> mat[<span class=n>9</span>];       <span class=c>/* orientation, body to world (Q14</span>
+<span class=c>    » rows) */</span>
+    <span class=t>int32_t</span> vel[<span class=n>3</span>];       <span class=c>/* drift per frame (debris) */</span>
     <span class=t>int16_t</span> hull;
     <span class=t>int16_t</span> speed;
     <span class=t>int16_t</span> ttl;          <span class=c>/* &gt;0 for debris/missiles */</span>
+    <span class=t>int16_t</span> pitch, roll, yaw; <span class=c>/* this frame&#39;s turn, 1/65,536 of</span>
+<span class=c>    » a turn */</span>
     <span class=t>uint8_t</span> fire_cd;
     <span class=t>int8_t</span>  target_ent;   <span class=c>/* for missiles */</span>
 } entity;
+
+<span class=c>/* Result ids. The cockpit list: entity i at i, then the planet,</span>
+<span class=c> * the sun and the queries. */</span>
+<span class=k>enum</span> {
+    R_PLANET = MAX_ENTITIES, R_SUN,
+    R_LASER, R_LOCK, R_SCOOP, R_MAX
+};
+<span class=c>/* The flight list: entity i&#39;s new axes, new position and where</span>
+<span class=c> * the player (a missile&#39;s target) lies from it; the player; the</span>
+<span class=c> * stars. */</span>
+<span class=k>enum</span> {
+    F_AXES = <span class=n>0</span>, F_NEXT = <span class=n>16</span>, F_REL = <span class=n>32</span>, F_PLAYER = <span class=n>48</span>,
+    F_PLAYER_NEXT, F_STAR, F_MAX = F_STAR + NUM_STARS
+};
+<span class=c>/* Body masks: what each query looks for. */</span>
+<span class=k>enum</span> { M_SHIP = <span class=n>1</span>, M_STATION = <span class=n>2</span>, M_CARGO = <span class=n>4</span> };
+
+<span class=c>/* Camera space is shown with the player at (320, 160, -420):</span>
+<span class=c>» the original&#39;s view. */</span>
+<span class=m>#define</span> OX (<span class=n>320</span> * U)
+<span class=m>#define</span> OY (<span class=n>160</span> * U)
+<span class=m>#define</span> OZ (-<span class=n>420</span> * U)
+
+<span class=k>static</span> <span class=k>const</span> <span class=t>int16_t</span> IDENT[<span class=n>9</span>] = { V3_ONE, <span class=n>0</span>, <span class=n>0</span>, <span class=n>0</span>, V3_ONE, <span class=n>0</span>,
+» <span class=n>0</span>, <span class=n>0</span>, V3_ONE };
+<span class=k>static</span> <span class=k>const</span> <span class=t>int32_t</span> ORIGIN[<span class=n>3</span>];
 
 <span class=c>/* --- Global state --- */</span>
 <span class=k>static</span> planet_info galaxy[<span class=n>256</span>];
@@ -217,9 +256,16 @@
 <span class=k>static</span> <span class=t>uint8_t</span>  mkt_qty[NUM_COMMODITIES];
 
 <span class=k>static</span> entity ents[MAX_ENTITIES];
-<span class=k>static</span> <span class=t>int32_t</span> stars[NUM_STARS][<span class=n>3</span>];
-<span class=k>static</span> <span class=t>int32_t</span> planet_pos[<span class=n>3</span>];
+<span class=k>static</span> <span class=t>int16_t</span> stars[NUM_STARS][<span class=n>3</span>]; <span class=c>/* camera space */</span>
+<span class=k>static</span> <span class=t>int32_t</span> planet_pos[<span class=n>3</span>];       <span class=c>/* sky: seen turning, never</span>
+<span class=c>» nearer */</span>
 <span class=k>static</span> <span class=t>int32_t</span> sun_pos[<span class=n>3</span>];
+<span class=k>static</span> <span class=t>int32_t</span> pl_pos[<span class=n>3</span>];
+<span class=k>static</span> <span class=t>int16_t</span> pl_mat[<span class=n>9</span>];
+<span class=k>static</span> v3_rec  cam[R_MAX];          <span class=c>/* the cockpit list&#39;s</span>
+<span class=c>» results */</span>
+<span class=k>static</span> v3_rec  fly[F_MAX];          <span class=c>/* the flight list&#39;s</span>
+<span class=c>» results */</span>
 
 <span class=k>static</span> <span class=t>uint8_t</span>  screen = SCR_TITLE;
 <span class=k>static</span> <span class=t>uint8_t</span>  docked = <span class=n>1</span>;
@@ -259,8 +305,9 @@
 
 <span class=c>/* Player flight state */</span>
 <span class=k>static</span> <span class=t>int32_t</span>  pl_speed = <span class=n>0</span>;     <span class=c>/* 0..40 */</span>
-<span class=k>static</span> <span class=t>int32_t</span>  pl_pitch = <span class=n>0</span>;     <span class=c>/* -280..280 Q14/frame */</span>
-<span class=k>static</span> <span class=t>int32_t</span>  pl_roll  = <span class=n>0</span>;     <span class=c>/* -360..360 Q14/frame */</span>
+<span class=k>static</span> <span class=t>int32_t</span>  pl_pitch = <span class=n>0</span>;     <span class=c>/* -165..165 of 65,536 of a</span>
+<span class=c>» turn per frame */</span>
+<span class=k>static</span> <span class=t>int32_t</span>  pl_roll  = <span class=n>0</span>;     <span class=c>/* -216..216 */</span>
 <span class=k>static</span> <span class=t>int16_t</span>  pl_fshield = <span class=n>100</span>;
 <span class=k>static</span> <span class=t>int16_t</span>  pl_ashield = <span class=n>100</span>;
 <span class=k>static</span> <span class=t>int16_t</span>  pl_energy  = <span class=n>256</span>; <span class=c>/* 4 banks of 64 */</span>
@@ -270,8 +317,6 @@
 <span class=c>/* UI selection state */</span>
 <span class=k>static</span> <span class=t>uint8_t</span>  sel_idx = <span class=n>0</span>;
 <span class=k>static</span> <span class=t>uint8_t</span>  enc_mdl = MDL_COBRA;
-<span class=k>static</span> <span class=t>int32_t</span>  enc_mat[<span class=n>9</span>];
-<span class=k>static</span> <span class=t>uint8_t</span>  chart_cursor_x = <span class=n>0</span>, chart_cursor_y = <span class=n>0</span>;
 <span class=k>static</span> <span class=t>uint32_t</span> frame_no = <span class=n>0</span>;
 <span class=k>static</span> <span class=t>uint32_t</span> rng_state = <span class=n>0x12345678u</span>;
 
@@ -316,45 +361,16 @@
 }
 
 <span class=k>static</span> <span class=t>int32_t</span> iabs32(<span class=t>int32_t</span> x) { <span class=k>return</span> x &lt; <span class=n>0</span> ? -x : x; }
+<span class=k>static</span> <span class=t>int32_t</span> rnd(<span class=t>int32_t</span> lo, <span class=t>int32_t</span> span) { <span class=k>return</span> lo +
+» (<span class=t>int32_t</span>)(rng() % (<span class=t>uint32_t</span>)span); }
 
-<span class=k>static</span> <span class=t>uint32_t</span> isqrt32(<span class=t>uint32_t</span> n)
+<span class=c>/* A point in the player&#39;s frame (sixteenths), in the world. */</span>
+<span class=k>static</span> <span class=t>void</span> ahead(<span class=t>int32_t</span> out[<span class=n>3</span>], <span class=t>int32_t</span> x, <span class=t>int32_t</span> y, <span class=t>int32_t</span>
+» z)
 {
-    <span class=t>uint32_t</span> x = <span class=n>0</span>, bit = <span class=n>1u</span> &lt;&lt; <span class=n>30</span>;
-    <span class=k>while</span> (bit &gt; n) bit &gt;&gt;= <span class=n>2</span>;
-    <span class=k>while</span> (bit != <span class=n>0</span>) {
-        <span class=k>if</span> (n &gt;= x + bit) { n -= x + bit; x = (x &gt;&gt; <span class=n>1</span>) + bit; }
-        <span class=k>else</span> x &gt;&gt;= <span class=n>1</span>;
-        bit &gt;&gt;= <span class=n>2</span>;
-    }
-    <span class=k>return</span> x;
-}
-
-<span class=k>static</span> <span class=t>void</span> mat_ident(<span class=t>int32_t</span> m[<span class=n>9</span>])
-{
-    memset(m, <span class=n>0</span>, <span class=n>36</span>);
-    m[<span class=n>0</span>] = Q14_ONE; m[<span class=n>4</span>] = Q14_ONE; m[<span class=n>8</span>] = Q14_ONE;
-}
-
-<span class=k>static</span> <span class=t>void</span> vec_norm_q14(<span class=t>int32_t</span> v[<span class=n>3</span>])
-{
-    <span class=t>uint32_t</span> l2 = (<span class=t>uint32_t</span>)(v[<span class=n>0</span>] * v[<span class=n>0</span>] + v[<span class=n>1</span>] * v[<span class=n>1</span>] + v[<span class=n>2</span>] *
-    » v[<span class=n>2</span>]);
-    <span class=t>int32_t</span> l = (<span class=t>int32_t</span>)isqrt32(l2);
-    <span class=k>if</span> (l &lt; <span class=n>1</span>) { v[<span class=n>0</span>] = <span class=n>0</span>; v[<span class=n>1</span>] = <span class=n>0</span>; v[<span class=n>2</span>] = Q14_ONE; <span class=k>return</span>; }
-    <span class=t>int32_t</span> inv = (<span class=n>1</span> &lt;&lt; <span class=n>24</span>) / l; <span class=c>/* Q10 reciprocal */</span>
-    v[<span class=n>0</span>] = (v[<span class=n>0</span>] * inv) &gt;&gt; <span class=n>10</span>;
-    v[<span class=n>1</span>] = (v[<span class=n>1</span>] * inv) &gt;&gt; <span class=n>10</span>;
-    v[<span class=n>2</span>] = (v[<span class=n>2</span>] * inv) &gt;&gt; <span class=n>10</span>;
-}
-
-<span class=k>static</span> <span class=t>void</span> mat_tidy(<span class=t>int32_t</span> m[<span class=n>9</span>])
-{
-    <span class=c>/* Orthonormalize rows: fwd = norm(fwd), right = norm(up x</span>
-<span class=c>    » fwd), up = fwd x right */</span>
-    vec_norm_q14(&amp;m[<span class=n>6</span>]);
-    m3_cross(&amp;m[<span class=n>3</span>], &amp;m[<span class=n>6</span>], &amp;m[<span class=n>0</span>]);
-    vec_norm_q14(&amp;m[<span class=n>0</span>]);
-    m3_cross(&amp;m[<span class=n>6</span>], &amp;m[<span class=n>0</span>], &amp;m[<span class=n>3</span>]);
+    <span class=k>for</span> (<span class=t>int</span> k = <span class=n>0</span>; k &lt; <span class=n>3</span>; k++)
+        out[k] = pl_pos[k] + ((pl_mat[<span class=n>3</span> * k] * x + pl_mat[<span class=n>3</span> * k
+        » + <span class=n>1</span>] * y + pl_mat[<span class=n>3</span> * k + <span class=n>2</span>] * z) &gt;&gt; <span class=n>14</span>);
 }
 
 <span class=k>static</span> <span class=t>void</span> set_toast(<span class=k>const</span> <span class=t>char</span> *msg)
@@ -363,14 +379,6 @@
     <span class=k>while</span> (msg[i] &amp;&amp; i &lt; <span class=n>47</span>) { toast[i] = msg[i]; i++; }
     toast[i] = <span class=n>0</span>;
     toast_timer = <span class=n>150</span>;
-}
-
-<span class=k>static</span> <span class=t>void</span> put_at(<span class=t>uint8_t</span> col, <span class=t>uint8_t</span> row, <span class=t>uint8_t</span> fg,
-» <span class=t>uint8_t</span> bg, <span class=k>const</span> <span class=t>char</span> *s)
-{
-    term_goto(col, row);
-    term_color(fg, bg);
-    term_puts(s);
 }
 
 <span class=k>static</span> <span class=t>void</span> fmt_u32(<span class=t>char</span> *out, <span class=t>uint32_t</span> v)
@@ -465,9 +473,9 @@
     snd_submit_list(snd_buf);
 }
 </pre>
-<p>Next: <a href="src-arcelite-c-2.html">programs/arcelite/arcelite.c (2 of 6)</a>, lines 401 to 760.</p>
+<p>Next: <a href="src-arcelite-c-2.html">programs/arcelite/arcelite.c (2 of 7)</a>, lines 397 to 674.</p>
 </article>
-<nav class="pn"><a rel="prev" href="charges.html">← Charges and limits</a><a rel="next" href="src-arcelite-c-2.html">programs/arcelite/arcelite.c (2 of 6) →</a></nav>
+<nav class="pn"><a rel="prev" href="charges.html">← Charges and limits</a><a rel="next" href="src-arcelite-c-2.html">programs/arcelite/arcelite.c (2 of 7) →</a></nav>
 </main>
 <footer class="site"><p>Tersenet is free software under the <a href="https://github.com/runvnc/terse/blob/main/LICENSE">Apache License 2.0</a>. <a href="https://github.com/runvnc/terse">Source on GitHub</a>. Public relay: <code>relay.tersenet.org</code>. No cookies, no tracking.</p></footer>
 </body>

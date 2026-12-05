@@ -3,86 +3,205 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>programs/arcelite/arcelite.c (3 of 6) - the Tersenet manual</title>
+<title>programs/arcelite/arcelite.c (3 of 7) - the Tersenet manual</title>
 <link rel="stylesheet" href="style.css">
 </head>
 <body>
 <header class="site"><nav><a href="index.html" class="home">Tersenet</a> <a href="index.html#download">Download</a> <a href="manual.html" aria-current="page">Manual</a> <a href="try.html">Try in browser</a> <a href="https://github.com/runvnc/terse">Source on GitHub</a></nav></header>
 <main>
 <article>
-<h1 id="programs-arcelite-arcelite-c-3-of-6">programs/arcelite/arcelite.c (3 of 6)</h1>
-<p>Lines 761 to 1058 of the 1914 of <code>programs/arcelite/arcelite.c</code>, from the repository. A line wider than the column goes on in the next one, after <code>»</code>.</p>
-<p>In this part, by line: <code>clamp16</code> (859), <code>emit_model_3d</code> (866), <code>arc_glyph_strokes</code> (947), <code>vec_text</code> (1005), <code>vec_text_center</code> (1033), <code>draw_bar</code> (1045).</p>
-<pre>                <span class=t>int32_t</span> dy = tgt-&gt;pos[<span class=n>1</span>] - e-&gt;pos[<span class=n>1</span>];
-                <span class=t>int32_t</span> dz = tgt-&gt;pos[<span class=n>2</span>] - e-&gt;pos[<span class=n>2</span>];
-                <span class=t>int32_t</span> d = (<span class=t>int32_t</span>)isqrt32((<span class=t>uint32_t</span>)(dx*dx +
-                » dy*dy + dz*dz));
-                <span class=k>if</span> (d &lt; <span class=n>130</span>) {
-                    <span class=t>int32_t</span> dpos[<span class=n>3</span>] = { tgt-&gt;pos[<span class=n>0</span>],
-                    » tgt-&gt;pos[<span class=n>1</span>], tgt-&gt;pos[<span class=n>2</span>] };
-                    <span class=t>uint16_t</span> b = SHIP_CLASSES[tgt-&gt;cls].bounty;
-                    tgt-&gt;active = <span class=n>0</span>;
+<h1 id="programs-arcelite-arcelite-c-3-of-7">programs/arcelite/arcelite.c (3 of 7)</h1>
+<p>Lines 675 to 970 of the 1898 of <code>programs/arcelite/arcelite.c</code>, from the repository. A line wider than the column goes on in the next one, after <code>»</code>.</p>
+<p>In this part, by line: <code>step_space</code> (675), <code>keep_models</code> (852), <code>draw_space_3d</code> (896), <code>show_model</code> (957).</p>
+<pre><span class=k>static</span> <span class=t>void</span> step_space(<span class=t>void</span>)
+{
+    <span class=c>/* Controls */</span>
+    <span class=k>if</span> (k_pitch_up)      { pl_pitch += <span class=n>18</span>; <span class=k>if</span> (pl_pitch &gt; <span class=n>165</span>)
+    » pl_pitch = <span class=n>165</span>; }
+    <span class=k>else</span> <span class=k>if</span> (k_pitch_dn) { pl_pitch -= <span class=n>18</span>; <span class=k>if</span> (pl_pitch &lt; -<span class=n>165</span>)
+    » pl_pitch = -<span class=n>165</span>; }
+    <span class=k>else</span>                 { pl_pitch = (pl_pitch * <span class=n>7</span>) / <span class=n>8</span>; }
+
+    <span class=k>if</span> (k_roll_l)        { pl_roll -= <span class=n>23</span>; <span class=k>if</span> (pl_roll &lt; -<span class=n>216</span>)
+    » pl_roll = -<span class=n>216</span>; }
+    <span class=k>else</span> <span class=k>if</span> (k_roll_r)   { pl_roll += <span class=n>23</span>; <span class=k>if</span> (pl_roll &gt; <span class=n>216</span>)
+    » pl_roll = <span class=n>216</span>; }
+    <span class=k>else</span>                 { pl_roll = (pl_roll * <span class=n>7</span>) / <span class=n>8</span>; }
+
+    <span class=k>if</span> (k_spd_up &amp;&amp; pl_speed &lt; <span class=n>40</span>) pl_speed++;
+    <span class=k>if</span> (k_spd_dn &amp;&amp; pl_speed &gt; <span class=n>0</span>)  pl_speed--;
+
+    <span class=c>/* Gamepad support */</span>
+    terse_pad pad;
+    terse_pad_read(<span class=n>0</span>, &amp;pad);
+    <span class=k>if</span> (pad.connected) {
+        <span class=k>if</span> (pad.lx &lt; -<span class=n>20</span> || pad.lx &gt; <span class=n>20</span>) pl_roll =
+        » (<span class=t>int32_t</span>)pad.lx * <span class=n>2</span>;
+        <span class=k>if</span> (pad.ly &lt; -<span class=n>20</span> || pad.ly &gt; <span class=n>20</span>) pl_pitch =
+        » -(<span class=t>int32_t</span>)pad.ly * <span class=n>4</span> / <span class=n>3</span>;
+        <span class=k>if</span> (pad.buttons &amp; PAD_A) k_fire = <span class=n>1</span>;
+    }
+
+    <span class=c>/* The station where the cockpit sees it (its Body record:</span>
+<span class=c>    » camera space,</span>
+<span class=c>     * y down), and the original&#39;s docking boxes around the</span>
+<span class=c>     » slot. */</span>
+    <span class=k>const</span> <span class=t>int32_t</span> *st = cam[<span class=n>0</span>].p.q;
+    <span class=t>int</span> station = ents[<span class=n>0</span>].active &amp;&amp;
+    » SHIP_CLASSES[ents[<span class=n>0</span>].cls].role == ROLE_STATION &amp;&amp;
+    » (cam[<span class=n>0</span>].flags &amp; V3_VALID);
+
+    <span class=c>/* Docking computer autopilot: roll and pitch towards the</span>
+<span class=c>    » station */</span>
+    <span class=k>if</span> (dock_auto) {
+        tick_blue_danube();
+        <span class=k>if</span> (station) {
+            pl_speed = <span class=n>24</span>;
+            <span class=c>/* Twice the nominal 89: the original&#39;s flooring</span>
+<span class=c>            » Q14 multiplies</span>
+<span class=c>             * slid the station across by about as much again</span>
+<span class=c>             » each frame,</span>
+<span class=c>             * so this docks when the original did (about frame</span>
+<span class=c>             » 120). */</span>
+            pl_roll  = (st[<span class=n>0</span>] &gt; <span class=n>40</span> * W) ? <span class=n>178</span> : (st[<span class=n>0</span>] &lt; -<span class=n>40</span> *
+            » W) ? -<span class=n>178</span> : <span class=n>0</span>;
+            pl_pitch = (st[<span class=n>1</span>] &lt; -<span class=n>40</span> * W) ? <span class=n>76</span> : (st[<span class=n>1</span>] &gt; <span class=n>40</span> *
+            » W) ? -<span class=n>76</span> : <span class=n>0</span>;
+            <span class=k>if</span> (st[<span class=n>2</span>] &lt; <span class=n>360</span> * W &amp;&amp; iabs32(st[<span class=n>0</span>]) &lt; <span class=n>240</span> * W &amp;&amp;
+            » iabs32(st[<span class=n>1</span>]) &lt; <span class=n>240</span> * W) { dock_at_station();
+            » <span class=k>return</span>; }
+        } <span class=k>else</span> {
+            dock_auto = <span class=n>0</span>;
+        }
+    }
+    <span class=k>if</span> (station &amp;&amp; st[<span class=n>2</span>] &gt; <span class=n>0</span> &amp;&amp; st[<span class=n>2</span>] &lt; <span class=n>320</span> * W &amp;&amp;
+    » iabs32(st[<span class=n>0</span>]) &lt; <span class=n>190</span> * W &amp;&amp; iabs32(st[<span class=n>1</span>]) &lt; <span class=n>190</span> * W) {
+    » dock_at_station(); <span class=k>return</span>; }
+
+    <span class=c>/* Cool laser &amp; recharge shields/energy */</span>
+    <span class=k>if</span> (pl_ltemp &gt; <span class=n>0</span> &amp;&amp; (frame_no &amp; <span class=n>1</span>) == <span class=n>0</span>) pl_ltemp--;
+    <span class=k>if</span> (laser_flash &gt; <span class=n>0</span>) laser_flash--;
+    <span class=k>if</span> (laser_hit_flash &gt; <span class=n>0</span>) laser_hit_flash--;
+    <span class=k>if</span> (damage_flash &gt; <span class=n>0</span>) damage_flash--;
+    <span class=k>if</span> (ecm_timer &gt; <span class=n>0</span>) ecm_timer--;
+
+    <span class=k>if</span> ((frame_no &amp; <span class=n>3</span>) == <span class=n>0</span>) {
+        <span class=t>int</span> recharge = cmdr.energy_unit ? <span class=n>3</span> : <span class=n>1</span>;
+        <span class=k>if</span> (pl_energy &lt; <span class=n>256</span>) { pl_energy += recharge; <span class=k>if</span>
+        » (pl_energy &gt; <span class=n>256</span>) pl_energy = <span class=n>256</span>; }
+        <span class=k>if</span> (pl_fshield &lt; <span class=n>100</span> &amp;&amp; pl_energy &gt; <span class=n>40</span>) { pl_fshield++;
+        » pl_energy--; }
+        <span class=k>if</span> (pl_ashield &lt; <span class=n>100</span> &amp;&amp; pl_energy &gt; <span class=n>40</span>) { pl_ashield++;
+        » pl_energy--; }
+    }
+
+    <span class=c>/* Firing laser: the cockpit list&#39;s ray says what is under</span>
+<span class=c>    » the crosshair */</span>
+    <span class=k>if</span> (k_fire &amp;&amp; laser_flash == <span class=n>0</span> &amp;&amp; pl_ltemp &lt; <span class=n>92</span>) {
+        laser_flash = (cmdr.laser_type == <span class=n>1</span> || cmdr.laser_type
+        » == <span class=n>3</span>) ? <span class=n>4</span> : <span class=n>7</span>;
+        pl_ltemp += (cmdr.laser_type == <span class=n>3</span>) ? <span class=n>6</span> : <span class=n>8</span>;
+        sfx_laser();
+        <span class=t>int</span> dmg = (cmdr.laser_type == <span class=n>3</span>) ? <span class=n>28</span> :
+        » (cmdr.laser_type == <span class=n>1</span>) ? <span class=n>18</span> : <span class=n>12</span>;
+        <span class=k>if</span> (cam[R_LASER].flags &amp; V3_HIT) {
+            entity *e = &amp;ents[cam[R_LASER].other];
+            laser_hit_flash = <span class=n>5</span>;
+            <span class=k>if</span> (SHIP_CLASSES[e-&gt;cls].role == ROLE_STATION) {
+                set_toast(<span class=s>&quot;STATION HOSTILE! VIPERS LAUNCHED!&quot;</span>);
+                cmdr.legal = <span class=n>60</span>;
+                spawn_entity(<span class=n>3</span>, e-&gt;pos, <span class=n>1</span>);
+            } <span class=k>else</span> {
+                e-&gt;hostile = <span class=n>1</span>;
+                e-&gt;hull -= dmg;
+                <span class=k>if</span> (e-&gt;hull &lt;= <span class=n>0</span>) destroy(cam[R_LASER].other,
+                » <span class=n>2</span>, <span class=s>&quot;RIGHT ON, COMMANDER!&quot;</span>);
+            }
+        }
+    }
+
+    <span class=c>/* Fuel scoop collection for cargo pods */</span>
+    <span class=k>if</span> ((cam[R_SCOOP].flags &amp; V3_HIT) &amp;&amp; cmdr.scoops &amp;&amp;
+    » ents[cam[R_SCOOP].other].active) {
+        <span class=k>if</span> (cmdr_cargo_used(&amp;cmdr) &lt; cmdr.cargo_cap) {
+            cmdr.cargo[rng() % <span class=n>13</span>]++;
+            set_toast(<span class=s>&quot;CARGO SCOOPED!&quot;</span>);
+            sfx_beep(<span class=n>880</span>);
+        }
+        ents[cam[R_SCOOP].other].active = <span class=n>0</span>;
+    }
+
+    <span class=c>/* Each kind turns its own way this frame */</span>
+    <span class=k>for</span> (<span class=t>int</span> i = <span class=n>0</span>; i &lt; MAX_ENTITIES; i++) {
+        entity *e = &amp;ents[i];
+        <span class=k>switch</span> (SHIP_CLASSES[e-&gt;cls].role) {
+        <span class=k>case</span> ROLE_STATION:  e-&gt;pitch = <span class=n>0</span>;   e-&gt;roll = <span class=n>48</span>;
+        » e-&gt;yaw = <span class=n>0</span>; <span class=k>break</span>; <span class=c>/* slow spin about the docking</span>
+<span class=c>        » axis */</span>
+        <span class=k>case</span> ROLE_DEBRIS:   e-&gt;pitch = <span class=n>140</span>; e-&gt;roll = <span class=n>185</span>;
+        » e-&gt;yaw = <span class=n>0</span>; <span class=k>break</span>;
+        <span class=k>case</span> ROLE_ASTEROID:
+        <span class=k>case</span> ROLE_CARGO:    e-&gt;pitch = <span class=n>31</span>;  e-&gt;roll = <span class=n>41</span>;
+        » e-&gt;yaw = <span class=n>0</span>; <span class=k>break</span>;
+        <span class=k>case</span> ROLE_MISSILE:  <span class=k>break</span>;
+        <span class=k>default</span>: <span class=k>if</span> (!e-&gt;hostile) { e-&gt;pitch = <span class=n>9</span>; e-&gt;roll = <span class=n>15</span>;
+        » e-&gt;yaw = <span class=n>20</span>; } <span class=c>/* gentle patrol orbit */</span>
+        }
+    }
+
+    fly_world();
+
+    <span class=k>for</span> (<span class=t>int</span> i = <span class=n>0</span>; i &lt; MAX_ENTITIES; i++) {
+        entity *e = &amp;ents[i];
+        <span class=k>if</span> (!e-&gt;active) <span class=k>continue</span>;
+        <span class=k>const</span> ship_class *sc = &amp;SHIP_CLASSES[e-&gt;cls];
+        <span class=k>const</span> v3_rec *rel = &amp;fly[F_REL + i];
+
+        <span class=k>if</span> (sc-&gt;role == ROLE_DEBRIS) {
+            <span class=k>for</span> (<span class=t>int</span> k = <span class=n>0</span>; k &lt; <span class=n>3</span>; k++) e-&gt;pos[k] += e-&gt;vel[k];
+            <span class=k>if</span> (--e-&gt;ttl &lt;= <span class=n>0</span>) e-&gt;active = <span class=n>0</span>;
+            <span class=k>continue</span>;
+        }
+
+        <span class=k>if</span> (sc-&gt;role == ROLE_MISSILE) {
+            <span class=k>if</span> (rel-&gt;flags &amp; V3_VALID) {
+                <span class=k>if</span> (rel-&gt;p.dist &lt; <span class=n>130</span> * W) {
                     e-&gt;active = <span class=n>0</span>;
-                    <span class=k>if</span> (locked_ent == e-&gt;target_ent) locked_ent
-                    » = -<span class=n>1</span>;
-                    spawn_explosion(dpos);
-                    cmdr.credits += b;
-                    cmdr.kills += <span class=n>3</span>;
-                    set_toast(<span class=s>&quot;MISSILE HIT! RIGHT ON!&quot;</span>);
+                    destroy(e-&gt;target_ent, <span class=n>3</span>, <span class=s>&quot;MISSILE HIT!</span>
+                    » RIGHT ON!<span class=s>&quot;);</span>
                     <span class=k>continue</span>;
                 }
-                <span class=k>if</span> (d &gt; <span class=n>1</span>) {
-                    e-&gt;pos[<span class=n>0</span>] += dx * <span class=n>42</span> / d;
-                    e-&gt;pos[<span class=n>1</span>] += dy * <span class=n>42</span> / d;
-                    e-&gt;pos[<span class=n>2</span>] += dz * <span class=n>42</span> / d;
-                }
+                <span class=k>for</span> (<span class=t>int</span> k = <span class=n>0</span>; k &lt; <span class=n>3</span>; k++) e-&gt;pos[k] +=
+                » rel-&gt;p.q[k] * (<span class=n>42</span> * W) / (<span class=t>int32_t</span>)rel-&gt;p.dist;
             }
             <span class=k>if</span> (--e-&gt;ttl &lt;= <span class=n>0</span>) e-&gt;active = <span class=n>0</span>;
             <span class=k>continue</span>;
         }
 
-        <span class=c>/* Ship AI: move along own forward vector &amp; steer</span>
-<span class=c>        » (Archimedes Elite pacing) */</span>
-        <span class=t>int32_t</span> es = (e-&gt;speed + <span class=n>1</span>) &gt;&gt; <span class=n>1</span>;
-        e-&gt;pos[<span class=n>0</span>] += (e-&gt;mat[<span class=n>6</span>] * es) &gt;&gt; <span class=n>14</span>;
-        e-&gt;pos[<span class=n>1</span>] += (e-&gt;mat[<span class=n>7</span>] * es) &gt;&gt; <span class=n>14</span>;
-        e-&gt;pos[<span class=n>2</span>] += (e-&gt;mat[<span class=n>8</span>] * es) &gt;&gt; <span class=n>14</span>;
-
-        <span class=k>if</span> (e-&gt;hostile) {
-            <span class=c>/* Turn toward player (at origin) when far, peel</span>
-<span class=c>            » off when close; deadzone avoids jitter */</span>
-            <span class=t>int32_t</span> dist2 = (e-&gt;pos[<span class=n>0</span>] &gt;&gt; <span class=n>4</span>) * (e-&gt;pos[<span class=n>0</span>] &gt;&gt; <span class=n>4</span>)
-            » + (e-&gt;pos[<span class=n>1</span>] &gt;&gt; <span class=n>4</span>) * (e-&gt;pos[<span class=n>1</span>] &gt;&gt; <span class=n>4</span>) +
-            » (e-&gt;pos[<span class=n>2</span>] &gt;&gt; <span class=n>4</span>) * (e-&gt;pos[<span class=n>2</span>] &gt;&gt; <span class=n>4</span>);
-            <span class=t>int32_t</span> to_p[<span class=n>3</span>] = { -e-&gt;pos[<span class=n>0</span>], -e-&gt;pos[<span class=n>1</span>],
-            » -e-&gt;pos[<span class=n>2</span>] };
-            <span class=t>int32_t</span> local_to_p[<span class=n>3</span>];
-            m3_vec_mul(e-&gt;mat, to_p, local_to_p);
-            <span class=t>int32_t</span> steer = (dist2 &lt; <span class=n>1200</span>) ? -<span class=n>1</span> : <span class=n>1</span>;
-            <span class=t>int32_t</span> dp = (local_to_p[<span class=n>1</span>] &gt; <span class=n>60</span> ? <span class=n>55</span> :
-            » local_to_p[<span class=n>1</span>] &lt; -<span class=n>60</span> ? -<span class=n>55</span> : <span class=n>0</span>) * steer;
-            <span class=t>int32_t</span> dy = (local_to_p[<span class=n>0</span>] &gt; <span class=n>60</span> ? <span class=n>55</span> :
-            » local_to_p[<span class=n>0</span>] &lt; -<span class=n>60</span> ? -<span class=n>55</span> : <span class=n>0</span>) * steer;
-            m3_rot_step(e-&gt;mat, dp, <span class=n>30</span>);
-            m3_yaw_step(e-&gt;mat, dy);
+        <span class=k>if</span> (e-&gt;hostile &amp;&amp; (rel-&gt;flags &amp; V3_VALID)) {
+            <span class=c>/* Turn toward the player when far, peel off when</span>
+<span class=c>            » close; deadzone avoids jitter */</span>
+            <span class=k>const</span> <span class=t>int32_t</span> *to_p = rel-&gt;p.q;
+            <span class=t>int32_t</span> d = (<span class=t>int32_t</span>)(rel-&gt;p.dist / W);
+            <span class=t>int32_t</span> steer = (d &lt; <span class=n>554</span>) ? -<span class=n>1</span> : <span class=n>1</span>;
+            e-&gt;pitch = (<span class=t>int16_t</span>)((to_p[<span class=n>1</span>] &lt; -<span class=n>60</span> * W ? <span class=n>35</span> :
+            » to_p[<span class=n>1</span>] &gt; <span class=n>60</span> * W ? -<span class=n>35</span> : <span class=n>0</span>) * steer);
+            e-&gt;yaw   = (<span class=t>int16_t</span>)((to_p[<span class=n>0</span>] &gt; <span class=n>60</span> * W ? <span class=n>35</span> :
+            » to_p[<span class=n>0</span>] &lt; -<span class=n>60</span> * W ? -<span class=n>35</span> : <span class=n>0</span>) * steer);
+            e-&gt;roll  = <span class=n>19</span>;
 
             <span class=c>/* Enemy laser fire */</span>
             <span class=k>if</span> (e-&gt;fire_cd &gt; <span class=n>0</span>) e-&gt;fire_cd--;
-            <span class=k>else</span> <span class=k>if</span> (dist2 &gt; <span class=n>800</span> &amp;&amp; dist2 &lt; <span class=n>12000</span> &amp;&amp;
-            » local_to_p[<span class=n>2</span>] &gt; <span class=n>0</span> &amp;&amp; iabs32(local_to_p[<span class=n>0</span>]) &lt; <span class=n>260</span>)
-            » {
+            <span class=k>else</span> <span class=k>if</span> (d &gt; <span class=n>452</span> &amp;&amp; d &lt; <span class=n>1752</span> &amp;&amp; to_p[<span class=n>2</span>] &gt; <span class=n>0</span> &amp;&amp;
+            » iabs32(to_p[<span class=n>0</span>]) &lt; <span class=n>260</span> * W) {
                 e-&gt;fire_cd = <span class=n>45</span> + (<span class=t>uint8_t</span>)(rng() % <span class=n>35</span>);
                 damage_flash = <span class=n>6</span>;
                 <span class=t>int</span> dmg = sc-&gt;laser * <span class=n>3</span>;
-                <span class=k>if</span> (e-&gt;pos[<span class=n>2</span>] &gt;= <span class=n>0</span>) {
-                    <span class=k>if</span> (pl_fshield &gt;= dmg) pl_fshield -= dmg;
-                    <span class=k>else</span> { pl_energy -= (dmg - pl_fshield) * <span class=n>2</span>;
-                    » pl_fshield = <span class=n>0</span>; }
-                } <span class=k>else</span> {
-                    <span class=k>if</span> (pl_ashield &gt;= dmg) pl_ashield -= dmg;
-                    <span class=k>else</span> { pl_energy -= (dmg - pl_ashield) * <span class=n>2</span>;
-                    » pl_ashield = <span class=n>0</span>; }
-                }
+                <span class=t>int16_t</span> *shield = (cam[i].p.q[<span class=n>2</span>] &gt;= <span class=n>0</span>) ?
+                » &amp;pl_fshield : &amp;pl_ashield;
+                <span class=k>if</span> (*shield &gt;= dmg) *shield -= dmg;
+                <span class=k>else</span> { pl_energy -= (dmg - *shield) * <span class=n>2</span>;
+                » *shield = <span class=n>0</span>; }
                 sfx_beep(<span class=n>220</span>);
                 <span class=k>if</span> (pl_energy &lt;= <span class=n>0</span>) {
                     set_toast(<span class=s>&quot;SHIP DESTROYED - ESCAPE POD TO</span>
@@ -93,289 +212,165 @@
                     <span class=k>return</span>;
                 }
             }
-        } <span class=k>else</span> {
-            <span class=c>/* Gentle patrol orbit */</span>
-            m3_yaw_step(e-&gt;mat, <span class=n>32</span>);
-            m3_rot_step(e-&gt;mat, <span class=n>14</span>, <span class=n>24</span>);
         }
-
-        mat_tidy(e-&gt;mat);
 
         <span class=c>/* Keep ships within radar bounds */</span>
-        <span class=k>if</span> (iabs32(e-&gt;pos[<span class=n>0</span>]) &gt; <span class=n>4200</span> || iabs32(e-&gt;pos[<span class=n>1</span>]) &gt;
-        » <span class=n>4200</span> || iabs32(e-&gt;pos[<span class=n>2</span>]) &gt; <span class=n>4200</span>) {
-            e-&gt;pos[<span class=n>0</span>] = (<span class=t>int32_t</span>)(rng() % <span class=n>1400</span>) - <span class=n>700</span>;
-            e-&gt;pos[<span class=n>1</span>] = (<span class=t>int32_t</span>)(rng() % <span class=n>700</span>) - <span class=n>350</span>;
-            e-&gt;pos[<span class=n>2</span>] = <span class=n>1600</span> + (<span class=t>int32_t</span>)(rng() % <span class=n>800</span>);
+        <span class=k>const</span> <span class=t>int32_t</span> *q = cam[i].p.q;
+        <span class=k>if</span> ((cam[i].flags &amp; V3_VALID) &amp;&amp; (iabs32(q[<span class=n>0</span>]) &gt; <span class=n>4200</span> *
+        » W || iabs32(q[<span class=n>1</span>]) &gt; <span class=n>4200</span> * W || iabs32(q[<span class=n>2</span>]) &gt; <span class=n>4200</span> *
+        » W)) {
+            ahead(e-&gt;pos, rnd(-<span class=n>700</span>, <span class=n>1400</span>) * W, rnd(-<span class=n>350</span>, <span class=n>700</span>) *
+            » W, rnd(<span class=n>1600</span>, <span class=n>800</span>) * W);
+            cam[i].flags = <span class=n>0</span>;
         }
     }
 
-    <span class=c>/* Missile lock check when armed */</span>
-    <span class=k>if</span> (missile_armed &amp;&amp; locked_ent &lt; <span class=n>0</span>) {
-        <span class=k>for</span> (<span class=t>int</span> i = <span class=n>0</span>; i &lt; MAX_ENTITIES; i++) {
-            entity *e = &amp;ents[i];
-            <span class=k>if</span> (!e-&gt;active || SHIP_CLASSES[e-&gt;cls].role ==
-            » ROLE_STATION || SHIP_CLASSES[e-&gt;cls].role ==
-            » ROLE_DEBRIS) <span class=k>continue</span>;
-            <span class=k>if</span> (e-&gt;pos[<span class=n>2</span>] &gt; <span class=n>180</span> &amp;&amp; e-&gt;pos[<span class=n>2</span>] &lt; <span class=n>2400</span> &amp;&amp;
-            » iabs32(e-&gt;pos[<span class=n>0</span>]) &lt; <span class=n>160</span> &amp;&amp; iabs32(e-&gt;pos[<span class=n>1</span>]) &lt;
-            » <span class=n>160</span>) {
-                locked_ent = (<span class=t>int8_t</span>)i;
-                sfx_beep(<span class=n>1100</span>);
-                set_toast(<span class=s>&quot;MISSILE LOCKED!&quot;</span>);
-                <span class=k>break</span>;
-            }
-        }
+    <span class=c>/* Missile lock: the cockpit list&#39;s lock ray */</span>
+    <span class=k>if</span> (missile_armed &amp;&amp; locked_ent &lt; <span class=n>0</span> &amp;&amp; (cam[R_LOCK].flags &amp;
+    » V3_HIT)) {
+        locked_ent = (<span class=t>int8_t</span>)cam[R_LOCK].other;
+        sfx_beep(<span class=n>1100</span>);
+        set_toast(<span class=s>&quot;MISSILE LOCKED!&quot;</span>);
     }
 }
 
-<span class=c>/* --- 3D Ship Model Emitter (Device 9: v3_colour + v3_face3)</span>
+<span class=c>/* --- Ship models: kept in the device once, called by number</span>
 <span class=c>» --- */</span>
 
-<span class=k>static</span> <span class=t>int16_t</span> clamp16(<span class=t>int32_t</span> v)
+<span class=k>static</span> <span class=t>void</span> keep_models(<span class=t>void</span>)
 {
-    <span class=k>if</span> (v &gt; <span class=n>32700</span>) <span class=k>return</span> <span class=n>32700</span>;
-    <span class=k>if</span> (v &lt; -<span class=n>32700</span>) <span class=k>return</span> -<span class=n>32700</span>;
-    <span class=k>return</span> (<span class=t>int16_t</span>)v;
+    <span class=k>static</span> <span class=t>uint8_t</span> buf[<span class=n>4096</span>];
+    <span class=k>for</span> (<span class=t>int</span> k = <span class=n>0</span>; k &lt; ARC_MODEL_COUNT; k++) {
+        <span class=k>const</span> arc_model *m = &amp;arc_models[k];
+        <span class=t>int</span> last = -<span class=n>1</span>;
+        v3_begin(buf, <span class=k>sizeof</span>(buf));
+        v3_width(<span class=n>14</span>);
+        <span class=k>for</span> (<span class=t>int</span> i = <span class=n>0</span>; i &lt; m-&gt;t_cnt; i++) {
+            <span class=k>const</span> <span class=t>uint8_t</span> *t = arc_tris[m-&gt;t_off + i];
+            <span class=k>if</span> (t[<span class=n>3</span>] != last) {
+                <span class=t>uint8_t</span> cr = vidc_rgb[t[<span class=n>3</span>]][<span class=n>0</span>], cg =
+                » vidc_rgb[t[<span class=n>3</span>]][<span class=n>1</span>], cb = vidc_rgb[t[<span class=n>3</span>]][<span class=n>2</span>];
+                <span class=k>if</span> (phosphor_mode) {
+                    <span class=c>/* Gentle lift only for very dark hull</span>
+<span class=c>                    » tones to match reef&#39;s crisp glow */</span>
+                    <span class=k>if</span> (cr &lt; <span class=n>70</span> &amp;&amp; cg &lt; <span class=n>70</span> &amp;&amp; cb &lt; <span class=n>70</span>) { cr +=
+                    » <span class=n>55</span>; cg += <span class=n>65</span>; cb += <span class=n>75</span>; }
+                    <span class=k>else</span> {
+                        cr = (<span class=t>uint8_t</span>)(cr &gt; <span class=n>230</span> ? <span class=n>255</span> : cr +
+                        » <span class=n>25</span>);
+                        cg = (<span class=t>uint8_t</span>)(cg &gt; <span class=n>230</span> ? <span class=n>255</span> : cg +
+                        » <span class=n>25</span>);
+                        cb = (<span class=t>uint8_t</span>)(cb &gt; <span class=n>230</span> ? <span class=n>255</span> : cb +
+                        » <span class=n>25</span>);
+                    }
+                }
+                v3_colour(cr, cg, cb, <span class=n>255</span>);
+                last = t[<span class=n>3</span>];
+            }
+            <span class=t>int16_t</span> c[<span class=n>3</span>][<span class=n>3</span>];
+            <span class=k>for</span> (<span class=t>int</span> j = <span class=n>0</span>; j &lt; <span class=n>3</span>; j++) {
+                <span class=k>const</span> <span class=t>int16_t</span> *v = arc_verts[m-&gt;v_off + t[j]];
+                <span class=c>/* the models&#39; y is up */</span>
+                c[j][<span class=n>0</span>] = v[<span class=n>0</span>];
+                c[j][<span class=n>1</span>] = (<span class=t>int16_t</span>)-v[<span class=n>1</span>];
+                c[j][<span class=n>2</span>] = v[<span class=n>2</span>];
+            }
+            <span class=t>uint8_t</span> edges = <span class=n>0</span>;
+            <span class=k>if</span> (wireframe_mode || phosphor_mode)
+                edges = arc_emasks[m-&gt;t_off + i];
+            v3_facet3(edges, c[<span class=n>0</span>], c[<span class=n>1</span>], c[<span class=n>2</span>]);
+        }
+        v3_end();
+        v3_keep((<span class=t>uint8_t</span>)k, buf, v3_length(buf));
+    }
 }
 
-<span class=k>static</span> <span class=t>void</span> emit_model_3d(<span class=t>uint8_t</span> mdl_idx, <span class=k>const</span> <span class=t>int32_t</span>
-» mat[<span class=n>9</span>], <span class=k>const</span> <span class=t>int32_t</span> pos[<span class=n>3</span>],
-                          <span class=t>int32_t</span> scale256, <span class=t>int32_t</span> view_cy,
-                          » <span class=t>int32_t</span> max_y, <span class=t>uint16_t</span> *faces_left)
+<span class=c>/* --- The cockpit view (Device 9), measured as it is shown ---</span>
+<span class=c>» */</span>
+
+<span class=k>static</span> <span class=t>void</span> draw_space_3d(<span class=t>void</span>)
 {
-    <span class=k>if</span> (mdl_idx &gt;= ARC_MODEL_COUNT || *faces_left == <span class=n>0</span>) <span class=k>return</span>;
-    <span class=k>const</span> arc_model *m = &amp;arc_models[mdl_idx];
-    <span class=k>if</span> (pos[<span class=n>2</span>] &lt; <span class=n>200</span> || pos[<span class=n>2</span>] &gt; <span class=n>4200</span>) <span class=k>return</span>;
+    v3_begin(v3_buf, <span class=k>sizeof</span>(v3_buf));
+    v3_clip(<span class=n>0</span>, <span class=n>0</span>, <span class=n>640</span>, <span class=n>316</span>); <span class=c>/* the space view, above the</span>
+<span class=c>    » console */</span>
 
-    <span class=t>int16_t</span> tv[<span class=n>96</span>][<span class=n>3</span>];
-    <span class=t>uint8_t</span> vc = m-&gt;v_cnt;
-    <span class=k>if</span> (vc &gt; <span class=n>96</span>) vc = <span class=n>96</span>;
+    v3_colour(<span class=n>210</span>, <span class=n>224</span>, <span class=n>245</span>, <span class=n>255</span>);
+    v3_width(<span class=n>18</span>);
+    v3_translate(OX, OY, OZ);
+    <span class=k>for</span> (<span class=t>int</span> k = <span class=n>0</span>; k &lt; NUM_STARS; k++) { v3_move(stars[k][<span class=n>0</span>],
+    » stars[k][<span class=n>1</span>], stars[k][<span class=n>2</span>]); v3_point(); }
 
-    <span class=k>for</span> (<span class=t>uint8_t</span> i = <span class=n>0</span>; i &lt; vc; i++) {
-        <span class=c>/* Preserve 5 extra fractional bits before Q14</span>
-<span class=c>        » rotation, then project directly</span>
-<span class=c>         * into 1/16 screen units (U=16) so vertices glide</span>
-<span class=c>         » smoothly without 1px jitter. */</span>
-        <span class=t>int32_t</span> lv[<span class=n>3</span>] = {
-            ((<span class=t>int32_t</span>)arc_verts[m-&gt;v_off + i][<span class=n>0</span>] * scale256) &gt;&gt;
-            » <span class=n>3</span>,
-            ((<span class=t>int32_t</span>)arc_verts[m-&gt;v_off + i][<span class=n>1</span>] * scale256) &gt;&gt;
-            » <span class=n>3</span>,
-            ((<span class=t>int32_t</span>)arc_verts[m-&gt;v_off + i][<span class=n>2</span>] * scale256) &gt;&gt;
-            » <span class=n>3</span>,
-        };
-        <span class=t>int32_t</span> wv[<span class=n>3</span>];
-        m3_vec_mul(mat, lv, wv);
-        <span class=t>int32_t</span> tx = (<span class=n>320</span> * U) + pos[<span class=n>0</span>] * (U / <span class=n>2</span>) + (wv[<span class=n>0</span>] &gt;&gt;
-        » <span class=n>2</span>);
-        <span class=t>int32_t</span> ty = (view_cy * U) - pos[<span class=n>1</span>] * (U / <span class=n>2</span>) - (wv[<span class=n>1</span>]
-        » &gt;&gt; <span class=n>2</span>);
-        <span class=t>int32_t</span> tz = (pos[<span class=n>2</span>] * (U / <span class=n>2</span>)) + (wv[<span class=n>2</span>] &gt;&gt; <span class=n>2</span>) - (<span class=n>420</span> *
-        » U);
-        <span class=k>if</span> (ty &gt; max_y * U) ty = max_y * U;
-        tv[i][<span class=n>0</span>] = clamp16(tx);
-        tv[i][<span class=n>1</span>] = clamp16(ty);
-        tv[i][<span class=n>2</span>] = clamp16(tz);
-    }
+    <span class=c>/* Planet and sun turn with the view but come no nearer */</span>
+    v3_view(OX, OY, OZ, ORIGIN, pl_mat);
+    v3_push();
+    v3_place(planet_pos, IDENT);
+    v3_mark(R_PLANET, <span class=n>0</span>, <span class=n>0</span>, <span class=n>0</span>);
+    v3_pop();
+    v3_place(sun_pos, IDENT);
+    v3_mark(R_SUN, <span class=n>0</span>, <span class=n>0</span>, <span class=n>0</span>);
 
-    <span class=t>uint8_t</span> last_col = <span class=n>0xFF</span>;
-    <span class=k>for</span> (<span class=t>uint8_t</span> i = <span class=n>0</span>; i &lt; m-&gt;t_cnt &amp;&amp; *faces_left &gt; <span class=n>0</span>; i++) {
-        <span class=t>uint8_t</span> a = arc_tris[m-&gt;t_off + i][<span class=n>0</span>];
-        <span class=t>uint8_t</span> b = arc_tris[m-&gt;t_off + i][<span class=n>1</span>];
-        <span class=t>uint8_t</span> c = arc_tris[m-&gt;t_off + i][<span class=n>2</span>];
-        <span class=t>uint8_t</span> col = arc_tris[m-&gt;t_off + i][<span class=n>3</span>];
-        <span class=k>if</span> (a &gt;= vc || b &gt;= vc || c &gt;= vc) <span class=k>continue</span>;
-
-        <span class=k>if</span> (tv[a][<span class=n>2</span>] &lt; -<span class=n>13000</span> || tv[b][<span class=n>2</span>] &lt; -<span class=n>13000</span> || tv[c][<span class=n>2</span>]
-        » &lt; -<span class=n>13000</span>) <span class=k>continue</span>;
-        <span class=k>if</span> (tv[a][<span class=n>1</span>] &gt;= max_y * U &amp;&amp; tv[b][<span class=n>1</span>] &gt;= max_y * U &amp;&amp;
-        » tv[c][<span class=n>1</span>] &gt;= max_y * U) <span class=k>continue</span>;
-
-        <span class=c>/* Backface culling using B5052480.C anticlockwise</span>
-<span class=c>        » winding (scaled by &gt;&gt;4 to prevent 32-bit overflow) */</span>
-        <span class=t>int32_t</span> e1x = (tv[b][<span class=n>0</span>] - tv[a][<span class=n>0</span>]) &gt;&gt; <span class=n>4</span>, e1y =
-        » (tv[b][<span class=n>1</span>] - tv[a][<span class=n>1</span>]) &gt;&gt; <span class=n>4</span>, e1z = (tv[b][<span class=n>2</span>] -
-        » tv[a][<span class=n>2</span>]) &gt;&gt; <span class=n>4</span>;
-        <span class=t>int32_t</span> e2x = (tv[c][<span class=n>0</span>] - tv[a][<span class=n>0</span>]) &gt;&gt; <span class=n>4</span>, e2y =
-        » (tv[c][<span class=n>1</span>] - tv[a][<span class=n>1</span>]) &gt;&gt; <span class=n>4</span>, e2z = (tv[c][<span class=n>2</span>] -
-        » tv[a][<span class=n>2</span>]) &gt;&gt; <span class=n>4</span>;
-        <span class=t>int32_t</span> nx = (e1y * e2z - e1z * e2y) &gt;&gt; <span class=n>4</span>;
-        <span class=t>int32_t</span> ny = (e1z * e2x - e1x * e2z) &gt;&gt; <span class=n>4</span>;
-        <span class=t>int32_t</span> nz = (e1x * e2y - e1y * e2x) &gt;&gt; <span class=n>4</span>;
-        <span class=t>int32_t</span> ex = ((<span class=n>320</span> * U) - tv[a][<span class=n>0</span>]) &gt;&gt; <span class=n>4</span>;
-        <span class=t>int32_t</span> ey = ((<span class=n>240</span> * U) - tv[a][<span class=n>1</span>]) &gt;&gt; <span class=n>4</span>;
-        <span class=t>int32_t</span> ez = ((-<span class=n>960</span> * U) - tv[a][<span class=n>2</span>]) &gt;&gt; <span class=n>4</span>;
-        <span class=k>if</span> (nx * ex + ny * ey + nz * ez &lt;= <span class=n>0</span>) <span class=k>continue</span>;
-
-        <span class=k>if</span> (col != last_col) {
-            <span class=t>uint8_t</span> cr = vidc_rgb[col][<span class=n>0</span>], cg =
-            » vidc_rgb[col][<span class=n>1</span>], cb = vidc_rgb[col][<span class=n>2</span>];
-            <span class=k>if</span> (phosphor_mode) {
-                <span class=c>/* Gentle lift only for very dark hull tones to</span>
-<span class=c>                » match reef&#39;s crisp glow */</span>
-                <span class=k>if</span> (cr &lt; <span class=n>70</span> &amp;&amp; cg &lt; <span class=n>70</span> &amp;&amp; cb &lt; <span class=n>70</span>) { cr += <span class=n>55</span>;
-                » cg += <span class=n>65</span>; cb += <span class=n>75</span>; }
-                <span class=k>else</span> {
-                    cr = (<span class=t>uint8_t</span>)(cr &gt; <span class=n>230</span> ? <span class=n>255</span> : cr + <span class=n>25</span>);
-                    cg = (<span class=t>uint8_t</span>)(cg &gt; <span class=n>230</span> ? <span class=n>255</span> : cg + <span class=n>25</span>);
-                    cb = (<span class=t>uint8_t</span>)(cb &gt; <span class=n>230</span> ? <span class=n>255</span> : cb + <span class=n>25</span>);
-                }
-            }
-            v3_colour(cr, cg, cb, <span class=n>255</span>);
-            last_col = col;
+    <span class=c>/* The cockpit */</span>
+    v3_view(OX, OY, OZ, pl_pos, pl_mat);
+    <span class=k>for</span> (<span class=t>int</span> i = <span class=n>0</span>; i &lt; MAX_ENTITIES; i++) {
+        entity *e = &amp;ents[i];
+        <span class=k>if</span> (!e-&gt;active) <span class=k>continue</span>;
+        <span class=k>const</span> ship_class *sc = &amp;SHIP_CLASSES[e-&gt;cls];
+        <span class=k>const</span> arc_model *near = &amp;arc_models[sc-&gt;near_mdl];
+        <span class=c>/* last frame&#39;s depth picks the detail */</span>
+        <span class=t>int32_t</span> z = cam[i].p.q[<span class=n>2</span>];
+        <span class=t>uint8_t</span> mask = M_SHIP;
+        <span class=k>if</span> (sc-&gt;role == ROLE_STATION) mask = M_STATION;
+        <span class=k>if</span> (sc-&gt;role == ROLE_CARGO) mask = M_CARGO | M_SHIP;
+        v3_push();
+        v3_place(e-&gt;pos, e-&gt;mat);
+        <span class=k>if</span> (sc-&gt;role == ROLE_DEBRIS)
+            v3_mark((<span class=t>uint8_t</span>)i, <span class=n>0</span>, <span class=n>0</span>, <span class=n>0</span>);
+        <span class=k>else</span>
+            v3_body((<span class=t>uint8_t</span>)i,
+                (<span class=t>uint16_t</span>)(near-&gt;radius * sc-&gt;scale / <span class=n>256</span> * W),
+                mask);
+        <span class=k>if</span> (!(cam[i].flags &amp; V3_VALID)
+            || (z &gt; <span class=n>200</span> * W &amp;&amp; z &lt; <span class=n>4200</span> * W)) {
+            <span class=t>uint8_t</span> mdl = sc-&gt;near_mdl;
+            <span class=k>if</span> (z &gt; <span class=n>1400</span> * W) mdl = sc-&gt;far_mdl;
+            <span class=k>if</span> (e-&gt;mdl_override != <span class=n>0xFF</span>) mdl = e-&gt;mdl_override;
+            v3_scale((<span class=t>uint16_t</span>)(sc-&gt;scale * W));
+            v3_call(mdl);
         }
-        v3_face3(tv[a], tv[b], tv[c]);
-        (*faces_left)--;
-
-        <span class=k>if</span> (wireframe_mode || phosphor_mode) {
-            <span class=t>uint8_t</span> em = arc_emasks[m-&gt;t_off + i];
-            v3_width(<span class=n>14</span>);
-            <span class=k>if</span> (em &amp; <span class=n>1</span>) { v3_move(tv[a][<span class=n>0</span>], tv[a][<span class=n>1</span>],
-            » tv[a][<span class=n>2</span>]); v3_line(tv[b][<span class=n>0</span>], tv[b][<span class=n>1</span>], tv[b][<span class=n>2</span>]);
-            » }
-            <span class=k>if</span> (em &amp; <span class=n>2</span>) { v3_move(tv[b][<span class=n>0</span>], tv[b][<span class=n>1</span>],
-            » tv[b][<span class=n>2</span>]); v3_line(tv[c][<span class=n>0</span>], tv[c][<span class=n>1</span>], tv[c][<span class=n>2</span>]);
-            » }
-            <span class=k>if</span> (em &amp; <span class=n>4</span>) { v3_move(tv[c][<span class=n>0</span>], tv[c][<span class=n>1</span>],
-            » tv[c][<span class=n>2</span>]); v3_line(tv[a][<span class=n>0</span>], tv[a][<span class=n>1</span>], tv[a][<span class=n>2</span>]);
-            » }
-        }
+        v3_pop();
     }
+    <span class=c>/* From the cockpit: what the laser would hit, what a</span>
+<span class=c>    » missile</span>
+<span class=c>     * would lock on, what the scoop takes in */</span>
+    v3_place(pl_pos, pl_mat);
+    v3_ray(R_LASER, <span class=n>2800</span> * W, <span class=n>45</span> * W, M_SHIP | M_STATION);
+    v3_ray(R_LOCK, <span class=n>2400</span> * W, <span class=n>160</span> * W, M_SHIP);
+    v3_translate(<span class=n>0</span>, <span class=n>75</span> * W, <span class=n>90</span> * W);
+    v3_near(R_SCOOP, <span class=n>110</span> * W, M_CARGO);
+    v3_end();
+    v3_submit_measure(v3_buf, v3_length(v3_buf), cam, R_MAX);
+}
+
+<span class=c>/* A model turning in front of the viewer (title,</span>
+<span class=c>» encyclopedia). */</span>
+<span class=k>static</span> <span class=t>void</span> show_model(<span class=t>uint8_t</span> mdl, <span class=t>int16_t</span> y, <span class=t>int16_t</span> z,
+» <span class=t>uint16_t</span> scale)
+{
+    v3_begin(v3_buf, <span class=k>sizeof</span>(v3_buf));
+    v3_translate(OX, y, z);
+    v3_rotate(V3_AXIS_X, (<span class=t>uint16_t</span>)(frame_no * <span class=n>38</span>));
+    v3_rotate(V3_AXIS_Z, (<span class=t>uint16_t</span>)(frame_no * <span class=n>54</span>));
+    v3_scale(scale);
+    v3_call(mdl);
+    v3_end();
+    v3_submit_list(v3_buf);
 }
 
 <span class=c>/* --- 5x7 Vector Stroke Font (Device 3) --- */</span>
-
-<span class=k>static</span> <span class=k>const</span> <span class=t>char</span> *arc_glyph_strokes(<span class=t>char</span> ch)
-{
-    <span class=k>if</span> (ch &gt;= <span class=s>&#39;a&#39;</span> &amp;&amp; ch &lt;= <span class=s>&#39;z&#39;</span>) ch = (<span class=t>char</span>)(ch - <span class=s>&#39;a&#39;</span> + <span class=s>&#39;A&#39;</span>);
-    <span class=k>switch</span> (ch) {
-    <span class=k>case</span> <span class=s>&#39;A&#39;</span>: <span class=k>return</span> <span class=s>&quot;06020220204242460444&quot;</span>;
-    <span class=k>case</span> <span class=s>&#39;B&#39;</span>: <span class=k>return</span> <span class=s>&quot;0006003030414142423303333344444545363606&quot;</span>;
-    <span class=k>case</span> <span class=s>&#39;C&#39;</span>: <span class=k>return</span> <span class=s>&quot;4130301010010105051616363645&quot;</span>;
-    <span class=k>case</span> <span class=s>&#39;D&#39;</span>: <span class=k>return</span> <span class=s>&quot;000600303041414545363606&quot;</span>;
-    <span class=k>case</span> <span class=s>&#39;E&#39;</span>: <span class=k>return</span> <span class=s>&quot;4000000606460333&quot;</span>;
-    <span class=k>case</span> <span class=s>&#39;F&#39;</span>: <span class=k>return</span> <span class=s>&quot;400000060333&quot;</span>;
-    <span class=k>case</span> <span class=s>&#39;G&#39;</span>: <span class=k>return</span> <span class=s>&quot;413030101001010505161636364545434323&quot;</span>;
-    <span class=k>case</span> <span class=s>&#39;H&#39;</span>: <span class=k>return</span> <span class=s>&quot;000640460343&quot;</span>;
-    <span class=k>case</span> <span class=s>&#39;I&#39;</span>: <span class=k>return</span> <span class=s>&quot;103020261636&quot;</span>;
-    <span class=k>case</span> <span class=s>&#39;J&#39;</span>: <span class=k>return</span> <span class=s>&quot;10403035352626161605&quot;</span>;
-    <span class=k>case</span> <span class=s>&#39;K&#39;</span>: <span class=k>return</span> <span class=s>&quot;000640030346&quot;</span>;
-    <span class=k>case</span> <span class=s>&#39;L&#39;</span>: <span class=k>return</span> <span class=s>&quot;00060646&quot;</span>;
-    <span class=k>case</span> <span class=s>&#39;M&#39;</span>: <span class=k>return</span> <span class=s>&quot;0600002323404046&quot;</span>;
-    <span class=k>case</span> <span class=s>&#39;N&#39;</span>: <span class=k>return</span> <span class=s>&quot;060000464640&quot;</span>;
-    <span class=k>case</span> <span class=s>&#39;O&#39;</span>: <span class=k>return</span> <span class=s>&quot;10303041414545363616160505010110&quot;</span>;
-    <span class=k>case</span> <span class=s>&#39;P&#39;</span>: <span class=k>return</span> <span class=s>&quot;060000303041414242333303&quot;</span>;
-    <span class=k>case</span> <span class=s>&#39;Q&#39;</span>: <span class=k>return</span> <span class=s>&quot;103030414145453636161605050101102446&quot;</span>;
-    <span class=k>case</span> <span class=s>&#39;R&#39;</span>: <span class=k>return</span> <span class=s>&quot;0600003030414142423333032346&quot;</span>;
-    <span class=k>case</span> <span class=s>&#39;S&#39;</span>: <span class=k>return</span> <span class=s>&quot;413030101001010202131333334444454536361616</span>
-    » <span class=n>05</span><span class=s>&quot;;</span>
-    <span class=k>case</span> <span class=s>&#39;T&#39;</span>: <span class=k>return</span> <span class=s>&quot;00402026&quot;</span>;
-    <span class=k>case</span> <span class=s>&#39;U&#39;</span>: <span class=k>return</span> <span class=s>&quot;00050516163636454540&quot;</span>;
-    <span class=k>case</span> <span class=s>&#39;V&#39;</span>: <span class=k>return</span> <span class=s>&quot;00262640&quot;</span>;
-    <span class=k>case</span> <span class=s>&#39;W&#39;</span>: <span class=k>return</span> <span class=s>&quot;0006062323464640&quot;</span>;
-    <span class=k>case</span> <span class=s>&#39;X&#39;</span>: <span class=k>return</span> <span class=s>&quot;00464006&quot;</span>;
-    <span class=k>case</span> <span class=s>&#39;Y&#39;</span>: <span class=k>return</span> <span class=s>&quot;002340232326&quot;</span>;
-    <span class=k>case</span> <span class=s>&#39;Z&#39;</span>: <span class=k>return</span> <span class=s>&quot;004040060646&quot;</span>;
-    <span class=k>case</span> <span class=s>&#39;0&#39;</span>: <span class=k>return</span> <span class=s>&quot;103030414145453636161605050101100541&quot;</span>;
-    <span class=k>case</span> <span class=s>&#39;1&#39;</span>: <span class=k>return</span> <span class=s>&quot;112020261636&quot;</span>;
-    <span class=k>case</span> <span class=s>&#39;2&#39;</span>: <span class=k>return</span> <span class=s>&quot;011010303041414242060646&quot;</span>;
-    <span class=k>case</span> <span class=s>&#39;3&#39;</span>: <span class=k>return</span> <span class=s>&quot;011010303041414242333323334444454536361616</span>
-    » <span class=n>05</span><span class=s>&quot;;</span>
-    <span class=k>case</span> <span class=s>&#39;4&#39;</span>: <span class=k>return</span> <span class=s>&quot;363030040444&quot;</span>;
-    <span class=k>case</span> <span class=s>&#39;5&#39;</span>: <span class=k>return</span> <span class=s>&quot;40000003033333444445453636161605&quot;</span>;
-    <span class=k>case</span> <span class=s>&#39;6&#39;</span>: <span class=k>return</span> <span class=s>&quot;301010010105051616363645454444333303&quot;</span>;
-    <span class=k>case</span> <span class=s>&#39;7&#39;</span>: <span class=k>return</span> <span class=s>&quot;00404016&quot;</span>;
-    <span class=k>case</span> <span class=s>&#39;8&#39;</span>: <span class=k>return</span> <span class=s>&quot;103030414142423333131302020101101304040505</span>
-    » <span class=n>161636364545444433</span><span class=s>&quot;;</span>
-    <span class=k>case</span> <span class=s>&#39;9&#39;</span>: <span class=k>return</span> <span class=s>&quot;453636164245423333131302020101101030304141</span>
-    » <span class=n>42</span><span class=s>&quot;;</span>
-    <span class=k>case</span> <span class=s>&#39;:&#39;</span>: <span class=k>return</span> <span class=s>&quot;22222525&quot;</span>;
-    <span class=k>case</span> <span class=s>&#39;.&#39;</span>: <span class=k>return</span> <span class=s>&quot;2526&quot;</span>;
-    <span class=k>case</span> <span class=s>&#39;,&#39;</span>: <span class=k>return</span> <span class=s>&quot;2516&quot;</span>;
-    <span class=k>case</span> <span class=s>&#39;/&#39;</span>: <span class=k>return</span> <span class=s>&quot;0640&quot;</span>;
-    <span class=k>case</span> <span class=s>&#39;-&#39;</span>: <span class=k>return</span> <span class=s>&quot;1333&quot;</span>;
-    <span class=k>case</span> <span class=s>&#39;+&#39;</span>: <span class=k>return</span> <span class=s>&quot;21250343&quot;</span>;
-    <span class=k>case</span> <span class=s>&#39;(&#39;</span>: <span class=k>return</span> <span class=s>&quot;301212141436&quot;</span>;
-    <span class=k>case</span> <span class=s>&#39;)&#39;</span>: <span class=k>return</span> <span class=s>&quot;103232343416&quot;</span>;
-    <span class=k>case</span> <span class=s>&#39;[&#39;</span>: <span class=k>return</span> <span class=s>&quot;301010161636&quot;</span>;
-    <span class=k>case</span> <span class=s>&#39;]&#39;</span>: <span class=k>return</span> <span class=s>&quot;103030363616&quot;</span>;
-    <span class=k>case</span> <span class=s>&#39;&gt;&#39;</span>: <span class=k>return</span> <span class=s>&quot;11333315&quot;</span>;
-    <span class=k>case</span> <span class=s>&#39;&lt;&#39;</span>: <span class=k>return</span> <span class=s>&quot;31131335&quot;</span>;
-    <span class=k>case</span> <span class=s>&#39;!&#39;</span>: <span class=k>return</span> <span class=s>&quot;20242626&quot;</span>;
-    <span class=k>case</span> <span class=s>&#39;_&#39;</span>: <span class=k>return</span> <span class=s>&quot;0646&quot;</span>;
-    <span class=k>default</span>:  <span class=k>return</span> <span class=n>0</span>;
-    }
-}
-
-<span class=k>static</span> <span class=t>void</span> vec_text(<span class=t>int16_t</span> x, <span class=t>int16_t</span> y, <span class=t>int16_t</span> sc, <span class=t>uint16_t</span>
-» w,
-                     <span class=t>uint8_t</span> r, <span class=t>uint8_t</span> g, <span class=t>uint8_t</span> b, <span class=k>const</span>
-                     » <span class=t>char</span> *s)
-{
-    vec_colour(r, g, b, <span class=n>255</span>);
-    vec_width(w);
-    <span class=t>int16_t</span> adv = (<span class=t>int16_t</span>)(sc * <span class=n>6</span>);
-    <span class=t>int16_t</span> cx = x * U;
-    <span class=t>int16_t</span> cy = y * U;
-    <span class=k>while</span> (*s) {
-        <span class=k>const</span> <span class=t>char</span> *gl = arc_glyph_strokes(*s);
-        <span class=k>if</span> (gl) {
-            <span class=t>int16_t</span> px = -<span class=n>32768</span>, py = -<span class=n>32768</span>;
-            <span class=k>while</span> (gl[<span class=n>0</span>] &amp;&amp; gl[<span class=n>1</span>] &amp;&amp; gl[<span class=n>2</span>] &amp;&amp; gl[<span class=n>3</span>]) {
-                <span class=t>int16_t</span> x0 = (<span class=t>int16_t</span>)(cx + (gl[<span class=n>0</span>] - <span class=s>&#39;0&#39;</span>) * sc
-                » * U / <span class=n>2</span>);
-                <span class=t>int16_t</span> y0 = (<span class=t>int16_t</span>)(cy + (gl[<span class=n>1</span>] - <span class=s>&#39;0&#39;</span>) * sc
-                » * U / <span class=n>2</span>);
-                <span class=t>int16_t</span> x1 = (<span class=t>int16_t</span>)(cx + (gl[<span class=n>2</span>] - <span class=s>&#39;0&#39;</span>) * sc
-                » * U / <span class=n>2</span>);
-                <span class=t>int16_t</span> y1 = (<span class=t>int16_t</span>)(cy + (gl[<span class=n>3</span>] - <span class=s>&#39;0&#39;</span>) * sc
-                » * U / <span class=n>2</span>);
-                <span class=k>if</span> (x0 != px || y0 != py) vec_move(x0, y0);
-                vec_line(x1, y1);
-                px = x1; py = y1;
-                gl += <span class=n>4</span>;
-            }
-        }
-        cx = (<span class=t>int16_t</span>)(cx + adv * U / <span class=n>2</span>);
-        s++;
-    }
-}
-
-<span class=k>static</span> <span class=t>void</span> vec_text_center(<span class=t>int16_t</span> y, <span class=t>int16_t</span> sc, <span class=t>uint16_t</span> w,
-                            <span class=t>uint8_t</span> r, <span class=t>uint8_t</span> g, <span class=t>uint8_t</span> b,
-                            » <span class=k>const</span> <span class=t>char</span> *s)
-{
-    <span class=t>int</span> len = <span class=n>0</span>;
-    <span class=k>while</span> (s[len]) len++;
-    <span class=k>if</span> (len == <span class=n>0</span>) <span class=k>return</span>;
-    <span class=t>int16_t</span> total_w = (<span class=t>int16_t</span>)(((len * <span class=n>6</span> - <span class=n>2</span>) * sc) / <span class=n>2</span>);
-    vec_text((<span class=t>int16_t</span>)(<span class=n>320</span> - total_w / <span class=n>2</span>), y, sc, w, r, g, b,
-    » s);
-}
-
-<span class=c>/* --- Cockpit Dashboard (Device 3 2D Vector) --- */</span>
-
-<span class=k>static</span> <span class=t>void</span> draw_bar(<span class=t>int16_t</span> x, <span class=t>int16_t</span> y, <span class=t>int16_t</span> w, <span class=t>int16_t</span>
-» h, <span class=t>int32_t</span> val, <span class=t>int32_t</span> max_val,
-                     <span class=t>uint8_t</span> r, <span class=t>uint8_t</span> g, <span class=t>uint8_t</span> b)
-{
-    <span class=k>if</span> (val &lt; <span class=n>0</span>) val = <span class=n>0</span>;
-    <span class=k>if</span> (val &gt; max_val) val = max_val;
-    <span class=t>int16_t</span> fw = (<span class=t>int16_t</span>)((<span class=t>int32_t</span>)w * val / (max_val &gt; <span class=n>0</span> ?
-    » max_val : <span class=n>1</span>));
-    vec_colour(<span class=n>48</span>, <span class=n>56</span>, <span class=n>72</span>, <span class=n>255</span>);
-    vec_move(x * U, y * U); vec_rect((x + w) * U, (y + h) * U);
-    <span class=k>if</span> (fw &gt; <span class=n>0</span>) {
-        vec_colour(r, g, b, <span class=n>255</span>);
-        vec_move(x * U, y * U); vec_rect((x + fw) * U, (y + h)
-        » * U);
-    }
-}
 </pre>
-<p>Next: <a href="src-arcelite-c-4.html">programs/arcelite/arcelite.c (4 of 6)</a>, lines 1059 to 1343.</p>
+<p>Next: <a href="src-arcelite-c-4.html">programs/arcelite/arcelite.c (4 of 7)</a>, lines 971 to 1286.</p>
 </article>
-<nav class="pn"><a rel="prev" href="src-arcelite-c-2.html">← programs/arcelite/arcelite.c (2 of 6)</a><a rel="next" href="src-arcelite-c-4.html">programs/arcelite/arcelite.c (4 of 6) →</a></nav>
+<nav class="pn"><a rel="prev" href="src-arcelite-c-2.html">← programs/arcelite/arcelite.c (2 of 7)</a><a rel="next" href="src-arcelite-c-4.html">programs/arcelite/arcelite.c (4 of 7) →</a></nav>
 </main>
 <footer class="site"><p>Tersenet is free software under the <a href="https://github.com/runvnc/terse/blob/main/LICENSE">Apache License 2.0</a>. <a href="https://github.com/runvnc/terse">Source on GitHub</a>. Public relay: <code>relay.tersenet.org</code>. No cookies, no tracking.</p></footer>
 </body>
