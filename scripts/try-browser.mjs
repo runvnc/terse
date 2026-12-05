@@ -19,7 +19,12 @@
 // `print-text` (what the screens show), `print-you` (the identity bar),
 // `reload` (the page again, same browser profile), `run-file <path>` (the
 // file chosen with "Run a .terse file", as a person would: the page then
-// runs it at #file). `--profile <dir>` before
+// runs it at #file), `hold <code> <frames>` (a key held that long),
+// `print-path` (which path the page took: the single module or the
+// browser's device bus), `script <file> <frames> <every>` (a scripted run's
+// state hashes, on a page opened with ?repro=1: prints `hash <line>`),
+// `measure <frames> <label>` (frame times and memory over that many
+// frames: prints `measure <label> <json>`). `--profile <dir>` before
 // the steps keeps the browser's data there (two runs with one directory
 // are one person; two directories, two people).
 // Prints `frames <n> frame-ms <machines> draw-ms <drawing>` at the end and
@@ -59,7 +64,7 @@ const done = (code) => {
   if (!keepProfile) try { rmSync(profile, { recursive: true, force: true }); } catch {}
   process.exit(code);
 };
-setTimeout(() => { console.log("error timeout"); done(1); }, 120000);
+setTimeout(() => { console.log("error timeout"); done(1); }, Number(process.env.TERSE_TRY_TIMEOUT || 120000));
 
 const portFile = join(profile, "DevToolsActivePort");
 try { rmSync(portFile, { force: true }); } catch {}
@@ -133,9 +138,32 @@ async function key(code) {
   await send("Input.dispatchKeyEvent", { type: "keyUp", key: k, code, windowsVirtualKeyCode: vk });
 }
 async function screenPoint(x, y) {
-  const r = await evaluate(`(() => { const r = TD().querySelector('canvas').getBoundingClientRect(); return [r.left, r.top, r.width, r.height]; })()`);
-  const s = Math.min(r[2] / 640, r[3] / 480);
-  return [r[0] + (r[2] - 640 * s) / 2 + (x + 0.5) * s, r[1] + (r[3] - 480 * s) / 2 + (y + 0.5) * s];
+  const r = await evaluate(`(() => { const r = TD().querySelector('canvas').getBoundingClientRect(); return [r.left, r.top, r.width, r.height, TD().dataset.screen || "640x480"]; })()`);
+  const [sw, sh] = r[4].split("x").map(Number);
+  const s = Math.min(r[2] / sw, r[3] / sh);
+  return [r[0] + (r[2] - sw * s) / 2 + (x + 0.5) * s, r[1] + (r[3] - sh * s) / 2 + (y + 0.5) * s];
+}
+
+// Frame times (the interval between machine frames shown: p50, p99, max;
+// late: those over 1.5 frames) and memory, over `n` frames from now.
+async function measure(n) {
+  await evaluate("TD().terseStats.ends.length = 0; TD().terseStats.work.length = 0; TD().terseStats.late = 0; 0");
+  await waitFrames(n);
+  return evaluate(`(async () => {
+    const st = TD().terseStats, e = st.ends, d = [];
+    for (let i = 1; i < e.length; i++) d.push(e[i] - e[i - 1]);
+    d.sort((a, b) => a - b);
+    const q = (p) => d.length ? d[Math.min(d.length - 1, Math.floor(p * d.length))] : 0;
+    const work = st.work.reduce((a, b) => a + b, 0) / Math.max(1, st.work.length);
+    let ua = null;
+    if (self.crossOriginIsolated && performance.measureUserAgentSpecificMemory) {
+      ua = await Promise.race([performance.measureUserAgentSpecificMemory().then((m) => m.bytes), new Promise((r) => setTimeout(() => r(null), 20000))]);
+    }
+    const counts = TD().terseCounts ? await TD().terseCounts() : null;
+    return JSON.stringify({ path: st.path, frames: e.length, p50: +q(0.5).toFixed(2), p99: +q(0.99).toFixed(2), max: +(d[d.length - 1] || 0).toFixed(2),
+      late: d.filter((x) => x > 25).length, skipped: st.late, mainMs: +work.toFixed(3), heap: performance.memory ? performance.memory.usedJSHeapSize : null, ua,
+      coreWasm: counts ? counts.memory : null, counts: counts ? counts.counts : null });
+  })()`);
 }
 
 try {
@@ -170,6 +198,23 @@ try {
         try { await defineTD(); } catch {}
       }
       if ((await frames()) === 0) throw new Error("the file did not start: " + (await evaluate("TD().querySelector('.status').textContent")));
+    } else if (s === "hold") {
+      const code = steps.shift(), n = Number(steps.shift());
+      const k = code.startsWith("Key") ? code.slice(3).toLowerCase() : code;
+      await send("Input.dispatchKeyEvent", { type: "rawKeyDown", key: k, code, windowsVirtualKeyCode: k.toUpperCase().charCodeAt(0) });
+      await waitFrames(n);
+      await send("Input.dispatchKeyEvent", { type: "keyUp", key: k, code, windowsVirtualKeyCode: k.toUpperCase().charCodeAt(0) });
+      await waitFrames(2);
+    } else if (s === "print-path") {
+      console.log("path " + (await evaluate("TD().dataset.bus || ''")) + " " + JSON.stringify(await evaluate("(() => { const e = TD().querySelector('.bus-path'); return e ? e.textContent : (window.TerseBus ? TerseBus.choice().why : '') })()")));
+    } else if (s === "script") {
+      const text = readFileSync(steps.shift(), "utf8"), n = Number(steps.shift()), every = Number(steps.shift());
+      for (let i = 0; i < 300 && !(await evaluate("!!(window.TD && TD().terseScript)")); i++) await new Promise((r) => setTimeout(r, 100));
+      const out = await evaluate(`TD().terseScript(${JSON.stringify(text)}, ${n}, ${every})`);
+      for (const line of out.trim().split("\n")) console.log("hash " + line);
+    } else if (s === "measure") {
+      const n = Number(steps.shift()), label = steps.shift();
+      console.log("measure " + label + " " + (await measure(n)));
     } else if (s === "home") {
       await evaluate("TD().querySelector('.home').click()");
       await waitFrames(2);

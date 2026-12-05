@@ -32,7 +32,9 @@ pub trait Link {
 struct Instance {
     rom: Vec<u8>,
     ram_len: usize,
-    /// Its own tables (OPEN's reply), where they differ from HELLO's.
+    /// Its own tables (OPEN's reply), where they differ from HELLO's (for
+    /// the debug builds' check of a batch).
+    #[cfg_attr(not(debug_assertions), allow(dead_code))]
     tables: HashMap<u8, Vec<CallEntry>>,
 }
 

@@ -23,6 +23,9 @@ pub mod sound;
 pub mod terminal;
 pub mod vector;
 
+#[cfg(target_arch = "wasm32")]
+pub mod exports;
+
 
 use std::collections::HashMap;
 

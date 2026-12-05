@@ -17,7 +17,7 @@ fn sources_hash() -> String {
     use sha2::{Digest, Sha256};
     let root = root();
     let mut files = Vec::new();
-    for krate in ["crates/terse-core", "crates/terse-web"] {
+    for krate in ["crates/terse-core", "crates/terse-proto", "crates/terse-web"] {
         files.push(format!("{krate}/Cargo.toml"));
         let mut dirs = vec![root.join(krate).join("src")];
         while let Some(d) = dirs.pop() {

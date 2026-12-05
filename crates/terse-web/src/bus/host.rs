@@ -309,7 +309,8 @@ impl BusHost {
     /// and the pictures asked of the drivers for it (PRESENT). Commands:
     ///
     /// - `01` a machine's picture: u32 key (its serial; 0 the shell),
-    ///   u8 flags (1 a plate: no layers, a plain rectangle), u16 the
+    ///   u8 flags (1 a plate: no layers, a plain rectangle; 2 the phosphor
+    ///   style, its 3D lines over its Surfaces glow), u16 the
     ///   picture's number, u16 width and height in pixels, u16 its screen
     ///   in units (width, height), u8 n and n layers bottom to top (slot,
     ///   id: u8 each); then, if it has Surfaces in effect, `19` as
@@ -372,7 +373,7 @@ impl BusHost {
             let phosphor = d.vector().is_some_and(|v| v.phosphor());
             out.op(0x01);
             out.u32(key);
-            out.buf.push(plate as u8);
+            out.buf.push(plate as u8 | (phosphor as u8) << 1);
             let mut number = 0;
             if !plate {
                 let eyeb = [eye.0.to_le_bytes(), eye.1.to_le_bytes()].concat();

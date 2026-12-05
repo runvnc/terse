@@ -12,6 +12,20 @@ license.workspace = true
 [lib]
 path = "src/lib.rs"
 
+# Which WebAssembly module a build is (scripts/build-web): the page's single
+# module (the default), or one of the browser's bus (DEVICES.md, "In the
+# browser"): its core, or one of its drivers. A native build has every
+# library item whatever the features; they choose the exported functions.
+[features]
+default = ["single"]
+single = []
+bus-core = []
+bus-terminal = []
+bus-vector = []
+bus-page = []
+bus-content = []
+bus-sound = []
+
 [dependencies]
 terse-core.workspace = true
 terse-proto.workspace = true
