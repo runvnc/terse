@@ -301,6 +301,8 @@
  * 147 with empty ones. A figure's path commands are built in place, in the
  * article document where its Figure command will hold them. */
 
+/* terse build: --ram-pages 47 --device 2:0 --device 4:0 --device 7:0 --device 10:0 */
+
 #include <stdint.h>
 #include "terse.h"
 #include "manual_id.h"

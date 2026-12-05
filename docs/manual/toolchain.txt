@@ -15,7 +15,9 @@ Nothing else. The C library, the start-up code, the linker script and the Rust r
 terse new <file.c|file.rs|file.S>
 terse build <source>... [-o <out.terse>] [--title <t>]
     [--ram-pages <n>] [--device <slot:version>]...
-    [--optional <slot:version>]... [--cflag <flag>]...
+    [--optional <slot:version>]... [--hint <key=value>]...
+    [--blob <file>]... [--cflag <flag>]...
+    [--no-lib] [--linker-script <file>]
     [--clang <path>] [--lld <path>] [--rustc <path>]
     [--show] [--run [the options of terse run]...]
 terse build --write-lib <dir>
@@ -28,10 +30,25 @@ terse build --write-lib <dir>
 - `--device`, `--optional`: the devices the header lists (below). Without `--device` the image requires the program profile: `2:0`, the terminal, and `3:0`, the 2D vector display (device 1, System, is always there and is not listed). Giving `--device` replaces that list; `--optional` adds to it, and `--optional 3:0` makes the vector display optional instead of required.
 - `--ram-pages`: RAM in 8 KiB pages, 1 to 96. Default: the program's `.data` and `.bss` plus 8 KiB for the stack, rounded up to whole pages (2 pages for a small C program, 1 for a small Rust one). A count too small for `.data` and `.bss` alone is refused. The stack grows down from the end of RAM towards `.bss` and nothing stops it running into it: give more if you put big arrays on the stack or recurse deeply.
 - `--cflag`: one more flag for clang, for example `--cflag -DDEBUG`; repeat it for several.
+- `--no-lib`: link only the sources: no `crt0.S`, no `terse.c` and no `terse.h` to include. The sources start themselves (`_start` in `.text.start`) and bring everything they call. `programs/conform` is built so, to stay independent of the library it tests.
+- `--linker-script`: link with this file instead of the library's `terse.ld` (it must still put `_start` at `0001_0000h`).
+- `--hint`, `--blob`: a look hint and a blob the image lists (below).
 - `--clang`, `--lld`, `--rustc`: the tools to run. Default: the variables `CLANG`, `LLD` and `RUSTC` if set (the `build.sh` scripts of `programs/` read the same names), else `clang`, `ld.lld` and `rustc` from `PATH`.
 - `--show`: print each command as it is run, then the `terse pack` command that gives the same image. The files built into `terse` are written to a temporary directory for the build, named in the first line.
 - `--run`: after building, run the image; everything after `--run` goes to `terse run` (`terse build hello.c --run --frames 60 --dump`).
 - `--write-lib <dir>`: write the files built into `terse` to a directory: `terse.h`, `terse.c`, `crt0.S` and `terse.ld` (programs/lib) and `terse.rs` (programs/lib/rust), to read them or to build by hand.
+
+## Options in the source
+
+A program can carry its own options, so that it builds with nothing but its file names. A comment line that, after its comment marks (`/*`, `*`, `//`, `#`, `;`) and blanks, starts with `terse build:` gives options as on the command line; there may be several such lines, in any of the sources:
+
+```c
+/* terse build: --ram-pages 16
+ * terse build: --device 2:0 --device 3:0 --device 9:0
+ * terse build: --optional 4:0 --optional 6:0 */
+```
+
+These lines are in ArcElite's `arcelite.c`, after its opening comment; with them `terse build arcelite.c universe.c math3d.S` builds it with 16 RAM pages and those devices. Only the options that describe the image may be given so: `--title`, `--ram-pages`, `--device`, `--optional`, `--hint`, `--blob`, `--cflag`, `--no-lib` and `--linker-script`; `--blob` and `--linker-script` name files relative to the source. An option given on the command line replaces every value of it that a source gives (`--device 2:0` there replaces the source's whole device list). The programs of `programs/` declare their options so: each one's `build.sh` is one `terse build` line, after making any generated header (but `hello-as` and `hello-verbose`, which show GNU as by hand).
 
 `terse build` prints the image's size, its RAM and its ID on standard error:
 
@@ -62,7 +79,7 @@ terse pack --rom rom.bin --title hello --ram-pages 2 \
 -ffunction-sections -fdata-sections
 ```
 
-the flags of every `programs/*/build.sh`: built with its build.sh's header options, each program of `programs/` that uses programs/lib comes out byte for byte as its checked-in image (crates/terse-cli/tests/build.rs checks it).
+the flags `terse build` gives clang for every program of `programs/` (crates/terse-cli/tests/build.rs checks that each comes out byte for byte as its checked-in image).
 
 | Flag | Why |
 |---|---|
@@ -120,6 +137,6 @@ A device the image does not list is absent: its calls return `FFFF_FFFFh`. A hos
 
 A program that prints characters outside the basic repertoire (ASCII, Latin-1, dashes, quotes, `•`, `…`, `−`, box drawing and blocks) lists device 10, full text: `--optional 10:0` if a placeholder box will do on a host without it, `--device 10:0` if not (see the terminal's article). Full text promises the full repertoire (Latin, Greek, Cyrillic, punctuation and common symbols); other scripts show only where the user added a font. A program meant to run on every host requires only the program profile, devices 2 and 3 (`terse run --profile program` runs it with exactly those), and lists the rest as optional. `terse info` shows both lists.
 
-An image may also say how it would like to be drawn, with look hints: `--hint key=value` (repeat it, at most 8; `terse build` and `terse pack` both take it), for example `--hint look=pencil`. The keys are `look` (`phosphor`, `classic`, `pencil` or `engraving`), `3d-fill` (`wanted`), `tube` (`xy`, `p31`, `amber` or `vectrex`) and `icon-blob` (the index of a listed blob that is the program's icon, a `path` figure, which a shell may show; `programs/soft-reader/build.sh`, the Reader's, gives one). A hint is advice: a host may follow it or not, the user's own options always win, and keys or values a host does not know are ignored. One key is a request rather than advice: `screen=<w>x<h>` asks for a screen larger than 640 × 480 (w a multiple of 8 up to 1024, h a multiple of 16 up to 768). A host may grant it to a program run on its own or to a shell, never to a program a shell starts; the program asks `screen_size` (`10Bh`) which screen it got, and the terminal is then w / 8 by h / 16 cells. The desktop asks for 1024x768; the browser's try page grants it, `terse-host` does not. The hints are a small table at the end of the ROM, before any list of blobs (the image format's look hints, SPEC.md §image.hints); `terse info` shows them. Low Bell could ask for pencil by adding `--hint look=pencil` to the `terse build` line of `programs/lowbell/build.sh`.
+An image may also say how it would like to be drawn, with look hints: `--hint key=value` (repeat it, at most 8; `terse build` and `terse pack` both take it), for example `--hint look=pencil`. The keys are `look` (`phosphor`, `classic`, `pencil` or `engraving`), `3d-fill` (`wanted`), `tube` (`xy`, `p31`, `amber` or `vectrex`) and `icon-blob` (the index of a listed blob that is the program's icon, a `path` figure, which a shell may show; `programs/soft-reader/soft_reader.c`, the Reader's, gives one). A hint is advice: a host may follow it or not, the user's own options always win, and keys or values a host does not know are ignored. One key is a request rather than advice: `screen=<w>x<h>` asks for a screen larger than 640 × 480 (w a multiple of 8 up to 1024, h a multiple of 16 up to 768). A host may grant it to a program run on its own or to a shell, never to a program a shell starts; the program asks `screen_size` (`10Bh`) which screen it got, and the terminal is then w / 8 by h / 16 cells. The desktop asks for 1024x768; the browser's try page grants it, `terse-host` does not. The hints are a small table at the end of the ROM, before any list of blobs (the image format's look hints, SPEC.md §image.hints); `terse info` shows them. Low Bell asks for pencil with `--hint look=pencil` on the `terse build:` line of `programs/lowbell/lowbell.c`.
 
 Next: [The C library](terse:{toolchain-c}).

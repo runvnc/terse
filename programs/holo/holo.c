@@ -24,6 +24,8 @@
  * behind them, as the host's eye sees them; a solid is its edges and its
  * faces, given with the same corners. */
 
+/* terse build: --ram-pages 2 --device 2:0 --device 9:0 */
+
 #include <stdint.h>
 #include "terse.h"
 

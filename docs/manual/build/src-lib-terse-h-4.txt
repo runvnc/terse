@@ -1,0 +1,351 @@
+# programs/lib/terse.h (4 of 5)
+
+Lines 808 to 1039 of the 1137 of `programs/lib/terse.h`, from the repository.
+A line wider than the column goes on in the next one, after `»`.
+
+In this part, by line: `snd_submit` (810), `snd_load_wave` (814), `snd_load_sample` (817), `snd_info` (822), `page_submit` (833), `page_clear` (836), `page_region` (838), `page_scroll` (841), `page_locate` (847), `page_layer` (875), `page_background` (881), `mach_start` (1005), `mach_stop` (1006), `mach_place` (1009), `mach_run` (1013), `mach_focus` (1015), `mach_info` (1016), `mach_builtin` (1018), `mach_start_program` (1025), `mach_identity` (1030), `mach_request` (1035), `mach_argument` (1038).
+
+```c
+/* Carries out `len` bytes of commands at `list` (ROM or RAM, 1
+» to 4,096
+ * bytes); SND_DONE or SND_REJECTED. Costs 2 units a byte. */
+static inline uint8_t snd_submit(const void *list, uint32_t
+» len) { return terse_call(CALL_SND_SUBMIT, (uint32_t)list,
+» len, 0); }
+#define snd_submit_list(buf) snd_submit((buf), snd_length(buf))
+/* Loads wavetable `slot` (0-31) from 64 signed bytes; 0, or
+ * TERSE_ERR_BUFFER. */
+static inline uint32_t snd_load_wave(uint32_t slot, const
+» int8_t *wave) { return terse_call(CALL_SND_WAVE, slot,
+» (uint32_t)wave, 0); }
+/* Loads sample slot `slot` (0-3) with `len` signed bytes (at
+» most 65,536);
+ * it loops from byte `loop_start`, or plays once if that is
+ » `len` or more. */
+static inline uint32_t snd_load_sample(uint32_t slot, const
+» int8_t *data, uint32_t len, uint32_t loop_start)
+{
+    return terse_call4(CALL_SND_SAMPLE, slot, (uint32_t)data,
+    » len, loop_start);
+}
+/* The number of voices; *caps gets the capabilities
+» (SND_CAP_SAMPLES). */
+static inline uint32_t snd_info(uint32_t *caps) { return
+» terse_call2(CALL_SND_INFO, 0, 0, caps); }
+
+/* Device 7, page (SPEC §page): typeset text in a rectangle. */
+#define PAGE_DONE 0x00
+#define PAGE_REJECTED 0x01
+#define PAGE_MAX_DOC 65536u
+
+/* Submits the document of `len` bytes at `doc` (ROM or RAM):
+» PAGE_DONE, and
+ * the scroll value is 0 again; PAGE_REJECTED for a length of 0
+ » or more
+ * than 65,536; TERSE_ERR_BUFFER if the bytes are not wholly in
+ » ROM or RAM.
+ * Costs 1 unit per 4 bytes. The height arrives later, as
+ » EV_PAGE_LAID_OUT. */
+static inline uint32_t page_submit(const void *doc, uint32_t
+» len) { return terse_call(CALL_PAGE_SUBMIT, (uint32_t)doc,
+» len, 0); }
+#define page_submit_doc(buf) page_submit((buf), doc_length(buf))
+/* No document: only the background shows (the scroll value is
+» kept). */
+static inline void page_clear(void) {
+» terse_call(CALL_PAGE_CLEAR, 0, 0, 0); }
+/* The rectangle in screen units (clamped to the screen); w or
+» h 0 hides it. */
+static inline void page_region(uint32_t x, uint32_t y, uint32_t
+» w, uint32_t h) { terse_call4(CALL_PAGE_REGION, x, y, w, h); }
+/* Units from the top of the document to the top of the
+» rectangle; the host
+ * clamps it to 0 .. max(0, height - rectangle height) when it
+ » draws. */
+static inline void page_scroll(int32_t y) {
+» terse_call(CALL_PAGE_SCROLL, (uint32_t)y, 0, 0); }
+/* Asks where anchor `id` (1-65535) is laid out in the current
+» document:
+ * PAGE_DONE, or PAGE_REJECTED (no document, id 0, or 8 locates
+ » already this
+ * frame). The answer arrives in a later frame as
+ » EV_PAGE_LOCATED and
+ * EV_PAGE_LOCATED_Y (page_place_event), unless the document is
+ » replaced
+ * first. */
+static inline uint32_t page_locate(uint32_t id) { return
+» terse_call(CALL_PAGE_LOCATE, id, 0, 0); }
+
+/* Where an anchor is: y and height of the first line (or
+» figure) carrying
+ * it, in screen units from the top of the document; height 0
+ » (and y
+ * PAGE_ABSENT) if the document has no such anchor. */
+#define PAGE_ABSENT 0xFFFFFFu
+typedef struct {
+    uint16_t id;
+    uint8_t height, half; /* half: the EV_PAGE_LOCATED half has
+    » arrived */
+    uint32_t y;
+} page_place;
+/* Give it every EV_PAGE_LOCATED and EV_PAGE_LOCATED_Y event:
+» returns 1
+ * when *p holds a whole answer (at the second of the pair),
+ » else 0. */
+uint8_t page_place_event(const terse_event *e, page_place *p);
+
+/* Layers (SPEC §page.layers): sets the state of layer `id`
+» (0-63) of the
+ * figures' Layer commands (path_layer): PAGE_LAYER_SHOWN and
+ * PAGE_LAYER_MIRRORED in `flags`; the offset (x, y) in
+ » sixteenths of a
+ * screen unit; the scale in 256ths, 1-256 (PAGE_SCALE_FULL),
+ » never larger.
+ * A point (px, py) of the layer's picture is drawn at (x +
+ » scale * px / 256,
+ * y + scale * py / 256), x - ... when mirrored, clipped to the
+ » figure's
+ * box. No new layout, no event: costs 4 units. PAGE_DONE, or
+ » PAGE_REJECTED
+ * for an id above 63. After reset every layer is shown at (0,
+ » 0), full
+ * size; submit and clear keep the layers' state. */
+#define PAGE_LAYERS 64
+#define PAGE_LAYER_SHOWN 0x01
+#define PAGE_LAYER_MIRRORED 0x02
+#define PAGE_SCALE_FULL 256
+static inline uint32_t page_layer(uint32_t id, uint32_t flags,
+» int32_t x, int32_t y, uint32_t scale)
+{
+    return terse_call5(CALL_PAGE_LAYER, id, flags, (uint32_t)x,
+    » (uint32_t)y, scale);
+}
+
+/* The colour behind the text; a = 0 lets the cell backgrounds
+» show. */
+static inline void page_background(uint8_t r, uint8_t g,
+» uint8_t b, uint8_t a)
+{
+    terse_call(CALL_PAGE_BACKGROUND, r | (uint32_t)g << 8 |
+    » (uint32_t)b << 16 | (uint32_t)a << 24, 0, 0);
+}
+
+/* Document opcodes (SPEC §page.document). */
+#define DOC_OP_END 0x00
+#define DOC_OP_TEXT 0x01
+#define DOC_OP_FONT 0x02
+#define DOC_OP_SIZE 0x03
+#define DOC_OP_COLOUR 0x04
+#define DOC_OP_PARAGRAPH 0x05
+#define DOC_OP_RULE 0x06
+#define DOC_OP_ANCHOR 0x07
+#define DOC_OP_FIGURE 0x08
+
+/* Faces and font flags (doc_font), alignment and flags
+» (doc_paragraph). */
+#define DOC_SANS 0
+#define DOC_SERIF 1
+#define DOC_MONO 2
+#define DOC_BOLD 0x01
+#define DOC_ITALIC 0x02
+#define DOC_START 0
+#define DOC_CENTRE 1
+#define DOC_END 2
+#define DOC_NOWRAP 0x01
+/* With DOC_NOWRAP: a line that does not fit ends in an
+» ellipsis. */
+#define DOC_ELLIPSIS 0x02
+/* Longest text of one Text command. */
+#define DOC_TEXT_MAX 65535u
+
+/* Document builder: appends commands at doc_ptr into a buffer
+» the caller
+ * owns, never past doc_limit. A command that does not fit is
+ » not written:
+ * doc_overflow is set and every later command is dropped too,
+ » so the
+ * document holds a clean prefix. The caller may lower
+ » doc_limit to keep
+ * room in reserve (for a closing note, the End byte) and raise
+ » it later
+ * (clearing doc_overflow), but never past the end of its
+ » buffer. */
+extern uint8_t *doc_ptr, *doc_limit;
+extern uint8_t doc_overflow;
+void doc_begin(uint8_t *buf, uint32_t cap);
+#define doc_length(buf) ((uint32_t)(doc_ptr - (uint8_t *)(buf)))
+/* Appends `len` bytes of UTF-8 as Text commands of at most
+» 65,535 bytes
+ * each, split between characters (a sequence split across two
+ » commands
+ * would be malformed in both). If the buffer fills, appends as
+ » much as
+ * fits, cut between characters, and sets doc_overflow. Returns
+ » the bytes
+ * of text appended. */
+uint32_t doc_text(const void *p, uint32_t len);
+void doc_font(uint8_t face, uint8_t flags);
+void doc_size(uint8_t size);
+void doc_colour(uint8_t r, uint8_t g, uint8_t b);
+void doc_paragraph(uint8_t align, uint8_t indent, uint8_t
+» space, uint8_t flags);
+void doc_rule(void);
+void doc_anchor(uint16_t id);
+void doc_end(void);
+/* A Figure command: a box of width x height screen units
+» (1-1024), aligned
+ * DOC_START, DOC_CENTRE or DOC_END, drawn by the `n` bytes of
+ » path commands
+ * at `path` (built with path_*). Written whole or not at all.
+ » `path` may
+ * lie at doc_ptr + DOC_FIGURE_HEAD, where the bytes already
+ » are (build them
+ * there to save a copy), or anywhere else. */
+#define DOC_FIGURE_HEAD 8
+void doc_figure(uint16_t width, uint16_t height, uint8_t align,
+» const void *path, uint16_t n);
+
+/* Path commands of a figure (SPEC §page.document): coordinates
+» in sixteenths of a
+ * screen unit from the figure's top left. */
+#define PATH_FILL 0x01
+#define PATH_STROKE 0x02
+#define PATH_MOVE 0x03
+#define PATH_LINE 0x04
+#define PATH_QUAD 0x05
+#define PATH_CUBIC 0x06
+#define PATH_CLOSE 0x07
+#define PATH_LAYER 0x08
+
+/* Path builder, like the document builder: appends at
+» path_ptr, never past
+ * path_limit; a command that does not fit sets path_overflow
+ » and is not
+ * written, nor is any later one. */
+extern uint8_t *path_ptr, *path_limit;
+extern uint8_t path_overflow;
+void path_begin(uint8_t *buf, uint32_t cap);
+#define path_length(buf) ((uint32_t)(path_ptr - (uint8_t
+» *)(buf)))
+/* a = 0: no fill (no stroke); stroke width in sixteenths, 0:
+» no stroke. */
+void path_fill(uint8_t r, uint8_t g, uint8_t b, uint8_t a);
+void path_stroke(uint8_t r, uint8_t g, uint8_t b, uint8_t a,
+» uint16_t width);
+void path_move(int16_t x, int16_t y);
+void path_line(int16_t x, int16_t y);
+void path_quad(int16_t x1, int16_t y1, int16_t x, int16_t y);
+void path_cubic(int16_t x1, int16_t y1, int16_t x2, int16_t y2,
+» int16_t x, int16_t y);
+void path_close(void);
+/* Ends the path; the paths after it are in layer `id` (0-63),
+» until the
+ * next path_layer (SPEC §page.layers). The fill and stroke
+ » carry on. */
+void path_layer(uint8_t id);
+/* Opcode `op` (PATH_MOVE ... PATH_CUBIC) and its `n` points, x
+» and y
+ * alternating in `xy`. */
+void path_points(uint8_t op, uint32_t n, const int16_t *xy);
+
+/* Device 8, machines (SPEC §machines): only the shell has it.
+» Handles 1-8. */
+#define MACH_MAX 8
+#define MACH_NONE 0
+#define MACH_LOADING 1
+#define MACH_RUNNING 2
+#define MACH_PAUSED 3
+#define MACH_EXITED 4
+#define MACH_FAULTED 5
+#define MACH_FAILED 6
+#define MACH_HALTED 7 /* stopped by the host: a device it used
+» did not keep up; exit_code is the device's slot */
+
+/* Why a start failed (mach_record.failure, when the state is
+» failed). */
+#define MACH_FAIL_NOT_FOUND 1
+#define MACH_FAIL_INVALID 2
+#define MACH_FAIL_NEEDS_DEVICE 3
+#define MACH_FAIL_NO_ROOM 4
+#define MACH_FAIL_SNAPSHOT 5 /* restore: no snapshot,
+» unreadable, or not of its image */
+
+/* The 48-byte record of mach_info. */
+typedef struct {
+    uint8_t state, exit_code, fault_kind, failure;
+    uint32_t units;    /* units used in the machine's last
+    » frame */
+    uint32_t frames;   /* its frame counter */
+    uint32_t fault_pc;
+    uint8_t image[32]; /* the image's blob ID */
+} mach_record;
+
+/* Starts the image with blob ID `id` (32 bytes): its handle, 0
+» if none is
+ * free. The machine is loading until the host has the image. */
+static inline uint32_t mach_start(const uint8_t *id) { return
+» terse_call(CALL_MACH_START, (uint32_t)id, 0, 0); }
+static inline uint32_t mach_stop(uint32_t h) { return
+» terse_call(CALL_MACH_STOP, h, 0, 0); }
+/* Shows machine h's screen in the rectangle (scaled to fit,
+» centred);
+ * w or h 0 hides it. */
+static inline uint32_t mach_place(uint32_t h, uint32_t x,
+» uint32_t y, uint32_t w, uint32_t ht)
+{
+    return terse_call5(CALL_MACH_PLACE, h, x, y, w, ht);
+}
+static inline uint32_t mach_run(uint32_t h, uint32_t run) {
+» return terse_call(CALL_MACH_RUN, h, run, 0); }
+/* Keyboard and controllers go to machine h (0: the shell); 1
+» if done. */
+static inline uint32_t mach_focus(uint32_t h) { return
+» terse_call(CALL_MACH_FOCUS, h, 0, 0); }
+static inline uint32_t mach_info(uint32_t h, mach_record *r) {
+» return terse_call(CALL_MACH_INFO, h, (uint32_t)r, 0); }
+/* The blob ID of the host's nth built-in program: 1, or 0 past
+» the end. */
+static inline uint32_t mach_builtin(uint32_t n, uint8_t *id) {
+» return terse_call(CALL_MACH_BUILTIN, n, (uint32_t)id, 0); }
+/* Starts the current version of a program by its identity:
+» `record` is the
+ * publisher's feed key (32 bytes; all zero: a built-in, by
+ » title), the
+ * name's length (1) and the name (1 to 48 bytes). Its handle,
+ » 0 if none is
+ * free; TERSE_ERR_BUFFER if the name is not a valid name.
+ » Loading until the
+ * host has the image; failed (MACH_FAIL_NOT_FOUND) if it holds
+ » no such
+ * program. */
+static inline uint32_t mach_start_program(const uint8_t
+» *record) { return terse_call(CALL_MACH_START_PROGRAM,
+» (uint32_t)record, 0, 0); }
+/* The same, with the key and the name given apart. */
+uint32_t mach_start_named(const uint8_t *key, const void *name,
+» uint32_t len);
+/* Machine h's identity into 81 bytes at `out`: feed key (32),
+» name length
+ * (1), name (48, zero padded); 1, or 0 if it has none. */
+static inline uint32_t mach_identity(uint32_t h, uint8_t *out)
+» { return terse_call(CALL_MACH_IDENTITY, h, (uint32_t)out, 0);
+» }
+
+/* Machine h's open request (after EV_OPEN_REQUESTED) into 82
+» bytes of RAM:
+ * the kind, then the blob ID, or the feed key, name length and
+ » name (zero
+ * padded to 48). 1, and the request is no longer waiting; 0 if
+ » none waits. */
+static inline uint32_t mach_request(uint32_t h, uint8_t *out) {
+» return terse_call(CALL_MACH_REQUEST, h, (uint32_t)out, 0); }
+/* Gives loading machine h the blob ID `id` as its argument
+» (terse_argument);
+ * 1, or 0 if h is not loading. */
+static inline uint32_t mach_argument(uint32_t h, const uint8_t
+» *id) { return terse_call(CALL_MACH_ARGUMENT, h, (uint32_t)id,
+» 0); }
+
+```
+
+Next: [programs/lib/terse.h (5 of 5)](terse:5379ff430132de164a023a05fc4a6d1572d4bc504dc400a5887641778548f905), lines 1040 to 1137.

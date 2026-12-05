@@ -123,5 +123,5 @@ fn reading_profile_refuses_sound() {
 
 #[test]
 fn image_is_up_to_date() {
-    common::check_up_to_date(IMAGE, &["tune/tune.c"], true, "tune", 1, &[(2, 0), (6, 0)]);
+    common::check_up_to_date(IMAGE, &["tune/tune.c"], "tune", 1, &[(2, 0), (6, 0)]);
 }

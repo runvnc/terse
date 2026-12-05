@@ -336,7 +336,7 @@ fn pause_holds() {
 /// game is the same without them.
 #[test]
 fn devices() {
-    common::check_up_to_date(&IMAGE_BYTES, &["reef/reef.c"], true, "reef", RAM_PAGES, &[(3, 0), (9, 0), (2, 0x80), (4, 0x80), (6, 0x80)]);
+    common::check_up_to_date(&IMAGE_BYTES, &["reef/reef.c"], "reef", RAM_PAGES, &[(3, 0), (9, 0), (2, 0x80), (4, 0x80), (6, 0x80)]);
     let image = dir().join("reef.terse");
     let tmp = tempfile::tempdir().unwrap();
     let run = |extra: &[&str]| {
@@ -381,7 +381,7 @@ fn sound() {
 
 #[test]
 fn image_is_up_to_date() {
-    common::check_up_to_date(&IMAGE_BYTES, &["reef/reef.c"], true, "reef", RAM_PAGES, &[(3, 0), (9, 0), (2, 0x80), (4, 0x80), (6, 0x80)]);
+    common::check_up_to_date(&IMAGE_BYTES, &["reef/reef.c"], "reef", RAM_PAGES, &[(3, 0), (9, 0), (2, 0x80), (4, 0x80), (6, 0x80)]);
 }
 
 /// Records programs/reef/sessions/play.txt: a player that reads the game's

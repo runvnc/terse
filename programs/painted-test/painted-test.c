@@ -17,6 +17,8 @@
  * it: the boulder and the foot of the tower, the same paths as the
  * scene's. The 2D vector display is used only for the style (phosphor,
  * fill mode). */
+
+/* terse build: --ram-pages 2 --device 2:0 --device 3:0 --device 7:0 */
 #include "terse.h"
 #include "scene_data.h"
 

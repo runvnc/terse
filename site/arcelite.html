@@ -42,17 +42,18 @@
 <div class="table"><table>
 <thead><tr><th>File</th><th>What it is</th></tr></thead>
 <tbody>
-<tr><td><code>arcelite.c</code></td><td>The game: its loop, screens, flight and combat</td></tr>
-<tr><td><code>universe.c</code>, <code>universe.h</code></td><td>The galaxies, the market, the equipment and the commander</td></tr>
-<tr><td><code>math3d.S</code>, <code>math3d.h</code></td><td>The 3D arithmetic, in RV32IMC assembly</td></tr>
-<tr><td><code>ships_data.h</code></td><td>The 80 ship models, as C tables</td></tr>
-<tr><td><code>gen_ships.py</code></td><td>Makes <code>ships_data.h</code> from the original model source</td></tr>
-<tr><td><code>build.sh</code></td><td>Builds <code>arcelite.terse</code></td></tr>
+<tr><td><a href="src-arcelite-c.html">arcelite.c</a></td><td>The game: its loop, screens, flight and combat</td></tr>
+<tr><td><a href="src-arcelite-universe-c.html">universe.c</a>, <a href="src-arcelite-universe-h.html">universe.h</a></td><td>The galaxies, the market, the equipment and the commander</td></tr>
+<tr><td><a href="src-arcelite-math3d-s.html">math3d.S</a>, <a href="src-arcelite-math3d-h.html">math3d.h</a></td><td>The 3D arithmetic, in RV32IMC assembly</td></tr>
+<tr><td><a href="src-arcelite-ships-data-h.html">ships_data.h</a></td><td>The 80 ship models, as C tables</td></tr>
+<tr><td><a href="src-arcelite-gen-ships-py.html">gen_ships.py</a></td><td>Makes <code>ships_data.h</code> from the original model source</td></tr>
+<tr><td><a href="src-arcelite-build-sh.html">build.sh</a></td><td>Builds <code>arcelite.terse</code></td></tr>
 </tbody></table></div>
+<p>Each file is a page of this manual too, or several pages for a long one: they are made from the files themselves whenever the manual is built, so they are always the source the image is built from. A page lists the functions it holds, by line, and ends with a link to the next page of the file. <code>arcelite.c</code> begins with <a href="src-arcelite-c.html">its state and sound</a>, then <a href="src-arcelite-c-2.html">flight</a>, <a href="src-arcelite-c-3.html">drawing the models and the font</a>, <a href="src-arcelite-c-4.html">the space view</a>, <a href="src-arcelite-c-5.html">the other screens</a>, and <a href="src-arcelite-c-6.html">the keys and main</a>. The pages below link each function they explain to the page that holds it.</p>
 <p>It uses five devices: the terminal (device 2), only cleared, with its palette set; the 2D vector display (device 3), for the cockpit, the scanner, the planet and the sun and every word on the screen, in a font of its own made of strokes; the 3D vector display (device 9), for the stars and the ships; content (device 4), optional, for the saved commander, as a named record; and sound (device 6), optional, for the laser, the explosions, the beeps and the waltz. Without device 4 the game cannot save; without device 6 it is silent.</p>
 <h2 id="the-pages">The pages</h2>
 <ul>
-<li><a href="arcelite-build.html">Building and running ArcElite</a>: <code>build.sh</code>, running it in a window and in a browser.</li>
+<li><a href="arcelite-build.html">Building and running ArcElite</a>: <code>terse build</code>, running it in a window and in a browser.</li>
 <li><a href="arcelite-game.html">ArcElite: the game loop and screens</a>: <code>main</code>, the keys, the screens, saving and sound.</li>
 <li><a href="arcelite-space.html">ArcElite: flight, combat and docking</a>: one frame in space, the ships, the cockpit and the scanner, drawing the models.</li>
 <li><a href="arcelite-universe.html">ArcElite: the galaxies</a>: the eight galaxies from three seed words, and the market.</li>

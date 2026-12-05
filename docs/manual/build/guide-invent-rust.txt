@@ -55,6 +55,6 @@ prints the C program's rolls, `You rolled 1.`, `2.` and `5.`, since the same see
 
 ## What you have now
 
-The program in Rust; and the end of the implementation guide. It is `examples/program/rust/roll.rs` in the Tersenet sources. What remains is the reference, which starts with [How Tersenet works](terse:d846978e392ae010dacfbdb438a1eb63cd085989156bf711cf2620637ef015c8).
+The program in Rust; and the end of the implementation guide. It is `examples/program/rust/roll.rs` in the Tersenet sources. What remains is the reference, which starts with [How Tersenet works](terse:18a72e1cb114d9323193e00a64f1c688f597df2fd1604ea2e44ba489b2654bbc).
 
-The rules of experimental devices are in [Experimental devices](terse:15dd998494b2c29d724dddbfb17c9141a13ec530783a0503eae41da31deb1ee7), and every call of the runtime in [Rust programs](terse:3787d595cae88872ec7cc09d4ef45ae98bebf4a1e8d0d8aac94f74021e38655c).
+The rules of experimental devices are in [Experimental devices](terse:15dd998494b2c29d724dddbfb17c9141a13ec530783a0503eae41da31deb1ee7), and every call of the runtime in [Rust programs](terse:f121fd1a236ba0f4bc70eb07700cfb539bb05cb3718ad50c7792e867ffa068b7).

@@ -10,6 +10,10 @@
  * Clive Gringras (Hybrid, 1991); ship models from Ian Bell's Elite archive (b5052480).
  * This is an unofficial, free, non-commercial port: nothing here is for sale. */
 
+/* terse build: --ram-pages 16
+ * terse build: --device 2:0 --device 3:0 --device 9:0
+ * terse build: --optional 4:0 --optional 6:0 */
+
 #include <stdint.h>
 #include "terse.h"
 #include "math3d.h"

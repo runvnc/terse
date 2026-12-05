@@ -1,0 +1,62 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>programs/lib/terse.ld - the Tersenet manual</title>
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<header class="site"><nav><a href="index.html" class="home">Tersenet</a> <a href="index.html#download">Download</a> <a href="manual.html" aria-current="page">Manual</a> <a href="try.html">Try in browser</a> <a href="https://github.com/runvnc/terse">Source on GitHub</a></nav></header>
+<main>
+<article>
+<h1 id="programs-lib-terse-ld">programs/lib/terse.ld</h1>
+<p>The file <code>programs/lib/terse.ld</code> of the repository, all 38 lines of it. A line wider than the column goes on in the next one, after <code>»</code>.</p>
+<pre>/* Linker script for Terse (SPEC.md §memory): code and
+ * constants in ROM from 00010000h, data and the stack in RAM
+ » from
+ * 00100000h. The image&#39;s RAM size is set by `terse pack
+ » --ram-pages`; it
+ * must leave room above .bss (__bss_end) for the stack, which
+ » grows down
+ * from the end of RAM. Nothing checks this at link time. */
+
+OUTPUT_ARCH(riscv)
+ENTRY(_start)
+
+MEMORY
+{
+    ROM (rx) : ORIGIN = 0x00010000, LENGTH = 256K
+    RAM (rw) : ORIGIN = 0x00100000, LENGTH = 768K
+}
+
+SECTIONS
+{
+    .text : {
+        KEEP(*(.text.start))
+        *(.text .text.*)
+    } &gt; ROM
+    .rodata : ALIGN(4) {
+        *(.rodata .rodata.* .srodata .srodata.*)
+    } &gt; ROM
+    .data : ALIGN(4) {
+        __data_start = .;
+        *(.data .data.* .sdata .sdata.*)
+        . = ALIGN(4);
+        __data_end = .;
+    } &gt; RAM AT &gt; ROM
+    __data_load = LOADADDR(.data);
+    .bss (NOLOAD) : ALIGN(4) {
+        *(.bss .bss.* .sbss .sbss.* COMMON)
+        . = ALIGN(4);
+        __bss_end = .;
+    } &gt; RAM
+    /DISCARD/ : { *(.comment) *(.note .note.*)
+    » *(.riscv.attributes) *(.eh_frame*) }
+}</pre>
+</article>
+<nav class="pn"><a rel="prev" href="src-lib-crt0-s.html">← programs/lib/crt0.S</a><a rel="next" href="src-lib-terse-h.html">programs/lib/terse.h (1 of 5) →</a></nav>
+</main>
+<footer class="site"><p>Tersenet is free software under the <a href="https://github.com/runvnc/terse/blob/main/LICENSE">Apache License 2.0</a>. <a href="https://github.com/runvnc/terse">Source on GitHub</a>. Public relay: <code>relay.tersenet.org</code>. No cookies, no tracking.</p></footer>
+</body>
+</html>

@@ -1,0 +1,342 @@
+# programs/arcelite/arcelite.c (5 of 6)
+
+Lines 1344 to 1621 of the 1914 of `programs/arcelite/arcelite.c`, from the repository.
+A line wider than the column goes on in the next one, after `»`.
+
+In this part, by line: `render_encyclopedia` (1344), `draw_nav_footer` (1383), `render_market` (1392), `render_equip` (1436), `render_local_chart` (1479), `render_gal_chart` (1539), `render_system_data` (1574).
+
+```c
+static void render_encyclopedia(void)
+{
+    m3_rot_step(enc_mat, 55, 78);
+    mat_tidy(enc_mat);
+
+    const arc_model *m = &arc_models[enc_mdl];
+    char buf[32];
+
+    vec_begin(v2_buf, sizeof(v2_buf));
+    vec_colour(54, 96, 152, 255);
+    vec_width(20);
+    vec_move(20 * U, 48 * U); vec_line(620 * U, 48 * U);
+    vec_move(20 * U, 432 * U); vec_line(620 * U, 432 * U);
+
+    vec_text_center(18, 4, 20, 255, 224, 96, "ARCHIMEDES ELITE
+    » SHIP ENCYCLOPEDIA");
+    vec_text(32, 392, 3, 18, 100, 232, 245, "MODEL:");
+    vec_text(104, 392, 3, 18, 240, 245, 255, m->name);
+    vec_text(340, 392, 3, 18, 150, 165, 188, "VERTS:");
+    fmt_u32(buf, m->v_cnt); vec_text(412, 392, 3, 18, 95, 235,
+    » 130, buf);
+    vec_text(480, 392, 3, 18, 150, 165, 188, "TRIS:");
+    fmt_u32(buf, m->t_cnt); vec_text(542, 392, 3, 18, 95, 235,
+    » 130, buf);
+    vec_text_center(448, 2, 16, 145, 162, 186, "LEFT/RIGHT:
+    » BROWSE 80   P: PHOSPHOR   W: WIRE   1: LAUNCH   ESC:
+    » BACK");
+    vec_end();
+    vec_submit_list(v2_buf);
+
+    v3_begin(v3_buf, sizeof(v3_buf));
+    int32_t scale = (m->radius > 0) ? (56000 /
+    » (int32_t)m->radius) : 320;
+    if (scale > 900) scale = 900;
+    if (scale < 64) scale = 64;
+    int32_t pos[3] = { 0, 0, 460 };
+    uint16_t fl = 248;
+    emit_model_3d(enc_mdl, enc_mat, pos, scale, 225, 385, &fl);
+    v3_end();
+    v3_submit_list(v3_buf);
+
+    term_color(PAL_WHITE, PAL_BLACK);
+    term_cmd(TERM_CLEAR);
+}
+
+static void draw_nav_footer(void)
+{
+    vec_colour(54, 96, 152, 255);
+    vec_width(18);
+    vec_move(20 * U, 440 * U); vec_line(620 * U, 440 * U);
+    vec_text_center(452, 2, 16, 100, 232, 245,
+        "1:LAUNCH  2:MARKET  3:EQUIP  4:LOCAL  5:GALAXY  6:DATA
+        » 7:STATUS  8:SHIPS");
+}
+
+static void render_market(void)
+{
+    v3_clear();
+    term_color(PAL_WHITE, PAL_BLACK);
+    term_cmd(TERM_CLEAR);
+
+    vec_begin(v2_buf, sizeof(v2_buf));
+    vec_colour(54, 96, 152, 255);
+    vec_width(18);
+    vec_move(20 * U, 40 * U); vec_line(620 * U, 40 * U);
+
+    vec_text(20, 14, 3, 18, 255, 224, 96, "MARKET -");
+    vec_text(104, 14, 3, 18, 100, 232, 245,
+    » galaxy[cmdr.planet_idx].name);
+    if (docked) vec_text(216, 14, 2, 16, 95, 235, 130,
+    » "[DOCKED]");
+    else        vec_text(216, 14, 2, 16, 255, 85, 75, "[IN
+    » SPACE]");
+
+    char buf[24];
+    vec_text(348, 14, 2, 16, 150, 165, 188, "CASH:");
+    fmt_tenths(buf, cmdr.credits); vec_text(384, 14, 2, 16, 95,
+    » 235, 130, buf);
+    vec_text(476, 14, 2, 16, 150, 165, 188, "HOLD:");
+    fmt_u32(buf, cmdr_cargo_used(&cmdr)); vec_text(512, 14, 2,
+    » 16, 240, 245, 255, buf);
+    vec_text(534, 14, 2, 16, 150, 165, 188, "/");
+    fmt_u32(buf, cmdr.cargo_cap); vec_text(544, 14, 2, 16, 150,
+    » 165, 188, buf);
+
+    vec_text(32, 50, 2, 16, 100, 232, 245, "PRODUCT
+    » UNIT     PRICE      STOCK     HOLD");
+    for (int i = 0; i < NUM_COMMODITIES; i++) {
+        int16_t y = (int16_t)(72 + i * 19);
+        uint8_t sel = (i == sel_idx);
+        uint8_t r = sel ? 255 : 220, g = sel ? 224 : 230, b =
+        » sel ? 96 : 242;
+        if (sel) vec_text(16, y, 2, 18, 255, 224, 96, ">");
+        vec_text(32, y, 2, 16, r, g, b, COMMODITIES[i].name);
+        vec_text(152, y, 2, 16, 145, 162, 186,
+        » COMMODITIES[i].unit == 0 ? "T" : COMMODITIES[i].unit
+        » == 1 ? "KG" : "G");
+        fmt_tenths(buf, mkt_price[i]); vec_text(212, y, 2, 16,
+        » r, g, b, buf);
+        fmt_u32(buf, mkt_qty[i]);      vec_text(296, y, 2, 16,
+        » 95, 235, 130, buf);
+        fmt_u32(buf, cmdr.cargo[i]);   vec_text(364, y, 2, 16,
+        » cmdr.cargo[i] ? 100 : 120, cmdr.cargo[i] ? 232 : 132,
+        » cmdr.cargo[i] ? 245 : 150, buf);
+    }
+
+    if (toast_timer > 0) { toast_timer--; vec_text_center(404,
+    » 2, 18, 255, 224, 96, toast); }
+    vec_text_center(422, 2, 16, 145, 162, 186, "UP/DOWN: SELECT
+    » RIGHT/B: BUY 1   LEFT/S: SELL 1");
+    draw_nav_footer();
+    vec_end();
+    vec_submit_list(v2_buf);
+}
+
+static void render_equip(void)
+{
+    v3_clear();
+    term_color(PAL_WHITE, PAL_BLACK);
+    term_cmd(TERM_CLEAR);
+
+    const planet_info *p = &galaxy[cmdr.planet_idx];
+    char buf[24];
+
+    vec_begin(v2_buf, sizeof(v2_buf));
+    vec_colour(54, 96, 152, 255);
+    vec_width(18);
+    vec_move(20 * U, 40 * U); vec_line(620 * U, 40 * U);
+
+    vec_text(20, 14, 3, 18, 255, 224, 96, "EQUIP SHIP -");
+    vec_text(142, 14, 3, 18, 100, 232, 245, p->name);
+    vec_text(280, 14, 2, 16, 150, 165, 188, "TECH:");
+    fmt_u32(buf, p->techlev + 1); vec_text(318, 14, 2, 16, 240,
+    » 245, 255, buf);
+    vec_text(404, 14, 2, 16, 150, 165, 188, "CASH:");
+    fmt_tenths(buf, cmdr.credits); vec_text(442, 14, 2, 16, 95,
+    » 235, 130, buf);
+
+    for (int i = 0; i < NUM_EQUIP; i++) {
+        int16_t y = (int16_t)(60 + i * 24);
+        uint8_t avail = (p->techlev >= EQUIPMENT[i].min_tech);
+        uint8_t sel = (i == sel_idx);
+        uint8_t r = sel ? 255 : (avail ? 225 : 115);
+        uint8_t g = sel ? 224 : (avail ? 235 : 125);
+        uint8_t b = sel ?  96 : (avail ? 245 : 145);
+        if (sel) vec_text(16, y, 3, 18, 255, 224, 96, ">");
+        vec_text(36, y, 2, 16, r, g, b, EQUIPMENT[i].name);
+        fmt_tenths(buf, EQUIPMENT[i].price);
+        vec_text(260, y, 2, 16, r, g, b, buf);
+        vec_text(334, y, 2, 16, 145, 162, 186, "CR");
+        if (!avail) vec_text(376, y, 2, 16, 240, 85, 75,
+        » "TECH+");
+    }
+
+    if (toast_timer > 0) { toast_timer--; vec_text_center(404,
+    » 2, 18, 255, 224, 96, toast); }
+    vec_text_center(422, 2, 16, 145, 162, 186, "UP/DOWN: SELECT
+    » ENTER/B: PURCHASE (MUST BE DOCKED)");
+    draw_nav_footer();
+    vec_end();
+    vec_submit_list(v2_buf);
+}
+
+static void render_local_chart(void)
+{
+    v3_clear();
+    term_color(PAL_WHITE, PAL_BLACK);
+    term_cmd(TERM_CLEAR);
+
+    const planet_info *cur = &galaxy[cmdr.planet_idx];
+    const planet_info *tgt = &galaxy[cmdr.target_idx];
+
+    vec_begin(v2_buf, sizeof(v2_buf));
+    vec_colour(54, 96, 152, 255);
+    vec_width(18);
+    vec_move(20 * U, 40 * U); vec_line(620 * U, 40 * U);
+    vec_text(20, 14, 3, 18, 255, 224, 96, "SHORT RANGE CHART
+    » -");
+    vec_text(206, 14, 3, 18, 100, 232, 245, cur->name);
+
+    /* Fuel range circle (7.0 LY = 70 tenths -> radius ~140px)
+    » */
+    vec_colour(60, 160, 95, 255);
+    vec_width(18);
+    vec_move(320 * U, 220 * U);
+    vec_circle((uint16_t)(cmdr.fuel * 2 * U));
+
+    /* Crosshair on current system */
+    vec_colour(220, 220, 90, 255);
+    vec_move(312 * U, 220 * U); vec_line(328 * U, 220 * U);
+    vec_move(320 * U, 212 * U); vec_line(320 * U, 228 * U);
+
+    /* Plot nearby stars + vector labels */
+    for (int i = 0; i < 256; i++) {
+        int32_t dx = ((int32_t)galaxy[i].x - (int32_t)cur->x) *
+        » 8;
+        int32_t dy = ((int32_t)galaxy[i].y - (int32_t)cur->y) *
+        » 4;
+        int32_t sx = 320 + dx, sy = 220 + dy;
+        if (sx < 30 || sx > 600 || sy < 52 || sy > 376)
+        » continue;
+        if (i == cmdr.target_idx) vec_colour(255, 230, 60, 255);
+        else if (uni_distance(cur, &galaxy[i]) <= cmdr.fuel)
+        » vec_colour(100, 210, 255, 255);
+        else vec_colour(110, 120, 140, 255);
+        vec_move((int16_t)(sx * U), (int16_t)(sy * U));
+        vec_disc((i == cmdr.target_idx ? 5 : 3) * U);
+        if (sx < 548) {
+            if (i == cmdr.target_idx)
+                vec_text((int16_t)(sx + 7), (int16_t)(sy - 4),
+                » 2, 16, 255, 230, 80, galaxy[i].name);
+            else
+                vec_text((int16_t)(sx + 6), (int16_t)(sy - 4),
+                » 2, 14, 195, 210, 230, galaxy[i].name);
+        }
+    }
+
+    char buf[24];
+    vec_text(32, 396, 3, 18, 100, 232, 245, "TARGET:");
+    vec_text(106, 396, 3, 18, 255, 230, 80, tgt->name);
+    vec_text(224, 396, 3, 18, 150, 165, 188, "DIST:");
+    fmt_tenths(buf, uni_distance(cur, tgt)); vec_text(280, 396,
+    » 3, 18, 240, 245, 255, buf);
+    vec_text(334, 396, 3, 18, 150, 165, 188, "LY   FUEL:");
+    fmt_tenths(buf, cmdr.fuel); vec_text(440, 396, 3, 18, 95,
+    » 235, 130, buf);
+    vec_text(494, 396, 3, 18, 150, 165, 188, "LY");
+    vec_text_center(422, 2, 16, 145, 162, 186, "LEFT/RIGHT:
+    » CYCLE TARGET   H: HYPERSPACE (WHEN IN SPACE)");
+    draw_nav_footer();
+    vec_end();
+    vec_submit_list(v2_buf);
+}
+
+static void render_gal_chart(void)
+{
+    v3_clear();
+    term_color(PAL_WHITE, PAL_BLACK);
+    term_cmd(TERM_CLEAR);
+
+    char buf[16];
+    vec_begin(v2_buf, sizeof(v2_buf));
+    vec_text(20, 14, 3, 18, 255, 224, 96, "GALACTIC CHART -
+    » GALAXY");
+    fmt_u32(buf, cmdr.galaxy + 1); vec_text(244, 14, 3, 18,
+    » 100, 232, 245, buf);
+
+    vec_colour(54, 96, 152, 255);
+    vec_width(18);
+    vec_move(64 * U, 64 * U); vec_line(576 * U, 64 * U);
+    vec_line(576 * U, 360 * U); vec_line(64 * U, 360 * U);
+    » vec_line(64 * U, 64 * U);
+
+    for (int i = 0; i < 256; i++) {
+        int16_t sx = (int16_t)(64 + galaxy[i].x * 2);
+        int16_t sy = (int16_t)(64 + galaxy[i].y);
+        if (i == cmdr.planet_idx) vec_colour(80, 255, 110, 255);
+        else if (i == cmdr.target_idx) vec_colour(255, 230, 60,
+        » 255);
+        else vec_colour(180, 195, 220, 255);
+        vec_move(sx * U, sy * U);
+        vec_disc((i == cmdr.planet_idx || i == cmdr.target_idx
+        » ? 4 : 2) * U);
+    }
+
+    vec_text(40, 396, 3, 18, 95, 235, 130, "CURRENT:");
+    vec_text(124, 396, 3, 18, 240, 245, 255,
+    » galaxy[cmdr.planet_idx].name);
+    vec_text(280, 396, 3, 18, 255, 230, 80, "SELECTED:");
+    vec_text(374, 396, 3, 18, 240, 245, 255,
+    » galaxy[cmdr.target_idx].name);
+    draw_nav_footer();
+    vec_end();
+    vec_submit_list(v2_buf);
+}
+
+static void render_system_data(void)
+{
+    v3_clear();
+    term_color(PAL_WHITE, PAL_BLACK);
+    term_cmd(TERM_CLEAR);
+
+    const planet_info *p = &galaxy[cmdr.target_idx];
+    const planet_info *cur = &galaxy[cmdr.planet_idx];
+    char buf[24];
+
+    vec_begin(v2_buf, sizeof(v2_buf));
+    vec_colour(54, 96, 152, 255);
+    vec_width(18);
+    vec_move(20 * U, 44 * U); vec_line(620 * U, 44 * U);
+
+    vec_text(20, 14, 4, 20, 255, 224, 96, "DATA ON");
+    vec_text(118, 14, 4, 20, 100, 232, 245, p->name);
+
+    vec_text(48, 84,  3, 18, 150, 165, 188, "DISTANCE:");
+    fmt_tenths(buf, uni_distance(cur, p)); vec_text(230, 84, 3,
+    » 18, 240, 245, 255, buf);
+    vec_text(294, 84, 3, 18, 150, 165, 188, "LIGHT YEARS");
+
+    vec_text(48, 122, 3, 18, 150, 165, 188, "ECONOMY:");
+    vec_text(230, 122, 3, 18, 240, 245, 255,
+    » ECON_NAMES[p->economy & 7]);
+
+    vec_text(48, 160, 3, 18, 150, 165, 188, "GOVERNMENT:");
+    vec_text(230, 160, 3, 18, 240, 245, 255,
+    » GOV_NAMES[p->govtype & 7]);
+
+    vec_text(48, 198, 3, 18, 150, 165, 188, "TECH LEVEL:");
+    fmt_u32(buf, p->techlev + 1); vec_text(230, 198, 3, 18,
+    » 240, 245, 255, buf);
+
+    vec_text(48, 236, 3, 18, 150, 165, 188, "POPULATION:");
+    fmt_tenths(buf, p->population); vec_text(230, 236, 3, 18,
+    » 240, 245, 255, buf);
+    vec_text(294, 236, 3, 18, 150, 165, 188, "BILLION");
+
+    vec_text(48, 274, 3, 18, 150, 165, 188, "PRODUCTIVITY:");
+    fmt_u32(buf, p->productivity); vec_text(230, 274, 3, 18,
+    » 240, 245, 255, buf);
+    vec_text(310, 274, 3, 18, 150, 165, 188, "M CR");
+
+    vec_text(48, 312, 3, 18, 150, 165, 188, "AVERAGE RADIUS:");
+    fmt_u32(buf, p->radius); vec_text(230, 312, 3, 18, 240,
+    » 245, 255, buf);
+    vec_text(310, 312, 3, 18, 150, 165, 188, "KM");
+
+    draw_nav_footer();
+    vec_end();
+    vec_submit_list(v2_buf);
+}
+
+```
+
+Next: [programs/arcelite/arcelite.c (6 of 6)](terse:d64e8896ea75b3cf0506c35cd567c3d424d542465c7a3ea2fa0c91f1239d1b17), lines 1622 to 1914.

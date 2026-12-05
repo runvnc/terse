@@ -67,6 +67,8 @@
  * themselves are snapshots in slots 0, 1, ...). A session kept from an
  * earlier run is offered in a dialog when the desktop starts. */
 
+/* terse build: --ram-pages 20 --device 2:0 --device 3:0 --device 4:0 --device 8:0 --device 9:0 --optional 10:0 --hint screen=1024x768 */
+
 #include <stdint.h>
 #include "terse.h"
 #include "manual_id.h"

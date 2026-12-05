@@ -43,6 +43,59 @@ fn build_is_up_to_date() {
     assert!(out.status.success(), "{}", String::from_utf8_lossy(&out.stderr));
 }
 
+/// The manual's listings (the `listing` lines of its manifest) are their
+/// files: the fences of a file's pages, in order and unwrapped, are the
+/// file, byte for byte; each page fits the reader's column and the
+/// automatic download, and links to the next. ArcElite's sources are
+/// listed, and its pages link to them.
+#[test]
+fn listings_are_their_files() {
+    let manifest = std::fs::read_to_string(dir().join("manifest")).unwrap();
+    let mut files = 0;
+    for line in manifest.lines().filter_map(|l| l.strip_prefix("listing ")) {
+        let (name, path) = line.split_once(' ').unwrap();
+        let file = std::fs::read_to_string(common::workspace().join(path)).unwrap();
+        let pages: Vec<&(&str, &str, &[u8])> =
+            builtin::MANUAL.iter().filter(|(n, _, _)| *n == name || n.strip_prefix(name).and_then(|r| r.strip_prefix('-')).is_some_and(|r| r.parse::<u32>().is_ok())).collect();
+        assert!(!pages.is_empty(), "{name}: no pages");
+        let mut back: Vec<String> = Vec::new();
+        for (i, (page, title, text)) in pages.iter().enumerate() {
+            let text = std::str::from_utf8(text).unwrap();
+            assert!(text.len() <= 16_384, "{page}: {} bytes", text.len());
+            assert!(title.starts_with(path), "{page}: {title}");
+            let open = text.find("\n```").unwrap() + 1;
+            let body = &text[text[open..].find('\n').unwrap() + open + 1..text.rfind("\n```\n").unwrap()];
+            for l in body.split('\n') {
+                assert!(l.chars().count() <= manual::LISTING_COLUMNS, "{page}: {l}");
+                match l.trim_start().strip_prefix(manual::CONTINUED) {
+                    Some(rest) => {
+                        let last = back.last_mut().unwrap();
+                        last.push(' ');
+                        last.push_str(rest);
+                    }
+                    None => back.push(l.to_string()),
+                }
+            }
+            match pages.get(i + 1) {
+                Some(next) => assert!(text.contains(&format!("](terse:{})", to_hex(&blob_id(next.2)))), "{page} links to the next"),
+                None => assert!(!text.contains("\nNext: "), "{page}"),
+            }
+        }
+        // Put back together, each line is the file's but for its blanks
+        // (a line is cut at a blank, or at the column's edge if it has none).
+        let want: Vec<String> = file.lines().map(String::from).collect();
+        let squash = |v: &[String]| v.iter().map(|l| l.split_whitespace().collect::<String>()).collect::<Vec<_>>();
+        let (got, want) = (squash(&back), squash(&want));
+        let differ = (0..got.len().max(want.len())).find(|&i| got.get(i) != want.get(i));
+        assert!(differ.is_none(), "{path}: the listing is not the file at line {}: {:?} != {:?}", differ.unwrap() + 1, got.get(differ.unwrap()), want.get(differ.unwrap()));
+        files += 1;
+    }
+    assert!(files >= 8, "{files} files listed");
+    let overview = std::str::from_utf8(builtin::MANUAL.iter().find(|m| m.0 == "arcelite").unwrap().2).unwrap();
+    let first = builtin::MANUAL.iter().find(|m| m.0 == "src-arcelite-c").unwrap();
+    assert!(overview.contains(&format!("[arcelite.c](terse:{})", to_hex(&blob_id(first.2)))), "the overview links to arcelite.c");
+}
+
 /// `terse manual build` on a copy reports cycles and unknown names.
 #[test]
 fn build_errors() {
@@ -419,12 +472,17 @@ fn site_is_self_contained() {
     let index = std::str::from_utf8(builtin::MANUAL[0].2).unwrap();
     let paragraph = index.split("\n\n").nth(1).unwrap().replace('\n', " ");
     assert!(page(HOME_PAGE).unwrap().contains(&format!("<p class=\"lede\">{}</p>", paragraph.trim())), "the project's paragraph");
-    // The contents page lists every other article, the guide first.
+    // The contents page lists every other article, the guide first, but the
+    // pages of source listings (`src-*`), which the pages about the
+    // sources link to (links_resolve).
     let contents = page("contents.html").unwrap();
     let listed: Vec<&str> = attrs(contents, "href").into_iter().filter(|h| h.ends_with(".html")).collect();
     for (name, _, _) in &builtin::MANUAL[1..] {
-        if *name != "contents" {
-            assert!(listed.contains(&terse_net::manual_site::page_of(name).as_str()), "{name} is listed on contents.html");
+        let page = terse_net::manual_site::page_of(name);
+        if name.starts_with("src-") {
+            assert!(!listed.contains(&page.as_str()), "{name}: a listing is not on contents.html");
+        } else if *name != "contents" {
+            assert!(listed.contains(&page.as_str()), "{name} is listed on contents.html");
         }
     }
     let at = |h: &str| contents.find(&format!("href=\"{h}\">")).unwrap();

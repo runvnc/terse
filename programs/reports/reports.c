@@ -51,6 +51,8 @@
  * Devices: Terminal (2) and Content (4) are required; Full text (10) is
  * optional (display names in any script). The page is not used. */
 
+/* terse build: --ram-pages 32 --device 2:0 --device 4:0 --optional 10:0 */
+
 #include <stdint.h>
 #include "terse.h"
 

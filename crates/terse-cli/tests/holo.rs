@@ -321,7 +321,7 @@ fn encode(c: &terse_core::vector3::Command) -> Vec<u8> {
 
 #[test]
 fn image_is_up_to_date() {
-    common::check_up_to_date(IMAGE, &["holo/holo.c"], true, "holo", RAM_PAGES, &[(2, 0), (9, 0)]);
+    common::check_up_to_date(IMAGE, &["holo/holo.c"], "holo", RAM_PAGES, &[(2, 0), (9, 0)]);
 }
 
 /// How long the city's projection takes (run with `--release --ignored

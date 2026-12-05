@@ -1,6 +1,7 @@
 //! Helpers for the program tests: finding the RISC-V tools (staleness tests
 //! are skipped with a message when they are missing), building a program
-//! exactly as its `build.sh` does, golden files, and frame statistics.
+//! with `terse build` exactly as its `build.sh` does, golden files, and
+//! frame statistics.
 #![allow(dead_code)]
 
 use std::path::{Path, PathBuf};
@@ -23,8 +24,8 @@ pub fn lib() -> PathBuf {
     programs().join("lib")
 }
 
-/// Whether clang (with the riscv32 target), ld.lld and llvm-objcopy work;
-/// a skip for the calling test when they do not.
+/// Whether clang (with the riscv32 target) and ld.lld, which `terse build`
+/// runs, work; a skip for the calling test when they do not.
 pub fn have_tools() -> bool {
     static OK: OnceLock<bool> = OnceLock::new();
     let ok = *OK.get_or_init(|| {
@@ -37,92 +38,58 @@ pub fn have_tools() -> bool {
             .arg("-o")
             .arg(dir.path().join("t.o"))
             .output();
-        let ok = cc.is_ok_and(|o| o.status.success())
-            && ["ld.lld", "llvm-objcopy"]
-                .iter()
-                .all(|t| Command::new(t).arg("--version").output().is_ok_and(|o| o.status.success()));
-        ok
+        cc.is_ok_and(|o| o.status.success()) && Command::new("ld.lld").arg("--version").output().is_ok_and(|o| o.status.success())
     });
     if !ok {
-        terse_testkit::skip!("clang", "needs clang with the riscv32 target, ld.lld and llvm-objcopy");
+        terse_testkit::skip!("clang", "needs clang with the riscv32 target and ld.lld");
     }
     ok
 }
 
-fn run(cmd: &mut Command) {
-    let out = cmd.output().unwrap_or_else(|e| panic!("{cmd:?}: {e}"));
-    assert!(out.status.success(), "{cmd:?}\n{}{}", String::from_utf8_lossy(&out.stdout), String::from_utf8_lossy(&out.stderr));
+/// `terse build` of `sources` (paths) with `extra` options after the
+/// options their `terse build:` lines declare: the image, as a program's
+/// build.sh makes it.
+pub fn terse_build(sources: &[PathBuf], extra: &[&str]) -> Vec<u8> {
+    let dir = tempfile::tempdir().unwrap();
+    let out = dir.path().join("out.terse");
+    let o = terse_command().arg("build").args(sources).args(extra).arg("-o").arg(&out).output().unwrap();
+    assert!(o.status.success(), "terse build {sources:?}: {}{}", String::from_utf8_lossy(&o.stdout), String::from_utf8_lossy(&o.stderr));
+    std::fs::read(&out).unwrap()
 }
 
-/// The compiler flags of every programs/*/build.sh.
-pub const CFLAGS: [&str; 9] = [
-    "--target=riscv32-unknown-elf",
-    "-march=rv32imc",
-    "-mabi=ilp32",
-    "-Os",
-    "-ffreestanding",
-    "-nostdlib",
-    "-fno-builtin",
-    "-ffunction-sections",
-    "-fdata-sections",
-];
-
-/// Compiles `sources` (with crt0.S first and terse.c last when `with_lib`)
-/// and links them with programs/lib/terse.ld; returns the raw ROM. The
-/// flags and object order are those of the build.sh scripts.
-pub fn build_rom(sources: &[PathBuf], with_lib: bool) -> Vec<u8> {
-    let dir = tempfile::tempdir().unwrap();
-    let lib = lib();
-    let mut all: Vec<PathBuf> = sources.to_vec();
-    if with_lib {
-        all.insert(0, lib.join("crt0.S"));
-        all.push(lib.join("terse.c"));
-    }
-    let mut objs = Vec::new();
-    for (i, src) in all.iter().enumerate() {
-        let obj = dir.path().join(format!("{i}.o"));
-        run(Command::new("clang").args(CFLAGS).arg("-I").arg(&lib).arg("-c").arg(src).arg("-o").arg(&obj));
-        objs.push(obj);
-    }
-    let elf = dir.path().join("out.elf");
-    let bin = dir.path().join("out.bin");
-    run(Command::new("ld.lld").arg("-T").arg(lib.join("terse.ld")).arg("--gc-sections").args(&objs).arg("-o").arg(&elf));
-    run(Command::new("llvm-objcopy").args(["-O", "binary"]).arg(&elf).arg(&bin));
-    std::fs::read(&bin).unwrap()
+/// The ROM `terse build` makes of `sources` with programs/lib.
+pub fn build_rom(sources: &[PathBuf]) -> Vec<u8> {
+    Image::parse(&terse_build(sources, &["--device", "2:0", "--title", "t"])).unwrap().rom
 }
 
 /// Checks that the checked-in image is what its build.sh makes from the
-/// sources: the same ROM, and the header given (each device as its header
-/// entry: slot, version byte, whose top bit marks an optional device).
-/// Skipped without the tools.
-pub fn check_up_to_date(image: &[u8], sources: &[&str], with_lib: bool, title: &str, ram_pages: u8, devices: &[(u8, u8)]) {
-    check_up_to_date_with_hints(image, sources, with_lib, title, ram_pages, devices, &[]);
+/// sources (relative to programs/, in its order) with `terse build` and
+/// the options their `terse build:` lines declare, byte for byte; and that
+/// its header is the one given (each device as its header entry: slot,
+/// version byte, whose top bit marks an optional device). The build is
+/// skipped without the tools.
+pub fn check_up_to_date(image: &[u8], sources: &[&str], title: &str, ram_pages: u8, devices: &[(u8, u8)]) {
+    check_up_to_date_with_hints(image, sources, title, ram_pages, devices, &[]);
 }
 
-pub fn check_up_to_date_with_hints(
-    image: &[u8],
-    sources: &[&str],
-    with_lib: bool,
-    title: &str,
-    ram_pages: u8,
-    devices: &[(u8, u8)],
-    hints: &[(&str, &str)],
-) {
-    let image = Image::parse(image).unwrap();
-    assert_eq!(image.title, title.as_bytes());
-    assert_eq!(image.ram_pages, ram_pages, "{title}: RAM pages");
-    let devs: Vec<(u8, u8)> = image.devices.iter().map(|d| (d.slot, d.version_byte())).collect();
+/// [`check_up_to_date`], and the image's look hints are `hints`.
+pub fn check_up_to_date_with_hints(image: &[u8], sources: &[&str], title: &str, ram_pages: u8, devices: &[(u8, u8)], hints: &[(&str, &str)]) {
+    let parsed = Image::parse(image).unwrap();
+    assert_eq!(parsed.title, title.as_bytes());
+    assert_eq!(parsed.ram_pages, ram_pages, "{title}: RAM pages");
+    let devs: Vec<(u8, u8)> = parsed.devices.iter().map(|d| (d.slot, d.version_byte())).collect();
     assert_eq!(devs, devices, "{title}: devices");
+    if !hints.is_empty() {
+        let h: Vec<(String, String)> = hints.iter().map(|(k, v)| ((*k).into(), (*v).into())).collect();
+        assert!(parsed.rom.ends_with(&terse_core::image::look_hints_table(&h)), "{title}: look hints");
+    }
     if !have_tools() {
         return;
     }
     let srcs: Vec<PathBuf> = sources.iter().map(|s| programs().join(s)).collect();
-    let mut rom = build_rom(&srcs, with_lib);
-    if !hints.is_empty() {
-        let h: Vec<(String, String)> = hints.iter().map(|(k, v)| ((*k).into(), (*v).into())).collect();
-        rom.extend_from_slice(&terse_core::image::look_hints_table(&h));
-    }
-    assert!(rom == image.rom, "programs/{title}/{title}.terse is out of date: run programs/{title}/build.sh");
+    let built = terse_build(&srcs, &[]);
+    let dir = sources[0].split('/').next().unwrap();
+    assert!(built == image, "programs/{dir}/{title}.terse is out of date: run programs/{dir}/build.sh");
 }
 
 /// Compares `got` with the golden file at `path` (relative to programs/);

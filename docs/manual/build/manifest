@@ -1,59 +1,59 @@
-d0c46c0ef1cd453d885167bcce097491d8045e463904780fd58cba30fdc71fbd index Tersenet
-e7e34026056661514001f41dc803e35afbe12bc8d5a552218d169a91caddf829 contents Contents
-bbe06451c19a9b1384c7bceba8aad1a1ad304911cdb316374342f33f7954863f guide-install Install Tersenet
-019e461077a818dd351800904b459285b891cb422f8c94813166e9b103694114 guide-run Run Tersenet
-cc81b7463c47e6ac41ca25a74e097b6fc32c040ebf8b6138aa5a0505e126d96e guide-you Your feed without the command line
-8e895aa98b8af1c4af6af4db45ce1f285f6f46c35fb82d7ba72c848cd77ecfb0 guide-profile Create your profile
-302869c0b8276f494d0cbd1a45b21f30537efcd2569168a253586ad7905e95d5 guide-write Write and publish an article
-988c6c39a8eaac059443689a023aac72d5931e5b259ef2e542a832d1890d8050 guide-read Read articles and follow links
-f6bc136e284e9a5c7a8f4e69c84f7105d107d64dcec0201c498fdda130751628 guide-subscribe Subscribe to someone's feed
-ac86e19cac4a4d056c9ab478d7a33ee1ccf7ccd23f4c27f69a9511f0adc23cfb guide-reply Reply to an article
-77bfd9cf1591b85385508a78752401793a4d8803fad83fb1f939775552388f20 guide-games Find and play a game
-67843cca606f35066aeff422b1f5b2b78eaa48fc54070a8a9d0093a255874ee9 guide-reader Make a reader
-a95bcfb1cd2e3b6195b4c36646ca0341530f6f617edf64d335fdbd45a298480e guide-reader-go Make a reader in Go, step 1: show an article
-e26ddec4bd1e0e5c2f7e1720e04dbb24d45d9a7fb2d6c61952fbee33e50d5c57 guide-reader-rust Make a reader in Rust, step 1: show an article
-607f82b62e78740987d1eb94ec44ebc302dfe898d1f9aacbb649b86f1424e7a0 guide-reader-fetch-go Make a reader in Go, step 2: fetch an article
-06f6cacc4364f8762a984f6a31cceb8e12e6c36672ce815738aa1d837441f837 guide-reader-fetch-rust Make a reader in Rust, step 2: fetch an article
-c85098c8544b27fb50c45a7f62da39dc61aeb31cef844035cf352d412e6bd5eb guide-reader-feed-go Make a reader in Go, step 3: follow a feed
-9afa7f46e1ca9605d4cb8aa1ea3d9bdd3508f289d7685f56ec8e7eecb9c6905f guide-reader-feed-rust Make a reader in Rust, step 3: follow a feed
-19c5b16f18fe29987222795483d2c959d5f985f2c95eba9a3ef17454284a3973 guide-program Write a program in C
-d7561ed6adf471ed32328730b7f238b78bd5a85762174e86eb7870cff661628f guide-program-rust Write a program in Rust
-ac7fba96b35f98d9f1d9788094312fe18ca1c5f62e748840fe6770723d8c62f0 guide-drawing Draw a line and read a key
-4ecc4520450ed2f6b2390b6607dd18c5db065ea88a4e1ff67a131d2cdafa8564 guide-drawing-rust Draw a line and read a key in Rust
-49b29467be59f2832ceb4fef0626cbfa008f01338503822ba94da6b1e8430064 guide-game Make a small game
-b675ec527949e4d5f98d535b8275c2c17213358a9868bd4c0f163e758b30d0ed guide-game-rust Make a small game in Rust
-f0020d03a3963ad7b1bd35bbfb06e4646637c5406102097ea8700823cc3249dd guide-test Test your program in its window
-cd244d6bf279a9152081d19e71ee40bc6401409a2041c98d6d735a505ca6d233 guide-host Make a host
-dc6e8bc12a2adf7771470153cf2a513afc7e20aecd034262aedbd126d49c1019 guide-host-go Make a host in Go, step 1: run a program to its end
-f2a03c5be5fdd567fd7251fc623caa548e696ca546cd252ef79455683163f630 guide-host-rust Make a host in Rust, step 1: run a program to its end
-f87515510aabbcc6277a7920eb3ac5e1da021271d78c162a5f77780d84d31e4b guide-host-go-frames Make a host in Go, step 2: frames and the budget
-d5fa2760a516282c9c4c26d9e714a0af786d233b4ab2c2ad1358c79409b7e847 guide-host-rust-frames Make a host in Rust, step 2: frames and the budget
-9c37c5a081ec2f49bcc2412f9c5c99dbda7c771f5ec8bc10541219665d35e578 guide-host-go-driver Make a host in Go, step 3: a driver shows hello
-ed655e202b628b4e95b31fe309effd3a6e857c108086f04e13d6dea35d2adbfc guide-host-rust-driver Make a host in Rust, step 3: a driver shows hello
-57946853c05988e79f913afd97a45cebc9ff0cee18feee08de7a64b56e6f4c88 guide-host-go-state Make a host in Go, step 4: prove it exact
-e4961168d542754fd631f7376d8b88827b8b1afdb91a8af0c0a5b2cc5080f742 guide-host-rust-state Make a host in Rust, step 4: prove it exact
-65dc7f29b7f9dc76b6166bd12c0b4b0ba3ef6ab8acd2973a3604109b2c552d86 guide-device Make a device
-bbc4227d63e9f6be07ed061b4697bd6df99b8aac018153121cc37f74cf6784a9 guide-device-go Make a device in Go
-eb13200c6001591b7a6f01479cece372658ded5781359002fd0b45f5ceee711f guide-device-rust Make a device in Rust
-fdf59d51e258da85a32276e002ea24112c7cf0f5dd6413732e821f96610dc9eb guide-swap Swap in your own part
-cff8c57579acffbd514607e46a34672e8afe5e4231dd1afe24fa9c4d42b64adf guide-shell Make a shell
-dfd2677069190d8c662b90f6778a212618a05384cb54c966e78375b63922dae4 guide-shell-rust Make a shell in Rust
-cb72dc6e3b4384f092a29e9e3ebb8fd5be18e8fa6c05403417745e09bc5f072a guide-invent Invent a device
-5063e390060dd71fcf6bfe96e5a3ae1ccb63298d3dfa8697f8f334a9876e8e45 guide-invent-rust Invent a device: the program in Rust
-d846978e392ae010dacfbdb438a1eb63cd085989156bf711cf2620637ef015c8 how-it-works How Tersenet works
-9c38f1ca5c0abcb9693825754e5fed2bfac455b3a50044d404e4258b0d50891b toolchain Building a program
-d8f62e9459cc13be5ee7f9d652fa9be45216b6627194402ba376bb36e3928235 toolchain-c The C library
-3787d595cae88872ec7cc09d4ef45ae98bebf4a1e8d0d8aac94f74021e38655c toolchain-rust Rust programs
-8ff1e3cce1469c508cb915d7135118fedeb0eb72cea434a71c0b08b065968165 toolchain-other Building by hand, and other languages
+bfac2cf5687480170c15bfdbca35723f752b4203dc552bedacebb8ba0ed72b6f index Tersenet
+cba97727c135a77a5e5a543e4c65b68ac69aaedd21264e389d39d57abcb97155 contents Contents
+bac0854e7c41f556d205cc9e31e81a4314de021776818472b16f823415f03313 guide-install Install Tersenet
+fa82b2e71678366fe48bb5f68a940578d986d2866f6e8460535a55dbdf5fe433 guide-run Run Tersenet
+6f3f195ede033357a77b24eac7cf4f11496346e98b3837da9edc5766ecd302c7 guide-you Your feed without the command line
+aec6a084c198db55cedb58c1a2d0641575055dbd75b5e8cf9e1a58a16d0aac42 guide-profile Create your profile
+4c0f3ce9df54b639bf81a55bdb425e28daf64a5ea5831c1b5359180c58444298 guide-write Write and publish an article
+5e48423148a3447e432ecd4e32a63c791d78bed6fc85f185e181d6f98c66dcf2 guide-read Read articles and follow links
+320c3fa0a71ec3c02a0f67bace81a2faff4be78c938c2b02045d4f28808a1c09 guide-subscribe Subscribe to someone's feed
+56834a02b3c8e6197e76ac669d89d108a272db8cdb88f3c4e9f2aaf9f6e1eeb6 guide-reply Reply to an article
+bc0db09e2b910b92991305a2f92aa795a163893afce52678b2b7bef12354b7ac guide-games Find and play a game
+2b2fcbd9e3cc115fe4ab48f623002637257a6688e031fa2922a42b2654eca65f guide-reader Make a reader
+5cbcf0ee8d6f7755d16c419b4c538843259ba017b990f484eada3e9849fd792f guide-reader-go Make a reader in Go, step 1: show an article
+f2ab85c81fcfea1e967bc2e3db76ab646356e3b04e79157354ea01019826180f guide-reader-rust Make a reader in Rust, step 1: show an article
+2e44853e3b61cdc33e1f1c2df9b0aefa3dd660b0bf9093d468e468a475b56cf6 guide-reader-fetch-go Make a reader in Go, step 2: fetch an article
+d0d8606924979327dd8f81c0854854acc31526c932038f0b0d70d1832d53f96e guide-reader-fetch-rust Make a reader in Rust, step 2: fetch an article
+9a7b7fe9872c300bee22a4bc4a968acc6f101dd7586ab12e28784bb9074759d9 guide-reader-feed-go Make a reader in Go, step 3: follow a feed
+9311b93474a5456a669d45d73a1434ff283bb268a117fe28eacb8ee28eeff243 guide-reader-feed-rust Make a reader in Rust, step 3: follow a feed
+76238e297652c20232f8228d3e7091f18c2fcf5796987e21671aab6f5667d0cf guide-program Write a program in C
+0821fd1cf5ef965c1fa01646d9334761b9614cbd50b1bdd5185ca9d3d808413d guide-program-rust Write a program in Rust
+d1ef3d2a4138185e4fe900f3b828421ca99be7516507403ffaf67b595570cb0b guide-drawing Draw a line and read a key
+b02c7da577770efd48f418ef1d9e409a7ca67990a35b308d00dcb0187dd9f95f guide-drawing-rust Draw a line and read a key in Rust
+37b221a90f82c57c2b01be315a43d65a887be1e7fd77cb571a1e72e00fba6a56 guide-game Make a small game
+cb4f395b26ddc8029acd0a5c63625c8b0227ce0842588ac201b3ec7cd1fae37b guide-game-rust Make a small game in Rust
+5498fa886521f43db3dd7b4b25a5ae03ce4de5efc14078c2b78124206f5dc40d guide-test Test your program in its window
+97cc0d0745858de7ec285d43b080ad587d8f575e308a20cfd80426f7fb9bfca3 guide-host Make a host
+5cb8f0e92a593841002b7ea2ab833a58ad0240307dd6a8a992574db29f3de361 guide-host-go Make a host in Go, step 1: run a program to its end
+4f2692ba5d6631f41a3e6ea3f4d56a404c798ee01219efe717d1caab62593f9e guide-host-rust Make a host in Rust, step 1: run a program to its end
+4f4218ab01f3757d87325ecc23ba0677ce8d8df87a59ef29cd80b0e8722fbfe0 guide-host-go-frames Make a host in Go, step 2: frames and the budget
+ec3644a91ba8d2d05a84493ce6ffe028401e28a5b1936aae00a87fb4ee109e8d guide-host-rust-frames Make a host in Rust, step 2: frames and the budget
+eee64bc487247ee56ffa2aedf5058861ed587e821b0ff9c1e694234d609a76bd guide-host-go-driver Make a host in Go, step 3: a driver shows hello
+0bcd9717521bc6dbebccf02e7ca1362415f12e6832c49cd658398dbcc90e0992 guide-host-rust-driver Make a host in Rust, step 3: a driver shows hello
+497bc5b5e09f5ac06caa9b3aed9e12a42945debda340e2cf4973c4aa8bb4e7c3 guide-host-go-state Make a host in Go, step 4: prove it exact
+b07fc895a7de533ea561124e4f6a1bf7c5efc156135d43e10cbb148f5e274108 guide-host-rust-state Make a host in Rust, step 4: prove it exact
+4c0ce05289280ab1854a77ec9972c703f880dc5d44d4b7313e72b05d7998cada guide-device Make a device
+24749fd8367949865f0102e6e125db5bba66bdf265c8f1d6c88507cdeb9817ad guide-device-go Make a device in Go
+9e1048fe659bb15a62c4d1fd5d7b4e7affb1e2ce612159d3d7ee0f91092bc59d guide-device-rust Make a device in Rust
+b4dc4c96b7a330049a0092cdb97b3bd91d682c892ba21a974d457edfaec9a900 guide-swap Swap in your own part
+09c4c508cf03a7153bd80a5850de168ec60ef8914008c024f8fad18e96bdc0cd guide-shell Make a shell
+f5b54f9d448c382cf0f9061110ba6a666daff7395a95154faadbb178e28c2fe6 guide-shell-rust Make a shell in Rust
+b2a7fc842baa61eef4dcacf4b5a73c57a27ecebd5cb4f3904c9f27eae5912af8 guide-invent Invent a device
+bc77474634bac8d17d07b454f2fbc5b670b5aa3365b5be48a932983369f5b2f3 guide-invent-rust Invent a device: the program in Rust
+18a72e1cb114d9323193e00a64f1c688f597df2fd1604ea2e44ba489b2654bbc how-it-works How Tersenet works
+1351f470d68105b6db763d7c7a4e6cd83aa344883fa9738fdfde81e73b07e428 toolchain Building a program
+c901e9053a44a1b2225f70f232018bce052e4688fbb9d039e2942a0d813157f8 toolchain-c The C library
+f121fd1a236ba0f4bc70eb07700cfb539bb05cb3718ad50c7792e867ffa068b7 toolchain-rust Rust programs
+89b55b532d1883216b4a2f03cea49b36692b8a781c6af5902f881a3cd22da4a8 toolchain-other Building by hand, and other languages
 345ffc375c530beb28ec2ccf6b26ae800f362564032f0215540ede90378490ee running-programs Running and publishing a program
 21a6204de2dc8be03e8f3e45bb6f7d59491c5168013a58c990793e6736803e3e testing Testing a program
-a12546571483d90dc90bc27858c8ef825cf90f2f2087ade2faf1a94af2f7d0c1 arcelite ArcElite: a port of Archimedes Elite
-4ad745cca8f23dc1fe753ce744ae51501245e88f0d9368b3db37f7fe1df77767 arcelite-build Building and running ArcElite
-7251a99ffeab86f552f136ed68c860efb89cae3d6b1fd80102c1694a08ca1f7a arcelite-game ArcElite: the game loop and screens
-b0598069e96d0a81e27d8d14b57e1b24775e3e5edeb4669d1edab85c155c4e04 arcelite-space ArcElite: flight, combat and docking
-8670224b58915a933630b6598be741553e9a91f6b75fb3b88ac01981f7462ff8 arcelite-universe ArcElite: the galaxies
-990522132107d76fc8215bcfec17210b242dec56da99f035c3e16ce113e1fc2b arcelite-math ArcElite: the 3D math kernel
-62dcb95bcf692da612080fd0d89493d04b3d084688179a7a4c61cd4129a10eaa arcelite-ships ArcElite: the ship models
+b6f942dccb83ced80bad170851f2946b33208a742f521aaaaa05668f0dc64460 arcelite ArcElite: a port of Archimedes Elite
+290d1eac5ef1ec148afe68c3bc722b689abf0c6f303f88d5939020c0f5e42118 arcelite-build Building and running ArcElite
+2c0ff79f37e16cc3906e180a7d82c6eb0aa2eaf76bb5f396b2f67933756b9e8b arcelite-game ArcElite: the game loop and screens
+881571ccd6525bfac71cbc1b9ae80e1f5cf05ed75d3428ef4e6054b575bdfb9b arcelite-space ArcElite: flight, combat and docking
+fb09ea098ce97a05e92f16f7d0e04767207135b1856da2eac1e91cd5f97e77d2 arcelite-universe ArcElite: the galaxies
+38b36a3d057d996ab95161efa89b8143a3d94b153cddbda06447c49b73aeab81 arcelite-math ArcElite: the 3D math kernel
+594224cd66b1458cab3b5a30200289cfb48be844052039db90b06b53182ca413 arcelite-ships ArcElite: the ship models
 01424fdad5284973d31ef0add89e3e404d145cd828a90b99a6859f2724cd743f using Using the shell
 7a27be16d51ebfa2bff22e60be2fc47204bcbe0b22101ec30d8f3f7252d8330b using-the-reader Using the Reader
 896b97ae6d24e499d3de9c2dc748da2af50c4ac3461e8e4ced816091247e1330 using-tiles The tiling shell
@@ -90,3 +90,31 @@ e84b810773df89bba9c125a5e38755e6358161a3030634fb2f013b4c9aa67e6d relay-settings 
 e1ee562a05c450f2d61ea14548d25ce3ef49daac37eebb8b28634239038de3a3 signatures Signatures and valid entries
 16404311dfb34118805880c7e71a51d3e899e2eac3946b719b9bd80c64fad5a5 events Events and input
 25a50b1b1476f6033488115ef6190ca099729f5d577a38d2e53318532bba2484 charges Charges and limits
+b864586fcb5708c41bd703d98ae6a76958d0fb7b101effe35b16673b6b4a3767 src-arcelite-c programs/arcelite/arcelite.c (1 of 6)
+7f41c9c4d85cde73c3fa96806ac43cb1795d30d7bdc22aa4c7ee8bcbb11fc0ef src-arcelite-c-2 programs/arcelite/arcelite.c (2 of 6)
+549a7667e4f55b85d150314a93f357c624032f357a535bc1899100edca0c093d src-arcelite-c-3 programs/arcelite/arcelite.c (3 of 6)
+aea6b1ce638a326a7e9ea33b17a26e4223a06e52a8d4b0102238b3a5f22bd790 src-arcelite-c-4 programs/arcelite/arcelite.c (4 of 6)
+a84148a4d6c6bdf863215d2d98a192ed34090accbcba28f1c6c0a2791ff35e4e src-arcelite-c-5 programs/arcelite/arcelite.c (5 of 6)
+d64e8896ea75b3cf0506c35cd567c3d424d542465c7a3ea2fa0c91f1239d1b17 src-arcelite-c-6 programs/arcelite/arcelite.c (6 of 6)
+2763d8871f81e8ff6d4af31d27cb85fe71fde4e8354ceeeb5c135ba060c42454 src-arcelite-universe-c programs/arcelite/universe.c
+1890fc2a393dea5de26abc3dc33e09dbdcbf089e1811816db96cd14d4f5c7e98 src-arcelite-universe-h programs/arcelite/universe.h
+0c3049f6053f5ed70dce178e84604f13bb7d68cd8d09bd2bebccb1b3c22fe5fb src-arcelite-math3d-s programs/arcelite/math3d.S
+43edfd3ddaf12d5ee5086f2235295ea5750b7ec1c834f4f44bca41f79061f697 src-arcelite-math3d-h programs/arcelite/math3d.h
+a75ba7b4c2879f629f0be40c0548b1d463dad81e77c20cab392b74738773f0e6 src-arcelite-ships-data-h programs/arcelite/ships_data.h (1 of 5)
+c47db3502d6400af42f69ac01e9443ad768e1038a34e5902ca9660ed8ebeb880 src-arcelite-ships-data-h-2 programs/arcelite/ships_data.h (2 of 5)
+933dbeeae98e2fe19c7473ec6562b5b0c4b5e0939a642736d09705d014d1a166 src-arcelite-ships-data-h-3 programs/arcelite/ships_data.h (3 of 5)
+f8ad29ae314f396de6839c47a91ae2d5f2d2ac62296df600df1d3ce73ce21b29 src-arcelite-ships-data-h-4 programs/arcelite/ships_data.h (4 of 5)
+3c4681c7aa72b020f5571762b584546f01250f896397e637d66676adfcb11fa5 src-arcelite-ships-data-h-5 programs/arcelite/ships_data.h (5 of 5)
+d97de14736002e552857e2982588382f69557a7883705fa53e7d94684e6065bb src-arcelite-gen-ships-py programs/arcelite/gen_ships.py
+3ecedf70ca175b097bfc1c718c93fe22a72290454742b49acc8bf7c5f881819c src-arcelite-build-sh programs/arcelite/build.sh
+fea07e792ca7d50555b7454eba7ad29317f4cf5adadc49247b2e8c6b4006eebe src-lib-crt0-s programs/lib/crt0.S
+8e6e5443e53cbbf2b5863e28222e5297289905ccb4daf3e16399b7da2c7c4217 src-lib-terse-ld programs/lib/terse.ld
+92935ed9c9a8bfd07300aa55974f7e39e09620667456585dbeceed38455df5d5 src-lib-terse-h programs/lib/terse.h (1 of 5)
+ddbc3e958f73715747a7fe399d2a84557d7766f7ecf9fbb9e59b869deda5e1e5 src-lib-terse-h-2 programs/lib/terse.h (2 of 5)
+6a9654440b9bc3f870abfd16bde260830dc92211728ce684079d65c6245f6a89 src-lib-terse-h-3 programs/lib/terse.h (3 of 5)
+3111dc75e0ceefa10d5f7ba5bf2d5a071485b78522d0926ae7d622394c45776a src-lib-terse-h-4 programs/lib/terse.h (4 of 5)
+5379ff430132de164a023a05fc4a6d1572d4bc504dc400a5887641778548f905 src-lib-terse-h-5 programs/lib/terse.h (5 of 5)
+0eef308f34cd352672ef1f29d320b3bf5af3845dae565f25096dc756f731701f src-lib-terse-c programs/lib/terse.c (1 of 3)
+07edde55666d46de670a896d3959755d1d32b7882b3699bc20d37c12684c590a src-lib-terse-c-2 programs/lib/terse.c (2 of 3)
+3b87610d9a5ca5d40dcf0ba22a94422755888621cd08b1b8cd2040087adbb2de src-lib-terse-c-3 programs/lib/terse.c (3 of 3)
+6ebbb40846d0d0ec3b1555fcc170692fee5c2901ae80da1479ed235a879bfeff src-hello-s programs/hello/hello.S

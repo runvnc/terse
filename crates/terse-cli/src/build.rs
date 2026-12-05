@@ -57,8 +57,8 @@ const PAGE: u32 = 8192;
 
 const BUILD_USAGE: &str = "usage:
   terse build <source>... [-o <out.terse>] [--title <t>] [--ram-pages <n>] [--device <slot:version>]...
-              [--optional <slot:version>]... [--blob <file>]... [--hint <key=value>]... [--cflag <flag>]... [--clang <path>] [--lld <path>]
-              [--rustc <path>] [--show] [--run [the options of terse run]...]
+              [--optional <slot:version>]... [--blob <file>]... [--hint <key=value>]... [--cflag <flag>]... [--no-lib]
+              [--linker-script <file>] [--clang <path>] [--lld <path>] [--rustc <path>] [--show] [--run [the options of terse run]...]
   terse build --write-lib <dir>
   terse new <file.c|file.rs|file.S>
 Sources: C (.c) and assembly (.S, .s), several of them, or one Rust crate root (.rs).
@@ -67,8 +67,11 @@ Sources: C (.c) and assembly (.S, .s), several of them, or one Rust crate root (
 the program profile's devices, 2:0 (terminal) and 3:0 (2D vector display). --ram-pages: default the
 program's data and .bss plus 8 KiB for the stack, in 8 KiB pages. --blob lists a file's bytes as a blob
 the program needs (SPEC §image.blobs: a host gets it with the image), as in `terse pack`; --hint gives
-a look hint (SPEC §image.hints), as in `terse pack`. --show prints each command as it
-runs it. --run then runs the image as `terse run` does, with the options after it.
+a look hint (SPEC §image.hints), as in `terse pack`. --no-lib links only the sources (they start
+themselves; no crt0.S, terse.c or terse.h); --linker-script links with that file instead of terse.ld.
+A source may declare its own options on a comment line `terse build: <options>` (title, RAM, devices,
+hints, blobs, cflags, --no-lib, --linker-script; files relative to the source); an option given here
+replaces the source's. --show prints each command as it runs it. --run then runs the image as `terse run` does, with the options after it.
 --write-lib writes the files built into terse (programs/lib and its Rust runtime) to <dir>, for
 building by hand (docs/toolchain.md). Tools: clang, ld.lld (C and assembly) and rustc with the
 riscv32imc-unknown-none-elf target (Rust); also named by the CLANG, LLD and RUSTC variables.";
@@ -206,7 +209,7 @@ pub fn build(all: &[String]) -> Result<ExitCode, String> {
         Some(i) => (&all[..i], Some(&all[i + 1..])),
         None => (all, None),
     };
-    let args = Args::parse(ours, &["--show"])?;
+    let args = Args::parse(ours, &["--show", "--no-lib"])?;
     if let Some((n, _)) = args.options.iter().find(|(n, _)| !BUILD_OPTIONS.contains(&n.as_str())) {
         return Err(format!("unknown option {n}\n{BUILD_USAGE}"));
     }
@@ -218,7 +221,7 @@ pub fn build(all: &[String]) -> Result<ExitCode, String> {
         eprintln!("{dir}: {}", LIB.map(|(n, _)| n).join(", "));
         return Ok(ExitCode::SUCCESS);
     }
-    let sources = &args.positional;
+    let sources = &args.positional.clone();
     let Some(first) = sources.first() else {
         return Err(BUILD_USAGE.to_string());
     };
@@ -227,13 +230,15 @@ pub fn build(all: &[String]) -> Result<ExitCode, String> {
     if rust && sources.len() > 1 {
         return Err("a Rust program is one .rs file, the crate root (its modules are found from it); C and assembly may be several files".into());
     }
-    if rust && args.has("--cflag") {
-        return Err("--cflag is for C and assembly".into());
-    }
     for s in sources {
         if !Path::new(s).is_file() {
             return Err(format!("{s}: no such file"));
         }
+    }
+    // The options the sources declare, then the command line's.
+    let args = with_source_options(args, sources)?;
+    if rust && (args.has("--cflag") || args.has("--no-lib") || args.has("--linker-script")) {
+        return Err("--cflag, --no-lib and --linker-script are for C and assembly".into());
     }
     let name = stem(first);
     let out = args.get("-o").map(String::from).unwrap_or(format!("{name}.terse"));
@@ -325,8 +330,10 @@ pub fn build(all: &[String]) -> Result<ExitCode, String> {
 }
 
 /// The options before --run (everything after it is terse run's).
-const BUILD_OPTIONS: [&str; 13] = [
+const BUILD_OPTIONS: [&str; 15] = [
     "-o",
+    "--no-lib",
+    "--linker-script",
     "--blob",
     "--hint",
     "--title",
@@ -340,6 +347,58 @@ const BUILD_OPTIONS: [&str; 13] = [
     "--show",
     "--write-lib",
 ];
+
+/// The options a source may declare (a `terse build:` line): those that
+/// describe the image and how it is compiled, not where it goes or which
+/// tools make it.
+const SOURCE_OPTIONS: [&str; 9] =
+    ["--title", "--ram-pages", "--device", "--optional", "--hint", "--blob", "--cflag", "--no-lib", "--linker-script"];
+
+/// The options of a source's `terse build:` lines: a line that, after its
+/// comment marks (`//`, `/*`, `*`, `#`, `;`) and blanks, starts with
+/// `terse build:`, the rest of it (less a closing `*/`) being options as
+/// on the command line. `--blob` and `--linker-script` name files relative
+/// to the source's directory.
+fn declared_options(path: &str) -> Result<Vec<(String, Option<String>)>, String> {
+    let text = std::fs::read(path).map_err(|e| format!("{path}: {e}"))?;
+    let text = String::from_utf8_lossy(&text);
+    let dir = Path::new(path).parent().unwrap_or(Path::new(""));
+    let mut out = Vec::new();
+    for (n, line) in text.lines().enumerate() {
+        let rest = line.trim_start().trim_start_matches(['/', '*', '#', ';', '!']).trim_start();
+        let Some(rest) = rest.strip_prefix("terse build:") else { continue };
+        let rest = rest.trim_end();
+        let rest = rest.strip_suffix("*/").unwrap_or(rest);
+        let words: Vec<String> = rest.split_whitespace().map(String::from).collect();
+        let at = format!("{path}:{}", n + 1);
+        let parsed = Args::parse(&words, &["--no-lib"]).map_err(|e| format!("{at}: {e}"))?;
+        if let Some(p) = parsed.positional.first() {
+            return Err(format!("{at}: {p}: a terse build: line holds only options"));
+        }
+        for (name, value) in parsed.options {
+            if !SOURCE_OPTIONS.contains(&name.as_str()) {
+                return Err(format!("{at}: {name} cannot be given in a source (only {})", SOURCE_OPTIONS.join(", ")));
+            }
+            let value = match (name.as_str(), value) {
+                ("--blob" | "--linker-script", Some(v)) => Some(dir.join(v).to_string_lossy().into_owned()),
+                (_, v) => v,
+            };
+            out.push((name, value));
+        }
+    }
+    Ok(out)
+}
+
+/// `args` with the options the sources declare before its own; an option
+/// given on the command line replaces every value of it a source gives.
+fn with_source_options(args: Args, sources: &[String]) -> Result<Args, String> {
+    let mut options = Vec::new();
+    for s in sources {
+        options.extend(declared_options(s)?.into_iter().filter(|(n, _)| !args.has(n)));
+    }
+    options.extend(args.options);
+    Ok(Args { positional: args.positional, options })
+}
 
 /// The header's devices: --device as given, else the program profile's;
 /// then --optional (each slot once: an --optional slot is not also required).
@@ -366,22 +425,34 @@ fn devices(args: &Args) -> Result<Vec<DeviceReq>, String> {
 fn build_c(args: &Args, sources: &[String], langs: &[Lang], lib: &Path, tmp: &Path, elf: &Path, show: bool) -> Result<(), String> {
     let clang = Tool::new(args, "--clang", "CLANG", "clang", CLANG_MISSING);
     let lld = Tool::new(args, "--lld", "LLD", "ld.lld", LLD_MISSING);
+    // --no-lib: the sources start themselves and bring all they call.
+    let with_lib = !args.has("--no-lib");
     let mut inputs: Vec<PathBuf> = Vec::new();
-    if langs.contains(&Lang::C) {
+    if with_lib && langs.contains(&Lang::C) {
         inputs.push(lib.join("crt0.S"));
     }
     inputs.extend(sources.iter().map(PathBuf::from));
-    inputs.push(lib.join("terse.c"));
+    if with_lib {
+        inputs.push(lib.join("terse.c"));
+    }
     let mut objs = Vec::new();
     for (i, src) in inputs.iter().enumerate() {
         let obj = tmp.join(format!("{i}.o"));
         let mut cmd = clang.command();
-        cmd.args(CFLAGS).arg("-I").arg(lib).args(args.all("--cflag")).arg("-c").arg(src).arg("-o").arg(&obj);
+        cmd.args(CFLAGS);
+        if with_lib {
+            cmd.arg("-I").arg(lib);
+        }
+        cmd.args(args.all("--cflag")).arg("-c").arg(src).arg("-o").arg(&obj);
         exec(&clang, &mut cmd, show)?;
         objs.push(obj);
     }
+    let script = args.get("--linker-script").map_or_else(|| lib.join("terse.ld"), PathBuf::from);
+    if !script.is_file() {
+        return Err(format!("{}: no such linker script", script.display()));
+    }
     let mut cmd = lld.command();
-    cmd.arg("-T").arg(lib.join("terse.ld")).arg("--gc-sections").args(&objs).arg("-o").arg(elf);
+    cmd.arg("-T").arg(script).arg("--gc-sections").args(&objs).arg("-o").arg(elf);
     exec(&lld, &mut cmd, show)
 }
 

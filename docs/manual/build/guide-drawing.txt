@@ -1,6 +1,6 @@
 # Draw a line and read a key
 
-This page adds what most programs need besides text: drawing, and keys that change what is drawn. The program draws one line; Left and Right swing its top end, and Esc quits. In C here, and in Rust on [the next page](terse:4ecc4520450ed2f6b2390b6607dd18c5db065ea88a4e1ff67a131d2cdafa8564).
+This page adds what most programs need besides text: drawing, and keys that change what is drawn. The program draws one line; Left and Right swing its top end, and Esc quits. In C here, and in Rust on [the next page](terse:b02c7da577770efd48f418ef1d9e409a7ca67990a35b308d00dcb0187dd9f95f).
 
 ## The program
 
@@ -75,6 +75,6 @@ A line from (320, 400) to (300, 80) in screen units, written in sixteenths, one 
 
 ## What you have now
 
-A program that draws and reacts to keys: the shape of most games and tools. It is `examples/program/c/line.c` in the Tersenet sources. Next, [the same in Rust](terse:4ecc4520450ed2f6b2390b6607dd18c5db065ea88a4e1ff67a131d2cdafa8564), or, staying with C, a small game: [Make a small game](terse:49b29467be59f2832ceb4fef0626cbfa008f01338503822ba94da6b1e8430064).
+A program that draws and reacts to keys: the shape of most games and tools. It is `examples/program/c/line.c` in the Tersenet sources. Next, [the same in Rust](terse:b02c7da577770efd48f418ef1d9e409a7ca67990a35b308d00dcb0187dd9f95f), or, staying with C, a small game: [Make a small game](terse:37b221a90f82c57c2b01be315a43d65a887be1e7fd77cb571a1e72e00fba6a56).
 
 Every drawing command is in [The 2D vector display](terse:03f27242475c829681e567bb843d0fd42cf67232de62d38adb29dd9df813046d), and every event and key in [Events and input](terse:16404311dfb34118805880c7e71a51d3e899e2eac3946b719b9bd80c64fad5a5).

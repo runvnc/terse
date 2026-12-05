@@ -76,6 +76,22 @@ Its shape:
   -p terse-cli --test examples`), then run `scripts/manual-listings.py`,
   before `terse manual build`. The same test checks that every listing is
   its file.
+- A **source listing** shows a whole file of the repository as pages of
+  the manual: a manifest line `listing src-<name> <path>` (the path from
+  the repository's top). `terse manual build` reads the file itself and
+  makes the pages (terse_net::manual): `src-<name>`, then `src-<name>-2`
+  and so on when the file is longer than one page (about 14 KB of lines),
+  each titled by the path and its part, listing the functions (or labels)
+  it holds with their lines, the file's lines in a fence wrapped at 64
+  columns (a line goes on after `»`), and a link to the next part. So a
+  listing is always the file: change the file, rebuild the manual. An
+  article links to a listing as `terse:{src-<name>}` (its first page) or
+  to the page that holds a definition as `terse:{src-<name>:<function>}`;
+  the build fails if the file no longer defines it. Listings come after
+  the pages that link to them in the manifest and are not in `contents`:
+  the page about the program links to them (ArcElite's overview, and its
+  pages at each function they explain). `--test manual` checks that each
+  listing is its file.
 - Keep each article under about 14 KB (built, with its links resolved, it
   must stay within the 16,384 bytes a host downloads automatically, which
   `--test reader` checks, so it opens at once), preformatted

@@ -1,18 +1,24 @@
 #!/bin/sh
-# Builds soft-reader.terse from soft_reader.c, reader_core.c, softui.c, and programs/lib.
+# Regenerates manual_id.h (the blob ID of the manual's index, the first line
+# of docs/manual/build/manifest: run it after `terse manual build`) and
+# builds soft-reader.terse from soft_reader.c and two files of programs/lib,
+# reader_core.c and softui.c, with `terse build`, which compiles them with
+# programs/lib (built into terse). The title, RAM and devices are on the
+# `terse build:` line of soft_reader.c.
+#   ./build.sh [<out dir>]     default: this directory
+# TERSE names a built terse; else cargo runs the workspace's (CARGO names
+# cargo, default scripts/cargo). CLANG and LLD name the compiler and linker
+# (default clang and ld.lld).
 set -eu
 here=$(cd "$(dirname "$0")" && pwd)
-lib="$here/../lib"
 out=$(cd "${1:-$here}" && pwd)
-tmp=$(mktemp -d)
-trap 'rm -rf "$tmp"' EXIT
-if [ -n "${TERSE:-}" ]; then
-    terse() { "$TERSE" "$@"; }
-elif [ -x "$here/../../target/release/terse" ]; then
-    terse() { "$here/../../target/release/terse" "$@"; }
-else
-    terse() { "${CARGO:-cargo}" run -q --manifest-path "$here/../../Cargo.toml" -p terse-cli --bin terse -- "$@"; }
-fi
+terse() {
+    if [ -n "${TERSE:-}" ]; then
+        "$TERSE" "$@"
+    else
+        "${CARGO:-$here/../../scripts/cargo}" run -q --manifest-path "$here/../../Cargo.toml" -p terse-cli --bin terse -- "$@"
+    fi
+}
 
 id=$(head -n 1 "$here/../../docs/manual/build/manifest" | cut -d ' ' -f 1)
 {
@@ -22,17 +28,4 @@ id=$(head -n 1 "$here/../../docs/manual/build/manifest" | cut -d ' ' -f 1)
     echo "};"
 } > "$here/manual_id.h"
 
-cd "$tmp"
-cflags="--target=riscv32-unknown-elf -march=rv32imc -mabi=ilp32 -Os -ffreestanding -nostdlib -fno-builtin
-    -ffunction-sections -fdata-sections -I $lib -I $here"
-n=0
-for src in "$lib/crt0.S" "$here/soft_reader.c" "$lib/reader_core.c" "$lib/softui.c" "$lib/terse.c"; do
-    "${CLANG:-clang}" $cflags -c "$src" -o "$n.o"
-    n=$((n + 1))
-done
-"${LLD:-ld.lld}" -T "$lib/terse.ld" --gc-sections 0.o 1.o 2.o 3.o 4.o -o out.elf
-"${OBJCOPY:-llvm-objcopy}" -O binary out.elf soft_reader.bin
-terse pack --rom soft_reader.bin --title soft-reader --ram-pages 45 \
-    --device 2:0 --device 3:0 --device 4:0 --device 7:0 --device 9:0 --device 10:0 \
-    --blob "$here/icon.path" --hint icon-blob=0 --hint 3d-fill=wanted \
-    -o "$out/soft-reader.terse"
+terse build "$here/soft_reader.c" "$here/../lib/reader_core.c" "$here/../lib/softui.c" -o "$out/soft-reader.terse"

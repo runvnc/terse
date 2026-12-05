@@ -1,0 +1,104 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>programs/arcelite/ships_data.h (5 of 5) - the Tersenet manual</title>
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<header class="site"><nav><a href="index.html" class="home">Tersenet</a> <a href="index.html#download">Download</a> <a href="manual.html" aria-current="page">Manual</a> <a href="try.html">Try in browser</a> <a href="https://github.com/runvnc/terse">Source on GitHub</a></nav></header>
+<main>
+<article>
+<h1 id="programs-arcelite-ships-data-h-5-of-5">programs/arcelite/ships_data.h (5 of 5)</h1>
+<p>Lines 456 to 539 of the 539 of <code>programs/arcelite/ships_data.h</code>, from the repository. A line wider than the column goes on in the next one, after <code>»</code>.</p>
+<pre><span class=k>static</span> <span class=k>const</span> arc_model arc_models[<span class=n>80</span>] = {
+    {<span class=s>&quot;WHITETRIANGLE&quot;</span>, <span class=n>0</span>, <span class=n>0</span>, <span class=n>3</span>, <span class=n>2</span>, <span class=n>60</span>},
+    {<span class=s>&quot;CORIOLIS&quot;</span>, <span class=n>3</span>, <span class=n>2</span>, <span class=n>16</span>, <span class=n>22</span>, <span class=n>1000</span>},
+    {<span class=s>&quot;DODO&quot;</span>, <span class=n>19</span>, <span class=n>24</span>, <span class=n>25</span>, <span class=n>38</span>, <span class=n>894</span>},
+    {<span class=s>&quot;MISSILE&quot;</span>, <span class=n>44</span>, <span class=n>62</span>, <span class=n>15</span>, <span class=n>18</span>, <span class=n>60</span>},
+    {<span class=s>&quot;TUNNEL&quot;</span>, <span class=n>59</span>, <span class=n>80</span>, <span class=n>19</span>, <span class=n>11</span>, <span class=n>400</span>},
+    {<span class=s>&quot;TUNNEL2&quot;</span>, <span class=n>78</span>, <span class=n>91</span>, <span class=n>15</span>, <span class=n>7</span>, <span class=n>400</span>},
+    {<span class=s>&quot;FARTUNNEL2&quot;</span>, <span class=n>93</span>, <span class=n>98</span>, <span class=n>7</span>, <span class=n>3</span>, <span class=n>190</span>},
+    {<span class=s>&quot;TUNNEL3&quot;</span>, <span class=n>100</span>, <span class=n>101</span>, <span class=n>28</span>, <span class=n>14</span>, <span class=n>400</span>},
+    {<span class=s>&quot;FARTUNNEL3&quot;</span>, <span class=n>128</span>, <span class=n>115</span>, <span class=n>20</span>, <span class=n>10</span>, <span class=n>375</span>},
+    {<span class=s>&quot;TUNNEL4&quot;</span>, <span class=n>148</span>, <span class=n>125</span>, <span class=n>8</span>, <span class=n>6</span>, <span class=n>400</span>},
+    {<span class=s>&quot;FARTUNNEL4&quot;</span>, <span class=n>156</span>, <span class=n>131</span>, <span class=n>8</span>, <span class=n>6</span>, <span class=n>400</span>},
+    {<span class=s>&quot;FARCANNISTER&quot;</span>, <span class=n>164</span>, <span class=n>137</span>, <span class=n>8</span>, <span class=n>12</span>, <span class=n>30</span>},
+    {<span class=s>&quot;CANNISTER&quot;</span>, <span class=n>172</span>, <span class=n>149</span>, <span class=n>10</span>, <span class=n>16</span>, <span class=n>30</span>},
+    {<span class=s>&quot;DOBOX&quot;</span>, <span class=n>182</span>, <span class=n>165</span>, <span class=n>9</span>, <span class=n>16</span>, <span class=n>20</span>},
+    {<span class=s>&quot;FARDOBOX&quot;</span>, <span class=n>191</span>, <span class=n>181</span>, <span class=n>8</span>, <span class=n>12</span>, <span class=n>20</span>},
+    {<span class=s>&quot;FARSHEET&quot;</span>, <span class=n>199</span>, <span class=n>193</span>, <span class=n>3</span>, <span class=n>2</span>, <span class=n>20</span>},
+    {<span class=s>&quot;SHEET&quot;</span>, <span class=n>202</span>, <span class=n>195</span>, <span class=n>4</span>, <span class=n>4</span>, <span class=n>20</span>},
+    {<span class=s>&quot;FARRADIOCAN&quot;</span>, <span class=n>206</span>, <span class=n>199</span>, <span class=n>11</span>, <span class=n>13</span>, <span class=n>30</span>},
+    {<span class=s>&quot;RADIOCAN&quot;</span>, <span class=n>217</span>, <span class=n>212</span>, <span class=n>17</span>, <span class=n>19</span>, <span class=n>30</span>},
+    {<span class=s>&quot;FRAGMENT&quot;</span>, <span class=n>234</span>, <span class=n>231</span>, <span class=n>5</span>, <span class=n>6</span>, <span class=n>55</span>},
+    {<span class=s>&quot;HARLEQUIN&quot;</span>, <span class=n>239</span>, <span class=n>237</span>, <span class=n>7</span>, <span class=n>10</span>, <span class=n>159</span>},
+    {<span class=s>&quot;FARASTEROID&quot;</span>, <span class=n>246</span>, <span class=n>247</span>, <span class=n>6</span>, <span class=n>8</span>, <span class=n>155</span>},
+    {<span class=s>&quot;ASTEROID&quot;</span>, <span class=n>252</span>, <span class=n>255</span>, <span class=n>7</span>, <span class=n>10</span>, <span class=n>159</span>},
+    {<span class=s>&quot;GENESIS&quot;</span>, <span class=n>259</span>, <span class=n>265</span>, <span class=n>7</span>, <span class=n>10</span>, <span class=n>30</span>},
+    {<span class=s>&quot;PYRAMID&quot;</span>, <span class=n>266</span>, <span class=n>275</span>, <span class=n>4</span>, <span class=n>4</span>, <span class=n>30</span>},
+    {<span class=s>&quot;ADDER&quot;</span>, <span class=n>270</span>, <span class=n>279</span>, <span class=n>28</span>, <span class=n>30</span>, <span class=n>110</span>},
+    {<span class=s>&quot;FARANACONDA&quot;</span>, <span class=n>298</span>, <span class=n>309</span>, <span class=n>11</span>, <span class=n>13</span>, <span class=n>175</span>},
+    {<span class=s>&quot;ANACONDA&quot;</span>, <span class=n>309</span>, <span class=n>322</span>, <span class=n>20</span>, <span class=n>17</span>, <span class=n>175</span>},
+    {<span class=s>&quot;OLDASP&quot;</span>, <span class=n>329</span>, <span class=n>339</span>, <span class=n>17</span>, <span class=n>24</span>, <span class=n>110</span>},
+    {<span class=s>&quot;FARASP&quot;</span>, <span class=n>346</span>, <span class=n>363</span>, <span class=n>12</span>, <span class=n>20</span>, <span class=n>116</span>},
+    {<span class=s>&quot;ASP&quot;</span>, <span class=n>358</span>, <span class=n>383</span>, <span class=n>20</span>, <span class=n>24</span>, <span class=n>126</span>},
+    {<span class=s>&quot;FARBOA&quot;</span>, <span class=n>378</span>, <span class=n>407</span>, <span class=n>9</span>, <span class=n>9</span>, <span class=n>114</span>},
+    {<span class=s>&quot;BOA&quot;</span>, <span class=n>387</span>, <span class=n>416</span>, <span class=n>14</span>, <span class=n>11</span>, <span class=n>114</span>},
+    {<span class=s>&quot;BUSHMASTER&quot;</span>, <span class=n>401</span>, <span class=n>427</span>, <span class=n>24</span>, <span class=n>22</span>, <span class=n>130</span>},
+    {<span class=s>&quot;FARCAIMAN&quot;</span>, <span class=n>425</span>, <span class=n>449</span>, <span class=n>10</span>, <span class=n>9</span>, <span class=n>120</span>},
+    {<span class=s>&quot;CAIMAN&quot;</span>, <span class=n>435</span>, <span class=n>458</span>, <span class=n>19</span>, <span class=n>12</span>, <span class=n>120</span>},
+    {<span class=s>&quot;FARCOBRAMK1&quot;</span>, <span class=n>454</span>, <span class=n>470</span>, <span class=n>16</span>, <span class=n>20</span>, <span class=n>133</span>},
+    {<span class=s>&quot;COBRAMK1&quot;</span>, <span class=n>470</span>, <span class=n>490</span>, <span class=n>20</span>, <span class=n>22</span>, <span class=n>133</span>},
+    {<span class=s>&quot;FARCOBRA&quot;</span>, <span class=n>490</span>, <span class=n>512</span>, <span class=n>16</span>, <span class=n>18</span>, <span class=n>95</span>},
+    {<span class=s>&quot;COBRA&quot;</span>, <span class=n>506</span>, <span class=n>530</span>, <span class=n>26</span>, <span class=n>26</span>, <span class=n>95</span>},
+    {<span class=s>&quot;FARCONSTRICTOR&quot;</span>, <span class=n>532</span>, <span class=n>556</span>, <span class=n>15</span>, <span class=n>20</span>, <span class=n>52</span>},
+    {<span class=s>&quot;CONSTRICTOR&quot;</span>, <span class=n>547</span>, <span class=n>576</span>, <span class=n>28</span>, <span class=n>26</span>, <span class=n>52</span>},
+    {<span class=s>&quot;FARESCAPEPOD&quot;</span>, <span class=n>575</span>, <span class=n>602</span>, <span class=n>7</span>, <span class=n>5</span>, <span class=n>20</span>},
+    {<span class=s>&quot;ESCAPEPOD&quot;</span>, <span class=n>582</span>, <span class=n>607</span>, <span class=n>16</span>, <span class=n>8</span>, <span class=n>20</span>},
+    {<span class=s>&quot;FERDELANCE&quot;</span>, <span class=n>598</span>, <span class=n>615</span>, <span class=n>20</span>, <span class=n>20</span>, <span class=n>120</span>},
+    {<span class=s>&quot;HAWK&quot;</span>, <span class=n>618</span>, <span class=n>635</span>, <span class=n>16</span>, <span class=n>26</span>, <span class=n>142</span>},
+    {<span class=s>&quot;HOGNOSE&quot;</span>, <span class=n>634</span>, <span class=n>661</span>, <span class=n>11</span>, <span class=n>8</span>, <span class=n>175</span>},
+    {<span class=s>&quot;FARMAMBA&quot;</span>, <span class=n>645</span>, <span class=n>669</span>, <span class=n>11</span>, <span class=n>8</span>, <span class=n>110</span>},
+    {<span class=s>&quot;MAMBA&quot;</span>, <span class=n>656</span>, <span class=n>677</span>, <span class=n>25</span>, <span class=n>14</span>, <span class=n>110</span>},
+    {<span class=s>&quot;FARMOCCASIN&quot;</span>, <span class=n>681</span>, <span class=n>691</span>, <span class=n>11</span>, <span class=n>13</span>, <span class=n>105</span>},
+    {<span class=s>&quot;MOCCASIN&quot;</span>, <span class=n>692</span>, <span class=n>704</span>, <span class=n>23</span>, <span class=n>17</span>, <span class=n>105</span>},
+    {<span class=s>&quot;FARGECKO&quot;</span>, <span class=n>715</span>, <span class=n>721</span>, <span class=n>12</span>, <span class=n>14</span>, <span class=n>120</span>},
+    {<span class=s>&quot;GECKO&quot;</span>, <span class=n>727</span>, <span class=n>735</span>, <span class=n>24</span>, <span class=n>18</span>, <span class=n>120</span>},
+    {<span class=s>&quot;KRAIT&quot;</span>, <span class=n>751</span>, <span class=n>753</span>, <span class=n>13</span>, <span class=n>16</span>, <span class=n>100</span>},
+    {<span class=s>&quot;FARMORAY&quot;</span>, <span class=n>764</span>, <span class=n>769</span>, <span class=n>7</span>, <span class=n>10</span>, <span class=n>110</span>},
+    {<span class=s>&quot;MORAY&quot;</span>, <span class=n>771</span>, <span class=n>779</span>, <span class=n>14</span>, <span class=n>13</span>, <span class=n>110</span>},
+    {<span class=s>&quot;ORBITSHUTTLE&quot;</span>, <span class=n>785</span>, <span class=n>792</span>, <span class=n>19</span>, <span class=n>18</span>, <span class=n>120</span>},
+    {<span class=s>&quot;FARPYTHON&quot;</span>, <span class=n>804</span>, <span class=n>810</span>, <span class=n>12</span>, <span class=n>15</span>, <span class=n>160</span>},
+    {<span class=s>&quot;PYTHON&quot;</span>, <span class=n>816</span>, <span class=n>825</span>, <span class=n>15</span>, <span class=n>20</span>, <span class=n>160</span>},
+    {<span class=s>&quot;FARRACER&quot;</span>, <span class=n>831</span>, <span class=n>845</span>, <span class=n>6</span>, <span class=n>8</span>, <span class=n>160</span>},
+    {<span class=s>&quot;RACER&quot;</span>, <span class=n>837</span>, <span class=n>853</span>, <span class=n>14</span>, <span class=n>13</span>, <span class=n>160</span>},
+    {<span class=s>&quot;FARREMLOCK&quot;</span>, <span class=n>851</span>, <span class=n>866</span>, <span class=n>12</span>, <span class=n>20</span>, <span class=n>20</span>},
+    {<span class=s>&quot;REMLOCK&quot;</span>, <span class=n>863</span>, <span class=n>886</span>, <span class=n>15</span>, <span class=n>21</span>, <span class=n>20</span>},
+    {<span class=s>&quot;FARSIDEWINDER&quot;</span>, <span class=n>878</span>, <span class=n>907</span>, <span class=n>9</span>, <span class=n>9</span>, <span class=n>100</span>},
+    {<span class=s>&quot;SIDEWINDER&quot;</span>, <span class=n>887</span>, <span class=n>916</span>, <span class=n>10</span>, <span class=n>10</span>, <span class=n>100</span>},
+    {<span class=s>&quot;THARGON&quot;</span>, <span class=n>897</span>, <span class=n>926</span>, <span class=n>10</span>, <span class=n>16</span>, <span class=n>75</span>},
+    {<span class=s>&quot;THARGOID&quot;</span>, <span class=n>907</span>, <span class=n>942</span>, <span class=n>22</span>, <span class=n>30</span>, <span class=n>60</span>},
+    {<span class=s>&quot;FARTRANSPORTER&quot;</span>, <span class=n>929</span>, <span class=n>972</span>, <span class=n>35</span>, <span class=n>31</span>, <span class=n>120</span>},
+    {<span class=s>&quot;TRANSPORTER&quot;</span>, <span class=n>964</span>, <span class=n>1003</span>, <span class=n>39</span>, <span class=n>35</span>, <span class=n>120</span>},
+    {<span class=s>&quot;FARURUTU&quot;</span>, <span class=n>1003</span>, <span class=n>1038</span>, <span class=n>11</span>, <span class=n>13</span>, <span class=n>170</span>},
+    {<span class=s>&quot;URUTU&quot;</span>, <span class=n>1014</span>, <span class=n>1051</span>, <span class=n>17</span>, <span class=n>15</span>, <span class=n>170</span>},
+    {<span class=s>&quot;FARVIPER&quot;</span>, <span class=n>1031</span>, <span class=n>1066</span>, <span class=n>11</span>, <span class=n>11</span>, <span class=n>100</span>},
+    {<span class=s>&quot;VIPER&quot;</span>, <span class=n>1042</span>, <span class=n>1077</span>, <span class=n>15</span>, <span class=n>16</span>, <span class=n>100</span>},
+    {<span class=s>&quot;WORM&quot;</span>, <span class=n>1057</span>, <span class=n>1093</span>, <span class=n>17</span>, <span class=n>20</span>, <span class=n>150</span>},
+    {<span class=s>&quot;ZARCH&quot;</span>, <span class=n>1074</span>, <span class=n>1113</span>, <span class=n>9</span>, <span class=n>9</span>, <span class=n>100</span>},
+    {<span class=s>&quot;REDTRIANGLE&quot;</span>, <span class=n>1083</span>, <span class=n>1122</span>, <span class=n>3</span>, <span class=n>2</span>, <span class=n>20</span>},
+    {<span class=s>&quot;GREENTRIANGLE&quot;</span>, <span class=n>1086</span>, <span class=n>1124</span>, <span class=n>3</span>, <span class=n>2</span>, <span class=n>20</span>},
+    {<span class=s>&quot;BLUETRIANGLE&quot;</span>, <span class=n>1089</span>, <span class=n>1126</span>, <span class=n>3</span>, <span class=n>2</span>, <span class=n>20</span>},
+    {<span class=s>&quot;YELLOWTRIANGLE&quot;</span>, <span class=n>1092</span>, <span class=n>1128</span>, <span class=n>3</span>, <span class=n>2</span>, <span class=n>20</span>},
+    {<span class=s>&quot;GREYTRIANGLE&quot;</span>, <span class=n>1095</span>, <span class=n>1130</span>, <span class=n>3</span>, <span class=n>2</span>, <span class=n>20</span>},
+};
+
+<span class=m>#endif</span></pre>
+</article>
+<nav class="pn"><a rel="prev" href="src-arcelite-ships-data-h-4.html">← programs/arcelite/ships_data.h (4 of 5)</a><a rel="next" href="src-arcelite-gen-ships-py.html">programs/arcelite/gen_ships.py →</a></nav>
+</main>
+<footer class="site"><p>Tersenet is free software under the <a href="https://github.com/runvnc/terse/blob/main/LICENSE">Apache License 2.0</a>. <a href="https://github.com/runvnc/terse">Source on GitHub</a>. Public relay: <code>relay.tersenet.org</code>. No cookies, no tracking.</p></footer>
+</body>
+</html>

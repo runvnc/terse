@@ -15,6 +15,8 @@
  * timings to mean anything; headless, every request completes in the
  * next frame by definition. Esc exits. */
 
+/* terse build: --ram-pages 1 --device 2:0 --device 4:0 */
+
 #include <stdint.h>
 #include "terse.h"
 

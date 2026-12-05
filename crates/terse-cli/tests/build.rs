@@ -1,7 +1,7 @@
 //! `terse build` and `terse new`: hello in C, assembly and Rust built and run
 //! headlessly to the same screen as programs/hello; the programs of
-//! programs/ that use programs/lib built byte for byte as their build.sh
-//! builds them; the starters of `terse new`; and the one-sentence messages
+//! programs/ built byte for byte as their build.sh builds them, from their
+//! sources and the options the sources declare; the starters of `terse new`; and the one-sentence messages
 //! for a missing tool. Tests that need clang and ld.lld, or rustc with the
 //! riscv32imc-unknown-none-elf target, are skipped with a line saying so.
 
@@ -106,43 +106,99 @@ fn hello_in_rust() {
     assert!(first == again, "two builds of hello.rs differ");
 }
 
-/// Each program of programs/ that uses programs/lib, built by `terse
-/// build` with its build.sh's title, RAM and devices: its checked-in image.
+/// Each program of programs/ that clang builds, built by `terse build`
+/// with only its sources, in its directory, as its build.sh does: the
+/// title, RAM, devices, hints, blobs, --no-lib and linker script come from
+/// the sources' `terse build:` lines. The result is its checked-in image.
 #[test]
 fn programs_build_as_their_build_sh_does() {
     if !common::have_tools() {
         return;
     }
     let dir = tempfile::tempdir().unwrap();
-    let programs: [(&str, &str, &[&str]); 10] = [
-        ("conform-perf", "conform-perf.c", &["--ram-pages", "1", "--device", "2:0", "--device", "4:0"]),
-        ("fetch", "fetch.c", &["--ram-pages", "1", "--device", "2:0", "--device", "4:0", "--optional", "10:0"]),
-        ("holo", "holo.c", &["--ram-pages", "2", "--device", "2:0", "--device", "9:0"]),
-        ("hostile", "hostile.S", &["--ram-pages", "2", "--device", "2:0", "--device", "3:0", "--device", "7:0"]),
-        ("reader", "reader.c", &["--ram-pages", "47", "--device", "2:0", "--device", "4:0", "--device", "7:0", "--device", "10:0"]),
-        ("reports", "reports.c", &["--ram-pages", "32", "--device", "2:0", "--device", "4:0", "--optional", "10:0"]),
-        (
-            "shell",
-            "shell.c",
-            &[
-                "--ram-pages", "3", "--device", "2:0", "--device", "3:0", "--device", "4:0", "--device", "7:0", "--device", "8:0",
-                "--device", "9:0", "--optional", "10:0",
-            ],
-        ),
-        ("sketch", "sketch.c", &["--ram-pages", "4", "--device", "2:0", "--device", "3:0", "--optional", "4:0"]),
-        ("sparks", "sparks.c", &["--ram-pages", "1", "--device", "2:0", "--device", "3:0", "--optional", "4:0", "--optional", "10:0"]),
-        ("tune", "tune.c", &["--ram-pages", "1", "--device", "2:0", "--device", "6:0"]),
+    let conform: &[&str] = &["crt0.S", "conform.c", "cpu.S"];
+    let programs: [(&str, &str, &[&str], &[&str]); 22] = [
+        ("arcelite", "arcelite", &["arcelite.c", "universe.c", "math3d.S"], &[]),
+        ("conform", "conform", conform, &[]),
+        // The command line's options replace the source's.
+        ("conform", "conform-program", conform, &["--cflag", "-DPROGRAM", "--title", "conform-program", "--device", "2:0", "--device", "3:0"]),
+        ("conform", "conform-reading", conform, &["--cflag", "-DREADING", "--title", "conform-reading", "--device", "2:0", "--device", "4:0", "--device", "7:0"]),
+        ("conform-perf", "conform-perf", &["conform-perf.c"], &[]),
+        ("desktop", "desktop", &["desktop.c"], &[]),
+        ("fetch", "fetch", &["fetch.c"], &[]),
+        ("hello", "hello", &["hello.S"], &[]),
+        ("holo", "holo", &["holo.c"], &[]),
+        ("lowbell", "lowbell", &["lowbell.c"], &[]),
+        ("hostile", "hostile", &["hostile.S"], &[]),
+        ("painted-test", "painted-test", &["painted-test.c"], &[]),
+        ("reader", "reader", &["reader.c"], &[]),
+        ("reef", "reef", &["reef.c"], &[]),
+        ("reports", "reports", &["reports.c"], &[]),
+        ("sheet", "sheet", &["sheet.c"], &[]),
+        ("shell", "shell", &["shell.c"], &[]),
+        ("sketch", "sketch", &["sketch.c"], &[]),
+        ("soft-reader", "soft-reader", &["soft_reader.c", "../lib/reader_core.c", "../lib/softui.c"], &[]),
+        ("sparks", "sparks", &["sparks.c"], &[]),
+        ("stillwind", "stillwind", &["stillwind.c"], &[]),
+        ("tune", "tune", &["tune.c"], &[]),
     ];
-    for (name, source, flags) in programs {
-        let out = format!("{name}.terse");
-        let mut args = vec!["build", "--title", name, "-o", &out];
-        let source = program(&format!("{name}/{source}"));
-        args.push(&source);
-        args.extend(flags);
-        ok(terse_in(dir.path(), &args), name);
-        let got = std::fs::read(dir.path().join(&out)).unwrap();
-        let want = std::fs::read(common::programs().join(format!("{name}/{name}.terse"))).unwrap();
-        assert!(got == want, "terse build {name}: not the checked-in {name}.terse");
+    for (src_dir, name, sources, extra) in programs {
+        let out = dir.path().join(format!("{name}.terse"));
+        let out = out.to_str().unwrap();
+        let mut args = vec!["build"];
+        args.extend(sources);
+        args.extend(extra);
+        args.extend(["-o", out]);
+        ok(terse_in(&common::programs().join(src_dir), &args), name);
+        let mut got = std::fs::read(out).unwrap();
+        let mut want = std::fs::read(common::programs().join(format!("{name}/{name}.terse"))).unwrap();
+        if name == "stillwind" || name == "lowbell" {
+            // Their blobs are listed by build.sh, from files story.py
+            // makes: compare the image without its blob list.
+            let without = |bytes: &[u8]| {
+                let i = Image::parse(bytes).unwrap();
+                let n = i.blob_list().len();
+                let end = i.rom.len() - if n > 0 { 4 + 36 * n } else { 0 };
+                Image::build(std::str::from_utf8(&i.title).unwrap(), i.ram_pages, &i.devices, &i.rom[..end])
+            };
+            (got, want) = (without(&got), without(&want));
+        }
+        assert!(got == want, "terse build {}: not the checked-in {name}.terse", sources.join(" "));
+    }
+}
+
+/// A source's `terse build:` line holds only the options that describe the
+/// image, and it is found after any comment marks.
+#[test]
+fn declared_options() {
+    if !common::have_tools() {
+        return;
+    }
+    let dir = tempfile::tempdir().unwrap();
+    let src = dir.path().join("p.c");
+    let build = |text: &str| {
+        std::fs::write(&src, text).unwrap();
+        terse_in(dir.path(), &["build", "p.c"])
+    };
+    let out = ok(build("// terse build: --title declared --ram-pages 3 --optional 9:0\nint main(void) { return 0; }\n"), "declared");
+    assert!(String::from_utf8_lossy(&out.stderr).contains("RAM 3 pages"), "{out:?}");
+    let image = Image::parse(&std::fs::read(dir.path().join("p.terse")).unwrap()).unwrap();
+    assert_eq!(image.title, b"declared");
+    let devs: Vec<(u8, u8)> = image.devices.iter().map(|d| (d.slot, d.version_byte())).collect();
+    assert_eq!(devs, [(2, 0), (3, 0), (9, 0x80)]);
+    // The command line wins.
+    std::fs::remove_file(dir.path().join("p.terse")).unwrap();
+    ok(terse_in(dir.path(), &["build", "p.c", "--title", "given"]), "given");
+    assert_eq!(Image::parse(&std::fs::read(dir.path().join("p.terse")).unwrap()).unwrap().title, b"given");
+    for (text, says) in [
+        ("/* terse build: -o elsewhere.terse */\nint main(void) { return 0; }\n", "-o cannot be given in a source"),
+        ("/* terse build: --clang /bin/false */\nint main(void) { return 0; }\n", "--clang cannot be given in a source"),
+        ("/* terse build: p.c */\nint main(void) { return 0; }\n", "holds only options"),
+        ("/* terse build: --ram-pages */\nint main(void) { return 0; }\n", "--ram-pages needs a value"),
+    ] {
+        let out = build(text);
+        let err = String::from_utf8_lossy(&out.stderr);
+        assert!(!out.status.success() && err.contains("p.c:1: ") && err.contains(says), "{text}: {err}");
     }
 }
 
@@ -162,7 +218,8 @@ fn run_and_show() {
     assert!(commands[1].contains("hello.S -o "), "{}", commands[1]);
     assert!(commands[2].starts_with("clang ") && commands[2].contains("/lib/terse.c -o "), "{}", commands[2]);
     assert!(commands[3].starts_with("ld.lld -T ") && commands[3].contains("/lib/terse.ld --gc-sections "), "{}", commands[3]);
-    assert!(text.contains("\nterse pack --rom rom.bin --title hello --ram-pages 2 --device 2:0 --device 3:0 -o h.terse\n"), "{text}");
+    // The header as hello.S's `terse build:` line declares it.
+    assert!(text.contains("\nterse pack --rom rom.bin --title hello --ram-pages 1 --device 2:0 --optional 10:0 -o h.terse\n"), "{text}");
     assert!(text.contains(" Tersenet · hello"), "{text}");
     assert!(String::from_utf8_lossy(&out.stderr).starts_with("h.terse: "));
 

@@ -1,0 +1,159 @@
+# programs/lib/terse.h (5 of 5)
+
+Lines 1040 to 1137 of the 1137 of `programs/lib/terse.h`, from the repository.
+A line wider than the column goes on in the next one, after `»`.
+
+In this part, by line: `mach_snapshot` (1048), `mach_restore` (1052), `mach_snapshot_info` (1064), `mach_snapshot_delete` (1068), `mach_face` (1075), `mach_unface` (1079), `mach_stack` (1096), `mach_experimental` (1109).
+
+```c
+/* Snapshots (SPEC §machines.snapshots): slots 0-15 of the
+» host's snapshots for this
+ * shell; 16-23 are the host's automatic slots (slot 15 + h:
+ » machine h,
+ * saved when a device it used was slow, PERFORMANCE.md R15),
+ » which
+ * mach_restore, mach_snapshot_info and mach_snapshot_delete
+ » also take. mach_snapshot keeps machine h (running or paused)
+ » in a slot at
+ * the end of this frame; EV_SNAPSHOT_DONE tells how it went. 1
+ » if
+ * accepted. */
+#define MACH_SNAPSHOT_SLOTS 16
+#define MACH_AUTO_SLOT(h) (15 + (h))
+static inline uint32_t mach_snapshot(uint32_t h, uint32_t slot)
+» { return terse_call(CALL_MACH_SNAPSHOT, h, slot, 0); }
+/* A new machine from the slot's snapshot, as it was (running,
+» hidden): its
+ * handle, 0 if none is free. Loading until the host has the
+ » image; failed
+ * (MACH_FAIL_SNAPSHOT) if the slot holds no snapshot it can
+ » restore. */
+static inline uint32_t mach_restore(uint32_t slot) { return
+» terse_call(CALL_MACH_RESTORE, slot, 0, 0); }
+/* The 122-byte record of mach_snapshot_info. */
+typedef struct __attribute__((packed)) {
+    uint8_t present;
+    uint8_t image[32];   /* the image's blob ID */
+    uint8_t key[32];     /* its identity: publisher (all zero:
+    » a built-in) */
+    uint8_t name_len;    /* and name; 0: no identity */
+    uint8_t name[48];
+    uint32_t frames;     /* frames it had run */
+    uint32_t time;       /* Unix time it was taken */
+} mach_snapshot_record;
+/* The slot's record: 1 if it holds a snapshot, else 0 (present
+» 0). */
+static inline uint32_t mach_snapshot_info(uint32_t slot,
+» mach_snapshot_record *r)
+{
+    return terse_call(CALL_MACH_SNAPSHOT_INFO, slot,
+    » (uint32_t)r, 0);
+}
+static inline uint32_t mach_snapshot_delete(uint32_t slot) {
+» return terse_call(CALL_MACH_SNAPSHOT_DELETE, slot, 0, 0); }
+
+/* Facing a panel (SPEC §machines.calls): over `frames` (0-600)
+» the host moves its
+ * view of the whole 3D scene until machine h's panel (a Screen
+ » in the
+ * list submitted now) lies flat in the rectangle, shown there
+ » as by
+ * mach_place; 1, or 0 if h has no panel or the arguments are
+ » bad.
+ * mach_unface moves back to the scene as listed. */
+static inline uint32_t mach_face(uint32_t h, uint32_t frames,
+» uint32_t x, uint32_t y, uint32_t w, uint32_t ht)
+{
+    return terse_call6(CALL_MACH_FACE, h, frames, x, y, w, ht);
+}
+static inline uint32_t mach_unface(uint32_t frames) { return
+» terse_call(CALL_MACH_UNFACE, frames, 0, 0); }
+
+/* Stacking (SPEC §machines.calls `stack`): machine h's flat
+» picture goes over
+ * every other (the top of the stacking order; handle order
+ » until a shell
+ * stacks), and its frame becomes the rectangle (clamped as by
+ » mach_place;
+ * 0 x 0: none): there the shell's screen covers the pictures
+ » below h, and
+ * the pointer goes to the shell, so a window manager's title
+ » bars and
+ * borders stay over the windows below. 1, or 0 for a handle
+ » not in use.
+ * h = 0 sets the shell's own frame: its screen shows there
+ » over every
+ * picture (a menu, a dialog); the order does not change. h = 9
+ » to 16
+ * (MACH_SHELL_WINDOW(1) to (8)) is one of the shell's own
+ » windows: it
+ * goes to the top of the stacking order with that frame (0 x
+ » 0: not
+ * shown), where the shell's screen covers the pictures below
+ » it and is
+ * covered by those above, so a window manager stacks windows
+ » of its own
+ * among its machines'; 1. */
+#define MACH_SHELL_WINDOWS 8
+#define MACH_SHELL_WINDOW(n) (MACH_MAX + (n))
+static inline uint32_t mach_stack(uint32_t h, uint32_t x,
+» uint32_t y, uint32_t w, uint32_t ht)
+{
+    return terse_call5(CALL_MACH_STACK, h, x, y, w, ht);
+}
+
+/* Machine h's experimental device number n (0, 1, ... in
+» header order;
+ * spec/experimental.md) into 32 bytes at `out`, as its image's
+ » table has it:
+ * the slot, the name's length, the name, zeros.
+ » MACH_XP_LISTED: its image
+ * lists the device and it was not granted it (it runs as on
+ » any host);
+ * MACH_XP_GRANTED: it has the device, outside Tersenet's
+ » conformance; 0
+ * past the last, or for a handle with no machine (loading,
+ » failed, none). */
+#define MACH_XP_LISTED 1
+#define MACH_XP_GRANTED 2
+static inline uint32_t mach_experimental(uint32_t h, uint32_t
+» n, uint8_t *out)
+{
+    return terse_call(CALL_MACH_EXPERIMENTAL, h, n,
+    » (uint32_t)out);
+}
+
+/* --- Page tables (SPEC §page.document, §page.layout)
+» -------------------------------------
+ * A table is a block of cells laid out by the host: doc_table
+ » starts it
+ * (1-8 columns, DOC_TABLE_HEADER makes the first row a header,
+ » `align`
+ * gives each column's DOC_START, DOC_CENTRE or DOC_END, or 0
+ » for all
+ * start), doc_cell starts each next cell in row order (the
+ » text, font,
+ * size, colour and anchor commands after it go into that
+ » cell), and
+ * doc_table_end ends it. A table holds at most 1,024 cells, a
+ » document
+ * 4,096. Like every doc_* command these write whole or set
+ » doc_overflow. */
+#define DOC_OP_TABLE 0x09
+#define DOC_OP_CELL 0x0A
+#define DOC_OP_END_TABLE 0x0B
+#define DOC_TABLE_HEADER 0x01
+#define DOC_TABLE_COLUMNS 8
+void doc_table(uint8_t columns, uint8_t flags, const uint8_t
+» *align);
+void doc_cell(void);
+void doc_table_end(void);
+
+/* The C library the compiler may call. */
+void *memcpy(void *d, const void *s, size_t n);
+void *memset(void *d, int c, size_t n);
+void *memmove(void *d, const void *s, size_t n);
+int memcmp(const void *a, const void *b, size_t n);
+
+#endif
+```

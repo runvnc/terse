@@ -1,0 +1,371 @@
+# programs/arcelite/arcelite.c (3 of 6)
+
+Lines 761 to 1058 of the 1914 of `programs/arcelite/arcelite.c`, from the repository.
+A line wider than the column goes on in the next one, after `»`.
+
+In this part, by line: `clamp16` (859), `emit_model_3d` (866), `arc_glyph_strokes` (947), `vec_text` (1005), `vec_text_center` (1033), `draw_bar` (1045).
+
+```c
+                int32_t dy = tgt->pos[1] - e->pos[1];
+                int32_t dz = tgt->pos[2] - e->pos[2];
+                int32_t d = (int32_t)isqrt32((uint32_t)(dx*dx +
+                » dy*dy + dz*dz));
+                if (d < 130) {
+                    int32_t dpos[3] = { tgt->pos[0],
+                    » tgt->pos[1], tgt->pos[2] };
+                    uint16_t b = SHIP_CLASSES[tgt->cls].bounty;
+                    tgt->active = 0;
+                    e->active = 0;
+                    if (locked_ent == e->target_ent) locked_ent
+                    » = -1;
+                    spawn_explosion(dpos);
+                    cmdr.credits += b;
+                    cmdr.kills += 3;
+                    set_toast("MISSILE HIT! RIGHT ON!");
+                    continue;
+                }
+                if (d > 1) {
+                    e->pos[0] += dx * 42 / d;
+                    e->pos[1] += dy * 42 / d;
+                    e->pos[2] += dz * 42 / d;
+                }
+            }
+            if (--e->ttl <= 0) e->active = 0;
+            continue;
+        }
+
+        /* Ship AI: move along own forward vector & steer
+        » (Archimedes Elite pacing) */
+        int32_t es = (e->speed + 1) >> 1;
+        e->pos[0] += (e->mat[6] * es) >> 14;
+        e->pos[1] += (e->mat[7] * es) >> 14;
+        e->pos[2] += (e->mat[8] * es) >> 14;
+
+        if (e->hostile) {
+            /* Turn toward player (at origin) when far, peel
+            » off when close; deadzone avoids jitter */
+            int32_t dist2 = (e->pos[0] >> 4) * (e->pos[0] >> 4)
+            » + (e->pos[1] >> 4) * (e->pos[1] >> 4) +
+            » (e->pos[2] >> 4) * (e->pos[2] >> 4);
+            int32_t to_p[3] = { -e->pos[0], -e->pos[1],
+            » -e->pos[2] };
+            int32_t local_to_p[3];
+            m3_vec_mul(e->mat, to_p, local_to_p);
+            int32_t steer = (dist2 < 1200) ? -1 : 1;
+            int32_t dp = (local_to_p[1] > 60 ? 55 :
+            » local_to_p[1] < -60 ? -55 : 0) * steer;
+            int32_t dy = (local_to_p[0] > 60 ? 55 :
+            » local_to_p[0] < -60 ? -55 : 0) * steer;
+            m3_rot_step(e->mat, dp, 30);
+            m3_yaw_step(e->mat, dy);
+
+            /* Enemy laser fire */
+            if (e->fire_cd > 0) e->fire_cd--;
+            else if (dist2 > 800 && dist2 < 12000 &&
+            » local_to_p[2] > 0 && iabs32(local_to_p[0]) < 260)
+            » {
+                e->fire_cd = 45 + (uint8_t)(rng() % 35);
+                damage_flash = 6;
+                int dmg = sc->laser * 3;
+                if (e->pos[2] >= 0) {
+                    if (pl_fshield >= dmg) pl_fshield -= dmg;
+                    else { pl_energy -= (dmg - pl_fshield) * 2;
+                    » pl_fshield = 0; }
+                } else {
+                    if (pl_ashield >= dmg) pl_ashield -= dmg;
+                    else { pl_energy -= (dmg - pl_ashield) * 2;
+                    » pl_ashield = 0; }
+                }
+                sfx_beep(220);
+                if (pl_energy <= 0) {
+                    set_toast("SHIP DESTROYED - ESCAPE POD TO
+                    » LAVE");
+                    cmdr_init_jameson(&cmdr);
+                    uni_gen_galaxy(cmdr.galaxy, galaxy);
+                    dock_at_station();
+                    return;
+                }
+            }
+        } else {
+            /* Gentle patrol orbit */
+            m3_yaw_step(e->mat, 32);
+            m3_rot_step(e->mat, 14, 24);
+        }
+
+        mat_tidy(e->mat);
+
+        /* Keep ships within radar bounds */
+        if (iabs32(e->pos[0]) > 4200 || iabs32(e->pos[1]) >
+        » 4200 || iabs32(e->pos[2]) > 4200) {
+            e->pos[0] = (int32_t)(rng() % 1400) - 700;
+            e->pos[1] = (int32_t)(rng() % 700) - 350;
+            e->pos[2] = 1600 + (int32_t)(rng() % 800);
+        }
+    }
+
+    /* Missile lock check when armed */
+    if (missile_armed && locked_ent < 0) {
+        for (int i = 0; i < MAX_ENTITIES; i++) {
+            entity *e = &ents[i];
+            if (!e->active || SHIP_CLASSES[e->cls].role ==
+            » ROLE_STATION || SHIP_CLASSES[e->cls].role ==
+            » ROLE_DEBRIS) continue;
+            if (e->pos[2] > 180 && e->pos[2] < 2400 &&
+            » iabs32(e->pos[0]) < 160 && iabs32(e->pos[1]) <
+            » 160) {
+                locked_ent = (int8_t)i;
+                sfx_beep(1100);
+                set_toast("MISSILE LOCKED!");
+                break;
+            }
+        }
+    }
+}
+
+/* --- 3D Ship Model Emitter (Device 9: v3_colour + v3_face3)
+» --- */
+
+static int16_t clamp16(int32_t v)
+{
+    if (v > 32700) return 32700;
+    if (v < -32700) return -32700;
+    return (int16_t)v;
+}
+
+static void emit_model_3d(uint8_t mdl_idx, const int32_t
+» mat[9], const int32_t pos[3],
+                          int32_t scale256, int32_t view_cy,
+                          » int32_t max_y, uint16_t *faces_left)
+{
+    if (mdl_idx >= ARC_MODEL_COUNT || *faces_left == 0) return;
+    const arc_model *m = &arc_models[mdl_idx];
+    if (pos[2] < 200 || pos[2] > 4200) return;
+
+    int16_t tv[96][3];
+    uint8_t vc = m->v_cnt;
+    if (vc > 96) vc = 96;
+
+    for (uint8_t i = 0; i < vc; i++) {
+        /* Preserve 5 extra fractional bits before Q14
+        » rotation, then project directly
+         * into 1/16 screen units (U=16) so vertices glide
+         » smoothly without 1px jitter. */
+        int32_t lv[3] = {
+            ((int32_t)arc_verts[m->v_off + i][0] * scale256) >>
+            » 3,
+            ((int32_t)arc_verts[m->v_off + i][1] * scale256) >>
+            » 3,
+            ((int32_t)arc_verts[m->v_off + i][2] * scale256) >>
+            » 3,
+        };
+        int32_t wv[3];
+        m3_vec_mul(mat, lv, wv);
+        int32_t tx = (320 * U) + pos[0] * (U / 2) + (wv[0] >>
+        » 2);
+        int32_t ty = (view_cy * U) - pos[1] * (U / 2) - (wv[1]
+        » >> 2);
+        int32_t tz = (pos[2] * (U / 2)) + (wv[2] >> 2) - (420 *
+        » U);
+        if (ty > max_y * U) ty = max_y * U;
+        tv[i][0] = clamp16(tx);
+        tv[i][1] = clamp16(ty);
+        tv[i][2] = clamp16(tz);
+    }
+
+    uint8_t last_col = 0xFF;
+    for (uint8_t i = 0; i < m->t_cnt && *faces_left > 0; i++) {
+        uint8_t a = arc_tris[m->t_off + i][0];
+        uint8_t b = arc_tris[m->t_off + i][1];
+        uint8_t c = arc_tris[m->t_off + i][2];
+        uint8_t col = arc_tris[m->t_off + i][3];
+        if (a >= vc || b >= vc || c >= vc) continue;
+
+        if (tv[a][2] < -13000 || tv[b][2] < -13000 || tv[c][2]
+        » < -13000) continue;
+        if (tv[a][1] >= max_y * U && tv[b][1] >= max_y * U &&
+        » tv[c][1] >= max_y * U) continue;
+
+        /* Backface culling using B5052480.C anticlockwise
+        » winding (scaled by >>4 to prevent 32-bit overflow) */
+        int32_t e1x = (tv[b][0] - tv[a][0]) >> 4, e1y =
+        » (tv[b][1] - tv[a][1]) >> 4, e1z = (tv[b][2] -
+        » tv[a][2]) >> 4;
+        int32_t e2x = (tv[c][0] - tv[a][0]) >> 4, e2y =
+        » (tv[c][1] - tv[a][1]) >> 4, e2z = (tv[c][2] -
+        » tv[a][2]) >> 4;
+        int32_t nx = (e1y * e2z - e1z * e2y) >> 4;
+        int32_t ny = (e1z * e2x - e1x * e2z) >> 4;
+        int32_t nz = (e1x * e2y - e1y * e2x) >> 4;
+        int32_t ex = ((320 * U) - tv[a][0]) >> 4;
+        int32_t ey = ((240 * U) - tv[a][1]) >> 4;
+        int32_t ez = ((-960 * U) - tv[a][2]) >> 4;
+        if (nx * ex + ny * ey + nz * ez <= 0) continue;
+
+        if (col != last_col) {
+            uint8_t cr = vidc_rgb[col][0], cg =
+            » vidc_rgb[col][1], cb = vidc_rgb[col][2];
+            if (phosphor_mode) {
+                /* Gentle lift only for very dark hull tones to
+                » match reef's crisp glow */
+                if (cr < 70 && cg < 70 && cb < 70) { cr += 55;
+                » cg += 65; cb += 75; }
+                else {
+                    cr = (uint8_t)(cr > 230 ? 255 : cr + 25);
+                    cg = (uint8_t)(cg > 230 ? 255 : cg + 25);
+                    cb = (uint8_t)(cb > 230 ? 255 : cb + 25);
+                }
+            }
+            v3_colour(cr, cg, cb, 255);
+            last_col = col;
+        }
+        v3_face3(tv[a], tv[b], tv[c]);
+        (*faces_left)--;
+
+        if (wireframe_mode || phosphor_mode) {
+            uint8_t em = arc_emasks[m->t_off + i];
+            v3_width(14);
+            if (em & 1) { v3_move(tv[a][0], tv[a][1],
+            » tv[a][2]); v3_line(tv[b][0], tv[b][1], tv[b][2]);
+            » }
+            if (em & 2) { v3_move(tv[b][0], tv[b][1],
+            » tv[b][2]); v3_line(tv[c][0], tv[c][1], tv[c][2]);
+            » }
+            if (em & 4) { v3_move(tv[c][0], tv[c][1],
+            » tv[c][2]); v3_line(tv[a][0], tv[a][1], tv[a][2]);
+            » }
+        }
+    }
+}
+
+/* --- 5x7 Vector Stroke Font (Device 3) --- */
+
+static const char *arc_glyph_strokes(char ch)
+{
+    if (ch >= 'a' && ch <= 'z') ch = (char)(ch - 'a' + 'A');
+    switch (ch) {
+    case 'A': return "06020220204242460444";
+    case 'B': return "0006003030414142423303333344444545363606";
+    case 'C': return "4130301010010105051616363645";
+    case 'D': return "000600303041414545363606";
+    case 'E': return "4000000606460333";
+    case 'F': return "400000060333";
+    case 'G': return "413030101001010505161636364545434323";
+    case 'H': return "000640460343";
+    case 'I': return "103020261636";
+    case 'J': return "10403035352626161605";
+    case 'K': return "000640030346";
+    case 'L': return "00060646";
+    case 'M': return "0600002323404046";
+    case 'N': return "060000464640";
+    case 'O': return "10303041414545363616160505010110";
+    case 'P': return "060000303041414242333303";
+    case 'Q': return "103030414145453636161605050101102446";
+    case 'R': return "0600003030414142423333032346";
+    case 'S': return "413030101001010202131333334444454536361616
+    » 05";
+    case 'T': return "00402026";
+    case 'U': return "00050516163636454540";
+    case 'V': return "00262640";
+    case 'W': return "0006062323464640";
+    case 'X': return "00464006";
+    case 'Y': return "002340232326";
+    case 'Z': return "004040060646";
+    case '0': return "103030414145453636161605050101100541";
+    case '1': return "112020261636";
+    case '2': return "011010303041414242060646";
+    case '3': return "011010303041414242333323334444454536361616
+    » 05";
+    case '4': return "363030040444";
+    case '5': return "40000003033333444445453636161605";
+    case '6': return "301010010105051616363645454444333303";
+    case '7': return "00404016";
+    case '8': return "103030414142423333131302020101101304040505
+    » 161636364545444433";
+    case '9': return "453636164245423333131302020101101030304141
+    » 42";
+    case ':': return "22222525";
+    case '.': return "2526";
+    case ',': return "2516";
+    case '/': return "0640";
+    case '-': return "1333";
+    case '+': return "21250343";
+    case '(': return "301212141436";
+    case ')': return "103232343416";
+    case '[': return "301010161636";
+    case ']': return "103030363616";
+    case '>': return "11333315";
+    case '<': return "31131335";
+    case '!': return "20242626";
+    case '_': return "0646";
+    default:  return 0;
+    }
+}
+
+static void vec_text(int16_t x, int16_t y, int16_t sc, uint16_t
+» w,
+                     uint8_t r, uint8_t g, uint8_t b, const
+                     » char *s)
+{
+    vec_colour(r, g, b, 255);
+    vec_width(w);
+    int16_t adv = (int16_t)(sc * 6);
+    int16_t cx = x * U;
+    int16_t cy = y * U;
+    while (*s) {
+        const char *gl = arc_glyph_strokes(*s);
+        if (gl) {
+            int16_t px = -32768, py = -32768;
+            while (gl[0] && gl[1] && gl[2] && gl[3]) {
+                int16_t x0 = (int16_t)(cx + (gl[0] - '0') * sc
+                » * U / 2);
+                int16_t y0 = (int16_t)(cy + (gl[1] - '0') * sc
+                » * U / 2);
+                int16_t x1 = (int16_t)(cx + (gl[2] - '0') * sc
+                » * U / 2);
+                int16_t y1 = (int16_t)(cy + (gl[3] - '0') * sc
+                » * U / 2);
+                if (x0 != px || y0 != py) vec_move(x0, y0);
+                vec_line(x1, y1);
+                px = x1; py = y1;
+                gl += 4;
+            }
+        }
+        cx = (int16_t)(cx + adv * U / 2);
+        s++;
+    }
+}
+
+static void vec_text_center(int16_t y, int16_t sc, uint16_t w,
+                            uint8_t r, uint8_t g, uint8_t b,
+                            » const char *s)
+{
+    int len = 0;
+    while (s[len]) len++;
+    if (len == 0) return;
+    int16_t total_w = (int16_t)(((len * 6 - 2) * sc) / 2);
+    vec_text((int16_t)(320 - total_w / 2), y, sc, w, r, g, b,
+    » s);
+}
+
+/* --- Cockpit Dashboard (Device 3 2D Vector) --- */
+
+static void draw_bar(int16_t x, int16_t y, int16_t w, int16_t
+» h, int32_t val, int32_t max_val,
+                     uint8_t r, uint8_t g, uint8_t b)
+{
+    if (val < 0) val = 0;
+    if (val > max_val) val = max_val;
+    int16_t fw = (int16_t)((int32_t)w * val / (max_val > 0 ?
+    » max_val : 1));
+    vec_colour(48, 56, 72, 255);
+    vec_move(x * U, y * U); vec_rect((x + w) * U, (y + h) * U);
+    if (fw > 0) {
+        vec_colour(r, g, b, 255);
+        vec_move(x * U, y * U); vec_rect((x + fw) * U, (y + h)
+        » * U);
+    }
+}
+
+```
+
+Next: [programs/arcelite/arcelite.c (4 of 6)](terse:aea6b1ce638a326a7e9ea33b17a26e4223a06e52a8d4b0102238b3a5f22bd790), lines 1059 to 1343.

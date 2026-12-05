@@ -26,7 +26,7 @@
 <span class=k>llvm-objcopy</span> -O binary hello.elf hello.bin
 <span class=k>terse</span> pack --rom hello.bin --title hello --ram-pages 2 \
     --device 2:0 --device 3:0 -o hello.terse</pre>
-<p>(In sh, <code>CFLAGS=&quot;...&quot;</code>.) The <code>build.sh</code> of each program in <code>programs/</code> is such a script. For Rust:</p>
+<p>(In sh, <code>CFLAGS=&quot;...&quot;</code>.) <code>programs/hello-as/build.sh</code> is such a script, with GNU as. For Rust:</p>
 <pre class="sh"><span class=k>terse</span> build --write-lib lib
 <span class=k>rustc</span> --edition 2024 --target riscv32imc-unknown-none-elf \
     -C opt-level=s -Cpanic=abort --crate-type rlib \

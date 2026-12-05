@@ -1,0 +1,418 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>programs/lib/terse.h (1 of 5) - the Tersenet manual</title>
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<header class="site"><nav><a href="index.html" class="home">Tersenet</a> <a href="index.html#download">Download</a> <a href="manual.html" aria-current="page">Manual</a> <a href="try.html">Try in browser</a> <a href="https://github.com/runvnc/terse">Source on GitHub</a></nav></header>
+<main>
+<article>
+<h1 id="programs-lib-terse-h-1-of-5">programs/lib/terse.h (1 of 5)</h1>
+<p>Lines 1 to 321 of the 1137 of <code>programs/lib/terse.h</code>, from the repository. A line wider than the column goes on in the next one, after <code>»</code>.</p>
+<p>In this part, by line: <code>terse_call</code> (82), <code>terse_call4</code> (93), <code>terse_call5</code> (105), <code>terse_call6</code> (118), <code>terse_call2</code> (132), <code>terse_frame</code> (223), <code>terse_time</code> (224), <code>terse_exit</code> (225), <code>terse_random_byte</code> (228), <code>terse_open</code> (243), <code>terse_argument</code> (246), <code>terse_device</code> (253), <code>terse_has_device</code> (254), <code>terse_copy</code> (261), <code>terse_screen_size</code> (264), <code>terse_has_full_text</code> (279), <code>terse_pad_read</code> (289).</p>
+<pre><span class=c>/* terse.h: the Terse machine (SPEC.md, profile 1: RV32IMC) for</span>
+<span class=c>» C programs</span>
+<span class=c> * built with clang. Devices are reached with `ecall`: a7 =</span>
+<span class=c> » (slot &lt;&lt; 8) |</span>
+<span class=c> * function, arguments in a0-a5, result in a0 (and a1); SPEC</span>
+<span class=c> » §calls. */</span>
+
+<span class=m>#ifndef</span> TERSE_H
+<span class=m>#define</span> TERSE_H
+
+<span class=m>#include</span> <span class=s>&lt;stdint.h&gt;</span>
+<span class=m>#include</span> <span class=s>&lt;stddef.h&gt;</span>
+
+<span class=c>/* Memory (SPEC §memory). */</span>
+<span class=m>#define</span> TERSE_ROM_BASE <span class=n>0x00010000u</span>
+<span class=m>#define</span> TERSE_RAM_BASE <span class=n>0x00100000u</span>
+
+<span class=c>/* Call numbers (SPEC §calls.table). */</span>
+<span class=m>#define</span> CALL_WAIT_FRAME <span class=n>0x100</span>
+<span class=m>#define</span> CALL_NEXT_EVENT <span class=n>0x101</span>
+<span class=m>#define</span> CALL_FRAME <span class=n>0x102</span>
+<span class=m>#define</span> CALL_TIME <span class=n>0x103</span>
+<span class=m>#define</span> CALL_RANDOM <span class=n>0x104</span>
+<span class=m>#define</span> CALL_CONTROLLER <span class=n>0x105</span>
+<span class=m>#define</span> CALL_EXIT <span class=n>0x106</span>
+<span class=m>#define</span> CALL_OPEN <span class=n>0x107</span>
+<span class=m>#define</span> CALL_ARGUMENT <span class=n>0x108</span>
+<span class=m>#define</span> CALL_DEVICE <span class=n>0x109</span>
+<span class=m>#define</span> CALL_COPY <span class=n>0x10A</span>
+<span class=m>#define</span> CALL_SCREEN_SIZE <span class=n>0x10B</span>
+<span class=m>#define</span> CALL_TERM_WRITE <span class=n>0x200</span>
+<span class=m>#define</span> CALL_TERM_COMMAND <span class=n>0x201</span>
+<span class=m>#define</span> CALL_TERM_SET_CURSOR <span class=n>0x202</span>
+<span class=m>#define</span> CALL_TERM_GET_CURSOR <span class=n>0x203</span>
+<span class=m>#define</span> CALL_TERM_SET_COLOURS <span class=n>0x204</span>
+<span class=m>#define</span> CALL_TERM_GET_COLOURS <span class=n>0x205</span>
+<span class=m>#define</span> CALL_TERM_CELLS_READ <span class=n>0x206</span>
+<span class=m>#define</span> CALL_TERM_CELLS_WRITE <span class=n>0x207</span>
+<span class=m>#define</span> CALL_TERM_PALETTE_SET <span class=n>0x208</span>
+<span class=m>#define</span> CALL_TERM_SIZE <span class=n>0x209</span>
+<span class=m>#define</span> CALL_VEC_SUBMIT <span class=n>0x300</span>
+<span class=m>#define</span> CALL_VEC_CLEAR <span class=n>0x301</span>
+<span class=m>#define</span> CALL_VEC_STYLE <span class=n>0x302</span>
+<span class=m>#define</span> CALL_VEC_PERSISTENCE <span class=n>0x303</span>
+<span class=m>#define</span> CALL_VEC_FILL <span class=n>0x304</span>
+<span class=m>#define</span> CALL_CONTENT_SUBMIT <span class=n>0x400</span>
+<span class=m>#define</span> CALL_SND_SUBMIT <span class=n>0x600</span>
+<span class=m>#define</span> CALL_SND_WAVE <span class=n>0x601</span>
+<span class=m>#define</span> CALL_SND_SAMPLE <span class=n>0x602</span>
+<span class=m>#define</span> CALL_SND_INFO <span class=n>0x603</span>
+<span class=m>#define</span> CALL_PAGE_SUBMIT <span class=n>0x700</span>
+<span class=m>#define</span> CALL_PAGE_CLEAR <span class=n>0x701</span>
+<span class=m>#define</span> CALL_PAGE_REGION <span class=n>0x702</span>
+<span class=m>#define</span> CALL_PAGE_SCROLL <span class=n>0x703</span>
+<span class=m>#define</span> CALL_PAGE_BACKGROUND <span class=n>0x704</span>
+<span class=m>#define</span> CALL_PAGE_LOCATE <span class=n>0x705</span>
+<span class=m>#define</span> CALL_PAGE_LAYER <span class=n>0x706</span>
+<span class=m>#define</span> CALL_MACH_START <span class=n>0x800</span>
+<span class=m>#define</span> CALL_MACH_STOP <span class=n>0x801</span>
+<span class=m>#define</span> CALL_MACH_PLACE <span class=n>0x802</span>
+<span class=m>#define</span> CALL_MACH_RUN <span class=n>0x803</span>
+<span class=m>#define</span> CALL_MACH_FOCUS <span class=n>0x804</span>
+<span class=m>#define</span> CALL_MACH_INFO <span class=n>0x805</span>
+<span class=m>#define</span> CALL_MACH_BUILTIN <span class=n>0x806</span>
+<span class=m>#define</span> CALL_MACH_START_PROGRAM <span class=n>0x807</span>
+<span class=m>#define</span> CALL_MACH_IDENTITY <span class=n>0x808</span>
+<span class=m>#define</span> CALL_MACH_REQUEST <span class=n>0x809</span>
+<span class=m>#define</span> CALL_MACH_ARGUMENT <span class=n>0x80A</span>
+<span class=m>#define</span> CALL_MACH_SNAPSHOT <span class=n>0x80B</span>
+<span class=m>#define</span> CALL_MACH_RESTORE <span class=n>0x80C</span>
+<span class=m>#define</span> CALL_MACH_SNAPSHOT_INFO <span class=n>0x80D</span>
+<span class=m>#define</span> CALL_MACH_SNAPSHOT_DELETE <span class=n>0x80E</span>
+<span class=m>#define</span> CALL_MACH_FACE <span class=n>0x80F</span>
+<span class=m>#define</span> CALL_MACH_UNFACE <span class=n>0x810</span>
+<span class=m>#define</span> CALL_MACH_EXPERIMENTAL <span class=n>0x811</span>
+<span class=m>#define</span> CALL_MACH_STACK <span class=n>0x812</span>
+<span class=m>#define</span> CALL_V3_SUBMIT <span class=n>0x900</span>
+<span class=m>#define</span> CALL_V3_CLEAR <span class=n>0x901</span>
+<span class=m>#define</span> CALL_V3_STYLE <span class=n>0x902</span>
+<span class=m>#define</span> CALL_V3_PERSISTENCE <span class=n>0x903</span>
+
+<span class=m>#define</span> TERSE_ERR_UNKNOWN <span class=n>0xFFFFFFFFu</span>
+<span class=m>#define</span> TERSE_ERR_BUFFER <span class=n>0xFFFFFFFEu</span>
+
+<span class=k>static</span> <span class=k>inline</span> <span class=t>uint32_t</span> terse_call(<span class=t>uint32_t</span> n, <span class=t>uint32_t</span> x,
+» <span class=t>uint32_t</span> y, <span class=t>uint32_t</span> z)
+{
+    <span class=k>register</span> <span class=t>uint32_t</span> a0 __asm__(<span class=s>&quot;a0&quot;</span>) = x;
+    <span class=k>register</span> <span class=t>uint32_t</span> a1 __asm__(<span class=s>&quot;a1&quot;</span>) = y;
+    <span class=k>register</span> <span class=t>uint32_t</span> a2 __asm__(<span class=s>&quot;a2&quot;</span>) = z;
+    <span class=k>register</span> <span class=t>uint32_t</span> a7 __asm__(<span class=s>&quot;a7&quot;</span>) = n;
+    __asm__ <span class=k>volatile</span>(<span class=s>&quot;ecall&quot;</span> : <span class=s>&quot;+r&quot;</span>(a0), <span class=s>&quot;+r&quot;</span>(a1) : <span class=s>&quot;r&quot;</span>(a2),
+    » <span class=s>&quot;r&quot;</span>(a7) : <span class=s>&quot;memory&quot;</span>);
+    <span class=k>return</span> a0;
+}
+
+<span class=c>/* Four arguments (a0-a3). */</span>
+<span class=k>static</span> <span class=k>inline</span> <span class=t>uint32_t</span> terse_call4(<span class=t>uint32_t</span> n, <span class=t>uint32_t</span> x,
+» <span class=t>uint32_t</span> y, <span class=t>uint32_t</span> z, <span class=t>uint32_t</span> w)
+{
+    <span class=k>register</span> <span class=t>uint32_t</span> a0 __asm__(<span class=s>&quot;a0&quot;</span>) = x;
+    <span class=k>register</span> <span class=t>uint32_t</span> a1 __asm__(<span class=s>&quot;a1&quot;</span>) = y;
+    <span class=k>register</span> <span class=t>uint32_t</span> a2 __asm__(<span class=s>&quot;a2&quot;</span>) = z;
+    <span class=k>register</span> <span class=t>uint32_t</span> a3 __asm__(<span class=s>&quot;a3&quot;</span>) = w;
+    <span class=k>register</span> <span class=t>uint32_t</span> a7 __asm__(<span class=s>&quot;a7&quot;</span>) = n;
+    __asm__ <span class=k>volatile</span>(<span class=s>&quot;ecall&quot;</span> : <span class=s>&quot;+r&quot;</span>(a0), <span class=s>&quot;+r&quot;</span>(a1) : <span class=s>&quot;r&quot;</span>(a2),
+    » <span class=s>&quot;r&quot;</span>(a3), <span class=s>&quot;r&quot;</span>(a7) : <span class=s>&quot;memory&quot;</span>);
+    <span class=k>return</span> a0;
+}
+
+<span class=c>/* Five arguments (a0-a4). */</span>
+<span class=k>static</span> <span class=k>inline</span> <span class=t>uint32_t</span> terse_call5(<span class=t>uint32_t</span> n, <span class=t>uint32_t</span> x,
+» <span class=t>uint32_t</span> y, <span class=t>uint32_t</span> z, <span class=t>uint32_t</span> w, <span class=t>uint32_t</span> v)
+{
+    <span class=k>register</span> <span class=t>uint32_t</span> a0 __asm__(<span class=s>&quot;a0&quot;</span>) = x;
+    <span class=k>register</span> <span class=t>uint32_t</span> a1 __asm__(<span class=s>&quot;a1&quot;</span>) = y;
+    <span class=k>register</span> <span class=t>uint32_t</span> a2 __asm__(<span class=s>&quot;a2&quot;</span>) = z;
+    <span class=k>register</span> <span class=t>uint32_t</span> a3 __asm__(<span class=s>&quot;a3&quot;</span>) = w;
+    <span class=k>register</span> <span class=t>uint32_t</span> a4 __asm__(<span class=s>&quot;a4&quot;</span>) = v;
+    <span class=k>register</span> <span class=t>uint32_t</span> a7 __asm__(<span class=s>&quot;a7&quot;</span>) = n;
+    __asm__ <span class=k>volatile</span>(<span class=s>&quot;ecall&quot;</span> : <span class=s>&quot;+r&quot;</span>(a0), <span class=s>&quot;+r&quot;</span>(a1) : <span class=s>&quot;r&quot;</span>(a2),
+    » <span class=s>&quot;r&quot;</span>(a3), <span class=s>&quot;r&quot;</span>(a4), <span class=s>&quot;r&quot;</span>(a7) : <span class=s>&quot;memory&quot;</span>);
+    <span class=k>return</span> a0;
+}
+
+<span class=c>/* Six arguments (a0-a5). */</span>
+<span class=k>static</span> <span class=k>inline</span> <span class=t>uint32_t</span> terse_call6(<span class=t>uint32_t</span> n, <span class=t>uint32_t</span> x,
+» <span class=t>uint32_t</span> y, <span class=t>uint32_t</span> z, <span class=t>uint32_t</span> w, <span class=t>uint32_t</span> v, <span class=t>uint32_t</span> u)
+{
+    <span class=k>register</span> <span class=t>uint32_t</span> a0 __asm__(<span class=s>&quot;a0&quot;</span>) = x;
+    <span class=k>register</span> <span class=t>uint32_t</span> a1 __asm__(<span class=s>&quot;a1&quot;</span>) = y;
+    <span class=k>register</span> <span class=t>uint32_t</span> a2 __asm__(<span class=s>&quot;a2&quot;</span>) = z;
+    <span class=k>register</span> <span class=t>uint32_t</span> a3 __asm__(<span class=s>&quot;a3&quot;</span>) = w;
+    <span class=k>register</span> <span class=t>uint32_t</span> a4 __asm__(<span class=s>&quot;a4&quot;</span>) = v;
+    <span class=k>register</span> <span class=t>uint32_t</span> a5 __asm__(<span class=s>&quot;a5&quot;</span>) = u;
+    <span class=k>register</span> <span class=t>uint32_t</span> a7 __asm__(<span class=s>&quot;a7&quot;</span>) = n;
+    __asm__ <span class=k>volatile</span>(<span class=s>&quot;ecall&quot;</span> : <span class=s>&quot;+r&quot;</span>(a0), <span class=s>&quot;+r&quot;</span>(a1) : <span class=s>&quot;r&quot;</span>(a2),
+    » <span class=s>&quot;r&quot;</span>(a3), <span class=s>&quot;r&quot;</span>(a4), <span class=s>&quot;r&quot;</span>(a5), <span class=s>&quot;r&quot;</span>(a7) : <span class=s>&quot;memory&quot;</span>);
+    <span class=k>return</span> a0;
+}
+
+<span class=c>/* Two results: a0 in *lo&#39;s return, a1 in *second. */</span>
+<span class=k>static</span> <span class=k>inline</span> <span class=t>uint32_t</span> terse_call2(<span class=t>uint32_t</span> n, <span class=t>uint32_t</span> x,
+» <span class=t>uint32_t</span> y, <span class=t>uint32_t</span> *second)
+{
+    <span class=k>register</span> <span class=t>uint32_t</span> a0 __asm__(<span class=s>&quot;a0&quot;</span>) = x;
+    <span class=k>register</span> <span class=t>uint32_t</span> a1 __asm__(<span class=s>&quot;a1&quot;</span>) = y;
+    <span class=k>register</span> <span class=t>uint32_t</span> a7 __asm__(<span class=s>&quot;a7&quot;</span>) = n;
+    __asm__ <span class=k>volatile</span>(<span class=s>&quot;ecall&quot;</span> : <span class=s>&quot;+r&quot;</span>(a0), <span class=s>&quot;+r&quot;</span>(a1) : <span class=s>&quot;r&quot;</span>(a7) :
+    » <span class=s>&quot;memory&quot;</span>);
+    *second = a1;
+    <span class=k>return</span> a0;
+}
+
+<span class=c>/* Event types (SPEC §events). */</span>
+<span class=m>#define</span> EV_NONE <span class=n>0x00</span>
+<span class=m>#define</span> EV_KEY_DOWN <span class=n>0x01</span>
+<span class=m>#define</span> EV_KEY_UP <span class=n>0x02</span>
+<span class=m>#define</span> EV_TEXT <span class=n>0x03</span>
+<span class=m>#define</span> EV_POINTER <span class=n>0x04</span>
+<span class=m>#define</span> EV_CONTENT_DONE <span class=n>0x05</span>
+<span class=m>#define</span> EV_WHEEL <span class=n>0x06</span>
+<span class=m>#define</span> EV_FEEDS_UPDATED <span class=n>0x07</span>
+<span class=m>#define</span> EV_PAGE_LAID_OUT <span class=n>0x08</span>
+<span class=m>#define</span> EV_PAGE_ANCHOR <span class=n>0x09</span>
+<span class=c>/* For the shell (device 8, SPEC §machines): machine a is now</span>
+<span class=c>» in state b; the</span>
+<span class=c> * host&#39;s home key; a pointer press (buttons b) over machine</span>
+<span class=c> » a&#39;s picture. */</span>
+<span class=m>#define</span> EV_MACHINE_CHANGED <span class=n>0x0A</span>
+<span class=m>#define</span> EV_HOME <span class=n>0x0B</span>
+<span class=m>#define</span> EV_MACHINE_PRESSED <span class=n>0x0C</span>
+<span class=c>/* The answer to page_locate, always this pair, one after the</span>
+<span class=c>» other: the</span>
+<span class=c> * anchor and its line&#39;s height, then the line&#39;s y</span>
+<span class=c> » (page_place_event). */</span>
+<span class=m>#define</span> EV_PAGE_LOCATED <span class=n>0x0D</span>
+<span class=m>#define</span> EV_PAGE_LOCATED_Y <span class=n>0x0E</span>
+<span class=c>/* For the shell: machine a asked to open something</span>
+<span class=c>» (mach_request). */</span>
+<span class=m>#define</span> EV_OPEN_REQUESTED <span class=n>0x0F</span>
+<span class=c>/* For the shell: the snapshot for slot a was stored (b = 1) or</span>
+<span class=c>» not (3). */</span>
+<span class=m>#define</span> EV_SNAPSHOT_DONE <span class=n>0x10</span>
+
+<span class=c>/* USB HID key codes used by most programs. */</span>
+<span class=m>#define</span> KEY_ENTER <span class=n>0x28</span>
+<span class=m>#define</span> KEY_ESCAPE <span class=n>0x29</span>
+<span class=m>#define</span> KEY_BACKSPACE <span class=n>0x2A</span>
+<span class=m>#define</span> KEY_TAB <span class=n>0x2B</span>
+<span class=m>#define</span> KEY_SPACE <span class=n>0x2C</span>
+<span class=m>#define</span> KEY_HOME <span class=n>0x4A</span>
+<span class=m>#define</span> KEY_PAGE_UP <span class=n>0x4B</span>
+<span class=m>#define</span> KEY_END <span class=n>0x4D</span>
+<span class=m>#define</span> KEY_PAGE_DOWN <span class=n>0x4E</span>
+<span class=m>#define</span> KEY_RIGHT <span class=n>0x4F</span>
+<span class=m>#define</span> KEY_LEFT <span class=n>0x50</span>
+<span class=m>#define</span> KEY_DOWN <span class=n>0x51</span>
+<span class=m>#define</span> KEY_UP <span class=n>0x52</span>
+
+<span class=m>#define</span> MOD_SHIFT <span class=n>0x01</span>
+<span class=m>#define</span> MOD_CONTROL <span class=n>0x02</span>
+<span class=m>#define</span> MOD_ALT <span class=n>0x04</span>
+<span class=m>#define</span> MOD_META <span class=n>0x08</span>
+
+<span class=m>#define</span> BUTTON_PRIMARY <span class=n>0x01</span>
+<span class=m>#define</span> BUTTON_SECONDARY <span class=n>0x02</span>
+<span class=m>#define</span> BUTTON_MIDDLE <span class=n>0x04</span>
+
+<span class=k>typedef</span> <span class=k>struct</span> {
+    <span class=t>uint8_t</span> type, a, b, c;
+} terse_event;
+
+<span class=m>#define</span> EV_POINTER_X(e) ((e).a | (<span class=t>uint16_t</span>)((e).c &amp; <span class=n>0x03</span>) &lt;&lt; <span class=n>8</span>)
+<span class=m>#define</span> EV_POINTER_Y(e) ((e).b | (<span class=t>uint16_t</span>)((e).c &amp; <span class=n>0x04</span>) &lt;&lt; <span class=n>6</span>
+» | (<span class=t>uint16_t</span>)((e).c &amp; <span class=n>0x40</span>) &lt;&lt; <span class=n>3</span>)
+<span class=m>#define</span> EV_POINTER_BUTTONS(e) ((e).c &gt;&gt; <span class=n>3</span> &amp; <span class=n>0x07</span>)
+<span class=c>/* Text: the code point (a Unicode scalar value). Wheel: the</span>
+<span class=c>» vertical and</span>
+<span class=c> * horizontal steps, signed (positive: down, right). */</span>
+<span class=m>#define</span> EV_TEXT_CP(e) ((e).a | (<span class=t>uint32_t</span>)(e).b &lt;&lt; <span class=n>8</span> |
+» (<span class=t>uint32_t</span>)((e).c &amp; <span class=n>0x1F</span>) &lt;&lt; <span class=n>16</span>)
+<span class=m>#define</span> EV_WHEEL_Y(e) ((<span class=t>int8_t</span>)(e).a)
+<span class=m>#define</span> EV_WHEEL_X(e) ((<span class=t>int8_t</span>)(e).b)
+<span class=c>/* Page laid out: the height (0-FFFFFFh); page anchor: the id</span>
+<span class=c>» and the</span>
+<span class=c> * buttons, in c bits 3-5 as in a pointer event. */</span>
+<span class=m>#define</span> EV_PAGE_HEIGHT(e) ((e).a | (<span class=t>uint32_t</span>)(e).b &lt;&lt; <span class=n>8</span> |
+» (<span class=t>uint32_t</span>)(e).c &lt;&lt; <span class=n>16</span>)
+<span class=m>#define</span> EV_ANCHOR_ID(e) ((e).a | (<span class=t>uint16_t</span>)(e).b &lt;&lt; <span class=n>8</span>)
+<span class=m>#define</span> EV_ANCHOR_BUTTONS(e) ((e).c &gt;&gt; <span class=n>3</span> &amp; <span class=n>0x07</span>)
+
+<span class=c>/* Copies the head event into *e and removes it; returns its</span>
+<span class=c>» type, EV_NONE</span>
+<span class=c> * (and leaves *e alone) if the queue is empty. */</span>
+<span class=t>uint8_t</span> terse_event_pop(terse_event *e);
+
+<span class=c>/* Gives up the rest of this frame&#39;s budget (wait_frame, SPEC</span>
+<span class=c>» §system) and</span>
+<span class=c> * returns when the machine runs again. Returns wait_frame&#39;s</span>
+<span class=c> » result less</span>
+<span class=c> * the previous call&#39;s (the first call: the result itself), at</span>
+<span class=c> » most 255:</span>
+<span class=c> * usually 1, more if the work in between ran out of budget.</span>
+<span class=c> » The result is</span>
+<span class=c> * fixed at the call (one more than the frame counter then), so</span>
+<span class=c> » if the next</span>
+<span class=c> * frame runs nothing (the budget is still below zero there)</span>
+<span class=c> » the machine</span>
+<span class=c> * returns in a later frame than this counts; terse_frame()</span>
+<span class=c> » gives the</span>
+<span class=c> * frame it is in. */</span>
+<span class=t>uint8_t</span> terse_wait_frame(<span class=t>void</span>);
+
+<span class=k>static</span> <span class=k>inline</span> <span class=t>uint32_t</span> terse_frame(<span class=t>void</span>) { <span class=k>return</span>
+» terse_call(CALL_FRAME, <span class=n>0</span>, <span class=n>0</span>, <span class=n>0</span>); }
+<span class=k>static</span> <span class=k>inline</span> <span class=t>uint32_t</span> terse_time(<span class=t>void</span>) { <span class=k>return</span>
+» terse_call(CALL_TIME, <span class=n>0</span>, <span class=n>0</span>, <span class=n>0</span>); }
+<span class=k>static</span> <span class=k>inline</span> <span class=t>void</span> terse_exit(<span class=t>uint32_t</span> code) {
+» terse_call(CALL_EXIT, code, <span class=n>0</span>, <span class=n>0</span>); }
+<span class=c>/* Fills buf (in RAM) with the host&#39;s random bytes, 256 per</span>
+<span class=c>» call (SPEC §system). */</span>
+<span class=t>void</span> terse_random(<span class=t>void</span> *buf, <span class=t>uint32_t</span> len);
+<span class=k>static</span> <span class=k>inline</span> <span class=t>uint8_t</span> terse_random_byte(<span class=t>void</span>)
+{
+    <span class=t>uint8_t</span> b;
+    terse_random(&amp;b, <span class=n>1</span>);
+    <span class=k>return</span> b;
+}
+
+<span class=c>/* Asks the shell to open something (SPEC §system): `request`</span>
+<span class=c>» (ROM or RAM) is</span>
+<span class=c> * OPEN_BLOB and a blob ID (32), or OPEN_PROGRAM, a feed key</span>
+<span class=c> » (32; zero: a</span>
+<span class=c> * built-in), the name&#39;s length (1) and the name (1-48). 1 if</span>
+<span class=c> » the request</span>
+<span class=c> * was passed to a shell; 0 if there is none (the machine runs</span>
+<span class=c> » on its own)</span>
+<span class=c> * or a request of this machine still waits; TERSE_ERR_BUFFER</span>
+<span class=c> » if malformed.</span>
+<span class=c> * What the shell does with it, the machine is not told. */</span>
+<span class=m>#define</span> OPEN_BLOB <span class=n>1</span>
+<span class=m>#define</span> OPEN_PROGRAM <span class=n>2</span>
+<span class=k>static</span> <span class=k>inline</span> <span class=t>uint32_t</span> terse_open(<span class=k>const</span> <span class=t>void</span> *request) { <span class=k>return</span>
+» terse_call(CALL_OPEN, (<span class=t>uint32_t</span>)request, <span class=n>0</span>, <span class=n>0</span>); }
+<span class=c>/* The blob ID the shell gave this machine when it started it,</span>
+<span class=c>» into 32</span>
+<span class=c> * bytes of RAM: 1, or 0 if it has none. */</span>
+<span class=k>static</span> <span class=k>inline</span> <span class=t>uint32_t</span> terse_argument(<span class=t>uint8_t</span> *id) { <span class=k>return</span>
+» terse_call(CALL_ARGUMENT, (<span class=t>uint32_t</span>)id, <span class=n>0</span>, <span class=n>0</span>); }
+<span class=c>/* Optional devices (SPEC §image): an image lists a device as</span>
+<span class=c>» optional with</span>
+<span class=c> * `terse pack --optional &lt;slot&gt;:&lt;version&gt;` (build.sh) instead</span>
+<span class=c> » of --device,</span>
+<span class=c> * and runs whether or not the host has it. terse_device gives</span>
+<span class=c> » the version</span>
+<span class=c> * of device `slot` if this machine has it, TERSE_ERR_UNKNOWN</span>
+<span class=c> » if not; the</span>
+<span class=c> * answer never changes while the machine runs, so ask once at</span>
+<span class=c> » the start.</span>
+<span class=c> * Calls to a device the machine does not have return</span>
+<span class=c> » TERSE_ERR_UNKNOWN. */</span>
+<span class=k>static</span> <span class=k>inline</span> <span class=t>uint32_t</span> terse_device(<span class=t>uint32_t</span> slot) { <span class=k>return</span>
+» terse_call(CALL_DEVICE, slot, <span class=n>0</span>, <span class=n>0</span>); }
+<span class=k>static</span> <span class=k>inline</span> <span class=t>int</span> terse_has_device(<span class=t>uint32_t</span> slot) { <span class=k>return</span>
+» terse_device(slot) != TERSE_ERR_UNKNOWN; }
+<span class=c>/* The user&#39;s copy (SPEC §system `copy`): offers the system</span>
+<span class=c>» clipboard n</span>
+<span class=c> * bytes of UTF-8 text (at most 65,536). The host takes it only</span>
+<span class=c> » in the frame</span>
+<span class=c> * in which the program read from its events the key-down of a</span>
+<span class=c> » copy key</span>
+<span class=c> * (Ctrl+C, Ctrl+X or Ctrl+Insert), of Enter, or a pointer</span>
+<span class=c> » press (the user</span>
+<span class=c> * choosing Copy in the program&#39;s menu), and drops it otherwise</span>
+<span class=c> » or without</span>
+<span class=c> * a clipboard; 0 either way, TERSE_ERR_BUFFER for a bad</span>
+<span class=c> » buffer. */</span>
+<span class=k>static</span> <span class=k>inline</span> <span class=t>uint32_t</span> terse_copy(<span class=k>const</span> <span class=t>void</span> *text, <span class=t>uint32_t</span> n)
+» { <span class=k>return</span> terse_call(CALL_COPY, (<span class=t>uint32_t</span>)text, n, <span class=n>0</span>); }
+<span class=c>/* Logical screen size granted by the host (SPEC §screen):</span>
+<span class=c>» `(width &lt;&lt; 16) | height`.</span>
+<span class=c> * Always at least 640x480; returns 640x480 on hosts without</span>
+<span class=c> » CALL_SCREEN_SIZE. */</span>
+<span class=k>static</span> <span class=k>inline</span> <span class=t>uint32_t</span> terse_screen_size(<span class=t>void</span>)
+{
+    <span class=t>uint32_t</span> v = terse_call(CALL_SCREEN_SIZE, <span class=n>0</span>, <span class=n>0</span>, <span class=n>0</span>);
+    <span class=k>return</span> (v == TERSE_ERR_UNKNOWN || v == <span class=n>0</span>) ? ((<span class=n>640u</span> &lt;&lt; <span class=n>16</span>) |
+    » <span class=n>480u</span>) : v;
+}
+<span class=c>/* Full text (SPEC §terminal.text): device 10, a capability</span>
+<span class=c>» with no calls.</span>
+<span class=c> * Every host draws the basic repertoire in the terminal</span>
+<span class=c> » (ASCII, the</span>
+<span class=c> * Latin-1 Supplement, dashes, quotation marks, • … −, box</span>
+<span class=c> » drawing and</span>
+<span class=c> * block elements, U+FFFD: the articles&#39; basic text); a machine</span>
+<span class=c> » without</span>
+<span class=c> * full text shows every other character as a placeholder box</span>
+<span class=c> » (the cells,</span>
+<span class=c> * widths and cursor are the same either way). A program that</span>
+<span class=c> » prints other</span>
+<span class=c> * characters lists device 10: `terse pack --device 10:0` if it</span>
+<span class=c> » cannot do</span>
+<span class=c> * without, `--optional 10:0` if a placeholder will do, and may</span>
+<span class=c> » ask</span>
+<span class=c> * terse_has_full_text() at the start to choose what it prints.</span>
+<span class=c> » */</span>
+<span class=m>#define</span> DEV_FULL_TEXT <span class=n>10</span>
+<span class=k>static</span> <span class=k>inline</span> <span class=t>int</span> terse_has_full_text(<span class=t>void</span>) { <span class=k>return</span>
+» terse_has_device(DEV_FULL_TEXT); }
+
+<span class=c>/* Controllers (SPEC §controllers): the 8-byte state. */</span>
+<span class=k>typedef</span> <span class=k>struct</span> {
+    <span class=t>uint8_t</span> connected;
+    <span class=t>uint8_t</span> buttons;  <span class=c>/* up, down, left, right, A, B, X, Y from</span>
+<span class=c>    » bit 0 */</span>
+    <span class=t>uint8_t</span> buttons2; <span class=c>/* L1, R1, L2, R2, select, start, L3, R3</span>
+<span class=c>    » */</span>
+    <span class=t>int8_t</span> lx, ly, rx, ry;
+    <span class=t>uint8_t</span> zero;
+} terse_pad;
+<span class=k>static</span> <span class=k>inline</span> <span class=t>void</span> terse_pad_read(<span class=t>uint8_t</span> n, terse_pad *pad) {
+» terse_call(CALL_CONTROLLER, n, (<span class=t>uint32_t</span>)pad, <span class=n>0</span>); }
+<span class=m>#define</span> PAD_UP <span class=n>0x01</span>
+<span class=m>#define</span> PAD_DOWN <span class=n>0x02</span>
+<span class=m>#define</span> PAD_LEFT <span class=n>0x04</span>
+<span class=m>#define</span> PAD_RIGHT <span class=n>0x08</span>
+<span class=m>#define</span> PAD_A <span class=n>0x10</span>
+<span class=m>#define</span> PAD_B <span class=n>0x20</span>
+<span class=m>#define</span> PAD_X <span class=n>0x40</span>
+<span class=m>#define</span> PAD_Y <span class=n>0x80</span>
+<span class=m>#define</span> PAD_L1 <span class=n>0x01</span>
+<span class=m>#define</span> PAD_R1 <span class=n>0x02</span>
+<span class=m>#define</span> PAD_L2 <span class=n>0x04</span>
+<span class=m>#define</span> PAD_R2 <span class=n>0x08</span>
+<span class=m>#define</span> PAD_SELECT <span class=n>0x10</span>
+<span class=m>#define</span> PAD_START <span class=n>0x20</span>
+<span class=m>#define</span> PAD_L3 <span class=n>0x40</span>
+<span class=m>#define</span> PAD_R3 <span class=n>0x80</span>
+
+<span class=c>/* Device 2, terminal (SPEC §terminal). */</span>
+<span class=m>#define</span> TERM_COLS <span class=n>80</span>
+<span class=m>#define</span> TERM_ROWS <span class=n>30</span>
+
+<span class=m>#define</span> TERM_CLEAR <span class=n>0x01</span>
+<span class=m>#define</span> TERM_SCROLL_UP <span class=n>0x02</span>
+<span class=m>#define</span> TERM_SCROLL_DOWN <span class=n>0x03</span>
+<span class=m>#define</span> TERM_CLEAR_EOL <span class=n>0x04</span>
+<span class=m>#define</span> TERM_CURSOR_ON <span class=n>0x05</span>
+<span class=m>#define</span> TERM_CURSOR_OFF <span class=n>0x06</span>
+<span class=m>#define</span> TERM_CONTINUATION <span class=n>0xFFFF</span>
+
+<span class=c>/* The longest write call (SPEC §terminal.calls). */</span>
+<span class=m>#define</span> TERM_WRITE_MAX <span class=n>4096</span>
+</pre>
+<p>Next: <a href="src-lib-terse-h-2.html">programs/lib/terse.h (2 of 5)</a>, lines 322 to 566.</p>
+</article>
+<nav class="pn"><a rel="prev" href="src-lib-terse-ld.html">← programs/lib/terse.ld</a><a rel="next" href="src-lib-terse-h-2.html">programs/lib/terse.h (2 of 5) →</a></nav>
+</main>
+<footer class="site"><p>Tersenet is free software under the <a href="https://github.com/runvnc/terse/blob/main/LICENSE">Apache License 2.0</a>. <a href="https://github.com/runvnc/terse">Source on GitHub</a>. Public relay: <code>relay.tersenet.org</code>. No cookies, no tracking.</p></footer>
+</body>
+</html>

@@ -31,5 +31,5 @@ set --
 for f in "$here"/blobs/*.scene; do
     set -- "$@" --blob "$f"
 done
-terse build "$here/$name.c" --title "$name" -o "$out/$name.terse" --ram-pages 28 \
-    --device 2:0 --device 3:0 --device 7:0 --optional 4:0 "$@"
+# Its title, RAM and devices are on the `terse build:` line of stillwind.c.
+terse build "$here/$name.c" -o "$out/$name.terse" "$@"

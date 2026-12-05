@@ -99,3 +99,21 @@ relay-settings
 signatures
 events
 charges
+# Source listings (README, "source listing"): pages made from the files
+# themselves when the manual is built, linked from the pages about the
+# program (above), not from contents. Last, after the reference.
+# ArcElite's sources:
+listing src-arcelite-c programs/arcelite/arcelite.c
+listing src-arcelite-universe-c programs/arcelite/universe.c
+listing src-arcelite-universe-h programs/arcelite/universe.h
+listing src-arcelite-math3d-s programs/arcelite/math3d.S
+listing src-arcelite-math3d-h programs/arcelite/math3d.h
+listing src-arcelite-ships-data-h programs/arcelite/ships_data.h
+listing src-arcelite-gen-ships-py programs/arcelite/gen_ships.py
+listing src-arcelite-build-sh programs/arcelite/build.sh
+# The C library (built into terse) and the hello program in assembly:
+listing src-lib-crt0-s programs/lib/crt0.S
+listing src-lib-terse-ld programs/lib/terse.ld
+listing src-lib-terse-h programs/lib/terse.h
+listing src-lib-terse-c programs/lib/terse.c
+listing src-hello-s programs/hello/hello.S

@@ -1172,5 +1172,5 @@ fn a_long_session_stays_within_the_budget() {
 
 #[test]
 fn image_is_up_to_date() {
-    common::check_up_to_date(IMAGE, &["sheet/sheet.c"], true, "sheet", RAM_PAGES, &[(7, 0), (2, 0x80), (3, 0x80), (4, 0x80)]);
+    common::check_up_to_date(IMAGE, &["sheet/sheet.c"], "sheet", RAM_PAGES, &[(7, 0), (2, 0x80), (3, 0x80), (4, 0x80)]);
 }

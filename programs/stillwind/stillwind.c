@@ -28,6 +28,8 @@
  *
  * Built with clang (see build.sh), which runs story.py first. */
 
+/* terse build: --ram-pages 28 --device 2:0 --device 3:0 --device 7:0 --optional 4:0 */
+
 #include "terse.h"
 
 struct word {

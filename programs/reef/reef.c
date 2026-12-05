@@ -48,6 +48,8 @@
  * The game's state starts with the eight bytes "REEFSTAT" (struct game,
  * `g`), so that tests can find it in RAM. */
 
+/* terse build: --ram-pages 3 --device 3:0 --device 9:0 --optional 2:0 --optional 4:0 --optional 6:0 */
+
 #include <stdint.h>
 #include "terse.h"
 #include "tables.h"

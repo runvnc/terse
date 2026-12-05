@@ -1,0 +1,379 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>programs/arcelite/arcelite.c (6 of 6) - the Tersenet manual</title>
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<header class="site"><nav><a href="index.html" class="home">Tersenet</a> <a href="index.html#download">Download</a> <a href="manual.html" aria-current="page">Manual</a> <a href="try.html">Try in browser</a> <a href="https://github.com/runvnc/terse">Source on GitHub</a></nav></header>
+<main>
+<article>
+<h1 id="programs-arcelite-arcelite-c-6-of-6">programs/arcelite/arcelite.c (6 of 6)</h1>
+<p>Lines 1622 to 1914 of the 1914 of <code>programs/arcelite/arcelite.c</code>, from the repository. A line wider than the column goes on in the next one, after <code>»</code>.</p>
+<p>In this part, by line: <code>render_status</code> (1622), <code>cycle_target_system</code> (1677), <code>buy_equipment</code> (1689), <code>handle_key</code> (1720), <code>main</code> (1867).</p>
+<pre><span class=k>static</span> <span class=t>void</span> render_status(<span class=t>void</span>)
+{
+    v3_clear();
+    term_color(PAL_WHITE, PAL_BLACK);
+    term_cmd(TERM_CLEAR);
+
+    <span class=t>char</span> buf[<span class=n>24</span>];
+    vec_begin(v2_buf, <span class=k>sizeof</span>(v2_buf));
+    vec_colour(<span class=n>54</span>, <span class=n>96</span>, <span class=n>152</span>, <span class=n>255</span>);
+    vec_width(<span class=n>18</span>);
+    vec_move(<span class=n>20</span> * U, <span class=n>44</span> * U); vec_line(<span class=n>620</span> * U, <span class=n>44</span> * U);
+
+    vec_text(<span class=n>20</span>, <span class=n>14</span>, <span class=n>4</span>, <span class=n>20</span>, <span class=n>255</span>, <span class=n>224</span>, <span class=n>96</span>, <span class=s>&quot;COMMANDER&quot;</span>);
+    vec_text(<span class=n>146</span>, <span class=n>14</span>, <span class=n>4</span>, <span class=n>20</span>, <span class=n>100</span>, <span class=n>232</span>, <span class=n>245</span>, cmdr.name);
+
+    vec_text(<span class=n>36</span>, <span class=n>68</span>,  <span class=n>3</span>, <span class=n>18</span>, <span class=n>150</span>, <span class=n>165</span>, <span class=n>188</span>, <span class=s>&quot;PRESENT SYSTEM:&quot;</span>);
+    vec_text(<span class=n>218</span>, <span class=n>68</span>, <span class=n>3</span>, <span class=n>18</span>, <span class=n>240</span>, <span class=n>245</span>, <span class=n>255</span>,
+    » galaxy[cmdr.planet_idx].name);
+    vec_text(<span class=n>36</span>, <span class=n>92</span>,  <span class=n>3</span>, <span class=n>18</span>, <span class=n>150</span>, <span class=n>165</span>, <span class=n>188</span>, <span class=s>&quot;HYPERSPACE</span>
+    » SYSTEM:<span class=s>&quot;);</span>
+    vec_text(<span class=n>218</span>, <span class=n>92</span>, <span class=n>3</span>, <span class=n>18</span>, <span class=n>255</span>, <span class=n>230</span>, <span class=n>80</span>,
+    » galaxy[cmdr.target_idx].name);
+    vec_text(<span class=n>36</span>, <span class=n>116</span>, <span class=n>3</span>, <span class=n>18</span>, <span class=n>150</span>, <span class=n>165</span>, <span class=n>188</span>, <span class=s>&quot;CONDITION:&quot;</span>);
+    vec_text(<span class=n>218</span>, <span class=n>116</span>, <span class=n>3</span>, <span class=n>18</span>, docked ? <span class=n>95</span> : <span class=n>100</span>, docked ? <span class=n>235</span> :
+    » <span class=n>232</span>, docked ? <span class=n>130</span> : <span class=n>245</span>, docked ? <span class=s>&quot;DOCKED&quot;</span> : <span class=s>&quot;IN SPACE&quot;</span>);
+    vec_text(<span class=n>36</span>, <span class=n>140</span>, <span class=n>3</span>, <span class=n>18</span>, <span class=n>150</span>, <span class=n>165</span>, <span class=n>188</span>, <span class=s>&quot;FUEL:&quot;</span>);
+    fmt_tenths(buf, cmdr.fuel); vec_text(<span class=n>218</span>, <span class=n>140</span>, <span class=n>3</span>, <span class=n>18</span>, <span class=n>95</span>,
+    » <span class=n>235</span>, <span class=n>130</span>, buf);
+    vec_text(<span class=n>274</span>, <span class=n>140</span>, <span class=n>3</span>, <span class=n>18</span>, <span class=n>150</span>, <span class=n>165</span>, <span class=n>188</span>, <span class=s>&quot;LIGHT YEARS&quot;</span>);
+    vec_text(<span class=n>36</span>, <span class=n>164</span>, <span class=n>3</span>, <span class=n>18</span>, <span class=n>150</span>, <span class=n>165</span>, <span class=n>188</span>, <span class=s>&quot;CASH:&quot;</span>);
+    fmt_tenths(buf, cmdr.credits); vec_text(<span class=n>218</span>, <span class=n>164</span>, <span class=n>3</span>, <span class=n>18</span>,
+    » <span class=n>95</span>, <span class=n>235</span>, <span class=n>130</span>, buf);
+    vec_text(<span class=n>302</span>, <span class=n>164</span>, <span class=n>3</span>, <span class=n>18</span>, <span class=n>150</span>, <span class=n>165</span>, <span class=n>188</span>, <span class=s>&quot;CR&quot;</span>);
+    vec_text(<span class=n>36</span>, <span class=n>188</span>, <span class=n>3</span>, <span class=n>18</span>, <span class=n>150</span>, <span class=n>165</span>, <span class=n>188</span>, <span class=s>&quot;LEGAL STATUS:&quot;</span>);
+    <span class=k>if</span> (cmdr.legal == <span class=n>0</span>) vec_text(<span class=n>218</span>, <span class=n>188</span>, <span class=n>3</span>, <span class=n>18</span>, <span class=n>95</span>, <span class=n>235</span>,
+    » <span class=n>130</span>, <span class=s>&quot;CLEAN&quot;</span>);
+    <span class=k>else</span>                 vec_text(<span class=n>218</span>, <span class=n>188</span>, <span class=n>3</span>, <span class=n>18</span>, <span class=n>255</span>, <span class=n>85</span>, <span class=n>75</span>,
+    » cmdr.legal &lt; <span class=n>50</span> ? <span class=s>&quot;OFFENDER&quot;</span> : <span class=s>&quot;FUGITIVE&quot;</span>);
+    vec_text(<span class=n>36</span>, <span class=n>212</span>, <span class=n>3</span>, <span class=n>18</span>, <span class=n>150</span>, <span class=n>165</span>, <span class=n>188</span>, <span class=s>&quot;RATING:&quot;</span>);
+    vec_text(<span class=n>218</span>, <span class=n>212</span>, <span class=n>3</span>, <span class=n>18</span>, <span class=n>255</span>, <span class=n>224</span>, <span class=n>96</span>,
+    » cmdr_rating(cmdr.kills));
+
+    vec_text(<span class=n>36</span>, <span class=n>250</span>, <span class=n>3</span>, <span class=n>18</span>, <span class=n>100</span>, <span class=n>232</span>, <span class=n>245</span>, <span class=s>&quot;EQUIPMENT:&quot;</span>);
+    <span class=t>int16_t</span> ey = <span class=n>274</span>;
+    vec_text(<span class=n>52</span>, ey, <span class=n>2</span>, <span class=n>16</span>, <span class=n>240</span>, <span class=n>245</span>, <span class=n>255</span>,
+        cmdr.laser_type == <span class=n>3</span> ? <span class=s>&quot;MILITARY LASER&quot;</span> :
+        » cmdr.laser_type == <span class=n>1</span> ? <span class=s>&quot;BEAM LASER&quot;</span> : <span class=s>&quot;PULSE LASER&quot;</span>);
+    ey += <span class=n>18</span>;
+    <span class=k>if</span> (cmdr.ecm)          { vec_text(<span class=n>52</span>, ey, <span class=n>2</span>, <span class=n>16</span>, <span class=n>240</span>, <span class=n>245</span>,
+    » <span class=n>255</span>, <span class=s>&quot;E.C.M. SYSTEM&quot;</span>); ey += <span class=n>18</span>; }
+    <span class=k>if</span> (cmdr.scoops)       { vec_text(<span class=n>52</span>, ey, <span class=n>2</span>, <span class=n>16</span>, <span class=n>240</span>, <span class=n>245</span>,
+    » <span class=n>255</span>, <span class=s>&quot;FUEL SCOOPS&quot;</span>); ey += <span class=n>18</span>; }
+    <span class=k>if</span> (cmdr.escape_pod)   { vec_text(<span class=n>52</span>, ey, <span class=n>2</span>, <span class=n>16</span>, <span class=n>240</span>, <span class=n>245</span>,
+    » <span class=n>255</span>, <span class=s>&quot;ESCAPE POD&quot;</span>); ey += <span class=n>18</span>; }
+    <span class=k>if</span> (cmdr.energy_bomb)  { vec_text(<span class=n>52</span>, ey, <span class=n>2</span>, <span class=n>16</span>, <span class=n>240</span>, <span class=n>245</span>,
+    » <span class=n>255</span>, <span class=s>&quot;ENERGY BOMB&quot;</span>); ey += <span class=n>18</span>; }
+    <span class=k>if</span> (cmdr.energy_unit)  { vec_text(<span class=n>52</span>, ey, <span class=n>2</span>, <span class=n>16</span>, <span class=n>240</span>, <span class=n>245</span>,
+    » <span class=n>255</span>, <span class=s>&quot;EXTRA ENERGY UNIT&quot;</span>); ey += <span class=n>18</span>; }
+    <span class=k>if</span> (cmdr.docking_comp) { vec_text(<span class=n>52</span>, ey, <span class=n>2</span>, <span class=n>16</span>, <span class=n>240</span>, <span class=n>245</span>,
+    » <span class=n>255</span>, <span class=s>&quot;DOCKING COMPUTERS&quot;</span>); ey += <span class=n>18</span>; }
+    <span class=k>if</span> (cmdr.gal_hyper)    { vec_text(<span class=n>52</span>, ey, <span class=n>2</span>, <span class=n>16</span>, <span class=n>240</span>, <span class=n>245</span>,
+    » <span class=n>255</span>, <span class=s>&quot;GALACTIC HYPERDRIVE&quot;</span>); }
+
+    <span class=k>if</span> (toast_timer &gt; <span class=n>0</span>) { toast_timer--; vec_text_center(<span class=n>404</span>,
+    » <span class=n>2</span>, <span class=n>18</span>, <span class=n>255</span>, <span class=n>224</span>, <span class=n>96</span>, toast); }
+    vec_text_center(<span class=n>422</span>, <span class=n>2</span>, <span class=n>16</span>, <span class=n>145</span>, <span class=n>162</span>, <span class=n>186</span>, <span class=s>&quot;S: SAVE</span>
+    » COMMANDER (DEVICE <span class=n>4</span>)   L: LOAD COMMANDER<span class=s>&quot;);</span>
+    draw_nav_footer();
+    vec_end();
+    vec_submit_list(v2_buf);
+}
+
+<span class=c>/* --- Input Handling --- */</span>
+
+<span class=k>static</span> <span class=t>void</span> cycle_target_system(<span class=t>int</span> dir)
+{
+    <span class=k>const</span> planet_info *cur = &amp;galaxy[cmdr.planet_idx];
+    <span class=k>for</span> (<span class=t>int</span> step = <span class=n>1</span>; step &lt;= <span class=n>256</span>; step++) {
+        <span class=t>int</span> idx = (cmdr.target_idx + dir * step + <span class=n>256</span>) &amp; <span class=n>255</span>;
+        <span class=k>if</span> (uni_distance(cur, &amp;galaxy[idx]) &lt;= <span class=n>70</span>) {
+            cmdr.target_idx = (<span class=t>uint8_t</span>)idx;
+            <span class=k>return</span>;
+        }
+    }
+}
+
+<span class=k>static</span> <span class=t>void</span> buy_equipment(<span class=t>uint8_t</span> idx)
+{
+    <span class=k>if</span> (!docked) { set_toast(<span class=s>&quot;MUST BE DOCKED TO EQUIP&quot;</span>);
+    » <span class=k>return</span>; }
+    <span class=k>const</span> planet_info *p = &amp;galaxy[cmdr.planet_idx];
+    <span class=k>if</span> (p-&gt;techlev &lt; EQUIPMENT[idx].min_tech) { set_toast(<span class=s>&quot;TECH</span>
+    » LEVEL TOO LOW<span class=s>&quot;); return; }</span>
+    <span class=t>uint32_t</span> price = EQUIPMENT[idx].price;
+    <span class=k>if</span> (idx == <span class=n>0</span>) {
+        <span class=t>uint32_t</span> need = (<span class=t>uint32_t</span>)(<span class=n>70</span> - cmdr.fuel);
+        <span class=k>if</span> (need == <span class=n>0</span>) { set_toast(<span class=s>&quot;FUEL TANK FULL&quot;</span>); <span class=k>return</span>; }
+        price = need * <span class=n>2</span>;
+    }
+    <span class=k>if</span> (cmdr.credits &lt; price) { set_toast(<span class=s>&quot;INSUFFICIENT</span>
+    » CREDITS<span class=s>&quot;); return; }</span>
+    <span class=k>switch</span> (idx) {
+    <span class=k>case</span> <span class=n>0</span>: cmdr.fuel = <span class=n>70</span>; <span class=k>break</span>;
+    <span class=k>case</span> <span class=n>1</span>: <span class=k>if</span> (cmdr.missiles &gt;= <span class=n>4</span>) { set_toast(<span class=s>&quot;MISSILE RACK</span>
+    » FULL<span class=s>&quot;); return; } cmdr.missiles++; break;</span>
+    <span class=k>case</span> <span class=n>2</span>: <span class=k>if</span> (cmdr.cargo_cap &gt;= <span class=n>35</span>) <span class=k>return</span>; cmdr.cargo_cap =
+    » <span class=n>35</span>; <span class=k>break</span>;
+    <span class=k>case</span> <span class=n>3</span>: <span class=k>if</span> (cmdr.ecm) <span class=k>return</span>; cmdr.ecm = <span class=n>1</span>; <span class=k>break</span>;
+    <span class=k>case</span> <span class=n>4</span>: cmdr.laser_type = <span class=n>1</span>; <span class=k>break</span>;
+    <span class=k>case</span> <span class=n>5</span>: <span class=k>if</span> (cmdr.scoops) <span class=k>return</span>; cmdr.scoops = <span class=n>1</span>; <span class=k>break</span>;
+    <span class=k>case</span> <span class=n>6</span>: <span class=k>if</span> (cmdr.escape_pod) <span class=k>return</span>; cmdr.escape_pod = <span class=n>1</span>;
+    » <span class=k>break</span>;
+    <span class=k>case</span> <span class=n>7</span>: <span class=k>if</span> (cmdr.energy_bomb) <span class=k>return</span>; cmdr.energy_bomb = <span class=n>1</span>;
+    » <span class=k>break</span>;
+    <span class=k>case</span> <span class=n>8</span>: <span class=k>if</span> (cmdr.energy_unit) <span class=k>return</span>; cmdr.energy_unit = <span class=n>1</span>;
+    » <span class=k>break</span>;
+    <span class=k>case</span> <span class=n>9</span>: <span class=k>if</span> (cmdr.docking_comp) <span class=k>return</span>; cmdr.docking_comp =
+    » <span class=n>1</span>; <span class=k>break</span>;
+    <span class=k>case</span> <span class=n>10</span>: <span class=k>if</span> (cmdr.gal_hyper) <span class=k>return</span>; cmdr.gal_hyper = <span class=n>1</span>;
+    » <span class=k>break</span>;
+    <span class=k>case</span> <span class=n>11</span>: cmdr.laser_type = <span class=n>3</span>; <span class=k>break</span>;
+    }
+    cmdr.credits -= price;
+    sfx_beep(<span class=n>880</span>);
+    set_toast(<span class=s>&quot;EQUIPMENT FITTED&quot;</span>);
+}
+
+<span class=k>static</span> <span class=t>void</span> handle_key(<span class=t>uint16_t</span> key, <span class=t>uint8_t</span> down)
+{
+    <span class=c>/* Continuous flight controls */</span>
+    <span class=k>if</span> (key == KEY_S || key == KEY_UP)    k_pitch_up = down;
+    <span class=k>if</span> (key == KEY_X || key == KEY_DOWN)  k_pitch_dn = down;
+    <span class=k>if</span> (key == KEY_COMMA || key == KEY_LEFT)  k_roll_l = down;
+    <span class=k>if</span> (key == KEY_DOT   || key == KEY_RIGHT) k_roll_r = down;
+    <span class=k>if</span> (key == KEY_SPACE) k_spd_up = down;
+    <span class=k>if</span> (key == KEY_SLASH || key == KEY_Z) k_spd_dn = down;
+    <span class=k>if</span> (key == KEY_A || key == KEY_ENTER) k_fire = down;
+
+    <span class=k>if</span> (!down) <span class=k>return</span>;
+
+    <span class=k>if</span> (key == KEY_W) { wireframe_mode ^= <span class=n>1</span>;
+    » set_toast(wireframe_mode ? <span class=s>&quot;EDGES ON&quot;</span> : <span class=s>&quot;EDGES OFF (FACES</span>
+    » NEED HOST FILL)<span class=s>&quot;); return; }</span>
+    <span class=k>if</span> (key == KEY_P) {
+        phosphor_mode ^= <span class=n>1</span>;
+        apply_display_style();
+        set_toast(phosphor_mode ? <span class=s>&quot;PHOSPHOR VECTOR MODE&quot;</span> :
+        » <span class=s>&quot;SOLID 3D MODE&quot;</span>);
+        <span class=k>return</span>;
+    }
+
+    <span class=c>/* Title screen */</span>
+    <span class=k>if</span> (screen == SCR_TITLE) {
+        <span class=k>if</span> (key == KEY_SPACE || key == KEY_ENTER || key ==
+        » KEY_1) { enter_system_space(<span class=n>1</span>); <span class=k>return</span>; }
+        <span class=k>if</span> (key == KEY_8 || key == KEY_V) { screen =
+        » SCR_ENCYCLOPEDIA; <span class=k>return</span>; }
+        <span class=k>if</span> (key == KEY_L) {
+            <span class=k>if</span> (cmdr_load_record(&amp;cmdr)) {
+                uni_gen_galaxy(cmdr.galaxy, galaxy);
+                dock_at_station();
+                set_toast(<span class=s>&quot;COMMANDER LOADED&quot;</span>);
+            } <span class=k>else</span> {
+                set_toast(<span class=s>&quot;NO SAVED COMMANDER&quot;</span>);
+            }
+            <span class=k>return</span>;
+        }
+        <span class=k>return</span>;
+    }
+
+    <span class=c>/* Global view switching (1..8 or F1..F8) */</span>
+    <span class=k>if</span> (key == KEY_1 || key == KEY_F1) {
+        <span class=k>if</span> (docked) enter_system_space(<span class=n>1</span>);
+        <span class=k>else</span> screen = SCR_SPACE;
+        <span class=k>return</span>;
+    }
+    <span class=k>if</span> (key == KEY_2 || key == KEY_F2) { screen = SCR_MARKET;
+    » sel_idx = <span class=n>0</span>; <span class=k>return</span>; }
+    <span class=k>if</span> (key == KEY_3 || key == KEY_F3) { screen = SCR_EQUIP;
+    » sel_idx = <span class=n>0</span>; <span class=k>return</span>; }
+    <span class=k>if</span> (key == KEY_4 || key == KEY_F4) { screen =
+    » SCR_LOCAL_CHART; <span class=k>return</span>; }
+    <span class=k>if</span> (key == KEY_5 || key == KEY_F5) { screen =
+    » SCR_GAL_CHART;   <span class=k>return</span>; }
+    <span class=k>if</span> (key == KEY_6 || key == KEY_F6) { screen =
+    » SCR_SYSTEM_DATA; <span class=k>return</span>; }
+    <span class=k>if</span> (key == KEY_7 || key == KEY_F7) { screen = SCR_STATUS;
+    » <span class=k>return</span>; }
+    <span class=k>if</span> (key == KEY_8 || key == KEY_F8) { screen =
+    » SCR_ENCYCLOPEDIA; <span class=k>return</span>; }
+
+    <span class=c>/* Screen-specific keys */</span>
+    <span class=k>if</span> (screen == SCR_SPACE) {
+        <span class=k>if</span> (key == KEY_T &amp;&amp; cmdr.missiles &gt; <span class=n>0</span>) {
+            missile_armed = <span class=n>1</span>; locked_ent = -<span class=n>1</span>;
+            set_toast(<span class=s>&quot;MISSILE ARMED - AIM AT TARGET&quot;</span>);
+            sfx_beep(<span class=n>620</span>);
+        } <span class=k>else</span> <span class=k>if</span> (key == KEY_U) {
+            missile_armed = <span class=n>0</span>; locked_ent = -<span class=n>1</span>;
+            set_toast(<span class=s>&quot;MISSILE UNARMED&quot;</span>);
+        } <span class=k>else</span> <span class=k>if</span> (key == KEY_M &amp;&amp; locked_ent &gt;= <span class=n>0</span> &amp;&amp;
+        » cmdr.missiles &gt; <span class=n>0</span>) {
+            <span class=t>int</span> idx = spawn_entity(<span class=n>21</span>, <span class=n>0</span>, -<span class=n>40</span>, <span class=n>120</span>, <span class=n>0</span>);
+            <span class=k>if</span> (idx &gt;= <span class=n>0</span>) {
+                ents[idx].target_ent = locked_ent;
+                ents[idx].ttl = <span class=n>180</span>;
+                cmdr.missiles--;
+                missile_armed = <span class=n>0</span>;
+                set_toast(<span class=s>&quot;MISSILE FIRED!&quot;</span>);
+                sfx_beep(<span class=n>960</span>);
+            }
+        } <span class=k>else</span> <span class=k>if</span> (key == KEY_E &amp;&amp; cmdr.ecm) {
+            ecm_timer = <span class=n>45</span>;
+            <span class=k>for</span> (<span class=t>int</span> i = <span class=n>0</span>; i &lt; MAX_ENTITIES; i++)
+                <span class=k>if</span> (ents[i].active &amp;&amp;
+                » SHIP_CLASSES[ents[i].cls].role ==
+                » ROLE_MISSILE) ents[i].active = <span class=n>0</span>;
+            sfx_beep(<span class=n>1400</span>);
+            set_toast(<span class=s>&quot;E.C.M. ACTIVATED&quot;</span>);
+        } <span class=k>else</span> <span class=k>if</span> (key == KEY_C) {
+            dock_auto ^= <span class=n>1</span>;
+            danube_step = <span class=n>0</span>; danube_tick = <span class=n>0</span>;
+            set_toast(dock_auto ? <span class=s>&quot;DOCKING COMPUTER ENGAGED&quot;</span> :
+            » <span class=s>&quot;MANUAL FLIGHT&quot;</span>);
+        } <span class=k>else</span> <span class=k>if</span> (key == KEY_H) {
+            <span class=t>uint16_t</span> d = uni_distance(&amp;galaxy[cmdr.planet_idx],
+            » &amp;galaxy[cmdr.target_idx]);
+            <span class=k>if</span> (cmdr.target_idx == cmdr.planet_idx) {
+            » set_toast(<span class=s>&quot;SELECT DESTINATION ON CHART (4)&quot;</span>); }
+            <span class=k>else</span> <span class=k>if</span> (d &gt; cmdr.fuel) { set_toast(<span class=s>&quot;OUT OF FUEL</span>
+            » RANGE<span class=s>&quot;); }</span>
+            <span class=k>else</span> {
+                cmdr.fuel -= (<span class=t>uint8_t</span>)d;
+                cmdr.planet_idx = cmdr.target_idx;
+                sfx_beep(<span class=n>520</span>);
+                enter_system_space(<span class=n>0</span>);
+            }
+        } <span class=k>else</span> <span class=k>if</span> (key == KEY_G &amp;&amp; cmdr.gal_hyper) {
+            cmdr.gal_hyper = <span class=n>0</span>;
+            cmdr.galaxy = (<span class=t>uint8_t</span>)((cmdr.galaxy + <span class=n>1</span>) &amp; <span class=n>7</span>);
+            uni_gen_galaxy(cmdr.galaxy, galaxy);
+            cmdr.planet_idx = <span class=n>7</span>; cmdr.target_idx = <span class=n>7</span>;
+            enter_system_space(<span class=n>0</span>);
+            set_toast(<span class=s>&quot;GALACTIC HYPERSPACE!&quot;</span>);
+        }
+    } <span class=k>else</span> <span class=k>if</span> (screen == SCR_MARKET) {
+        <span class=k>if</span> (key == KEY_UP &amp;&amp; sel_idx &gt; <span class=n>0</span>) sel_idx--;
+        <span class=k>if</span> (key == KEY_DOWN &amp;&amp; sel_idx &lt; NUM_COMMODITIES - <span class=n>1</span>)
+        » sel_idx++;
+        <span class=k>if</span> ((key == KEY_RIGHT || key == KEY_B) &amp;&amp; docked) {
+            <span class=k>if</span> (mkt_qty[sel_idx] == <span class=n>0</span>) set_toast(<span class=s>&quot;OUT OF</span>
+            » STOCK<span class=s>&quot;);</span>
+            <span class=k>else</span> <span class=k>if</span> (cmdr.credits &lt; mkt_price[sel_idx])
+            » set_toast(<span class=s>&quot;INSUFFICIENT CREDITS&quot;</span>);
+            <span class=k>else</span> <span class=k>if</span> (COMMODITIES[sel_idx].unit == <span class=n>0</span> &amp;&amp;
+            » cmdr_cargo_used(&amp;cmdr) &gt;= cmdr.cargo_cap)
+            » set_toast(<span class=s>&quot;CARGO HOLD FULL&quot;</span>);
+            <span class=k>else</span> {
+                cmdr.credits -= mkt_price[sel_idx];
+                cmdr.cargo[sel_idx]++;
+                mkt_qty[sel_idx]--;
+                sfx_beep(<span class=n>760</span>);
+            }
+        }
+        <span class=k>if</span> ((key == KEY_LEFT || key == KEY_S) &amp;&amp; docked) {
+            <span class=k>if</span> (cmdr.cargo[sel_idx] &gt; <span class=n>0</span>) {
+                cmdr.cargo[sel_idx]--;
+                cmdr.credits += mkt_price[sel_idx];
+                mkt_qty[sel_idx]++;
+                sfx_beep(<span class=n>600</span>);
+            }
+        }
+    } <span class=k>else</span> <span class=k>if</span> (screen == SCR_EQUIP) {
+        <span class=k>if</span> (key == KEY_UP &amp;&amp; sel_idx &gt; <span class=n>0</span>) sel_idx--;
+        <span class=k>if</span> (key == KEY_DOWN &amp;&amp; sel_idx &lt; NUM_EQUIP - <span class=n>1</span>)
+        » sel_idx++;
+        <span class=k>if</span> (key == KEY_ENTER || key == KEY_B)
+        » buy_equipment(sel_idx);
+    } <span class=k>else</span> <span class=k>if</span> (screen == SCR_LOCAL_CHART || screen ==
+    » SCR_GAL_CHART) {
+        <span class=k>if</span> (key == KEY_RIGHT || key == KEY_DOWN)
+        » cycle_target_system(<span class=n>1</span>);
+        <span class=k>if</span> (key == KEY_LEFT  || key == KEY_UP)
+        » cycle_target_system(-<span class=n>1</span>);
+        <span class=k>if</span> (key == KEY_H &amp;&amp; !docked) {
+            screen = SCR_SPACE;
+            handle_key(KEY_H, <span class=n>1</span>);
+        }
+    } <span class=k>else</span> <span class=k>if</span> (screen == SCR_STATUS) {
+        <span class=k>if</span> (key == KEY_S) set_toast(cmdr_save_record(&amp;cmdr) ?
+        » <span class=s>&quot;COMMANDER SAVED&quot;</span> : <span class=s>&quot;SAVE UNAVAILABLE&quot;</span>);
+        <span class=k>if</span> (key == KEY_L) {
+            <span class=k>if</span> (cmdr_load_record(&amp;cmdr)) {
+                uni_gen_galaxy(cmdr.galaxy, galaxy);
+                set_toast(<span class=s>&quot;COMMANDER LOADED&quot;</span>);
+            } <span class=k>else</span> set_toast(<span class=s>&quot;NO SAVED COMMANDER&quot;</span>);
+        }
+    } <span class=k>else</span> <span class=k>if</span> (screen == SCR_ENCYCLOPEDIA) {
+        <span class=k>if</span> (key == KEY_RIGHT || key == KEY_SPACE) enc_mdl =
+        » (<span class=t>uint8_t</span>)((enc_mdl + <span class=n>1</span>) % ARC_MODEL_COUNT);
+        <span class=k>if</span> (key == KEY_LEFT) enc_mdl = (<span class=t>uint8_t</span>)((enc_mdl +
+        » ARC_MODEL_COUNT - <span class=n>1</span>) % ARC_MODEL_COUNT);
+        <span class=k>if</span> (key == KEY_ESCAPE) screen = docked ? SCR_TITLE :
+        » SCR_SPACE;
+    }
+}
+
+<span class=t>void</span> main(<span class=t>void</span>)
+{
+    <span class=k>static</span> <span class=k>const</span> <span class=t>uint8_t</span> pal[<span class=n>9</span>][<span class=n>3</span>] = {
+        {   <span class=n>0</span>,   <span class=n>0</span>,   <span class=n>0</span> }, <span class=c>/* 0: black */</span>
+        { <span class=n>236</span>, <span class=n>240</span>, <span class=n>248</span> }, <span class=c>/* 1: white */</span>
+        { <span class=n>255</span>, <span class=n>224</span>,  <span class=n>70</span> }, <span class=c>/* 2: yellow */</span>
+        {  <span class=n>90</span>, <span class=n>215</span>, <span class=n>250</span> }, <span class=c>/* 3: cyan */</span>
+        {  <span class=n>80</span>, <span class=n>230</span>, <span class=n>120</span> }, <span class=c>/* 4: green */</span>
+        { <span class=n>245</span>,  <span class=n>76</span>,  <span class=n>70</span> }, <span class=c>/* 5: red */</span>
+        { <span class=n>245</span>, <span class=n>150</span>,  <span class=n>60</span> }, <span class=c>/* 6: orange */</span>
+        { <span class=n>130</span>, <span class=n>142</span>, <span class=n>162</span> }, <span class=c>/* 7: grey */</span>
+        {  <span class=n>70</span>, <span class=n>120</span>, <span class=n>200</span> }, <span class=c>/* 8: blue */</span>
+    };
+    term_palette_set(<span class=n>0</span>, pal, <span class=n>9</span>);
+    term_cmd(TERM_CURSOR_OFF);
+    vec_style(VEC_STYLE_CLEAN);
+    sound_init();
+
+    cmdr_init_jameson(&amp;cmdr);
+    uni_gen_galaxy(cmdr.galaxy, galaxy);
+    uni_gen_market(&amp;galaxy[cmdr.planet_idx],
+    » galaxy[cmdr.planet_idx].fluct, mkt_price, mkt_qty);
+    mat_ident(enc_mat);
+
+    <span class=k>for</span> (;;) {
+        terse_event ev;
+        <span class=k>while</span> (terse_event_pop(&amp;ev)) {
+            <span class=k>if</span> (ev.type == EV_KEY_DOWN) handle_key(ev.a, <span class=n>1</span>);
+            <span class=k>else</span> <span class=k>if</span> (ev.type == EV_KEY_UP) handle_key(ev.a, <span class=n>0</span>);
+            <span class=k>else</span> <span class=k>if</span> (ev.type == EV_POINTER &amp;&amp; screen ==
+            » SCR_SPACE) k_fire = (ev.c &amp; <span class=n>1</span>) ? <span class=n>1</span> : <span class=n>0</span>;
+        }
+
+        frame_no++;
+        tick_sfx();
+        <span class=k>switch</span> (screen) {
+        <span class=k>case</span> SCR_TITLE:        render_title(); <span class=k>break</span>;
+        <span class=k>case</span> SCR_SPACE:        step_space();
+        » render_space_frame(); <span class=k>break</span>;
+        <span class=k>case</span> SCR_MARKET:       render_market(); <span class=k>break</span>;
+        <span class=k>case</span> SCR_EQUIP:        render_equip(); <span class=k>break</span>;
+        <span class=k>case</span> SCR_LOCAL_CHART:  render_local_chart(); <span class=k>break</span>;
+        <span class=k>case</span> SCR_GAL_CHART:    render_gal_chart(); <span class=k>break</span>;
+        <span class=k>case</span> SCR_SYSTEM_DATA:  render_system_data(); <span class=k>break</span>;
+        <span class=k>case</span> SCR_STATUS:       render_status(); <span class=k>break</span>;
+        <span class=k>case</span> SCR_ENCYCLOPEDIA: render_encyclopedia(); <span class=k>break</span>;
+        }
+
+        terse_wait_frame();
+    }
+}</pre>
+</article>
+<nav class="pn"><a rel="prev" href="src-arcelite-c-5.html">← programs/arcelite/arcelite.c (5 of 6)</a><a rel="next" href="src-arcelite-universe-c.html">programs/arcelite/universe.c →</a></nav>
+</main>
+<footer class="site"><p>Tersenet is free software under the <a href="https://github.com/runvnc/terse/blob/main/LICENSE">Apache License 2.0</a>. <a href="https://github.com/runvnc/terse">Source on GitHub</a>. Public relay: <code>relay.tersenet.org</code>. No cookies, no tracking.</p></footer>
+</body>
+</html>

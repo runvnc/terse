@@ -1099,8 +1099,11 @@ The manual's four toolchain articles (`docs/manual/toolchain*.txt`;
 `docs/toolchain.md` lists them) are the reference: every flag and why, building by hand, the
 Rust runtime (`programs/lib/rust/terse.rs`, the program profile's calls as safe
 functions), cargo for larger Rust programs, and what another language's
-compiler must do. Given the header options of its build.sh, `terse build`
-makes each program here that uses programs/lib byte for byte as its build.sh.
+compiler must do. A program may declare its own options (title, RAM,
+devices, hints) on a `terse build:` comment line of its source, so that
+`terse build arcelite.c universe.c math3d.S` alone builds ArcElite; each
+program's build.sh here is one such `terse build` line (after making any
+generated header; hello-as and hello-verbose instead show GNU as by hand), and the tests check that it gives the checked-in image.
 
 By hand, programs are built with clang's riscv32 target, ld.lld and
 llvm-objcopy, then packed with `terse pack`. For C, `programs/lib` provides:
@@ -1124,8 +1127,7 @@ llvm-objcopy, then packed with `terse pack`. For C, `programs/lib` provides:
   `term_write` repeats the call until every byte is written, since a write stops
   when the frame's budget runs out (SPEC §terminal.calls).
 
-The build (see `programs/reader/build.sh`, which takes `CLANG`, `LLD`, `OBJCOPY`,
-`TERSE` and `CARGO` from the environment):
+By hand, the build is (what `terse build --show prog.c` prints):
 
     set flags --target=riscv32-unknown-elf -march=rv32imc -mabi=ilp32 -Os -ffreestanding -nostdlib -fno-builtin -ffunction-sections -fdata-sections
     clang $flags -I programs/lib -c programs/lib/crt0.S -o 0.o

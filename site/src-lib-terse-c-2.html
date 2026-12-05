@@ -1,0 +1,529 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>programs/lib/terse.c (2 of 3) - the Tersenet manual</title>
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<header class="site"><nav><a href="index.html" class="home">Tersenet</a> <a href="index.html#download">Download</a> <a href="manual.html" aria-current="page">Manual</a> <a href="try.html">Try in browser</a> <a href="https://github.com/runvnc/terse">Source on GitHub</a></nav></header>
+<main>
+<article>
+<h1 id="programs-lib-terse-c-2-of-3">programs/lib/terse.c (2 of 3)</h1>
+<p>Lines 469 to 922 of the 1172 of <code>programs/lib/terse.c</code>, from the repository. A line wider than the column goes on in the next one, after <code>»</code>.</p>
+<p>In this part, by line: <code>put16</code> (469), <code>vec_xy</code> (475), <code>vec_r</code> (484), <code>vec_move</code> (491), <code>vec_line</code> (492), <code>vec_rect</code> (493), <code>vec_origin</code> (494), <code>vec_circle</code> (495), <code>vec_disc</code> (496), <code>vec_width</code> (498), <code>vec_end</code> (505), <code>rgba</code> (510), <code>vec_colour</code> (518), <code>vec_tri</code> (525), <code>stroke_ink</code> (538), <code>vec_line_ink</code> (548), <code>vec_circle_ink</code> (554), <code>vec_fill_ink</code> (559), <code>min3</code> (573), <code>max3</code> (574), <code>vec_list_ink</code> (576), <code>v3_begin</code> (639), <code>v3_room</code> (648), <code>v3_xyz</code> (660), <code>v3_u16</code> (670), <code>v3_move</code> (677), <code>v3_line</code> (678), <code>v3_translate</code> (679), <code>v3_width</code> (680), <code>v3_circle</code> (681), <code>v3_scale</code> (682), <code>v3_point</code> (683), <code>v3_push</code> (684), <code>v3_pop</code> (685), <code>v3_end</code> (686), <code>v3_screen</code> (688), <code>v3_surface</code> (697), <code>v3_rotate</code> (709), <code>v3_face</code> (719), <code>v3_face3</code> (730), <code>v3_face4</code> (736), <code>v3_colour</code> (742), <code>memcpy</code> (753), <code>memmove</code> (787), <code>memset</code> (798), <code>memcmp</code> (806), <code>doc_begin</code> (819), <code>doc_room</code> (827), <code>doc_cut</code> (842), <code>doc_text</code> (850), <code>doc_font</code> (881), <code>doc_size</code> (891), <code>doc_colour</code> (900), <code>doc_paragraph</code> (911).</p>
+<pre><span class=k>static</span> <span class=t>void</span> put16(<span class=t>uint8_t</span> *p, <span class=t>uint32_t</span> v)
+{
+    p[<span class=n>0</span>] = v;
+    p[<span class=n>1</span>] = v &gt;&gt; <span class=n>8</span>;
+}
+
+<span class=k>static</span> <span class=t>void</span> vec_xy(<span class=t>uint8_t</span> op, <span class=t>int16_t</span> x, <span class=t>int16_t</span> y)
+{
+    <span class=t>uint8_t</span> *p = vec_room(<span class=n>5</span>, op);
+    <span class=k>if</span> (p) {
+        put16(p, (<span class=t>uint16_t</span>)x);
+        put16(p + <span class=n>2</span>, (<span class=t>uint16_t</span>)y);
+    }
+}
+
+<span class=k>static</span> <span class=t>void</span> vec_r(<span class=t>uint8_t</span> op, <span class=t>uint16_t</span> r)
+{
+    <span class=t>uint8_t</span> *p = vec_room(<span class=n>3</span>, op);
+    <span class=k>if</span> (p)
+        put16(p, r);
+}
+
+<span class=t>void</span> vec_move(<span class=t>int16_t</span> x, <span class=t>int16_t</span> y) { vec_xy(VEC_OP_MOVE, x,
+» y); }
+<span class=t>void</span> vec_line(<span class=t>int16_t</span> x, <span class=t>int16_t</span> y) { vec_xy(VEC_OP_LINE, x,
+» y); }
+<span class=t>void</span> vec_rect(<span class=t>int16_t</span> x, <span class=t>int16_t</span> y) { vec_xy(VEC_OP_RECT, x,
+» y); }
+<span class=t>void</span> vec_origin(<span class=t>int16_t</span> x, <span class=t>int16_t</span> y) { vec_xy(VEC_OP_ORIGIN,
+» x, y); }
+<span class=t>void</span> vec_circle(<span class=t>uint16_t</span> r) { vec_r(VEC_OP_CIRCLE, r); }
+<span class=t>void</span> vec_disc(<span class=t>uint16_t</span> r) { vec_r(VEC_OP_DISC, r); }
+
+<span class=t>void</span> vec_width(<span class=t>uint8_t</span> w)
+{
+    <span class=t>uint8_t</span> *p = vec_room(<span class=n>2</span>, VEC_OP_WIDTH);
+    <span class=k>if</span> (p)
+        p[<span class=n>0</span>] = w;
+}
+
+<span class=t>void</span> vec_end(<span class=t>void</span>)
+{
+    vec_room(<span class=n>1</span>, VEC_OP_END);
+}
+
+<span class=k>static</span> <span class=t>void</span> rgba(<span class=t>uint8_t</span> *p, <span class=t>uint8_t</span> r, <span class=t>uint8_t</span> g, <span class=t>uint8_t</span> b,
+» <span class=t>uint8_t</span> a)
+{
+    p[<span class=n>0</span>] = r;
+    p[<span class=n>1</span>] = g;
+    p[<span class=n>2</span>] = b;
+    p[<span class=n>3</span>] = a;
+}
+
+<span class=t>void</span> vec_colour(<span class=t>uint8_t</span> r, <span class=t>uint8_t</span> g, <span class=t>uint8_t</span> b, <span class=t>uint8_t</span> a)
+{
+    <span class=t>uint8_t</span> *p = vec_room(<span class=n>5</span>, VEC_OP_COLOUR);
+    <span class=k>if</span> (p)
+        rgba(p, r, g, b, a);
+}
+
+<span class=t>void</span> vec_tri(<span class=t>int16_t</span> x1, <span class=t>int16_t</span> y1, <span class=t>int16_t</span> x2, <span class=t>int16_t</span> y2)
+{
+    <span class=t>uint8_t</span> *p = vec_room(<span class=n>9</span>, VEC_OP_TRIANGLE);
+    <span class=k>if</span> (p) {
+        put16(p, (<span class=t>uint16_t</span>)x1);
+        put16(p + <span class=n>2</span>, (<span class=t>uint16_t</span>)y1);
+        put16(p + <span class=n>4</span>, (<span class=t>uint16_t</span>)x2);
+        put16(p + <span class=n>6</span>, (<span class=t>uint16_t</span>)y2);
+    }
+}
+
+<span class=c>/* Ink (SPEC §vector.ink-cap): a stroke&#39;s (L + w) x (w + 48),</span>
+<span class=c>» or its box</span>
+<span class=c> * grown by (w + 48) / 2 and clipped to the screen if smaller,</span>
+<span class=c> » / 256 up. */</span>
+<span class=k>static</span> <span class=t>uint32_t</span> stroke_ink(<span class=t>int32_t</span> lx, <span class=t>int32_t</span> ly, <span class=t>int32_t</span> hx,
+» <span class=t>int32_t</span> hy, <span class=t>uint32_t</span> length, <span class=t>uint32_t</span> w)
+{
+    <span class=t>uint32_t</span> stroke = (length + w) * (w + <span class=n>48</span>);
+    <span class=t>int32_t</span> g = (<span class=t>int32_t</span>)(w + <span class=n>48</span>) / <span class=n>2</span>;
+    <span class=t>int32_t</span> x0 = lx - g &lt; <span class=n>0</span> ? <span class=n>0</span> : lx - g, y0 = ly - g &lt; <span class=n>0</span> ? <span class=n>0</span> :
+    » ly - g;
+    <span class=t>int32_t</span> x1 = hx + g &gt; VEC_SCREEN_W ? VEC_SCREEN_W : hx + g,
+    » y1 = hy + g &gt; VEC_SCREEN_H ? VEC_SCREEN_H : hy + g;
+    <span class=t>uint32_t</span> box = x1 &gt; x0 &amp;&amp; y1 &gt; y0 ? (<span class=t>uint32_t</span>)(x1 - x0) *
+    » (<span class=t>uint32_t</span>)(y1 - y0) : <span class=n>0</span>;
+    <span class=k>return</span> ((stroke &lt; box ? stroke : box) + <span class=n>255</span>) / <span class=n>256</span>;
+}
+
+<span class=t>uint32_t</span> vec_line_ink(<span class=t>int32_t</span> x0, <span class=t>int32_t</span> y0, <span class=t>int32_t</span> x1,
+» <span class=t>int32_t</span> y1, <span class=t>uint32_t</span> w)
+{
+    <span class=t>int32_t</span> dx = x1 &gt; x0 ? x1 - x0 : x0 - x1, dy = y1 &gt; y0 ? y1
+    » - y0 : y0 - y1;
+    <span class=k>return</span> stroke_ink(x0 &lt; x1 ? x0 : x1, y0 &lt; y1 ? y0 : y1, x0
+    » &lt; x1 ? x1 : x0, y0 &lt; y1 ? y1 : y0, (<span class=t>uint32_t</span>)(dx + dy),
+    » w);
+}
+
+<span class=t>uint32_t</span> vec_circle_ink(<span class=t>int32_t</span> x, <span class=t>int32_t</span> y, <span class=t>uint32_t</span> r,
+» <span class=t>uint32_t</span> w)
+{
+    <span class=k>return</span> stroke_ink(x - (<span class=t>int32_t</span>)r, y - (<span class=t>int32_t</span>)r, x +
+    » (<span class=t>int32_t</span>)r, y + (<span class=t>int32_t</span>)r, <span class=n>8</span> * r, w);
+}
+
+<span class=t>uint32_t</span> vec_fill_ink(<span class=t>int32_t</span> x0, <span class=t>int32_t</span> y0, <span class=t>int32_t</span> x1,
+» <span class=t>int32_t</span> y1)
+{
+    <span class=t>int32_t</span> lx = x0 &lt; x1 ? x0 : x1, hx = x0 &lt; x1 ? x1 : x0, ly
+    » = y0 &lt; y1 ? y0 : y1, hy = y0 &lt; y1 ? y1 : y0;
+    <span class=k>if</span> (lx &lt; <span class=n>0</span>)
+        lx = <span class=n>0</span>;
+    <span class=k>if</span> (ly &lt; <span class=n>0</span>)
+        ly = <span class=n>0</span>;
+    <span class=k>if</span> (hx &gt; VEC_SCREEN_W)
+        hx = VEC_SCREEN_W;
+    <span class=k>if</span> (hy &gt; VEC_SCREEN_H)
+        hy = VEC_SCREEN_H;
+    <span class=k>return</span> hx &gt; lx &amp;&amp; hy &gt; ly ? ((<span class=t>uint32_t</span>)(hx - lx) *
+    » (<span class=t>uint32_t</span>)(hy - ly) + <span class=n>511</span>) / <span class=n>512</span> : <span class=n>0</span>;
+}
+
+<span class=k>static</span> <span class=t>int32_t</span> min3(<span class=t>int32_t</span> a, <span class=t>int32_t</span> b, <span class=t>int32_t</span> c) { <span class=k>return</span> a
+» &lt; b ? (a &lt; c ? a : c) : (b &lt; c ? b : c); }
+<span class=k>static</span> <span class=t>int32_t</span> max3(<span class=t>int32_t</span> a, <span class=t>int32_t</span> b, <span class=t>int32_t</span> c) { <span class=k>return</span> a
+» &gt; b ? (a &gt; c ? a : c) : (b &gt; c ? b : c); }
+
+<span class=t>uint32_t</span> vec_list_ink(<span class=k>const</span> <span class=t>uint8_t</span> *list, <span class=t>uint32_t</span> len, <span class=t>int</span>
+» outlined)
+{
+    <span class=k>static</span> <span class=k>const</span> <span class=t>uint8_t</span> operands[<span class=n>10</span>] = { <span class=n>0</span>, <span class=n>4</span>, <span class=n>1</span>, <span class=n>4</span>, <span class=n>4</span>, <span class=n>4</span>, <span class=n>2</span>,
+    » <span class=n>2</span>, <span class=n>4</span>, <span class=n>8</span> };
+    <span class=t>uint32_t</span> at = <span class=n>0</span>, total = <span class=n>0</span>, w = <span class=n>16</span>;
+    <span class=t>uint16_t</span> ox = <span class=n>0</span>, oy = <span class=n>0</span>;
+    <span class=t>int32_t</span> px = <span class=n>0</span>, py = <span class=n>0</span>;
+    <span class=k>while</span> (at &lt; len) {
+        <span class=t>uint8_t</span> op = list[at];
+        <span class=k>if</span> (op == VEC_OP_END || op &gt; VEC_OP_TRIANGLE || at + <span class=n>1</span>
+        » + operands[op] &gt; len)
+            <span class=k>break</span>;
+        <span class=k>const</span> <span class=t>uint8_t</span> *o = list + at + <span class=n>1</span>;
+        at += <span class=n>1</span> + operands[op];
+        <span class=c>/* Coordinate pair i, the origin added with 16-bit</span>
+<span class=c>        » wrap. */</span>
+<span class=m>#define</span> X(i) ((<span class=t>int32_t</span>)(<span class=t>int16_t</span>)(<span class=t>uint16_t</span>)((o[<span class=n>4</span> * (i)] | o[<span class=n>4</span> *
+» (i) + <span class=n>1</span>] &lt;&lt; <span class=n>8</span>) + ox))
+<span class=m>#define</span> Y(i) ((<span class=t>int32_t</span>)(<span class=t>int16_t</span>)(<span class=t>uint16_t</span>)((o[<span class=n>4</span> * (i) + <span class=n>2</span>] |
+» o[<span class=n>4</span> * (i) + <span class=n>3</span>] &lt;&lt; <span class=n>8</span>) + oy))
+        <span class=t>uint32_t</span> r = o[<span class=n>0</span>] | o[<span class=n>1</span>] &lt;&lt; <span class=n>8</span>;
+        <span class=k>switch</span> (op) {
+        <span class=k>case</span> VEC_OP_WIDTH:
+            w = o[<span class=n>0</span>] ? o[<span class=n>0</span>] : <span class=n>1</span>;
+            <span class=k>break</span>;
+        <span class=k>case</span> VEC_OP_ORIGIN:
+            ox = o[<span class=n>0</span>] | o[<span class=n>1</span>] &lt;&lt; <span class=n>8</span>;
+            oy = o[<span class=n>2</span>] | o[<span class=n>3</span>] &lt;&lt; <span class=n>8</span>;
+            <span class=k>break</span>;
+        <span class=k>case</span> VEC_OP_MOVE:
+            px = X(<span class=n>0</span>);
+            py = Y(<span class=n>0</span>);
+            <span class=k>break</span>;
+        <span class=k>case</span> VEC_OP_LINE:
+            total += vec_line_ink(px, py, X(<span class=n>0</span>), Y(<span class=n>0</span>), w);
+            px = X(<span class=n>0</span>);
+            py = Y(<span class=n>0</span>);
+            <span class=k>break</span>;
+        <span class=k>case</span> VEC_OP_CIRCLE:
+            total += vec_circle_ink(px, py, r, w);
+            <span class=k>break</span>;
+        <span class=k>case</span> VEC_OP_DISC:
+            total += outlined ? vec_circle_ink(px, py, r, w) :
+            » vec_fill_ink(px - (<span class=t>int32_t</span>)r, py - (<span class=t>int32_t</span>)r, px
+            » + (<span class=t>int32_t</span>)r, py + (<span class=t>int32_t</span>)r);
+            <span class=k>break</span>;
+        <span class=k>case</span> VEC_OP_RECT:
+            <span class=k>if</span> (outlined)
+                total += vec_line_ink(px, py, X(<span class=n>0</span>), py, w) +
+                » vec_line_ink(X(<span class=n>0</span>), py, X(<span class=n>0</span>), Y(<span class=n>0</span>), w) +
+                » vec_line_ink(X(<span class=n>0</span>), Y(<span class=n>0</span>), px, Y(<span class=n>0</span>), w)
+                    + vec_line_ink(px, Y(<span class=n>0</span>), px, py, w);
+            <span class=k>else</span>
+                total += vec_fill_ink(px, py, X(<span class=n>0</span>), Y(<span class=n>0</span>));
+            <span class=k>break</span>;
+        <span class=k>case</span> VEC_OP_TRIANGLE:
+            <span class=k>if</span> (outlined)
+                total += vec_line_ink(px, py, X(<span class=n>0</span>), Y(<span class=n>0</span>), w) +
+                » vec_line_ink(X(<span class=n>0</span>), Y(<span class=n>0</span>), X(<span class=n>1</span>), Y(<span class=n>1</span>), w) +
+                » vec_line_ink(X(<span class=n>1</span>), Y(<span class=n>1</span>), px, py, w);
+            <span class=k>else</span>
+                total += vec_fill_ink(min3(px, X(<span class=n>0</span>), X(<span class=n>1</span>)),
+                » min3(py, Y(<span class=n>0</span>), Y(<span class=n>1</span>)), max3(px, X(<span class=n>0</span>), X(<span class=n>1</span>)),
+                » max3(py, Y(<span class=n>0</span>), Y(<span class=n>1</span>)));
+            <span class=k>break</span>;
+        }
+<span class=m>#undef</span> X
+<span class=m>#undef</span> Y
+    }
+    <span class=k>return</span> total;
+}
+
+<span class=c>/* Device 9 display-list builder, packed the same way. */</span>
+<span class=t>uint8_t</span> *v3_ptr, *v3_limit;
+<span class=t>uint8_t</span> v3_overflow;
+
+<span class=t>void</span> v3_begin(<span class=t>uint8_t</span> *buf, <span class=t>uint32_t</span> cap)
+{
+    v3_ptr = buf;
+    v3_limit = buf + cap;
+    v3_overflow = <span class=n>0</span>;
+}
+
+<span class=c>/* Room for an n-byte command at v3_ptr, its opcode written; or</span>
+<span class=c>» 0 (and</span>
+<span class=c> * v3_overflow set). */</span>
+<span class=k>static</span> <span class=t>uint8_t</span> *v3_room(<span class=t>uint32_t</span> n, <span class=t>uint8_t</span> op)
+{
+    <span class=k>if</span> (v3_overflow || (<span class=t>uint32_t</span>)(v3_limit - v3_ptr) &lt; n) {
+        v3_overflow = <span class=n>1</span>;
+        <span class=k>return</span> <span class=n>0</span>;
+    }
+    <span class=t>uint8_t</span> *p = v3_ptr;
+    v3_ptr = p + n;
+    p[<span class=n>0</span>] = op;
+    <span class=k>return</span> p + <span class=n>1</span>;
+}
+
+<span class=k>static</span> <span class=t>void</span> v3_xyz(<span class=t>uint8_t</span> op, <span class=t>int16_t</span> x, <span class=t>int16_t</span> y, <span class=t>int16_t</span> z)
+{
+    <span class=t>uint8_t</span> *p = v3_room(<span class=n>7</span>, op);
+    <span class=k>if</span> (p) {
+        put16(p, (<span class=t>uint16_t</span>)x);
+        put16(p + <span class=n>2</span>, (<span class=t>uint16_t</span>)y);
+        put16(p + <span class=n>4</span>, (<span class=t>uint16_t</span>)z);
+    }
+}
+
+<span class=k>static</span> <span class=t>void</span> v3_u16(<span class=t>uint8_t</span> op, <span class=t>uint16_t</span> v)
+{
+    <span class=t>uint8_t</span> *p = v3_room(<span class=n>3</span>, op);
+    <span class=k>if</span> (p)
+        put16(p, v);
+}
+
+<span class=t>void</span> v3_move(<span class=t>int16_t</span> x, <span class=t>int16_t</span> y, <span class=t>int16_t</span> z) {
+» v3_xyz(V3_OP_MOVE, x, y, z); }
+<span class=t>void</span> v3_line(<span class=t>int16_t</span> x, <span class=t>int16_t</span> y, <span class=t>int16_t</span> z) {
+» v3_xyz(V3_OP_LINE, x, y, z); }
+<span class=t>void</span> v3_translate(<span class=t>int16_t</span> x, <span class=t>int16_t</span> y, <span class=t>int16_t</span> z) {
+» v3_xyz(V3_OP_TRANSLATE, x, y, z); }
+<span class=t>void</span> v3_width(<span class=t>uint16_t</span> w) { v3_u16(V3_OP_WIDTH, w); }
+<span class=t>void</span> v3_circle(<span class=t>uint16_t</span> r) { v3_u16(V3_OP_CIRCLE, r); }
+<span class=t>void</span> v3_scale(<span class=t>uint16_t</span> s) { v3_u16(V3_OP_SCALE, s); }
+<span class=t>void</span> v3_point(<span class=t>void</span>) { v3_room(<span class=n>1</span>, V3_OP_POINT); }
+<span class=t>void</span> v3_push(<span class=t>void</span>) { v3_room(<span class=n>1</span>, V3_OP_PUSH); }
+<span class=t>void</span> v3_pop(<span class=t>void</span>) { v3_room(<span class=n>1</span>, V3_OP_POP); }
+<span class=t>void</span> v3_end(<span class=t>void</span>) { v3_room(<span class=n>1</span>, V3_OP_END); }
+
+<span class=t>void</span> v3_screen(<span class=t>uint8_t</span> handle, <span class=t>uint16_t</span> width)
+{
+    <span class=t>uint8_t</span> *p = v3_room(<span class=n>4</span>, V3_OP_SCREEN);
+    <span class=k>if</span> (p) {
+        p[<span class=n>0</span>] = handle;
+        put16(p + <span class=n>1</span>, width);
+    }
+}
+
+<span class=t>void</span> v3_surface(<span class=t>uint16_t</span> x, <span class=t>uint16_t</span> y, <span class=t>uint16_t</span> w, <span class=t>uint16_t</span> h,
+» <span class=t>uint16_t</span> width)
+{
+    <span class=t>uint8_t</span> *p = v3_room(<span class=n>11</span>, V3_OP_SURFACE);
+    <span class=k>if</span> (p) {
+        put16(p, x);
+        put16(p + <span class=n>2</span>, y);
+        put16(p + <span class=n>4</span>, w);
+        put16(p + <span class=n>6</span>, h);
+        put16(p + <span class=n>8</span>, width);
+    }
+}
+
+<span class=t>void</span> v3_rotate(<span class=t>uint8_t</span> axis, <span class=t>uint16_t</span> angle)
+{
+    <span class=t>uint8_t</span> *p = v3_room(<span class=n>4</span>, V3_OP_ROTATE);
+    <span class=k>if</span> (p) {
+        p[<span class=n>0</span>] = axis;
+        put16(p + <span class=n>1</span>, angle);
+    }
+}
+
+<span class=c>/* A face of `n` corners. */</span>
+<span class=k>static</span> <span class=t>void</span> v3_face(<span class=t>uint8_t</span> n, <span class=k>const</span> <span class=t>int16_t</span> *<span class=k>const</span> *corners)
+{
+    <span class=t>uint8_t</span> *p = v3_room(<span class=n>2</span> + <span class=n>6</span> * (<span class=t>uint32_t</span>)n, V3_OP_FACE);
+    <span class=k>if</span> (!p)
+        <span class=k>return</span>;
+    *p++ = n;
+    <span class=k>for</span> (<span class=t>uint8_t</span> i = <span class=n>0</span>; i &lt; n; i++)
+        <span class=k>for</span> (<span class=t>uint8_t</span> k = <span class=n>0</span>; k &lt; <span class=n>3</span>; k++, p += <span class=n>2</span>)
+            put16(p, (<span class=t>uint16_t</span>)corners[i][k]);
+}
+
+<span class=t>void</span> v3_face3(<span class=k>const</span> <span class=t>int16_t</span> *a, <span class=k>const</span> <span class=t>int16_t</span> *b, <span class=k>const</span> <span class=t>int16_t</span>
+» *c)
+{
+    <span class=k>const</span> <span class=t>int16_t</span> *corners[<span class=n>3</span>] = { a, b, c };
+    v3_face(<span class=n>3</span>, corners);
+}
+
+<span class=t>void</span> v3_face4(<span class=k>const</span> <span class=t>int16_t</span> *a, <span class=k>const</span> <span class=t>int16_t</span> *b, <span class=k>const</span> <span class=t>int16_t</span>
+» *c, <span class=k>const</span> <span class=t>int16_t</span> *d)
+{
+    <span class=k>const</span> <span class=t>int16_t</span> *corners[<span class=n>4</span>] = { a, b, c, d };
+    v3_face(<span class=n>4</span>, corners);
+}
+
+<span class=t>void</span> v3_colour(<span class=t>uint8_t</span> r, <span class=t>uint8_t</span> g, <span class=t>uint8_t</span> b, <span class=t>uint8_t</span> a)
+{
+    <span class=t>uint8_t</span> *p = v3_room(<span class=n>5</span>, V3_OP_COLOUR);
+    <span class=k>if</span> (p)
+        rgba(p, r, g, b, a);
+}
+
+<span class=c>/* What the compiler may call. memcpy copies whole words where</span>
+<span class=c>» it can (about</span>
+<span class=c> * 1.5 units a byte instead of 5): a word at a time when both</span>
+<span class=c> » pointers have</span>
+<span class=c> * the same alignment, else shifting words together (never</span>
+<span class=c> » reading a word</span>
+<span class=c> * that holds no byte of the source). */</span>
+<span class=t>void</span> *memcpy(<span class=t>void</span> *d, <span class=k>const</span> <span class=t>void</span> *s, <span class=t>size_t</span> n)
+{
+    <span class=t>uint8_t</span> *dp = d;
+    <span class=k>const</span> <span class=t>uint8_t</span> *sp = s;
+    <span class=k>if</span> (n &gt;= <span class=n>8</span>) {
+        <span class=t>uint32_t</span> *dw;
+        <span class=k>while</span> ((<span class=t>uint32_t</span>)dp &amp; <span class=n>3</span>) {
+            *dp++ = *sp++;
+            n--;
+        }
+        dw = (<span class=t>uint32_t</span> *)dp;
+        <span class=k>if</span> (!((<span class=t>uint32_t</span>)sp &amp; <span class=n>3</span>)) {
+            <span class=k>const</span> <span class=t>uint32_t</span> *sw = (<span class=k>const</span> <span class=t>uint32_t</span> *)sp;
+            <span class=k>for</span> (; n &gt;= <span class=n>4</span>; n -= <span class=n>4</span>)
+                *dw++ = *sw++;
+            sp = (<span class=k>const</span> <span class=t>uint8_t</span> *)sw;
+        } <span class=k>else</span> {
+            <span class=t>uint32_t</span> sh = ((<span class=t>uint32_t</span>)sp &amp; <span class=n>3</span>) * <span class=n>8</span>;
+            <span class=k>const</span> <span class=t>uint32_t</span> *sw = (<span class=k>const</span> <span class=t>uint32_t</span>
+            » *)((<span class=t>uint32_t</span>)sp &amp; ~<span class=n>3u</span>);
+            <span class=t>uint32_t</span> w = *sw++;
+            <span class=k>for</span> (; n &gt;= <span class=n>8</span>; n -= <span class=n>4</span>) {
+                <span class=t>uint32_t</span> next = *sw++;
+                *dw++ = w &gt;&gt; sh | next &lt;&lt; (<span class=n>32</span> - sh);
+                w = next;
+                sp += <span class=n>4</span>;
+            }
+        }
+        dp = (<span class=t>uint8_t</span> *)dw;
+    }
+    <span class=k>while</span> (n--)
+        *dp++ = *sp++;
+    <span class=k>return</span> d;
+}
+
+<span class=t>void</span> *memmove(<span class=t>void</span> *d, <span class=k>const</span> <span class=t>void</span> *s, <span class=t>size_t</span> n)
+{
+    <span class=t>uint8_t</span> *dp = d;
+    <span class=k>const</span> <span class=t>uint8_t</span> *sp = s;
+    <span class=k>if</span> (dp &lt; sp)
+        <span class=k>return</span> memcpy(d, s, n);
+    <span class=k>while</span> (n--)
+        dp[n] = sp[n];
+    <span class=k>return</span> d;
+}
+
+<span class=t>void</span> *memset(<span class=t>void</span> *d, <span class=t>int</span> c, <span class=t>size_t</span> n)
+{
+    <span class=t>uint8_t</span> *dp = d;
+    <span class=k>while</span> (n--)
+        *dp++ = c;
+    <span class=k>return</span> d;
+}
+
+<span class=t>int</span> memcmp(<span class=k>const</span> <span class=t>void</span> *a, <span class=k>const</span> <span class=t>void</span> *b, <span class=t>size_t</span> n)
+{
+    <span class=k>const</span> <span class=t>uint8_t</span> *p = a, *q = b;
+    <span class=k>for</span> (; n; n--, p++, q++)
+        <span class=k>if</span> (*p != *q)
+            <span class=k>return</span> *p - *q;
+    <span class=k>return</span> <span class=n>0</span>;
+}
+
+<span class=c>/* Device 7 document builder. */</span>
+<span class=t>uint8_t</span> *doc_ptr, *doc_limit;
+<span class=t>uint8_t</span> doc_overflow;
+
+<span class=t>void</span> doc_begin(<span class=t>uint8_t</span> *buf, <span class=t>uint32_t</span> cap)
+{
+    doc_ptr = buf;
+    doc_limit = buf + cap;
+    doc_overflow = <span class=n>0</span>;
+}
+
+<span class=c>/* Room for an n-byte command at doc_ptr, or 0 (and</span>
+<span class=c>» doc_overflow set). */</span>
+<span class=k>static</span> <span class=t>uint8_t</span> *doc_room(<span class=t>uint32_t</span> n)
+{
+    <span class=k>if</span> (doc_overflow || (<span class=t>uint32_t</span>)(doc_limit - doc_ptr) &lt; n) {
+        doc_overflow = <span class=n>1</span>;
+        <span class=k>return</span> <span class=n>0</span>;
+    }
+    <span class=t>uint8_t</span> *p = doc_ptr;
+    doc_ptr = p + n;
+    <span class=k>return</span> p;
+}
+
+<span class=c>/* Where to cut the text at p (longer than n) at most n bytes</span>
+<span class=c>» in: moves the</span>
+<span class=c> * cut back to the start of a character (ASCII or a lead byte),</span>
+<span class=c> » at most 3</span>
+<span class=c> * bytes; a longer run of continuation bytes is malformed</span>
+<span class=c> » anyway and is cut</span>
+<span class=c> * where it is. */</span>
+<span class=k>static</span> <span class=t>uint32_t</span> doc_cut(<span class=k>const</span> <span class=t>uint8_t</span> *p, <span class=t>uint32_t</span> n)
+{
+    <span class=t>uint32_t</span> k = n;
+    <span class=k>while</span> (k &amp;&amp; n - k &lt; <span class=n>3</span> &amp;&amp; (p[k] &amp; <span class=n>0xC0</span>) == <span class=n>0x80</span>)
+        k--;
+    <span class=k>return</span> (p[k] &amp; <span class=n>0xC0</span>) == <span class=n>0x80</span> ? n : k;
+}
+
+<span class=t>uint32_t</span> doc_text(<span class=k>const</span> <span class=t>void</span> *src, <span class=t>uint32_t</span> len)
+{
+    <span class=k>const</span> <span class=t>uint8_t</span> *p = src;
+    <span class=t>uint32_t</span> done = <span class=n>0</span>;
+    <span class=k>while</span> (len) {
+        <span class=t>uint32_t</span> n = len &gt; DOC_TEXT_MAX ? DOC_TEXT_MAX : len;
+        <span class=t>uint32_t</span> room = doc_overflow ? <span class=n>0</span> : (<span class=t>uint32_t</span>)(doc_limit
+        » - doc_ptr);
+        <span class=t>uint8_t</span> full = room &lt; <span class=n>3</span> + n;
+        <span class=k>if</span> (full)
+            n = room &gt; <span class=n>3</span> ? room - <span class=n>3</span> : <span class=n>0</span>;
+        <span class=k>if</span> (n &lt; len)
+            n = doc_cut(p, n);
+        <span class=k>if</span> (n) {
+            <span class=t>uint8_t</span> *d = doc_ptr;
+            d[<span class=n>0</span>] = DOC_OP_TEXT;
+            d[<span class=n>1</span>] = n;
+            d[<span class=n>2</span>] = n &gt;&gt; <span class=n>8</span>;
+            memcpy(d + <span class=n>3</span>, p, n);
+            doc_ptr = d + <span class=n>3</span> + n;
+        }
+        p += n;
+        len -= n;
+        done += n;
+        <span class=k>if</span> (full) {
+            doc_overflow = <span class=n>1</span>;
+            <span class=k>break</span>;
+        }
+    }
+    <span class=k>return</span> done;
+}
+
+<span class=t>void</span> doc_font(<span class=t>uint8_t</span> face, <span class=t>uint8_t</span> flags)
+{
+    <span class=t>uint8_t</span> *p = doc_room(<span class=n>3</span>);
+    <span class=k>if</span> (p) {
+        p[<span class=n>0</span>] = DOC_OP_FONT;
+        p[<span class=n>1</span>] = face;
+        p[<span class=n>2</span>] = flags;
+    }
+}
+
+<span class=t>void</span> doc_size(<span class=t>uint8_t</span> size)
+{
+    <span class=t>uint8_t</span> *p = doc_room(<span class=n>2</span>);
+    <span class=k>if</span> (p) {
+        p[<span class=n>0</span>] = DOC_OP_SIZE;
+        p[<span class=n>1</span>] = size;
+    }
+}
+
+<span class=t>void</span> doc_colour(<span class=t>uint8_t</span> r, <span class=t>uint8_t</span> g, <span class=t>uint8_t</span> b)
+{
+    <span class=t>uint8_t</span> *p = doc_room(<span class=n>4</span>);
+    <span class=k>if</span> (p) {
+        p[<span class=n>0</span>] = DOC_OP_COLOUR;
+        p[<span class=n>1</span>] = r;
+        p[<span class=n>2</span>] = g;
+        p[<span class=n>3</span>] = b;
+    }
+}
+
+<span class=t>void</span> doc_paragraph(<span class=t>uint8_t</span> align, <span class=t>uint8_t</span> indent, <span class=t>uint8_t</span>
+» space, <span class=t>uint8_t</span> flags)
+{
+    <span class=t>uint8_t</span> *p = doc_room(<span class=n>5</span>);
+    <span class=k>if</span> (p) {
+        p[<span class=n>0</span>] = DOC_OP_PARAGRAPH;
+        p[<span class=n>1</span>] = align;
+        p[<span class=n>2</span>] = indent;
+        p[<span class=n>3</span>] = space;
+        p[<span class=n>4</span>] = flags;
+    }
+}
+</pre>
+<p>Next: <a href="src-lib-terse-c-3.html">programs/lib/terse.c (3 of 3)</a>, lines 923 to 1172.</p>
+</article>
+<nav class="pn"><a rel="prev" href="src-lib-terse-c.html">← programs/lib/terse.c (1 of 3)</a><a rel="next" href="src-lib-terse-c-3.html">programs/lib/terse.c (3 of 3) →</a></nav>
+</main>
+<footer class="site"><p>Tersenet is free software under the <a href="https://github.com/runvnc/terse/blob/main/LICENSE">Apache License 2.0</a>. <a href="https://github.com/runvnc/terse">Source on GitHub</a>. Public relay: <code>relay.tersenet.org</code>. No cookies, no tracking.</p></footer>
+</body>
+</html>

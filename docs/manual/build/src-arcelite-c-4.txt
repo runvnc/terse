@@ -1,0 +1,356 @@
+# programs/arcelite/arcelite.c (4 of 6)
+
+Lines 1059 to 1343 of the 1914 of `programs/arcelite/arcelite.c`, from the repository.
+A line wider than the column goes on in the next one, after `»`.
+
+In this part, by line: `render_space_frame` (1059), `render_title` (1308).
+
+```c
+static void render_space_frame(void)
+{
+    /* --- 2D Cockpit & Space Overlays (Device 3) --- */
+    vec_begin(v2_buf, sizeof(v2_buf));
+
+    /* Project Planet & Sun discs into upper space viewport (y
+    » = 0..318) */
+    if (planet_pos[2] > 300) {
+        int32_t sx = 320 + (planet_pos[0] * 480) /
+        » planet_pos[2];
+        int32_t sy = 160 - (planet_pos[1] * 480) /
+        » planet_pos[2];
+        int32_t sr = (420 * 480) / planet_pos[2];
+        if (sr < 8) sr = 8; if (sr > 84) sr = 84;
+        if (sx > -90 && sx < 730 && sy > -90 && sy < 310) {
+            const planet_info *p = &galaxy[cmdr.planet_idx];
+            uint8_t pr = (uint8_t)(60 + ((p->economy * 27) &
+            » 127));
+            uint8_t pg = (uint8_t)(95 + ((p->govtype * 23) &
+            » 127));
+            uint8_t pb = (uint8_t)(130 + ((p->techlev * 19) &
+            » 110));
+            vec_colour(pr, pg, pb, 255);
+            vec_move((int16_t)(sx * U), (int16_t)(sy * U));
+            vec_disc((uint16_t)(sr * U));
+        }
+    }
+    if (sun_pos[2] > 300) {
+        int32_t sx = 320 + (sun_pos[0] * 480) / sun_pos[2];
+        int32_t sy = 160 - (sun_pos[1] * 480) / sun_pos[2];
+        int32_t sr = (260 * 480) / sun_pos[2];
+        if (sr < 6) sr = 6; if (sr > 52) sr = 52;
+        if (sx > -60 && sx < 700 && sy > -60 && sy < 310) {
+            vec_colour(255, 232, 110, 255);
+            vec_move((int16_t)(sx * U), (int16_t)(sy * U));
+            vec_disc((uint16_t)(sr * U));
+        }
+    }
+
+    /* Crosshair in center of space view (320, 160) */
+    vec_colour(laser_hit_flash ? 255 : 180, laser_hit_flash ?
+    » 80 : 240, laser_hit_flash ? 40 : 180, 255);
+    vec_width(18);
+    vec_move(304 * U, 160 * U); vec_line(314 * U, 160 * U);
+    vec_move(326 * U, 160 * U); vec_line(336 * U, 160 * U);
+    vec_move(320 * U, 146 * U); vec_line(320 * U, 154 * U);
+    vec_move(320 * U, 166 * U); vec_line(320 * U, 174 * U);
+
+    /* Twin laser beams when firing */
+    if (laser_flash > 0) {
+        if (cmdr.laser_type == 3)      vec_colour(160, 210,
+        » 255, 255);
+        else if (cmdr.laser_type == 1) vec_colour(255, 110,
+        » 70, 255);
+        else                           vec_colour(255, 230,
+        » 90, 255);
+        vec_width(36);
+        vec_move(110 * U, 316 * U); vec_line(320 * U, 160 * U);
+        vec_move(530 * U, 316 * U); vec_line(320 * U, 160 * U);
+    }
+
+    /* Damage flash border */
+    if (damage_flash > 0) {
+        vec_colour(255, 50, 40, 255);
+        vec_width(48);
+        vec_move(4 * U, 4 * U); vec_line(636 * U, 4 * U);
+        vec_line(636 * U, 316 * U); vec_line(4 * U, 316 * U);
+        » vec_line(4 * U, 4 * U);
+    }
+
+    /* --- Cockpit Console Panel (y = 320..480) --- */
+    if (!phosphor_mode) {
+        vec_colour(18, 22, 34, 255);
+        vec_move(0, 320 * U); vec_rect(640 * U, 480 * U);
+    }
+    vec_colour(96, 128, 176, 255);
+    vec_width(24);
+    vec_move(0, 320 * U); vec_line(640 * U, 320 * U);
+
+    /* Left Instrument Bars: FS, AS, FU, CT, LT */
+    draw_bar(44, 336, 92, 9, pl_fshield, 100, 72, 210, 120);
+    draw_bar(44, 352, 92, 9, pl_ashield, 100, 72, 210, 120);
+    draw_bar(44, 368, 92, 9, cmdr.fuel,   70, 235, 195,  60);
+    draw_bar(44, 384, 92, 9, pl_ctemp,   100, 235, 120,  50);
+    draw_bar(44, 400, 92, 9, pl_ltemp,   100, 235,  70,  60);
+
+    /* 4 Missile Pips */
+    for (int m = 0; m < 4; m++) {
+        int16_t mx = (int16_t)(44 + m * 22);
+        if (m < cmdr.missiles) {
+            if (m == cmdr.missiles - 1 && locked_ent >= 0)
+            » vec_colour(255, 50, 50, 255);
+            else if (m == cmdr.missiles - 1 && missile_armed)
+            » vec_colour(255, 220, 40, 255);
+            else vec_colour(60, 220, 90, 255);
+        } else {
+            vec_colour(36, 42, 54, 255);
+        }
+        vec_move(mx * U, 422 * U); vec_rect((mx + 14) * U, 434
+        » * U);
+    }
+
+    /* Right Instrument Bars: SP, RL, PT, E1..E4 */
+    draw_bar(504, 336, 96, 9, pl_speed, 40, 235, 195, 60);
+    draw_bar(504, 352, 96, 9, pl_roll + 340, 680, 90, 180, 240);
+    draw_bar(504, 368, 96, 9, pl_pitch + 260, 520, 90, 180,
+    » 240);
+    for (int b = 0; b < 4; b++) {
+        int32_t bv = pl_energy - b * 64;
+        if (bv < 0) bv = 0; if (bv > 64) bv = 64;
+        uint8_t er = (b == 0 && bv < 32) ? 245 : 70;
+        uint8_t eg = (b == 0 && bv < 32) ? 65  : 215;
+        draw_bar(504, (int16_t)(388 + b * 14), 96, 9, bv, 64,
+        » er, eg, 110);
+    }
+
+    /* --- Center 3D Radar Scanner (cx = 320, cy = 408, rx =
+    » 112, ry = 46) --- */
+    if (!phosphor_mode) {
+        vec_colour(10, 26, 20, 255);
+        vec_move(208 * U, 360 * U); vec_rect(432 * U, 456 * U);
+    }
+    vec_colour(50, 155, 95, 255);
+    vec_width(18);
+    /* Scanner ellipse outline (16-seg) + crosshairs */
+    vec_move(208 * U, 408 * U); vec_line(432 * U, 408 * U);
+    vec_move(320 * U, 360 * U); vec_line(320 * U, 456 * U);
+    vec_move(268 * U, 360 * U); vec_line(320 * U, 408 * U);
+    vec_move(372 * U, 360 * U); vec_line(320 * U, 408 * U);
+    vec_move(208 * U, 360 * U); vec_line(432 * U, 360 * U);
+    vec_line(432 * U, 456 * U); vec_line(208 * U, 456 * U);
+    » vec_line(208 * U, 360 * U);
+
+    /* Scanner blips with vertical lollipop stalks */
+    for (int i = 0; i < MAX_ENTITIES; i++) {
+        entity *e = &ents[i];
+        if (!e->active || SHIP_CLASSES[e->cls].role ==
+        » ROLE_DEBRIS) continue;
+        int32_t sx = 320 + (e->pos[0] * 104) / 3600;
+        int32_t sz = 408 - (e->pos[2] * 42) / 3600;
+        int32_t sy = sz - (e->pos[1] * 26) / 3600;
+        if (sx < 212) sx = 212; if (sx > 428) sx = 428;
+        if (sz < 364) sz = 364; if (sz > 452) sz = 452;
+        if (sy < 356) sy = 356; if (sy > 456) sy = 456;
+
+        uint8_t role = SHIP_CLASSES[e->cls].role;
+        if (e->hostile)               vec_colour(255,  70,  60,
+        » 255);
+        else if (role == ROLE_STATION)vec_colour( 80, 255, 120,
+        » 255);
+        else if (role == ROLE_MISSILE)vec_colour(255, 240,  60,
+        » 255);
+        else if (role == ROLE_CARGO)  vec_colour( 90, 235, 255,
+        » 255);
+        else                          vec_colour(220, 225, 110,
+        » 255);
+
+        vec_width(16);
+        vec_move((int16_t)(sx * U), (int16_t)(sz * U));
+        vec_line((int16_t)(sx * U), (int16_t)(sy * U));
+        vec_move((int16_t)((sx - 3) * U), (int16_t)((sy - 2) *
+        » U));
+        vec_rect((int16_t)((sx + 3) * U), (int16_t)((sy + 2) *
+        » U));
+    }
+
+    /* Compass (cx = 456, cy = 350, r = 18) pointing toward
+    » Station (ents[0]) */
+    vec_colour(70, 165, 220, 255);
+    vec_width(18);
+    vec_move(456 * U, 350 * U); vec_circle(18 * U);
+    if (ents[0].active) {
+        int32_t dx = ents[0].pos[0], dy = ents[0].pos[1], dz =
+        » ents[0].pos[2];
+        int32_t d = (int32_t)isqrt32((uint32_t)(dx*dx + dy*dy +
+        » dz*dz));
+        if (d < 1) d = 1;
+        int16_t cx = (int16_t)(456 + dx * 14 / d);
+        int16_t cy = (int16_t)(350 - dy * 14 / d);
+        if (dz >= 0) {
+            vec_colour(80, 255, 120, 255);
+            vec_move(cx * U, cy * U); vec_disc(3 * U);
+        } else {
+            vec_colour(255, 90, 70, 255);
+            vec_move(cx * U, cy * U); vec_circle(3 * U);
+        }
+    }
+
+    /* --- Vector Stroke HUD Labels (Device 3) --- */
+    vec_text(10, 8, 3, 18, 255, 224, 96, "ARCELITE");
+    vec_text(104, 8, 3, 18, 100, 232, 245,
+    » galaxy[cmdr.planet_idx].name);
+    char cr[24]; fmt_tenths(cr, cmdr.credits);
+    int crl = 0; while (cr[crl]) crl++;
+    cr[crl++] = ' '; cr[crl++] = 'C'; cr[crl++] = 'R'; cr[crl]
+    » = 0;
+    vec_text(216, 8, 3, 18, 95, 235, 130, cr);
+    vec_text(334, 9, 2, 16, 145, 162, 186, "1-8:VIEWS  C:DOCK
+    » H:JUMP  P:GLOW  W:WIRE");
+
+    if (toast_timer > 0) {
+        toast_timer--;
+        vec_text_center(286, 3, 18, 255, 224, 96, toast);
+    }
+
+    /* Left cockpit gauge labels */
+    vec_text(16, 336, 3, 18, 100, 232, 245, "FS");
+    vec_text(16, 352, 3, 18, 100, 232, 245, "AS");
+    vec_text(16, 368, 3, 18, 255, 224,  96, "FU");
+    vec_text(16, 384, 3, 18, 240, 140,  70, "CT");
+    vec_text(16, 400, 3, 18, 245,  85,  75, "LT");
+    vec_text(16, 423, 3, 18, 150, 165, 188, "MS");
+
+    /* Right cockpit gauge labels */
+    vec_text(476, 336, 3, 18, 255, 224,  96, "SP");
+    vec_text(476, 352, 3, 18, 100, 232, 245, "RL");
+    vec_text(476, 368, 3, 18, 100, 232, 245, "PT");
+    vec_text(476, 388, 3, 18,  95, 235, 130, "E1");
+    vec_text(476, 402, 3, 18,  95, 235, 130, "E2");
+    vec_text(476, 416, 3, 18,  95, 235, 130, "E3");
+    vec_text(476, 430, 3, 18,  95, 235, 130, "E4");
+
+    /* Condition & bottom control bar */
+    uint8_t any_hostile = 0;
+    for (int i = 0; i < MAX_ENTITIES; i++) if (ents[i].active
+    » && ents[i].hostile) any_hostile = 1;
+    if (any_hostile) vec_text(16, 450, 3, 18, 255, 75, 65,
+    » "COND: RED");
+    else             vec_text(16, 450, 3, 18, 85, 235, 120,
+    » "COND: GREEN");
+
+    if (dock_auto)       vec_text_center(465, 2, 16, 100, 232,
+    » 245, "DOCKING COMPUTER ACTIVE");
+    else if (ecm_timer)  vec_text_center(465, 2, 16, 255, 224,
+    » 96, "E.C.M. ACTIVE");
+    else                 vec_text_center(465, 2, 16, 145, 162,
+    » 186, "S/X:PITCH  ,/.:ROLL  SPC:SPD  A:FIRE  T/M:MSL");
+
+    vec_end();
+    vec_submit_list(v2_buf);
+
+    /* --- 3D Space View (Device 9: stars + solid Archimedes
+    » ships) --- */
+    v3_begin(v3_buf, sizeof(v3_buf));
+
+    /* 3D Stars */
+    v3_colour(210, 224, 245, 255);
+    v3_width(18);
+    for (int i = 0; i < NUM_STARS; i++) {
+        int32_t sx = (320 + stars[i][0] / 2) * U;
+        int32_t sy = (160 - stars[i][1] / 2) * U;
+        int32_t sz = (stars[i][2] / 2 - 420) * U;
+        if (sz > -14000 && sy < 314 * U) {
+            v3_move(clamp16(sx), clamp16(sy), clamp16(sz));
+            v3_point();
+        }
+    }
+
+    /* Sort active entities far-to-near and emit solid 3D
+    » Archimedes triangles */
+    int order[MAX_ENTITIES], n_act = 0;
+    for (int i = 0; i < MAX_ENTITIES; i++) if (ents[i].active)
+    » order[n_act++] = i;
+    for (int i = 0; i < n_act; i++) {
+        for (int j = i + 1; j < n_act; j++) {
+            if (ents[order[j]].pos[2] > ents[order[i]].pos[2]) {
+                int tmp = order[i]; order[i] = order[j];
+                » order[j] = tmp;
+            }
+        }
+    }
+
+    uint16_t faces_left = 248; /* keep under v0 FACE_CAP = 256
+    » */
+    for (int i = 0; i < n_act; i++) {
+        entity *e = &ents[order[i]];
+        const ship_class *sc = &SHIP_CLASSES[e->cls];
+        uint8_t mdl = (e->mdl_override != 0xFF) ?
+        » e->mdl_override
+                    : (e->pos[2] > 1400) ? sc->far_mdl :
+                    » sc->near_mdl;
+        emit_model_3d(mdl, e->mat, e->pos, sc->scale, 160, 316,
+        » &faces_left);
+    }
+
+    v3_end();
+    v3_submit_list(v3_buf);
+
+    /* Clear terminal so pure vector HUD shines through cleanly
+    » */
+    term_color(PAL_WHITE, PAL_BLACK);
+    term_cmd(TERM_CLEAR);
+}
+
+/* --- Non-Space Screens (Title, Market, Equip, Charts, System
+» Data, Status, Encyclopedia) --- */
+
+static void render_title(void)
+{
+    m3_rot_step(enc_mat, 60, 85);
+    mat_tidy(enc_mat);
+
+    vec_begin(v2_buf, sizeof(v2_buf));
+    vec_colour(64, 110, 175, 255);
+    vec_width(24);
+    vec_move(24 * U, 24 * U); vec_line(616 * U, 24 * U);
+    vec_line(616 * U, 456 * U); vec_line(24 * U, 456 * U);
+    » vec_line(24 * U, 24 * U);
+
+    vec_text_center(48, 6, 26, 255, 224, 96, "ARCHIMEDES
+    » ELITE");
+    vec_text_center(86, 3, 18, 100, 232, 245, "TERSE32 RV32IMC
+    » PORT - 80 SOLID 3D MODELS");
+    /* Credits: the game and the models are theirs; this port
+    » is free and unofficial. */
+    vec_text_center(110, 2, 14, 225, 235, 245, "ELITE BY IAN
+    » BELL AND DAVID BRABEN");
+    vec_text_center(124, 2, 14, 225, 235, 245, "ARCHIMEDES
+    » ELITE BY WARREN BURCH AND CLIVE GRINGRAS (HYBRID, 1991)");
+    vec_text_center(138, 2, 14, 225, 235, 245, "SHIP MODELS
+    » FROM IAN BELLS ELITE ARCHIVE (B5052480)");
+    vec_text_center(334, 2, 14, 255, 160, 96, "UNOFFICIAL FAN
+    » PORT - FREE AND NON-COMMERCIAL - NOT FOR SALE");
+    vec_text_center(360, 3, 18,  95, 235, 130, "SPACE / ENTER :
+    » LAUNCH FROM LAVE");
+    vec_text_center(386, 3, 18, 225, 235, 245, "8 : SHIP
+    » ENCYCLOPEDIA (ALL 80 MODELS)");
+    vec_text_center(410, 3, 18, 100, 232, 245, "P : TOGGLE
+    » PHOSPHOR VECTOR / SOLID 3D");
+    vec_text_center(434, 2, 16, 145, 162, 186, "L : LOAD SAVED
+    » COMMANDER JAMESON");
+    vec_end();
+    vec_submit_list(v2_buf);
+
+    v3_begin(v3_buf, sizeof(v3_buf));
+    int32_t pos[3] = { 0, 10, 420 };
+    uint16_t fl = 240;
+    emit_model_3d(MDL_COBRA, enc_mat, pos, 540, 225, 440, &fl);
+    v3_end();
+    v3_submit_list(v3_buf);
+
+    term_color(PAL_WHITE, PAL_BLACK);
+    term_cmd(TERM_CLEAR);
+}
+
+```
+
+Next: [programs/arcelite/arcelite.c (5 of 6)](terse:a84148a4d6c6bdf863215d2d98a192ed34090accbcba28f1c6c0a2791ff35e4e), lines 1344 to 1621.

@@ -189,6 +189,8 @@
  * entry: the entry, about 40,000 of recalculation and the page
  * document). */
 
+/* terse build: --ram-pages 42 --device 7:0 --optional 2:0 --optional 3:0 --optional 4:0 */
+
 #include <stdint.h>
 #include "terse.h"
 

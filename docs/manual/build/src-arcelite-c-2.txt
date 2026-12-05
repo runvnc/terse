@@ -1,0 +1,427 @@
+# programs/arcelite/arcelite.c (2 of 6)
+
+Lines 401 to 760 of the 1914 of `programs/arcelite/arcelite.c`, from the repository.
+A line wider than the column goes on in the next one, after `»`.
+
+In this part, by line: `tick_sfx` (401), `sfx_beep` (431), `tick_blue_danube` (446), `spawn_entity` (471), `spawn_explosion` (492), `init_stars` (508), `enter_system_space` (517), `dock_at_station` (561), `step_space` (576).
+
+```c
+static void tick_sfx(void)
+{
+    if (!has_sound) return;
+    if (sfx_laser_t == 0 && sfx_expl_t == 0) return;
+    snd_begin(snd_buf, sizeof(snd_buf));
+    if (sfx_laser_t > 0) {
+        sfx_laser_t--;
+        sfx_laser_hz = (uint16_t)((uint32_t)sfx_laser_hz * 72 /
+        » 100);
+        if (sfx_laser_hz < 180) sfx_laser_hz = 180;
+        snd_voice(0);
+        snd_frequency((uint32_t)sfx_laser_hz * 89478u);
+        if (sfx_laser_t == 0) snd_key_off();
+    }
+    if (sfx_expl_t > 0) {
+        sfx_expl_t--;
+        uint32_t nhz = 140 + (uint32_t)sfx_expl_t * 26;
+        uint32_t bhz = 42 + (uint32_t)sfx_expl_t * 6;
+        snd_voice(1);
+        snd_frequency(nhz * 89478u);
+        snd_voice(5);
+        snd_frequency(bhz * 89478u);
+        if (sfx_expl_t == 0) {
+            snd_voice(1); snd_key_off();
+            snd_voice(5); snd_key_off();
+        }
+    }
+    snd_end();
+    snd_submit_list(snd_buf);
+}
+
+static void sfx_beep(uint32_t hz)
+{
+    if (!has_sound) return;
+    snd_begin(snd_buf, sizeof(snd_buf));
+    snd_voice(2);
+    snd_wave(2);
+    snd_frequency((uint32_t)(hz * 89478u));
+    snd_volume(90);
+    snd_pan(200, 200);
+    snd_envelope(0, 8000, 0, 8000);
+    snd_key_on();
+    snd_end();
+    snd_submit_list(snd_buf);
+}
+
+static void tick_blue_danube(void)
+{
+    if (!has_sound || !dock_auto) return;
+    if (danube_tick > 0) { danube_tick--; return; }
+    danube_tick = 14;
+    uint16_t hz = DANUBE_HZ[danube_step % (sizeof(DANUBE_HZ) /
+    » sizeof(DANUBE_HZ[0]))];
+    danube_step++;
+    snd_begin(snd_buf, sizeof(snd_buf));
+    snd_voice(3);
+    snd_wave(1);
+    if (hz > 0) {
+        snd_frequency((uint32_t)hz * 89478u);
+        snd_volume(95);
+        snd_pan(200, 200);
+        snd_envelope(1200, 2500, 40, 3500);
+        snd_key_on();
+    } else {
+        snd_key_off();
+    }
+    snd_end();
+    snd_submit_list(snd_buf);
+}
+
+/* --- Universe & Entities --- */
+
+static int spawn_entity(uint8_t cls, int32_t x, int32_t y,
+» int32_t z, uint8_t hostile)
+{
+    for (int i = 0; i < MAX_ENTITIES; i++) {
+        if (!ents[i].active) {
+            entity *e = &ents[i];
+            memset(e, 0, sizeof(*e));
+            e->active = 1;
+            e->cls = cls;
+            e->mdl_override = 0xFF;
+            e->hostile = hostile;
+            e->pos[0] = x; e->pos[1] = y; e->pos[2] = z;
+            mat_ident(e->mat);
+            e->hull = SHIP_CLASSES[cls].max_hull;
+            e->speed = SHIP_CLASSES[cls].max_speed / 2;
+            e->target_ent = -1;
+            return i;
+        }
+    }
+    return -1;
+}
+
+static void spawn_explosion(const int32_t pos[3])
+{
+    static const uint8_t dmdls[4] = { MDL_REDTRIANGLE,
+    » MDL_YELLOWTRIANGLE, MDL_WHITETRIANGLE, MDL_GREYTRIANGLE };
+    for (int k = 0; k < 4; k++) {
+        int idx = spawn_entity(22, pos[0], pos[1], pos[2], 0);
+        if (idx >= 0) {
+            ents[idx].mdl_override = dmdls[k];
+            ents[idx].vel[0] = (int32_t)(rng() % 33) - 16;
+            ents[idx].vel[1] = (int32_t)(rng() % 33) - 16;
+            ents[idx].vel[2] = (int32_t)(rng() % 33) - 16;
+            ents[idx].ttl = 38 + (int16_t)(rng() % 20);
+        }
+    }
+    sfx_explosion();
+}
+
+static void init_stars(void)
+{
+    for (int i = 0; i < NUM_STARS; i++) {
+        stars[i][0] = (int32_t)(rng() % 1400) - 700;
+        stars[i][1] = (int32_t)(rng() % 900) - 450;
+        stars[i][2] = 120 + (int32_t)(rng() % 1400);
+    }
+}
+
+static void enter_system_space(uint8_t from_dock)
+{
+    memset(ents, 0, sizeof(ents));
+    init_stars();
+    pl_speed = from_dock ? 18 : 22;
+    pl_pitch = 0; pl_roll = 0;
+    pl_fshield = 100; pl_ashield = 100; pl_energy = 256;
+    pl_ltemp = 0; pl_ctemp = 15;
+    docked = 0;
+    dock_auto = 0;
+    locked_ent = -1;
+    missile_armed = 0;
+
+    const planet_info *p = &galaxy[cmdr.planet_idx];
+    /* Station: Dodo on high-tech worlds, Coriolis otherwise */
+    uint8_t st_cls = (p->techlev >= 10) ? 1 : 0;
+    if (from_dock) {
+        /* Launch right out of the station, with station
+        » ahead-right so player sees it cleanly */
+        spawn_entity(st_cls, 320, 120, 1650, 0);
+        planet_pos[0] = -2400; planet_pos[1] = 400;
+        » planet_pos[2] = 6500;
+    } else {
+        /* Arrived from hyperspace */
+        spawn_entity(st_cls, 260, 140, 2100, 0);
+        planet_pos[0] = -1800; planet_pos[1] = 200;
+        » planet_pos[2] = 5200;
+    }
+    sun_pos[0] = 3600; sun_pos[1] = 1800; sun_pos[2] = 7800;
+
+    /* Spawn local Archimedes ships based on government danger
+    » */
+    int n_pirates = (p->govtype <= 2) ? 3 : (p->govtype <= 4) ?
+    » 2 : 1;
+    static const uint8_t pirate_pool[] = { 4, 5, 6, 8, 13, 15 };
+    static const uint8_t trader_pool[] = { 2, 7, 10, 12, 14, 17
+    » };
+    for (int i = 0; i < n_pirates; i++) {
+        uint8_t c = pirate_pool[rng() % (sizeof(pirate_pool))];
+        spawn_entity(c, (int32_t)(rng() % 700) - 350,
+        » (int32_t)(rng() % 300) - 60, 1100 + i * 320, 1);
+    }
+    /* Friendly trader + Viper patrol + Asteroid */
+    spawn_entity(trader_pool[rng() % sizeof(trader_pool)],
+    » -240, 90, 1250, 0);
+    spawn_entity(3, 140, -20, 1050, 0); /* Viper */
+    spawn_entity(19, -320, -40, 1450, 0); /* Asteroid */
+
+    screen = SCR_SPACE;
+    set_toast(from_dock ? "LAUNCHED FROM STATION" : "HYPERSPACE
+    » COMPLETE");
+}
+
+static void dock_at_station(void)
+{
+    docked = 1;
+    dock_auto = 0;
+    pl_speed = 0; pl_pitch = 0; pl_roll = 0;
+    pl_fshield = 100; pl_ashield = 100; pl_energy = 256;
+    » pl_ltemp = 0;
+    uni_gen_market(&galaxy[cmdr.planet_idx],
+    » (uint8_t)(galaxy[cmdr.planet_idx].fluct ^ (frame_no &
+    » 0x3F)), mkt_price, mkt_qty);
+    screen = SCR_MARKET;
+    sel_idx = 0;
+    sfx_beep(660);
+    set_toast("DOCKING COMPLETE");
+}
+
+/* --- Simulation Step (Space) --- */
+
+static void step_space(void)
+{
+    /* Controls */
+    if (k_pitch_up)      { pl_pitch += 28; if (pl_pitch > 260)
+    » pl_pitch = 260; }
+    else if (k_pitch_dn) { pl_pitch -= 28; if (pl_pitch < -260)
+    » pl_pitch = -260; }
+    else                 { pl_pitch = (pl_pitch * 7) / 8; }
+
+    if (k_roll_l)        { pl_roll -= 36; if (pl_roll < -340)
+    » pl_roll = -340; }
+    else if (k_roll_r)   { pl_roll += 36; if (pl_roll > 340)
+    » pl_roll = 340; }
+    else                 { pl_roll = (pl_roll * 7) / 8; }
+
+    if (k_spd_up && pl_speed < 40) pl_speed++;
+    if (k_spd_dn && pl_speed > 0)  pl_speed--;
+
+    /* Gamepad support */
+    terse_pad pad;
+    terse_pad_read(0, &pad);
+    if (pad.connected) {
+        if (pad.lx < -20 || pad.lx > 20) pl_roll =
+        » (int32_t)pad.lx * 3;
+        if (pad.ly < -20 || pad.ly > 20) pl_pitch =
+        » -(int32_t)pad.ly * 2;
+        if (pad.buttons & PAD_A) k_fire = 1;
+    }
+
+    /* Docking computer autopilot */
+    if (dock_auto) {
+        tick_blue_danube();
+        if (ents[0].active && SHIP_CLASSES[ents[0].cls].role ==
+        » ROLE_STATION) {
+            entity *st = &ents[0];
+            pl_speed = 24;
+            /* Steer smoothly toward station */
+            pl_roll  = (st->pos[0] > 40) ? 140 : (st->pos[0] <
+            » -40) ? -140 : 0;
+            pl_pitch = (st->pos[1] > 40) ? 120 : (st->pos[1] <
+            » -40) ? -120 : 0;
+            if (st->pos[2] < 360 && iabs32(st->pos[0]) < 240 &&
+            » iabs32(st->pos[1]) < 240) {
+                dock_at_station();
+                return;
+            }
+        } else {
+            dock_auto = 0;
+        }
+    }
+
+    /* Build inverse player rotation step (rotate world
+    » opposite to player pitch/roll) */
+    int32_t inv_m[9];
+    mat_ident(inv_m);
+    m3_rot_step(inv_m, -pl_pitch, -pl_roll);
+
+    /* Move & rotate stars (tuned to real Archimedes Elite ~25
+    » fps pacing at 60 fps) */
+    int32_t move_step = (pl_speed + 1) >> 1;
+    for (int i = 0; i < NUM_STARS; i++) {
+        int32_t tmp[3];
+        m3_vec_mul(inv_m, stars[i], tmp);
+        tmp[2] -= move_step;
+        if (tmp[2] < 40) {
+            tmp[0] = (int32_t)(rng() % 1400) - 700;
+            tmp[1] = (int32_t)(rng() % 900) - 450;
+            tmp[2] = 1450;
+        }
+        stars[i][0] = tmp[0]; stars[i][1] = tmp[1]; stars[i][2]
+        » = tmp[2];
+    }
+
+    /* Rotate planet & sun */
+    {
+        int32_t t[3];
+        m3_vec_mul(inv_m, planet_pos, t);
+        planet_pos[0] = t[0]; planet_pos[1] = t[1];
+        » planet_pos[2] = t[2];
+        m3_vec_mul(inv_m, sun_pos, t);
+        sun_pos[0] = t[0]; sun_pos[1] = t[1]; sun_pos[2] = t[2];
+    }
+
+    /* Cool laser & recharge shields/energy */
+    if (pl_ltemp > 0 && (frame_no & 1) == 0) pl_ltemp--;
+    if (laser_flash > 0) laser_flash--;
+    if (laser_hit_flash > 0) laser_hit_flash--;
+    if (damage_flash > 0) damage_flash--;
+    if (ecm_timer > 0) ecm_timer--;
+
+    if ((frame_no & 3) == 0) {
+        int recharge = cmdr.energy_unit ? 3 : 1;
+        if (pl_energy < 256) { pl_energy += recharge; if
+        » (pl_energy > 256) pl_energy = 256; }
+        if (pl_fshield < 100 && pl_energy > 40) { pl_fshield++;
+        » pl_energy--; }
+        if (pl_ashield < 100 && pl_energy > 40) { pl_ashield++;
+        » pl_energy--; }
+    }
+
+    /* Firing laser */
+    if (k_fire && laser_flash == 0 && pl_ltemp < 92) {
+        laser_flash = (cmdr.laser_type == 1 || cmdr.laser_type
+        » == 3) ? 4 : 7;
+        pl_ltemp += (cmdr.laser_type == 3) ? 6 : 8;
+        sfx_laser();
+
+        int dmg = (cmdr.laser_type == 3) ? 28 :
+        » (cmdr.laser_type == 1) ? 18 : 12;
+        /* Ray hit check against entities near center crosshair
+        » */
+        for (int i = 0; i < MAX_ENTITIES; i++) {
+            entity *e = &ents[i];
+            if (!e->active || SHIP_CLASSES[e->cls].role ==
+            » ROLE_DEBRIS) continue;
+            if (e->pos[2] < 80 || e->pos[2] > 2800) continue;
+            int32_t hit_r = (int32_t)arc_models[SHIP_CLASSES[e->
+            » cls].near_mdl].radius * SHIP_CLASSES[e->cls].scale
+            » / 256 + 45;
+            if (iabs32(e->pos[0]) < hit_r && iabs32(e->pos[1])
+            » < hit_r) {
+                laser_hit_flash = 5;
+                if (SHIP_CLASSES[e->cls].role == ROLE_STATION) {
+                    set_toast("STATION HOSTILE! VIPERS
+                    » LAUNCHED!");
+                    cmdr.legal = 60;
+                    spawn_entity(3, e->pos[0] - 120, e->pos[1],
+                    » e->pos[2] - 200, 1);
+                    break;
+                }
+                e->hostile = 1;
+                e->hull -= dmg;
+                if (e->hull <= 0) {
+                    int32_t dpos[3] = { e->pos[0], e->pos[1],
+                    » e->pos[2] };
+                    uint16_t b = SHIP_CLASSES[e->cls].bounty;
+                    uint8_t role = SHIP_CLASSES[e->cls].role;
+                    e->active = 0;
+                    if (locked_ent == i) locked_ent = -1;
+                    spawn_explosion(dpos);
+                    if (role == ROLE_ASTEROID) {
+                        spawn_entity(20, dpos[0], dpos[1],
+                        » dpos[2], 0); /* Cargo pod */
+                    } else if (b > 0) {
+                        cmdr.credits += b;
+                        cmdr.kills += (role == ROLE_THARGOID) ?
+                        » 8 : 2;
+                        set_toast("RIGHT ON, COMMANDER!");
+                    }
+                }
+                break;
+            }
+        }
+    }
+
+    /* Update entities */
+    for (int i = 0; i < MAX_ENTITIES; i++) {
+        entity *e = &ents[i];
+        if (!e->active) continue;
+        const ship_class *sc = &SHIP_CLASSES[e->cls];
+
+        /* Apply inverse player rotation to entity position and
+        » orientation */
+        int32_t np[3];
+        m3_vec_mul(inv_m, e->pos, np);
+        e->pos[0] = np[0]; e->pos[1] = np[1]; e->pos[2] = np[2]
+        » - move_step;
+
+        /* Rotate entity basis rows by inv_m */
+        for (int r = 0; r < 3; r++) {
+            int32_t nr[3];
+            m3_vec_mul(inv_m, &e->mat[r * 3], nr);
+            e->mat[r * 3] = nr[0]; e->mat[r * 3 + 1] = nr[1];
+            » e->mat[r * 3 + 2] = nr[2];
+        }
+
+        if (sc->role == ROLE_STATION) {
+            /* Classic Coriolis / Dodo slow spin about its
+            » docking axis */
+            m3_rot_step(e->mat, 0, 75);
+            mat_tidy(e->mat);
+            /* Manual docking check */
+            if (e->pos[2] > 0 && e->pos[2] < 320 &&
+            » iabs32(e->pos[0]) < 190 && iabs32(e->pos[1]) <
+            » 190) {
+                dock_at_station();
+                return;
+            }
+            continue;
+        }
+
+        if (sc->role == ROLE_DEBRIS) {
+            e->pos[0] += e->vel[0]; e->pos[1] += e->vel[1];
+            » e->pos[2] += e->vel[2];
+            m3_rot_step(e->mat, 220, 290);
+            mat_tidy(e->mat);
+            if (--e->ttl <= 0) e->active = 0;
+            continue;
+        }
+
+        if (sc->role == ROLE_ASTEROID || sc->role ==
+        » ROLE_CARGO) {
+            m3_rot_step(e->mat, 48, 64);
+            mat_tidy(e->mat);
+            /* Fuel scoop collection for cargo pods */
+            if (sc->role == ROLE_CARGO && cmdr.scoops &&
+            » e->pos[2] > 0 && e->pos[2] < 180
+                && iabs32(e->pos[0]) < 130 && e->pos[1] < 0 &&
+                » e->pos[1] > -150) {
+                if (cmdr_cargo_used(&cmdr) < cmdr.cargo_cap) {
+                    uint8_t item = (uint8_t)(rng() % 13);
+                    cmdr.cargo[item]++;
+                    set_toast("CARGO SCOOPED!");
+                    sfx_beep(880);
+                }
+                e->active = 0;
+            }
+            continue;
+        }
+
+        if (sc->role == ROLE_MISSILE) {
+            if (e->target_ent >= 0 &&
+            » ents[e->target_ent].active) {
+                entity *tgt = &ents[e->target_ent];
+                int32_t dx = tgt->pos[0] - e->pos[0];
+```
+
+Next: [programs/arcelite/arcelite.c (3 of 6)](terse:549a7667e4f55b85d150314a93f357c624032f357a535bc1899100edca0c093d), lines 761 to 1058.

@@ -1,0 +1,367 @@
+# programs/arcelite/arcelite.c (6 of 6)
+
+Lines 1622 to 1914 of the 1914 of `programs/arcelite/arcelite.c`, from the repository.
+A line wider than the column goes on in the next one, after `»`.
+
+In this part, by line: `render_status` (1622), `cycle_target_system` (1677), `buy_equipment` (1689), `handle_key` (1720), `main` (1867).
+
+```c
+static void render_status(void)
+{
+    v3_clear();
+    term_color(PAL_WHITE, PAL_BLACK);
+    term_cmd(TERM_CLEAR);
+
+    char buf[24];
+    vec_begin(v2_buf, sizeof(v2_buf));
+    vec_colour(54, 96, 152, 255);
+    vec_width(18);
+    vec_move(20 * U, 44 * U); vec_line(620 * U, 44 * U);
+
+    vec_text(20, 14, 4, 20, 255, 224, 96, "COMMANDER");
+    vec_text(146, 14, 4, 20, 100, 232, 245, cmdr.name);
+
+    vec_text(36, 68,  3, 18, 150, 165, 188, "PRESENT SYSTEM:");
+    vec_text(218, 68, 3, 18, 240, 245, 255,
+    » galaxy[cmdr.planet_idx].name);
+    vec_text(36, 92,  3, 18, 150, 165, 188, "HYPERSPACE
+    » SYSTEM:");
+    vec_text(218, 92, 3, 18, 255, 230, 80,
+    » galaxy[cmdr.target_idx].name);
+    vec_text(36, 116, 3, 18, 150, 165, 188, "CONDITION:");
+    vec_text(218, 116, 3, 18, docked ? 95 : 100, docked ? 235 :
+    » 232, docked ? 130 : 245, docked ? "DOCKED" : "IN SPACE");
+    vec_text(36, 140, 3, 18, 150, 165, 188, "FUEL:");
+    fmt_tenths(buf, cmdr.fuel); vec_text(218, 140, 3, 18, 95,
+    » 235, 130, buf);
+    vec_text(274, 140, 3, 18, 150, 165, 188, "LIGHT YEARS");
+    vec_text(36, 164, 3, 18, 150, 165, 188, "CASH:");
+    fmt_tenths(buf, cmdr.credits); vec_text(218, 164, 3, 18,
+    » 95, 235, 130, buf);
+    vec_text(302, 164, 3, 18, 150, 165, 188, "CR");
+    vec_text(36, 188, 3, 18, 150, 165, 188, "LEGAL STATUS:");
+    if (cmdr.legal == 0) vec_text(218, 188, 3, 18, 95, 235,
+    » 130, "CLEAN");
+    else                 vec_text(218, 188, 3, 18, 255, 85, 75,
+    » cmdr.legal < 50 ? "OFFENDER" : "FUGITIVE");
+    vec_text(36, 212, 3, 18, 150, 165, 188, "RATING:");
+    vec_text(218, 212, 3, 18, 255, 224, 96,
+    » cmdr_rating(cmdr.kills));
+
+    vec_text(36, 250, 3, 18, 100, 232, 245, "EQUIPMENT:");
+    int16_t ey = 274;
+    vec_text(52, ey, 2, 16, 240, 245, 255,
+        cmdr.laser_type == 3 ? "MILITARY LASER" :
+        » cmdr.laser_type == 1 ? "BEAM LASER" : "PULSE LASER");
+    ey += 18;
+    if (cmdr.ecm)          { vec_text(52, ey, 2, 16, 240, 245,
+    » 255, "E.C.M. SYSTEM"); ey += 18; }
+    if (cmdr.scoops)       { vec_text(52, ey, 2, 16, 240, 245,
+    » 255, "FUEL SCOOPS"); ey += 18; }
+    if (cmdr.escape_pod)   { vec_text(52, ey, 2, 16, 240, 245,
+    » 255, "ESCAPE POD"); ey += 18; }
+    if (cmdr.energy_bomb)  { vec_text(52, ey, 2, 16, 240, 245,
+    » 255, "ENERGY BOMB"); ey += 18; }
+    if (cmdr.energy_unit)  { vec_text(52, ey, 2, 16, 240, 245,
+    » 255, "EXTRA ENERGY UNIT"); ey += 18; }
+    if (cmdr.docking_comp) { vec_text(52, ey, 2, 16, 240, 245,
+    » 255, "DOCKING COMPUTERS"); ey += 18; }
+    if (cmdr.gal_hyper)    { vec_text(52, ey, 2, 16, 240, 245,
+    » 255, "GALACTIC HYPERDRIVE"); }
+
+    if (toast_timer > 0) { toast_timer--; vec_text_center(404,
+    » 2, 18, 255, 224, 96, toast); }
+    vec_text_center(422, 2, 16, 145, 162, 186, "S: SAVE
+    » COMMANDER (DEVICE 4)   L: LOAD COMMANDER");
+    draw_nav_footer();
+    vec_end();
+    vec_submit_list(v2_buf);
+}
+
+/* --- Input Handling --- */
+
+static void cycle_target_system(int dir)
+{
+    const planet_info *cur = &galaxy[cmdr.planet_idx];
+    for (int step = 1; step <= 256; step++) {
+        int idx = (cmdr.target_idx + dir * step + 256) & 255;
+        if (uni_distance(cur, &galaxy[idx]) <= 70) {
+            cmdr.target_idx = (uint8_t)idx;
+            return;
+        }
+    }
+}
+
+static void buy_equipment(uint8_t idx)
+{
+    if (!docked) { set_toast("MUST BE DOCKED TO EQUIP");
+    » return; }
+    const planet_info *p = &galaxy[cmdr.planet_idx];
+    if (p->techlev < EQUIPMENT[idx].min_tech) { set_toast("TECH
+    » LEVEL TOO LOW"); return; }
+    uint32_t price = EQUIPMENT[idx].price;
+    if (idx == 0) {
+        uint32_t need = (uint32_t)(70 - cmdr.fuel);
+        if (need == 0) { set_toast("FUEL TANK FULL"); return; }
+        price = need * 2;
+    }
+    if (cmdr.credits < price) { set_toast("INSUFFICIENT
+    » CREDITS"); return; }
+    switch (idx) {
+    case 0: cmdr.fuel = 70; break;
+    case 1: if (cmdr.missiles >= 4) { set_toast("MISSILE RACK
+    » FULL"); return; } cmdr.missiles++; break;
+    case 2: if (cmdr.cargo_cap >= 35) return; cmdr.cargo_cap =
+    » 35; break;
+    case 3: if (cmdr.ecm) return; cmdr.ecm = 1; break;
+    case 4: cmdr.laser_type = 1; break;
+    case 5: if (cmdr.scoops) return; cmdr.scoops = 1; break;
+    case 6: if (cmdr.escape_pod) return; cmdr.escape_pod = 1;
+    » break;
+    case 7: if (cmdr.energy_bomb) return; cmdr.energy_bomb = 1;
+    » break;
+    case 8: if (cmdr.energy_unit) return; cmdr.energy_unit = 1;
+    » break;
+    case 9: if (cmdr.docking_comp) return; cmdr.docking_comp =
+    » 1; break;
+    case 10: if (cmdr.gal_hyper) return; cmdr.gal_hyper = 1;
+    » break;
+    case 11: cmdr.laser_type = 3; break;
+    }
+    cmdr.credits -= price;
+    sfx_beep(880);
+    set_toast("EQUIPMENT FITTED");
+}
+
+static void handle_key(uint16_t key, uint8_t down)
+{
+    /* Continuous flight controls */
+    if (key == KEY_S || key == KEY_UP)    k_pitch_up = down;
+    if (key == KEY_X || key == KEY_DOWN)  k_pitch_dn = down;
+    if (key == KEY_COMMA || key == KEY_LEFT)  k_roll_l = down;
+    if (key == KEY_DOT   || key == KEY_RIGHT) k_roll_r = down;
+    if (key == KEY_SPACE) k_spd_up = down;
+    if (key == KEY_SLASH || key == KEY_Z) k_spd_dn = down;
+    if (key == KEY_A || key == KEY_ENTER) k_fire = down;
+
+    if (!down) return;
+
+    if (key == KEY_W) { wireframe_mode ^= 1;
+    » set_toast(wireframe_mode ? "EDGES ON" : "EDGES OFF (FACES
+    » NEED HOST FILL)"); return; }
+    if (key == KEY_P) {
+        phosphor_mode ^= 1;
+        apply_display_style();
+        set_toast(phosphor_mode ? "PHOSPHOR VECTOR MODE" :
+        » "SOLID 3D MODE");
+        return;
+    }
+
+    /* Title screen */
+    if (screen == SCR_TITLE) {
+        if (key == KEY_SPACE || key == KEY_ENTER || key ==
+        » KEY_1) { enter_system_space(1); return; }
+        if (key == KEY_8 || key == KEY_V) { screen =
+        » SCR_ENCYCLOPEDIA; return; }
+        if (key == KEY_L) {
+            if (cmdr_load_record(&cmdr)) {
+                uni_gen_galaxy(cmdr.galaxy, galaxy);
+                dock_at_station();
+                set_toast("COMMANDER LOADED");
+            } else {
+                set_toast("NO SAVED COMMANDER");
+            }
+            return;
+        }
+        return;
+    }
+
+    /* Global view switching (1..8 or F1..F8) */
+    if (key == KEY_1 || key == KEY_F1) {
+        if (docked) enter_system_space(1);
+        else screen = SCR_SPACE;
+        return;
+    }
+    if (key == KEY_2 || key == KEY_F2) { screen = SCR_MARKET;
+    » sel_idx = 0; return; }
+    if (key == KEY_3 || key == KEY_F3) { screen = SCR_EQUIP;
+    » sel_idx = 0; return; }
+    if (key == KEY_4 || key == KEY_F4) { screen =
+    » SCR_LOCAL_CHART; return; }
+    if (key == KEY_5 || key == KEY_F5) { screen =
+    » SCR_GAL_CHART;   return; }
+    if (key == KEY_6 || key == KEY_F6) { screen =
+    » SCR_SYSTEM_DATA; return; }
+    if (key == KEY_7 || key == KEY_F7) { screen = SCR_STATUS;
+    » return; }
+    if (key == KEY_8 || key == KEY_F8) { screen =
+    » SCR_ENCYCLOPEDIA; return; }
+
+    /* Screen-specific keys */
+    if (screen == SCR_SPACE) {
+        if (key == KEY_T && cmdr.missiles > 0) {
+            missile_armed = 1; locked_ent = -1;
+            set_toast("MISSILE ARMED - AIM AT TARGET");
+            sfx_beep(620);
+        } else if (key == KEY_U) {
+            missile_armed = 0; locked_ent = -1;
+            set_toast("MISSILE UNARMED");
+        } else if (key == KEY_M && locked_ent >= 0 &&
+        » cmdr.missiles > 0) {
+            int idx = spawn_entity(21, 0, -40, 120, 0);
+            if (idx >= 0) {
+                ents[idx].target_ent = locked_ent;
+                ents[idx].ttl = 180;
+                cmdr.missiles--;
+                missile_armed = 0;
+                set_toast("MISSILE FIRED!");
+                sfx_beep(960);
+            }
+        } else if (key == KEY_E && cmdr.ecm) {
+            ecm_timer = 45;
+            for (int i = 0; i < MAX_ENTITIES; i++)
+                if (ents[i].active &&
+                » SHIP_CLASSES[ents[i].cls].role ==
+                » ROLE_MISSILE) ents[i].active = 0;
+            sfx_beep(1400);
+            set_toast("E.C.M. ACTIVATED");
+        } else if (key == KEY_C) {
+            dock_auto ^= 1;
+            danube_step = 0; danube_tick = 0;
+            set_toast(dock_auto ? "DOCKING COMPUTER ENGAGED" :
+            » "MANUAL FLIGHT");
+        } else if (key == KEY_H) {
+            uint16_t d = uni_distance(&galaxy[cmdr.planet_idx],
+            » &galaxy[cmdr.target_idx]);
+            if (cmdr.target_idx == cmdr.planet_idx) {
+            » set_toast("SELECT DESTINATION ON CHART (4)"); }
+            else if (d > cmdr.fuel) { set_toast("OUT OF FUEL
+            » RANGE"); }
+            else {
+                cmdr.fuel -= (uint8_t)d;
+                cmdr.planet_idx = cmdr.target_idx;
+                sfx_beep(520);
+                enter_system_space(0);
+            }
+        } else if (key == KEY_G && cmdr.gal_hyper) {
+            cmdr.gal_hyper = 0;
+            cmdr.galaxy = (uint8_t)((cmdr.galaxy + 1) & 7);
+            uni_gen_galaxy(cmdr.galaxy, galaxy);
+            cmdr.planet_idx = 7; cmdr.target_idx = 7;
+            enter_system_space(0);
+            set_toast("GALACTIC HYPERSPACE!");
+        }
+    } else if (screen == SCR_MARKET) {
+        if (key == KEY_UP && sel_idx > 0) sel_idx--;
+        if (key == KEY_DOWN && sel_idx < NUM_COMMODITIES - 1)
+        » sel_idx++;
+        if ((key == KEY_RIGHT || key == KEY_B) && docked) {
+            if (mkt_qty[sel_idx] == 0) set_toast("OUT OF
+            » STOCK");
+            else if (cmdr.credits < mkt_price[sel_idx])
+            » set_toast("INSUFFICIENT CREDITS");
+            else if (COMMODITIES[sel_idx].unit == 0 &&
+            » cmdr_cargo_used(&cmdr) >= cmdr.cargo_cap)
+            » set_toast("CARGO HOLD FULL");
+            else {
+                cmdr.credits -= mkt_price[sel_idx];
+                cmdr.cargo[sel_idx]++;
+                mkt_qty[sel_idx]--;
+                sfx_beep(760);
+            }
+        }
+        if ((key == KEY_LEFT || key == KEY_S) && docked) {
+            if (cmdr.cargo[sel_idx] > 0) {
+                cmdr.cargo[sel_idx]--;
+                cmdr.credits += mkt_price[sel_idx];
+                mkt_qty[sel_idx]++;
+                sfx_beep(600);
+            }
+        }
+    } else if (screen == SCR_EQUIP) {
+        if (key == KEY_UP && sel_idx > 0) sel_idx--;
+        if (key == KEY_DOWN && sel_idx < NUM_EQUIP - 1)
+        » sel_idx++;
+        if (key == KEY_ENTER || key == KEY_B)
+        » buy_equipment(sel_idx);
+    } else if (screen == SCR_LOCAL_CHART || screen ==
+    » SCR_GAL_CHART) {
+        if (key == KEY_RIGHT || key == KEY_DOWN)
+        » cycle_target_system(1);
+        if (key == KEY_LEFT  || key == KEY_UP)
+        » cycle_target_system(-1);
+        if (key == KEY_H && !docked) {
+            screen = SCR_SPACE;
+            handle_key(KEY_H, 1);
+        }
+    } else if (screen == SCR_STATUS) {
+        if (key == KEY_S) set_toast(cmdr_save_record(&cmdr) ?
+        » "COMMANDER SAVED" : "SAVE UNAVAILABLE");
+        if (key == KEY_L) {
+            if (cmdr_load_record(&cmdr)) {
+                uni_gen_galaxy(cmdr.galaxy, galaxy);
+                set_toast("COMMANDER LOADED");
+            } else set_toast("NO SAVED COMMANDER");
+        }
+    } else if (screen == SCR_ENCYCLOPEDIA) {
+        if (key == KEY_RIGHT || key == KEY_SPACE) enc_mdl =
+        » (uint8_t)((enc_mdl + 1) % ARC_MODEL_COUNT);
+        if (key == KEY_LEFT) enc_mdl = (uint8_t)((enc_mdl +
+        » ARC_MODEL_COUNT - 1) % ARC_MODEL_COUNT);
+        if (key == KEY_ESCAPE) screen = docked ? SCR_TITLE :
+        » SCR_SPACE;
+    }
+}
+
+void main(void)
+{
+    static const uint8_t pal[9][3] = {
+        {   0,   0,   0 }, /* 0: black */
+        { 236, 240, 248 }, /* 1: white */
+        { 255, 224,  70 }, /* 2: yellow */
+        {  90, 215, 250 }, /* 3: cyan */
+        {  80, 230, 120 }, /* 4: green */
+        { 245,  76,  70 }, /* 5: red */
+        { 245, 150,  60 }, /* 6: orange */
+        { 130, 142, 162 }, /* 7: grey */
+        {  70, 120, 200 }, /* 8: blue */
+    };
+    term_palette_set(0, pal, 9);
+    term_cmd(TERM_CURSOR_OFF);
+    vec_style(VEC_STYLE_CLEAN);
+    sound_init();
+
+    cmdr_init_jameson(&cmdr);
+    uni_gen_galaxy(cmdr.galaxy, galaxy);
+    uni_gen_market(&galaxy[cmdr.planet_idx],
+    » galaxy[cmdr.planet_idx].fluct, mkt_price, mkt_qty);
+    mat_ident(enc_mat);
+
+    for (;;) {
+        terse_event ev;
+        while (terse_event_pop(&ev)) {
+            if (ev.type == EV_KEY_DOWN) handle_key(ev.a, 1);
+            else if (ev.type == EV_KEY_UP) handle_key(ev.a, 0);
+            else if (ev.type == EV_POINTER && screen ==
+            » SCR_SPACE) k_fire = (ev.c & 1) ? 1 : 0;
+        }
+
+        frame_no++;
+        tick_sfx();
+        switch (screen) {
+        case SCR_TITLE:        render_title(); break;
+        case SCR_SPACE:        step_space();
+        » render_space_frame(); break;
+        case SCR_MARKET:       render_market(); break;
+        case SCR_EQUIP:        render_equip(); break;
+        case SCR_LOCAL_CHART:  render_local_chart(); break;
+        case SCR_GAL_CHART:    render_gal_chart(); break;
+        case SCR_SYSTEM_DATA:  render_system_data(); break;
+        case SCR_STATUS:       render_status(); break;
+        case SCR_ENCYCLOPEDIA: render_encyclopedia(); break;
+        }
+
+        terse_wait_frame();
+    }
+}
+```

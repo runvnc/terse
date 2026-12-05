@@ -1,6 +1,6 @@
 # ArcElite: the ship models
 
-The ships in ArcElite are the Archimedes game's own: 80 models, from the Cobra and the Coriolis station to the Thargoid, the asteroids, the cargo canisters and the coloured triangles of an explosion. They come from Ian Bell's Elite archive, which holds the Archimedes models as a C source file, `b5052480`. `gen_ships.py` reads that file and writes `ships_data.h`, which the game compiles in. The archive's file is not in the repository; `ships_data.h`, made from it, is.
+The ships in ArcElite are the Archimedes game's own: 80 models, from the Cobra and the Coriolis station to the Thargoid, the asteroids, the cargo canisters and the coloured triangles of an explosion. They come from Ian Bell's Elite archive, which holds the Archimedes models as a C source file, `b5052480`. [gen_ships.py](terse:d97de14736002e552857e2982588382f69557a7883705fa53e7d94684e6065bb) reads that file and writes [ships_data.h](terse:a75ba7b4c2879f629f0be40c0548b1d463dad81e77c20cab392b74738773f0e6), which the game compiles in. The archive's file is not in the repository; `ships_data.h`, made from it, is.
 
 ```sh
 python3 programs/arcelite/gen_ships.py B5052480.C \
@@ -42,7 +42,7 @@ The faces' normals are computed from the original's winding, which turns the oth
 
 ## ships_data.h
 
-The output is plain C, all `static const`:
+The output, [ships_data.h](terse:a75ba7b4c2879f629f0be40c0548b1d463dad81e77c20cab392b74738773f0e6), is plain C, all `static const`:
 
 | Table | Holds |
 |---|---|
@@ -57,4 +57,4 @@ Every model's data is in the same three arrays, one after another: a model is a 
 
 ## What you have now
 
-The whole port: the image and how it is built, the game loop, flight and combat, the galaxies, the arithmetic, and the ships. To change it, edit the files in `programs/arcelite`, run `build.sh`, and run the image as on the building page.
+The whole port: the image and how it is built, the game loop, flight and combat, the galaxies, the arithmetic, and the ships. To change it, edit the files in `programs/arcelite`, build it again with `terse build arcelite.c universe.c math3d.S`, and run the image as on the building page.

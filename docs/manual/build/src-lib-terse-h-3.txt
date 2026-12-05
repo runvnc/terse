@@ -1,0 +1,372 @@
+# programs/lib/terse.h (3 of 5)
+
+Lines 567 to 807 of the 1137 of `programs/lib/terse.h`, from the repository.
+A line wider than the column goes on in the next one, after `»`.
+
+In this part, by line: `content_submit` (574).
+
+```c
+/* Submits the request (SPEC §content.submit): its handle
+» (1-8), 0 if it was rejected
+ * (r->status is STATUS_BAD_REQUEST if it was invalid;
+ » unchanged if eight
+ * requests are pending or the block is not in RAM), or
+ » TERSE_ERR_UNKNOWN
+ * if the image does not list the content device. Every
+ » content_* and
+ * record_* wrapper below returns this. A handle fits in a
+ » uint8_t, but
+ * TERSE_ERR_UNKNOWN does not: keep the result in a uint32_t
+ » unless the
+ * image lists device 4. */
+static inline uint32_t content_submit(content_req *r) { return
+» terse_call(CALL_CONTENT_SUBMIT, (uint32_t)r, 0, 0); }
+uint32_t content_get(content_req *r, const uint8_t *id,
+» uint32_t offset, uint32_t length, void *buf);
+uint32_t content_feed(content_req *r, uint8_t op, uint32_t
+» first, uint32_t length, void *buf);
+/* Puts `size` bytes (ROM or RAM, copied at submit); on
+» completion r->id is
+ * the blob's ID. */
+uint32_t content_put(content_req *r, const void *data, uint32_t
+» size);
+/* Subscribes to (CONTENT_SUBSCRIBE) or unsubscribes from
+ * (CONTENT_UNSUBSCRIBE) the feed `key` (32 bytes). The host
+ » asks the user;
+ * STATUS_REFUSED if the answer is no (SPEC §content.feeds). */
+uint32_t content_follow(content_req *r, uint8_t op, const
+» uint8_t *key);
+/* Subscribes to the feed `key` with the hint list of its
+» address (`len`
+ * bytes at `hints`, ROM or RAM, copied at submit; NETWORK
+ » 4.9), e.g.
+ * "relay.example:7000,b.example": where the host looks for the
+ » feed if its
+ * own relays do not hold it. STATUS_BAD_REQUEST if the hints
+ » are
+ * malformed or over CONTENT_MAX_HINTS bytes; len 0: no hints.
+ » */
+#define CONTENT_MAX_HINTS 161
+uint32_t content_subscribe(content_req *r, const uint8_t *key,
+» const void *hints, uint32_t len);
+/* Publishes blob `blob` (already in the host's store: put it
+» first) as the
+ * next entry of the host's feed, with a title of `len` bytes
+ » of UTF-8 (at
+ * most 120, copied at submit). The host asks the user; on
+ » completion
+ * r->size is the entry's seq. */
+uint32_t content_publish(content_req *r, const uint8_t *blob,
+» const void *title, uint32_t len);
+/* The same with the entry's kind: 0 or ENTRY_ARTICLE, or
+» ENTRY_DOCUMENT for
+ * a blob that starts with a document header (TDOC_*);
+ » STATUS_BAD_REQUEST
+ * on completion if it does not. */
+#define ENTRY_ARTICLE 1
+#define ENTRY_PROFILE 2
+#define ENTRY_PROGRAM 3
+#define ENTRY_DOCUMENT 4
+uint32_t content_publish_kind(content_req *r, const uint8_t
+» *blob, const void *title, uint32_t len, uint8_t kind);
+/* A document (SPEC §content.documents) starts with "TDOC",
+» version 0, the format owner's
+ * feed key (32; zero: a built-in program's format), the format
+ » name's
+ * length (1) and the name (1-48), then the data. */
+#define TDOC_HEAD 38
+/* The host's own feed key, in r->id on completion;
+» STATUS_NOT_FOUND if the
+ * host has no identity yet. */
+uint32_t content_identity(content_req *r);
+/* The same, and the hint list of the host's own feed address
+» in the `len`
+ * bytes at `buf` (RAM): on completion r->length is the bytes
+ » written (the
+ * whole hints that fit; 0: the host has none, so its address
+ » is the bare
+ * key). */
+uint32_t content_identity_hints(content_req *r, void *buf,
+» uint32_t len);
+
+/* Content: names, search, profile and nicknames (SPEC
+» §content.feeds). */
+#define CONTENT_NAMES 0x09
+#define CONTENT_FIND 0x0A
+#define CONTENT_SET_PROFILE 0x0B
+#define CONTENT_SET_NICKNAME 0x0C
+
+/* Names record flags: the name is the user's nickname; the
+» feed has a
+ * profile in force; the feed is not subscribed (listed for its
+ » nickname). */
+#define NAME_NICKNAME 0x01
+#define NAME_PROFILE 0x02
+#define NAME_UNSUBSCRIBED 0x04
+/* The host follows the feed through a relay a hint of its
+» address names. */
+#define NAME_HINTED 0x08
+
+/* Find scopes. */
+#define FIND_FEEDS 1
+#define FIND_ENTRIES 2
+#define FIND_PROGRAMS 3
+
+/* Names records from index `first`, as many as fit in `length`
+» bytes at
+ * `buf`: L, flags, feed key (32), name (L - 33 bytes, 0 to
+ » 48). Names are
+ * self-declared; show the short key beside one. */
+uint32_t content_names(content_req *r, uint32_t first, uint32_t
+» length, void *buf);
+/* Searches the host's relays for `qlen` bytes of UTF-8 (1 to
+» 48) at
+ * `query`, FIND_FEEDS (profile entries), FIND_ENTRIES
+ » (articles and
+ * documents) or FIND_PROGRAMS (programs, by name). The query
+ » is copied to
+ * the start of `buf` first (unless it is there already), so
+ » `buf` (in RAM)
+ * must have room for the query and for `buflen` bytes (1 to
+ » 16,384) of
+ * results; `buflen` may be shorter than the query. The
+ » results, timeline
+ * records, replace the query: r->length is the bytes
+ » delivered, r->size
+ * the number of results (at most 16). */
+uint32_t content_find(content_req *r, uint8_t scope, const void
+» *query, uint32_t qlen, void *buf, uint32_t buflen);
+/* The next results of this machine's last find of `scope` (op
+» 12h,
+ * SPEC §content.feeds): up to 16 results that the find and the
+ » find mores
+ * after it did not deliver, as content_find delivers them, in
+ » the `buflen`
+ * bytes (1 to 16,384) at `buf` (RAM). After a find or a find
+ » more is done,
+ * content_find_has_more(r) is 1 if a find more of that scope
+ » has results
+ * (else 0). STATUS_NOT_FOUND: no find of that scope with more
+ » results. */
+#define CONTENT_FIND_MORE 0x12
+uint32_t content_find_more(content_req *r, uint8_t scope, void
+» *buf, uint32_t buflen);
+#define content_find_has_more(r) ((r)->id[0])
+
+/* Content: replies (SPEC §content.feeds, NETWORK 4.10). */
+#define CONTENT_REPLIES 0x17
+#define CONTENT_ARTICLE 0x18
+#define CONTENT_WRITE_REPLY 0x19
+/* Added to a publish's kind: an article in reply. */
+#define CONTENT_PUBLISH_REPLY 0x100
+/* The replies to the article whose blob ID is `article` (32
+» bytes, not all
+ * zero), merged from the host's relays: up to 16 timeline
+ » records in the
+ * `buflen` bytes (1 to 16,384) at `buf` (RAM), r->length the
+ » bytes
+ * delivered, r->size the number of replies. After it is done,
+ * content_replies_has_more(r) is 1 if there are more:
+ » content_submit(r)
+ * again, with r->length (the bytes delivered) and r->addr set
+ » again for
+ * the buffer, gives the next page. STATUS_NOT_FOUND for
+ * a next page the host does not hold; STATUS_REFUSED if the
+ » relays
+ * refused, STATUS_FAILED if none answered. */
+uint32_t content_replies(content_req *r, const uint8_t
+» *article, void *buf, uint32_t buflen);
+#define content_replies_has_more(r) ((r)->offset)
+/* The timeline record of the article entry (of a subscribed
+» feed) whose
+ * blob is `blob`, in the `buflen` bytes at `buf` (RAM);
+ » STATUS_NOT_FOUND
+ * if the host holds none. Answered from the host's own state.
+ » */
+uint32_t content_article(content_req *r, const uint8_t *blob,
+» void *buf, uint32_t buflen);
+/* Asks the host to open its own screen for writing a reply to
+» the article
+ * whose blob ID is `article` (the user writes and publishes it
+ » there);
+ * STATUS_REFUSED if the host has no such screen. */
+uint32_t content_write_reply(content_req *r, const uint8_t
+» *article);
+/* Publishes blob `blob` as an article in reply to another:
+» `buf` holds the
+ * title (`len` bytes, at most 120) followed by the 32-byte
+ » blob ID of the
+ * article replied to, in ROM or RAM. The host asks the user,
+ » as for
+ * content_publish. */
+uint32_t content_publish_reply(content_req *r, const uint8_t
+» *blob, const void *buf, uint32_t len);
+/* Publishes a profile for the host's feed with display name
+» `name` (`len`
+ * bytes, 1 to 48, no control characters, no leading or
+ » trailing space);
+ * `listed` lets search find it. The host asks the user; on
+ » completion
+ * r->size is the entry's seq. */
+uint32_t content_set_profile(content_req *r, const void *name,
+» uint32_t len, uint8_t listed);
+/* Sets the local nickname of feed `key` (32 bytes) to `len`
+» bytes at
+ * `name`, or removes it if `len` is 0. The host asks the user.
+ » */
+uint32_t content_set_nickname(content_req *r, const uint8_t
+» *key, const void *name, uint32_t len);
+
+/* Content: programs and named records (SPEC §content.feeds,
+» §content.records). */
+#define CONTENT_PROGRAMS 0x0D
+#define CONTENT_SAVE 0x0E
+#define CONTENT_LOAD 0x0F
+#define CONTENT_DELETE 0x10
+#define CONTENT_RECORDS 0x11
+#define CONTENT_SHARED_SAVE 0x13
+#define CONTENT_SHARED_LOAD 0x14
+#define CONTENT_SHARED_DELETE 0x15
+#define CONTENT_SHARED_LIST 0x16
+#define SHARED_PATH_MAX 64
+#define SHARED_RECORD_SIZE 68
+
+/* The current version of each program of the subscribed feeds
+» and of the
+ * host's program feed, from index `first`, as many as fit in
+ » `length`
+ * bytes: timeline records (L, flags with TIMELINE_LOCAL if the
+ » image is in
+ * the host's store and PROGRAM_BUILTIN for the program feed's,
+ » the entry
+ * without its signature: the name is the title). By feed key,
+ » then name. */
+uint32_t content_programs(content_req *r, uint32_t first,
+» uint32_t length, void *buf);
+/* Named records: data this program keeps on this machine,
+» under its
+ * identity (SPEC §content.records). `name` is 1 to 32 bytes up
+ » to its 0 (no control
+ * characters); a longer one is not cut: the call returns 0 and
+ » r->status
+ * is STATUS_BAD_REQUEST, as for any invalid name. A save
+ » copies `size` bytes (0 to 65,536, ROM or RAM) at
+ * submit and replaces the record; STATUS_NO_ROOM if the
+ » program would keep
+ * more than 256 records or 1,048,576 bytes. A load delivers up
+ » to `length`
+ * bytes (1 to 16,384) from `offset` to `buf`: r->length is the
+ » bytes
+ * delivered, r->size the record's size; STATUS_NOT_FOUND if
+ » there is no
+ * such record. A delete is done whether or not the record
+ » existed. */
+uint32_t record_save(content_req *r, const char *name, const
+» void *data, uint32_t size);
+uint32_t record_load(content_req *r, const char *name, uint32_t
+» offset, uint32_t length, void *buf);
+uint32_t record_delete(content_req *r, const char *name);
+/* The records, from index `first`, as many as fit in `length`
+» bytes: 36
+ * bytes each, the name (zero padded to 32) and the size (4),
+ » by name. */
+uint32_t record_list(content_req *r, uint32_t first, uint32_t
+» length, void *buf);
+
+/* Shared local records with `/` subdirectories (up to 64-byte
+» paths) and
+ * per-top-level-folder consent. `shared_list` returns 68-byte
+ » records:
+ * 64-byte zero-padded path followed by 4-byte LE size. */
+uint32_t shared_save(content_req *r, const char *path, const
+» void *data, uint32_t size);
+uint32_t shared_load(content_req *r, const char *path, uint32_t
+» offset, uint32_t length, void *buf);
+uint32_t shared_delete(content_req *r, const char *path);
+uint32_t shared_list(content_req *r, const char *prefix,
+» uint32_t first, uint32_t length, void *buf);
+
+/* Device 6, sound (SPEC §sound): 16 voices of a wavetable
+» synthesizer,
+ * 48,000 Hz stereo, 800 sample pairs a frame. A program sets
+ » the voices
+ * with a command list; the commands take effect from the next
+ » samples the
+ * device renders (at the end of the frame). */
+#define SND_VOICES 16
+#define SND_WAVES 32
+#define SND_WAVE_LEN 64
+#define SND_SAMPLE_SLOTS 4
+#define SND_MAX_SAMPLE 65536
+#define SND_MAX_LIST 4096
+#define SND_DONE 0x00
+#define SND_REJECTED 0x01
+#define SND_NONE 0xFF
+#define SND_CAP_SAMPLES 0x01
+
+#define SND_OP_END 0x00
+#define SND_OP_VOICE 0x01
+#define SND_OP_WAVE 0x02
+#define SND_OP_NOISE 0x03
+#define SND_OP_SAMPLE 0x04
+#define SND_OP_FREQUENCY 0x05
+#define SND_OP_VOLUME 0x06
+#define SND_OP_PAN 0x07
+#define SND_OP_ENVELOPE 0x08
+#define SND_OP_KEY_ON 0x09
+#define SND_OP_KEY_OFF 0x0A
+#define SND_OP_MODULATOR 0x0B
+#define SND_OP_FEEDBACK 0x0C
+#define SND_OP_RING 0x0D
+#define SND_OP_MIX 0x0E
+
+/* The phase increment of a wavetable or noise voice for `hz`
+» (SPEC §sound.voices):
+ * round(hz * 2^32 / 48,000). A constant expression for a
+ » constant `hz`
+ * (folded by the compiler: no floating point at run time). */
+#define SND_HZ(hz) ((uint32_t)((double)(hz) * 89478.48533333333
+» + 0.5))
+/* The increment of a sample voice playing a sample recorded at
+» `rate`
+ * samples per second (16.16 positions a sample). */
+#define SND_RATE(rate) ((uint32_t)((double)(rate) * 65536.0 /
+» 48000.0 + 0.5))
+
+/* Builder, like vec_: appends commands at snd_ptr into a
+» buffer of `cap`
+ * bytes; a command that does not fit sets snd_overflow and is
+ » not written,
+ * nor is any later one. */
+extern uint8_t *snd_ptr, *snd_limit;
+extern uint8_t snd_overflow;
+void snd_begin(uint8_t *buf, uint32_t cap);
+#define snd_length(buf) ((uint32_t)(snd_ptr - (uint8_t *)(buf)))
+void snd_voice(uint8_t v);
+void snd_wave(uint8_t slot);
+void snd_noise(void);
+void snd_sample(uint8_t slot);
+void snd_frequency(uint32_t increment);
+void snd_volume(uint8_t volume);
+void snd_pan(uint8_t left, uint8_t right);
+/* Rates are envelope steps a sample (the level runs 0 to
+» 0xFFFFFF); 0 is
+ * at once. Sustain is a level 0-255. */
+void snd_envelope(uint16_t attack, uint16_t decay, uint8_t
+» sustain, uint16_t release);
+void snd_key_on(void);
+void snd_key_off(void);
+/* Voice `m` (or SND_NONE) offsets this voice's wavetable phase
+» by its
+ * output times `depth`. */
+void snd_modulator(uint8_t m, uint8_t depth);
+void snd_feedback(uint8_t depth);
+/* This voice's output is multiplied by voice `q`'s (or
+» SND_NONE). */
+void snd_ring(uint8_t q);
+/* 1: the voice is heard; 0: muted (it may still modulate). */
+void snd_mix(uint8_t on);
+
+```
+
+Next: [programs/lib/terse.h (4 of 5)](terse:3111dc75e0ceefa10d5f7ba5bf2d5a071485b78522d0926ae7d622394c45776a), lines 808 to 1039.

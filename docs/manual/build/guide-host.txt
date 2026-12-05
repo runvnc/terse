@@ -11,8 +11,8 @@ Each step is a small working program in the Tersenet sources, built and checked 
 
 ## Two tracks
 
-- In Go, in `examples/host/go`: [Make a host in Go, step 1: run a program to its end](terse:dc6e8bc12a2adf7771470153cf2a513afc7e20aecd034262aedbd126d49c1019).
-- In Rust, in `examples/host/rust`: [Make a host in Rust, step 1: run a program to its end](terse:f2a03c5be5fdd567fd7251fc623caa548e696ca546cd252ef79455683163f630).
+- In Go, in `examples/host/go`: [Make a host in Go, step 1: run a program to its end](terse:5cb8f0e92a593841002b7ea2ab833a58ad0240307dd6a8a992574db29f3de361).
+- In Rust, in `examples/host/rust`: [Make a host in Rust, step 1: run a program to its end](terse:4f2692ba5d6631f41a3e6ea3f4d56a404c798ee01219efe717d1caab62593f9e).
 
 The two have the same design, so either explains the other. Each is a package that gains a file per step (the processor, then frames, the bus, the state) with a short program per step on top, `step1` to `step4`. The pages list every file in full or its important part, exactly as it is in the sources. Lines of code below are counted with blank lines.
 

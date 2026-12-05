@@ -479,7 +479,7 @@ fn many_reporters_stay_within_the_budget() {
 
 #[test]
 fn image_is_up_to_date() {
-    common::check_up_to_date(IMAGE, &["reports/reports.c"], true, "reports", RAM_PAGES, &[(2, 0), (4, 0), (10, 0x80)]);
+    common::check_up_to_date(IMAGE, &["reports/reports.c"], "reports", RAM_PAGES, &[(2, 0), (4, 0), (10, 0x80)]);
 }
 
 // --- terse perf report and terse perf aggregate --------------------------

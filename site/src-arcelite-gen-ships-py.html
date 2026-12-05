@@ -1,0 +1,276 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>programs/arcelite/gen_ships.py - the Tersenet manual</title>
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<header class="site"><nav><a href="index.html" class="home">Tersenet</a> <a href="index.html#download">Download</a> <a href="manual.html" aria-current="page">Manual</a> <a href="try.html">Try in browser</a> <a href="https://github.com/runvnc/terse">Source on GitHub</a></nav></header>
+<main>
+<article>
+<h1 id="programs-arcelite-gen-ships-py">programs/arcelite/gen_ships.py</h1>
+<p>The file <code>programs/arcelite/gen_ships.py</code> of the repository, all 215 lines of it. A line wider than the column goes on in the next one, after <code>»</code>.</p>
+<p>In this part, by line: <code>parse_array</code> (12), <code>vidc_rgb</code> (42), <code>outward_normal</code> (60).</p>
+<pre><span class=c>#!/usr/bin/env python3</span>
+<span class=s>&quot;&quot;</span>&quot;Converts Archimedes Elite B5052480.C ship models into
+» compact C tables (ships_data.h).&quot;<span class=s>&quot;&quot;</span>
+import re, sys, os, math
+
+SRC = sys.argv[<span class=n>1</span>]
+OUT = sys.argv[<span class=n>2</span>]
+
+text = open(SRC, <span class=s>&quot;r&quot;</span>, encoding=<span class=s>&quot;latin1&quot;</span>).read()
+<span class=c># Strip /* ... */ comments</span>
+text_nc = re.sub(r&quot;/\*.*?\*/<span class=s>&quot;, &quot;</span>&quot;, text, flags=re.S)
+
+def parse_array(body):
+    rows = []
+    for m in re.finditer(r&quot;\{([^{}]+)\}&quot;, body):
+        vals = [v.strip() for v in m.group(<span class=n>1</span>).split(<span class=s>&quot;,&quot;</span>) if
+        » v.strip()]
+        if not vals or <span class=s>&quot;DATUM&quot;</span> in vals[<span class=n>0</span>]:
+            continue
+        rows.append([int(v) for v in vals])
+    return rows
+
+points_map = {}
+facets_map = {}
+
+for m in re.finditer(r&quot;static\s+int\s+(\w+)points\s*\[\]\[\]\s*=
+» \s*\{(.*?)\}\s*;&quot;, text_nc, re.S):
+    points_map[m.group(<span class=n>1</span>)] = parse_array(m.group(<span class=n>2</span>))
+
+for m in re.finditer(r&quot;static\s+int\s+(\w+)facets\s*\[\]\[\]\s*=
+» \s*\{(.*?)\}\s*;&quot;, text_nc, re.S):
+    facets_map[m.group(<span class=n>1</span>)] = parse_array(m.group(<span class=n>2</span>))
+
+<span class=c># Keep all models that have both points and facets (plus</span>
+» explosion triangles referencing TRIANGLEpoints)
+names = []
+for name in points_map:
+    if name in facets_map:
+        names.append(name)
+
+<span class=c># Also add explosion triangles if present</span>
+for col_tri in [<span class=s>&quot;REDTRIANGLE&quot;</span>, <span class=s>&quot;GREENTRIANGLE&quot;</span>, <span class=s>&quot;BLUETRIANGLE&quot;</span>,
+» <span class=s>&quot;YELLOWTRIANGLE&quot;</span>, <span class=s>&quot;GREYTRIANGLE&quot;</span>]:
+    if col_tri in facets_map and <span class=s>&quot;TRIANGLE&quot;</span> in points_map:
+        points_map[col_tri] = points_map[<span class=s>&quot;TRIANGLE&quot;</span>]
+        names.append(col_tri)
+
+def vidc_rgb(c):
+    t  = c &amp; <span class=n>3</span>
+    r2 = (c &gt;&gt; <span class=n>2</span>) &amp; <span class=n>1</span>
+    b2 = (c &gt;&gt; <span class=n>3</span>) &amp; <span class=n>1</span>
+    r3 = (c &gt;&gt; <span class=n>4</span>) &amp; <span class=n>1</span>
+    g2 = (c &gt;&gt; <span class=n>5</span>) &amp; <span class=n>1</span>
+    g3 = (c &gt;&gt; <span class=n>6</span>) &amp; <span class=n>1</span>
+    b3 = (c &gt;&gt; <span class=n>7</span>) &amp; <span class=n>1</span>
+    r = ((r3 &lt;&lt; <span class=n>3</span>) | (r2 &lt;&lt; <span class=n>2</span>) | t) * <span class=n>17</span>
+    g = ((g3 &lt;&lt; <span class=n>3</span>) | (g2 &lt;&lt; <span class=n>2</span>) | t) * <span class=n>17</span>
+    b = ((b3 &lt;&lt; <span class=n>3</span>) | (b2 &lt;&lt; <span class=n>2</span>) | t) * <span class=n>17</span>
+    return (r, g, b)
+
+all_verts = []
+all_tris = []
+all_emasks = []
+models = []
+
+def outward_normal(p0, p1, p2):
+    e1 = (p1[<span class=n>0</span>] - p0[<span class=n>0</span>], p1[<span class=n>1</span>] - p0[<span class=n>1</span>], p1[<span class=n>2</span>] - p0[<span class=n>2</span>])
+    e2 = (p2[<span class=n>0</span>] - p0[<span class=n>0</span>], p2[<span class=n>1</span>] - p0[<span class=n>1</span>], p2[<span class=n>2</span>] - p0[<span class=n>2</span>])
+    <span class=c># Raw B5052480.C (p1-p0)x(p2-p0) points inward; negate for</span>
+    » outward normal.
+    nx = -(e1[<span class=n>1</span>] * e2[<span class=n>2</span>] - e1[<span class=n>2</span>] * e2[<span class=n>1</span>])
+    ny = -(e1[<span class=n>2</span>] * e2[<span class=n>0</span>] - e1[<span class=n>0</span>] * e2[<span class=n>2</span>])
+    nz = -(e1[<span class=n>0</span>] * e2[<span class=n>1</span>] - e1[<span class=n>1</span>] * e2[<span class=n>0</span>])
+    l = math.sqrt(nx * nx + ny * ny + nz * nz)
+    return (nx / l, ny / l, nz / l) if l &gt; <span class=n>1e</span>-<span class=n>6</span> else None
+
+decal_tris_fixed = <span class=n>0</span>
+for idx, name in enumerate(names):
+    pts = [list(p[:<span class=n>3</span>]) for p in points_map[name]]
+    fcs = [f for f in facets_map[name] if len(f) &gt;= <span class=n>4</span> and f[<span class=n>0</span>]
+    » &lt; len(pts) and f[<span class=n>1</span>] &lt; len(pts) and f[<span class=n>2</span>] &lt; len(pts)]
+    if len(pts) &gt; <span class=n>255</span>:
+        pts = pts[:<span class=n>255</span>]
+        fcs = [f for f in fcs if f[<span class=n>0</span>] &lt; <span class=n>255</span> and f[<span class=n>1</span>] &lt; <span class=n>255</span> and
+        » f[<span class=n>2</span>] &lt; <span class=n>255</span>]
+
+    <span class=c># Bounding radius (max |coord|)</span>
+    rad = <span class=n>1</span>
+    for p in pts:
+        m = max(abs(p[<span class=n>0</span>]), abs(p[<span class=n>1</span>]), abs(p[<span class=n>2</span>]))
+        if m &gt; rad:
+            rad = m
+
+    <span class=c># First pass: identify structural hull vertices (vertices</span>
+    » that belong to &gt;= <span class=n>2</span>
+    <span class=c># non-coplanar faces). A triangle touching structural hull</span>
+    » vertices is part of
+    <span class=c># the welded 3D hull (never a decal), so lifting decals</span>
+    » will NEVER open cracks.
+    vert_normals = [ [] for _ in range(len(pts)) ]
+    tri_normals = []
+    for f in fcs:
+        a, b, c = f[<span class=n>0</span>], f[<span class=n>1</span>], f[<span class=n>2</span>]
+        n = outward_normal(pts[a], pts[b], pts[c])
+        tri_normals.append(n)
+        if n is not None:
+            for vi in (a, b, c):
+                if not any(n[<span class=n>0</span>]*qn[<span class=n>0</span>] + n[<span class=n>1</span>]*qn[<span class=n>1</span>] + n[<span class=n>2</span>]*qn[<span class=n>2</span>]
+                » &gt; <span class=n>0.96</span> for qn in vert_normals[vi]):
+                    vert_normals[vi].append(n)
+    structural_verts = {vi for vi, ns in
+    » enumerate(vert_normals) if len(ns) &gt;= <span class=n>2</span>}
+
+    <span class=c># Second pass: detect coplanar decal facets (exhausts,</span>
+    » cockpit windows, stripes)
+    <span class=c># that sit on an earlier hull facet&#39;s plane and do NOT use</span>
+    » structural hull vertices,
+    <span class=c># then lift them slightly outward along their outward</span>
+    » normal so they never z-fight.
+    planes = []
+    decal_offset = max(<span class=n>3.0</span>, rad * <span class=n>0.028</span>)
+    new_fcs = []
+    lifted_verts = set()
+
+    for fi, f in enumerate(fcs):
+        a, b, c, col = f[<span class=n>0</span>], f[<span class=n>1</span>], f[<span class=n>2</span>], f[<span class=n>3</span>] &amp; <span class=n>0xFF</span>
+        n = tri_normals[fi]
+        is_decal = False
+        if n is not None:
+            d = n[<span class=n>0</span>] * pts[a][<span class=n>0</span>] + n[<span class=n>1</span>] * pts[a][<span class=n>1</span>] + n[<span class=n>2</span>] *
+            » pts[a][<span class=n>2</span>]
+            if a not in structural_verts and b not in
+            » structural_verts and c not in structural_verts:
+                for (pn, pd, pcol) in planes:
+                    if pcol != col and (n[<span class=n>0</span>] * pn[<span class=n>0</span>] + n[<span class=n>1</span>] *
+                    » pn[<span class=n>1</span>] + n[<span class=n>2</span>] * pn[<span class=n>2</span>]) &gt; <span class=n>0.98</span> and abs(d -
+                    » pd) &lt; <span class=n>3.5</span>:
+                        is_decal = True
+                        break
+            if not is_decal:
+                planes.append((n, d, col))
+
+        if is_decal and n is not None:
+            decal_tris_fixed += <span class=n>1</span>
+            for vi in (a, b, c):
+                if vi not in lifted_verts:
+                    pts[vi] = [
+                        int(round(pts[vi][<span class=n>0</span>] + n[<span class=n>0</span>] *
+                        » decal_offset)),
+                        int(round(pts[vi][<span class=n>1</span>] + n[<span class=n>1</span>] *
+                        » decal_offset)),
+                        int(round(pts[vi][<span class=n>2</span>] + n[<span class=n>2</span>] *
+                        » decal_offset)),
+                    ]
+                    lifted_verts.add(vi)
+        new_fcs.append((a, b, c, col))
+
+    <span class=c># Compute 3-bit wireframe edge visibility mask per</span>
+    » triangle: hide internal
+    <span class=c># triangulation diagonals shared by two coplanar</span>
+    » same-colour triangles so
+    <span class=c># quads/polygons draw cleanly in phosphor hidden-line</span>
+    » vector mode.
+    edge_owners = {}
+    for fi, (a, b, c, col) in enumerate(new_fcs):
+        n = tri_normals[fi]
+        for ek, (u, v) in enumerate(((a, b), (b, c), (c, a))):
+            key = (u, v) if u &lt; v else (v, u)
+            edge_owners.setdefault(key, []).append((fi, n, col))
+
+    v_off = len(all_verts)
+    for p in pts:
+        all_verts.append((p[<span class=n>0</span>], p[<span class=n>1</span>], p[<span class=n>2</span>]))
+    t_off = len(all_tris)
+    for fi, tri in enumerate(new_fcs):
+        a, b, c, col = tri
+        n = tri_normals[fi]
+        mask = <span class=n>0</span>
+        for ek, (u, v) in enumerate(((a, b), (b, c), (c, a))):
+            key = (u, v) if u &lt; v else (v, u)
+            owners = edge_owners[key]
+            <span class=c># Hide internal diagonal if shared with a coplanar</span>
+            » same-colour triangle.
+            is_diag = False
+            if n is not None and len(owners) &gt;= <span class=n>2</span>:
+                for (ofi, on, ocol) in owners:
+                    if ofi != fi and on is not None and ocol ==
+                    » col and (n[<span class=n>0</span>]*on[<span class=n>0</span>] + n[<span class=n>1</span>]*on[<span class=n>1</span>] +
+                    » n[<span class=n>2</span>]*on[<span class=n>2</span>]) &gt; <span class=n>0.985</span>:
+                        is_diag = True
+                        break
+            if not is_diag:
+                mask |= (<span class=n>1</span> &lt;&lt; ek)
+        all_tris.append(tri)
+        all_emasks.append(mask)
+    models.append((name, v_off, len(pts), t_off, len(new_fcs),
+    » rad))
+
+with open(OUT, <span class=s>&quot;w&quot;</span>) as out:
+    out.write(&quot;/* Auto-generated from Acorn Archimedes Elite
+    » B5052480.C ship sources. */\n&quot;)
+    out.write(&quot;<span class=c>#ifndef ARCELITE_SHIPS_DATA_H\n#define</span>
+    » ARCELITE_SHIPS_DATA_H\n#include &lt;stdint.h&gt;\n\n&quot;)
+    out.write(f&quot;<span class=c>#define ARC_MODEL_COUNT {len(models)}\n\n&quot;)</span>
+    for idx, (name, *_) in enumerate(models):
+        out.write(f&quot;<span class=c>#define MDL_{name} {idx}\n&quot;)</span>
+    out.write(<span class=s>&quot;\ntypedef struct {\n&quot;</span>)
+    out.write(<span class=s>&quot;    const char *name;\n&quot;</span>)
+    out.write(<span class=s>&quot;    uint16_t v_off, t_off;\n&quot;</span>)
+    out.write(<span class=s>&quot;    uint8_t  v_cnt, t_cnt;\n&quot;</span>)
+    out.write(<span class=s>&quot;    uint16_t radius;\n&quot;</span>)
+    out.write(<span class=s>&quot;} arc_model;\n\n&quot;</span>)
+
+    out.write(<span class=s>&quot;static const uint8_t vidc_rgb[256][3] = {\n&quot;</span>)
+    for c in range(<span class=n>256</span>):
+        r, g, b = vidc_rgb(c)
+        out.write(f&quot;    {{{r:<span class=n>3d</span>},{g:<span class=n>3d</span>},{b:<span class=n>3d</span>}}},&quot;)
+        if (c &amp; <span class=n>7</span>) == <span class=n>7</span>:
+            out.write(<span class=s>&quot;\n&quot;</span>)
+    out.write(<span class=s>&quot;};\n\n&quot;</span>)
+
+    out.write(f&quot;static const int16_t
+    » arc_verts[{len(all_verts)}][<span class=n>3</span>] = {{\n&quot;)
+    for i, (x, y, z) in enumerate(all_verts):
+        out.write(f&quot;    {{{x},{y},{z}}},&quot;)
+        if (i &amp; <span class=n>7</span>) == <span class=n>7</span>:
+            out.write(<span class=s>&quot;\n&quot;</span>)
+    out.write(<span class=s>&quot;\n};\n\n&quot;</span>)
+
+    out.write(f&quot;static const uint8_t
+    » arc_tris[{len(all_tris)}][<span class=n>4</span>] = {{\n&quot;)
+    for i, (a, b, c, col) in enumerate(all_tris):
+        out.write(f&quot;    {{{a},{b},{c},{col}}},&quot;)
+        if (i &amp; <span class=n>7</span>) == <span class=n>7</span>:
+            out.write(<span class=s>&quot;\n&quot;</span>)
+    out.write(<span class=s>&quot;\n};\n\n&quot;</span>)
+
+    out.write(f&quot;static const uint8_t
+    » arc_emasks[{len(all_emasks)}] = {{\n&quot;)
+    for i, em in enumerate(all_emasks):
+        out.write(f&quot;{em},&quot;)
+        if (i &amp; <span class=n>31</span>) == <span class=n>31</span>:
+            out.write(<span class=s>&quot;\n&quot;</span>)
+    out.write(<span class=s>&quot;\n};\n\n&quot;</span>)
+
+    out.write(f&quot;static const arc_model
+    » arc_models[{len(models)}] = {{\n&quot;)
+    for name, vo, vc, to, tc, rad in models:
+        out.write(f&#39;    {{<span class=s>&quot;{name}&quot;</span>, {vo}, {to}, {vc}, {tc},
+        » {rad}}},\n&#39;)
+    out.write(<span class=s>&quot;};\n\n#endif\n&quot;</span>)
+
+print(f&quot;Generated {OUT}: {len(models)} models, {len(all_verts)}
+» verts ({len(all_verts)*<span class=n>6</span>} B), {len(all_tris)} tris
+» ({len(all_tris)*<span class=n>4</span>} B)&quot;)</pre>
+</article>
+<nav class="pn"><a rel="prev" href="src-arcelite-ships-data-h-5.html">← programs/arcelite/ships_data.h (5 of 5)</a><a rel="next" href="src-arcelite-build-sh.html">programs/arcelite/build.sh →</a></nav>
+</main>
+<footer class="site"><p>Tersenet is free software under the <a href="https://github.com/runvnc/terse/blob/main/LICENSE">Apache License 2.0</a>. <a href="https://github.com/runvnc/terse">Source on GitHub</a>. Public relay: <code>relay.tersenet.org</code>. No cookies, no tracking.</p></footer>
+</body>
+</html>

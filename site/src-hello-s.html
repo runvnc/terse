@@ -1,0 +1,307 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>programs/hello/hello.S - the Tersenet manual</title>
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<header class="site"><nav><a href="index.html" class="home">Tersenet</a> <a href="index.html#download">Download</a> <a href="manual.html" aria-current="page">Manual</a> <a href="try.html">Try in browser</a> <a href="https://github.com/runvnc/terse">Source on GitHub</a></nav></header>
+<main>
+<article>
+<h1 id="programs-hello-hello-s">programs/hello/hello.S</h1>
+<p>The file <code>programs/hello/hello.S</code> of the repository, all 265 lines of it. A line wider than the column goes on in the next one, after <code>»</code>.</p>
+<p>In this part, by line: <code>_start</code> (35), <code>text_loop</code> (50), <code>texts_done</code> (64), <code>pal_loop</code> (71), <code>main</code> (112), <code>event_loop</code> (116), <code>not_text</code> (134), <code>quit</code> (149), <code>print</code> (155), <code>hex_digit</code> (169), <code>show_frame</code> (179), <code>put_code_point</code> (203), <code>three</code> (212), <code>two</code> (225), <code>one</code> (234), <code>write</code> (237), <code>title</code> (245), <code>texts</code> (246), <code>prompt</code> (257), <code>newline</code> (258), <code>rubout</code> (259), <code>cells</code> (263), <code>event</code> (264), <code>utf8</code> (265).</p>
+<pre>/* hello.S - Terse demo program (machine profile <span class=n>1</span>, RV32IMC),
+» in assembly.
+ *
+ * Shows a title bar, some UTF-<span class=n>8</span> text, palette entries <span class=n>0</span>-<span class=n>15</span>
+ » written straight
+ * into cell memory, and a frame counter; echoes typed text;
+ » Esc exits.
+ * Build with `terse build hello.S` (build.sh runs it).
+ *
+ * Devices are calls: a7 = (slot &lt;&lt; <span class=n>8</span>) | function, arguments in
+ » a0-a2,
+ * result in a0. Nothing waits on an interrupt: the program
+ » asks for the
+ * next frame with wait_frame. It uses no stack and needs one
+ » RAM page. */
+
+/* terse build: --ram-pages <span class=n>1</span> --device <span class=n>2</span>:<span class=n>0</span> --optional <span class=n>10</span>:<span class=n>0</span> */
+
+    .equ WAIT_FRAME,    <span class=n>0x100</span>
+    .equ NEXT_EVENT,    <span class=n>0x101</span>
+    .equ FRAME,         <span class=n>0x102</span>
+    .equ EXIT,          <span class=n>0x106</span>
+    .equ TERM_WRITE,    <span class=n>0x200</span>
+    .equ TERM_COMMAND,  <span class=n>0x201</span>
+    .equ SET_CURSOR,    <span class=n>0x202</span>
+    .equ SET_COLOURS,   <span class=n>0x204</span>
+    .equ CELLS_WRITE,   <span class=n>0x207</span>
+
+    .equ CMD_CLEAR_EOL, <span class=n>4</span>
+    .equ EV_KEY_DOWN,   <span class=n>1</span>
+    .equ EV_TEXT,       <span class=n>3</span>
+    .equ KEY_ENTER,     <span class=n>0x28</span>
+    .equ KEY_ESCAPE,    <span class=n>0x29</span>
+    .equ KEY_BACKSPACE, <span class=n>0x2A</span>
+
+    .equ PALETTE_CELL,  <span class=n>7</span>*<span class=n>80</span>+<span class=n>2</span>      /* cell index of the
+    » palette row */
+    .equ FRAME_CELL,    <span class=n>9</span>*<span class=n>80</span>+<span class=n>8</span>      /* the frame counter&#39;s
+    » eight digits */
+
+    .section .text.start, <span class=s>&quot;ax&quot;</span>
+    .globl _start
+_start:
+    /* Title bar: white on blue across the whole of row <span class=n>0</span>. */
+    li      a0, <span class=n>15</span>
+    li      a1, <span class=n>4</span>
+    li      a7, SET_COLOURS
+    ecall
+    la      a0, title
+    call    print
+    li      a0, CMD_CLEAR_EOL
+    li      a7, TERM_COMMAND
+    ecall
+
+    /* Text lines: each entry is row, column, fg, bg,
+    » zero-terminated UTF-<span class=n>8</span>. */
+    la      s0, texts
+    li      s1, <span class=n>0xFF</span>
+text_loop:
+    lbu     a1, <span class=n>0</span>(s0)               /* row */
+    beq     a1, s1, texts_done
+    lbu     a0, <span class=n>1</span>(s0)               /* column */
+    li      a7, SET_CURSOR
+    ecall
+    lbu     a0, <span class=n>2</span>(s0)
+    lbu     a1, <span class=n>3</span>(s0)
+    li      a7, SET_COLOURS
+    ecall
+    addi    a0, s0, <span class=n>4</span>
+    call    print
+    mv      s0, a0                  /* past the terminator */
+    j       text_loop
+texts_done:
+
+    /* Palette row: three cells per entry, background = entry,
+    » built in RAM
+     * and written to cell memory in one call. A cell is the
+     » character
+     * (<span class=n>16</span> bits), the foreground, the background. */
+    la      s0, cells
+    li      s1, <span class=n>0</span>                   /* entry */
+pal_loop:
+    li      t0, <span class=n>15</span>                  /* white on entries <span class=n>0</span>-<span class=n>6</span>,
+    » black on the rest */
+    sltiu   t1, s1, <span class=n>7</span>
+    neg     t1, t1
+    and     t0, t0, t1
+    slli    t0, t0, <span class=n>16</span>
+    slli    t1, s1, <span class=n>24</span>
+    or      s2, t0, t1              /* the colours of this
+    » entry&#39;s cells */
+    ori     t0, s2, <span class=s>&#39; &#39;</span>
+    sw      t0, <span class=n>0</span>(s0)
+    sw      t0, <span class=n>8</span>(s0)
+    mv      a0, s1
+    call    hex_digit
+    or      t0, s2, a0
+    sw      t0, <span class=n>4</span>(s0)
+    addi    s0, s0, <span class=n>12</span>
+    addi    s1, s1, <span class=n>1</span>
+    li      t0, <span class=n>16</span>
+    bne     s1, t0, pal_loop
+    li      a0, PALETTE_CELL
+    la      a1, cells
+    li      a2, <span class=n>48</span>
+    li      a7, CELLS_WRITE
+    ecall
+
+    /* Prompt; typed text appears after it. */
+    li      a0, <span class=n>0</span>
+    li      a1, <span class=n>11</span>
+    li      a7, SET_CURSOR
+    ecall
+    li      a0, <span class=n>10</span>
+    li      a1, <span class=n>0</span>
+    li      a7, SET_COLOURS
+    ecall
+    la      a0, prompt
+    call    print
+    li      a0, <span class=n>15</span>
+    li      a1, <span class=n>0x100</span>               /* background unchanged */
+    li      a7, SET_COLOURS
+    ecall
+
+main:
+    li      a7, WAIT_FRAME          /* one pass per frame */
+    ecall
+    call    show_frame
+event_loop:
+    la      a0, event
+    li      a7, NEXT_EVENT
+    ecall
+    beqz    a0, main
+    la      t0, event
+    lbu     t1, <span class=n>0</span>(t0)               /* type */
+    lbu     a0, <span class=n>1</span>(t0)
+    li      t2, EV_TEXT
+    bne     t1, t2, not_text
+    lbu     t1, <span class=n>2</span>(t0)               /* code point: a | b &lt;&lt; <span class=n>8</span> |
+    » c &lt;&lt; <span class=n>16</span> */
+    slli    t1, t1, <span class=n>8</span>
+    or      a0, a0, t1
+    lbu     t1, <span class=n>3</span>(t0)
+    slli    t1, t1, <span class=n>16</span>
+    or      a0, a0, t1
+    call    put_code_point
+    j       event_loop
+not_text:
+    li      t2, EV_KEY_DOWN
+    bne     t1, t2, event_loop
+    li      t2, KEY_ESCAPE
+    beq     a0, t2, quit
+    la      t1, newline
+    li      t2, KEY_ENTER
+    beq     a0, t2, <span class=n>1f</span>
+    la      t1, rubout
+    li      t2, KEY_BACKSPACE
+    bne     a0, t2, event_loop
+<span class=n>1</span>:  mv      a0, t1
+    call    print
+    j       event_loop
+
+quit:
+    li      a0, <span class=n>0</span>
+    li      a7, EXIT
+    ecall
+
+/* Prints the zero-terminated string at a0; returns a0 past the
+» terminator. */
+print:
+    mv      t0, a0
+<span class=n>1</span>:  lbu     t1, <span class=n>0</span>(t0)
+    addi    t0, t0, <span class=n>1</span>
+    bnez    t1, <span class=n>1b</span>
+    sub     a1, t0, a0
+    addi    a1, a1, -<span class=n>1</span>              /* length without the
+    » terminator */
+    mv      t2, t0
+    li      a7, TERM_WRITE
+    ecall
+    mv      a0, t2
+    ret
+
+/* Returns the ASCII hex digit for the low nibble of a0. */
+hex_digit:
+    andi    a0, a0, <span class=n>15</span>
+    addi    a0, a0, <span class=s>&#39;0&#39;</span>
+    li      t0, <span class=s>&#39;9&#39;</span> + <span class=n>1</span>
+    bltu    a0, t0, <span class=n>1f</span>
+    addi    a0, a0, <span class=n>7</span>
+<span class=n>1</span>:  ret
+
+/* Writes the <span class=n>32</span>-bit frame counter as eight hex digits, yellow
+» on black,
+ * into cell memory. */
+show_frame:
+    mv      s3, ra
+    li      a7, FRAME
+    ecall
+    mv      s1, a0
+    la      s0, cells
+    li      s2, <span class=n>28</span>                  /* shift of the most
+    » significant digit */
+<span class=n>1</span>:  srl     a0, s1, s2
+    call    hex_digit
+    li      t0, <span class=n>14</span> &lt;&lt; <span class=n>16</span>
+    or      a0, a0, t0
+    sw      a0, <span class=n>0</span>(s0)
+    addi    s0, s0, <span class=n>4</span>
+    addi    s2, s2, -<span class=n>4</span>
+    bgez    s2, <span class=n>1b</span>
+    li      a0, FRAME_CELL
+    la      a1, cells
+    li      a2, <span class=n>8</span>
+    li      a7, CELLS_WRITE
+    ecall
+    mv      ra, s3
+    ret
+
+/* Writes code point a0 (at most <span class=n>21</span> bits) as UTF-<span class=n>8</span>. Above
+» FFFFh: U+FFFD. */
+put_code_point:
+    la      a1, utf8
+    li      t0, <span class=n>0x80</span>
+    bltu    a0, t0, one
+    li      t0, <span class=n>0x800</span>
+    bltu    a0, t0, two
+    li      t0, <span class=n>0x10000</span>
+    bltu    a0, t0, three
+    li      a0, <span class=n>0xFFFD</span>
+three:                              /* <span class=n>1110zzzz</span> <span class=n>10yyyyyy</span>
+» <span class=n>10xxxxxx</span> */
+    srli    t0, a0, <span class=n>12</span>
+    ori     t0, t0, <span class=n>0xE0</span>
+    sb      t0, <span class=n>0</span>(a1)
+    srli    t0, a0, <span class=n>6</span>
+    andi    t0, t0, <span class=n>0x3F</span>
+    ori     t0, t0, <span class=n>0x80</span>
+    sb      t0, <span class=n>1</span>(a1)
+    andi    t0, a0, <span class=n>0x3F</span>
+    ori     t0, t0, <span class=n>0x80</span>
+    sb      t0, <span class=n>2</span>(a1)
+    li      t1, <span class=n>3</span>
+    j       write
+two:                                /* <span class=n>110yyyyy</span> <span class=n>10xxxxxx</span> */
+    srli    t0, a0, <span class=n>6</span>
+    ori     t0, t0, <span class=n>0xC0</span>
+    sb      t0, <span class=n>0</span>(a1)
+    andi    t0, a0, <span class=n>0x3F</span>
+    ori     t0, t0, <span class=n>0x80</span>
+    sb      t0, <span class=n>1</span>(a1)
+    li      t1, <span class=n>2</span>
+    j       write
+one:
+    sb      a0, <span class=n>0</span>(a1)
+    li      t1, <span class=n>1</span>
+write:
+    mv      a0, a1
+    mv      a1, t1
+    li      a7, TERM_WRITE
+    ecall
+    ret
+
+    .section .rodata
+title:  .asciz <span class=s>&quot; Tersenet · hello&quot;</span>
+texts:  .byte <span class=n>2</span>, <span class=n>2</span>, <span class=n>11</span>, <span class=n>0</span>
+        .asciz <span class=s>&quot;héllo, wörld — привет, мир&quot;</span>
+        .byte <span class=n>3</span>, <span class=n>2</span>, <span class=n>7</span>, <span class=n>0</span>
+        .asciz <span class=s>&quot;Ελληνικά · кириллица · ┌─┬─┐ · ♥ ★ ✓&quot;</span>
+        .byte <span class=n>4</span>, <span class=n>2</span>, <span class=n>8</span>, <span class=n>0</span>
+        .asciz &quot;Type to echo text below. Enter: new line,
+        » Backspace, Esc: exit.&quot;
+        .byte <span class=n>6</span>, <span class=n>2</span>, <span class=n>7</span>, <span class=n>0</span>
+        .asciz <span class=s>&quot;Palette entries 0-15, written with cells_write:&quot;</span>
+        .byte <span class=n>9</span>, <span class=n>2</span>, <span class=n>7</span>, <span class=n>0</span>
+        .asciz <span class=s>&quot;frame&quot;</span>
+        .byte <span class=n>0xFF</span>
+prompt: .asciz <span class=s>&quot;&gt; &quot;</span>
+newline: .asciz <span class=s>&quot;\n&gt; &quot;</span>
+rubout: .byte <span class=n>8</span>, <span class=s>&#39; &#39;</span>, <span class=n>8</span>, <span class=n>0</span>
+
+    .section .bss
+    .balign <span class=n>4</span>
+cells:  .space <span class=n>48</span> * <span class=n>4</span>
+event:  .space <span class=n>4</span>
+utf8:   .space <span class=n>4</span></pre>
+</article>
+<nav class="pn"><a rel="prev" href="src-lib-terse-c-3.html">← programs/lib/terse.c (3 of 3)</a></nav>
+</main>
+<footer class="site"><p>Tersenet is free software under the <a href="https://github.com/runvnc/terse/blob/main/LICENSE">Apache License 2.0</a>. <a href="https://github.com/runvnc/terse">Source on GitHub</a>. Public relay: <code>relay.tersenet.org</code>. No cookies, no tracking.</p></footer>
+</body>
+</html>

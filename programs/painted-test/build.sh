@@ -17,5 +17,5 @@ fi
 
 "${PYTHON:-python3}" "$here/actor.py" -o "$here/actor.paths"
 "${PYTHON:-python3}" "$here/scene.py" "$here/scene.paths" -o "$here/scene_data.h"
-terse build "$here/painted-test.c" --title painted-test -o "$out/painted-test.terse" --ram-pages 2 \
-    --device 2:0 --device 3:0 --device 7:0
+# Its title, RAM and devices are on the `terse build:` line of painted-test.c.
+terse build "$here/painted-test.c" -o "$out/painted-test.terse"

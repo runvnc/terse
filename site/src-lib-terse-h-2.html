@@ -1,0 +1,346 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>programs/lib/terse.h (2 of 5) - the Tersenet manual</title>
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<header class="site"><nav><a href="index.html" class="home">Tersenet</a> <a href="index.html#download">Download</a> <a href="manual.html" aria-current="page">Manual</a> <a href="try.html">Try in browser</a> <a href="https://github.com/runvnc/terse">Source on GitHub</a></nav></header>
+<main>
+<article>
+<h1 id="programs-lib-terse-h-2-of-5">programs/lib/terse.h (2 of 5)</h1>
+<p>Lines 322 to 566 of the 1137 of <code>programs/lib/terse.h</code>, from the repository. A line wider than the column goes on in the next one, after <code>»</code>.</p>
+<p>In this part, by line: <code>term_goto</code> (326), <code>term_color</code> (327), <code>term_cmd</code> (328), <code>term_get_cursor</code> (330), <code>term_get_colours</code> (337), <code>term_size</code> (344), <code>term_palette_set</code> (354), <code>term_cells_write</code> (373), <code>term_cells_read</code> (377), <code>vec_submit</code> (439), <code>vec_clear</code> (441), <code>vec_style</code> (448), <code>vec_persistence</code> (449), <code>vec_fill</code> (450), <code>v3_submit</code> (523), <code>v3_clear</code> (525), <code>v3_style</code> (527), <code>v3_persistence</code> (528).</p>
+<pre><span class=c>/* Put character for each of `len` bytes (SPEC §terminal.put).</span>
+<span class=c>» A write call takes</span>
+<span class=c> * its whole buffer, at most TERM_WRITE_MAX bytes, whatever the</span>
+<span class=c> » budget (2</span>
+<span class=c> * units a byte); this splits a longer text into such calls. */</span>
+<span class=t>void</span> term_write(<span class=k>const</span> <span class=t>void</span> *p, <span class=t>uint32_t</span> len);
+<span class=k>static</span> <span class=k>inline</span> <span class=t>void</span> term_goto(<span class=t>uint8_t</span> col, <span class=t>uint8_t</span> row) {
+» terse_call(CALL_TERM_SET_CURSOR, col, row, <span class=n>0</span>); }
+<span class=k>static</span> <span class=k>inline</span> <span class=t>void</span> term_color(<span class=t>uint8_t</span> fg, <span class=t>uint8_t</span> bg) {
+» terse_call(CALL_TERM_SET_COLOURS, fg, bg, <span class=n>0</span>); }
+<span class=k>static</span> <span class=k>inline</span> <span class=t>void</span> term_cmd(<span class=t>uint8_t</span> c) {
+» terse_call(CALL_TERM_COMMAND, c, <span class=n>0</span>, <span class=n>0</span>); }
+<span class=c>/* The cursor&#39;s column and row (get_cursor). */</span>
+<span class=k>static</span> <span class=k>inline</span> <span class=t>void</span> term_get_cursor(<span class=t>uint8_t</span> *col, <span class=t>uint8_t</span> *row)
+{
+    <span class=t>uint32_t</span> r;
+    *col = terse_call2(CALL_TERM_GET_CURSOR, <span class=n>0</span>, <span class=n>0</span>, &amp;r);
+    *row = r;
+}
+<span class=c>/* The current foreground and background indexes (get_colours).</span>
+<span class=c>» */</span>
+<span class=k>static</span> <span class=k>inline</span> <span class=t>void</span> term_get_colours(<span class=t>uint8_t</span> *fg, <span class=t>uint8_t</span> *bg)
+{
+    <span class=t>uint32_t</span> b;
+    *fg = terse_call2(CALL_TERM_GET_COLOURS, <span class=n>0</span>, <span class=n>0</span>, &amp;b);
+    *bg = b;
+}
+<span class=c>/* The grid&#39;s size (size): always 80 columns and 30 rows. */</span>
+<span class=k>static</span> <span class=k>inline</span> <span class=t>void</span> term_size(<span class=t>uint8_t</span> *cols, <span class=t>uint8_t</span> *rows)
+{
+    <span class=t>uint32_t</span> r;
+    *cols = terse_call2(CALL_TERM_SIZE, <span class=n>0</span>, <span class=n>0</span>, &amp;r);
+    *rows = r;
+}
+<span class=c>/* Sets `count` palette entries (at most 256) from entry</span>
+<span class=c>» `first` (0-255)</span>
+<span class=c> * on, wrapping from 255 to 0, from 3 x count bytes of red,</span>
+<span class=c> » green, blue at</span>
+<span class=c> * `rgb` (ROM or RAM): the count, or TERSE_ERR_BUFFER if</span>
+<span class=c> » `first` or `count`</span>
+<span class=c> * is out of range or the bytes are not wholly in ROM or RAM</span>
+<span class=c> » (SPEC §terminal.calls). */</span>
+<span class=k>static</span> <span class=k>inline</span> <span class=t>uint32_t</span> term_palette_set(<span class=t>uint32_t</span> first, <span class=k>const</span>
+» <span class=t>void</span> *rgb, <span class=t>uint32_t</span> count)
+{
+    <span class=k>return</span> terse_call(CALL_TERM_PALETTE_SET, first,
+    » (<span class=t>uint32_t</span>)rgb, count);
+}
+<span class=t>void</span> term_putc(<span class=t>uint8_t</span> byte);
+<span class=t>void</span> term_puts(<span class=k>const</span> <span class=t>char</span> *s);
+<span class=c>/* Sets the foreground only. */</span>
+<span class=t>void</span> term_fg(<span class=t>uint8_t</span> fg);
+<span class=c>/* Writes the printable ASCII bytes (20h-7Eh) at `p`, at most</span>
+<span class=c>» `max`,</span>
+<span class=c> * stopping at any other byte; returns how many it wrote. */</span>
+<span class=t>uint32_t</span> term_put_ascii(<span class=t>uint32_t</span> max, <span class=k>const</span> <span class=t>uint8_t</span> *p);
+<span class=c>/* Writes one code point as UTF-8 (1 to 4 bytes); a surrogate</span>
+<span class=c>» or a value</span>
+<span class=c> * above 10FFFFh is written as FFFDh. The terminal shows FFFDh</span>
+<span class=c> » for a code</span>
+<span class=c> * point above FFFFh too (SPEC §terminal.put), in one cell. */</span>
+<span class=t>void</span> term_put_cp(<span class=t>uint32_t</span> cp);
+<span class=c>/* Writes `n` cells of `ch` (narrow) with colours fg/bg from</span>
+<span class=c>» (col, row); the</span>
+<span class=c> * cursor does not move. */</span>
+<span class=t>void</span> term_fill(<span class=t>uint8_t</span> col, <span class=t>uint8_t</span> row, <span class=t>uint8_t</span> n, <span class=t>uint16_t</span>
+» ch, <span class=t>uint8_t</span> fg, <span class=t>uint8_t</span> bg);
+<span class=c>/* Cells in the 4-byte format of SPEC §terminal.cells, from</span>
+<span class=c>» cell index `index`. */</span>
+<span class=k>static</span> <span class=k>inline</span> <span class=t>void</span> term_cells_write(<span class=t>uint32_t</span> index, <span class=k>const</span> <span class=t>void</span>
+» *cells, <span class=t>uint32_t</span> count)
+{
+    terse_call(CALL_TERM_CELLS_WRITE, index, (<span class=t>uint32_t</span>)cells,
+    » count);
+}
+<span class=k>static</span> <span class=k>inline</span> <span class=t>void</span> term_cells_read(<span class=t>uint32_t</span> index, <span class=t>void</span> *cells,
+» <span class=t>uint32_t</span> count)
+{
+    terse_call(CALL_TERM_CELLS_READ, index, (<span class=t>uint32_t</span>)cells,
+    » count);
+}
+<span class=c>/* Whether a code point takes two cells (SPEC §terminal.cells,</span>
+<span class=c>» Unicode 16.0 W/F). */</span>
+<span class=t>uint8_t</span> term_is_wide(<span class=t>uint32_t</span> cp);
+
+<span class=c>/* Device 3, 2D vector display (SPEC §vector). */</span>
+<span class=m>#define</span> VEC_DONE <span class=n>0x00</span>
+<span class=m>#define</span> VEC_REJECTED <span class=n>0x01</span>
+<span class=m>#define</span> VEC_MAX_LIST <span class=n>16384</span>
+<span class=m>#define</span> VEC_UNIT <span class=n>16</span>
+<span class=m>#define</span> VEC_SCREEN_W <span class=n>10240</span>
+<span class=m>#define</span> VEC_SCREEN_H <span class=n>7680</span>
+
+<span class=m>#define</span> VEC_OP_END <span class=n>0x00</span>
+<span class=m>#define</span> VEC_OP_COLOUR <span class=n>0x01</span>
+<span class=m>#define</span> VEC_OP_WIDTH <span class=n>0x02</span>
+<span class=m>#define</span> VEC_OP_ORIGIN <span class=n>0x03</span>
+<span class=m>#define</span> VEC_OP_MOVE <span class=n>0x04</span>
+<span class=m>#define</span> VEC_OP_LINE <span class=n>0x05</span>
+<span class=m>#define</span> VEC_OP_CIRCLE <span class=n>0x06</span>
+<span class=m>#define</span> VEC_OP_DISC <span class=n>0x07</span>
+<span class=m>#define</span> VEC_OP_RECT <span class=n>0x08</span>
+<span class=m>#define</span> VEC_OP_TRIANGLE <span class=n>0x09</span>
+
+<span class=c>/* Builder, like the document builder: appends commands at</span>
+<span class=c>» vec_ptr into a</span>
+<span class=c> * buffer of `cap` bytes the caller owns, never past vec_limit;</span>
+<span class=c> » a command</span>
+<span class=c> * that does not fit sets vec_overflow and is not written, nor</span>
+<span class=c> » is any later</span>
+<span class=c> * one, so the list holds a clean prefix (end it with vec_end</span>
+<span class=c> » before</span>
+<span class=c> * submitting: lower vec_limit by 1 to keep room for it, then</span>
+<span class=c> » raise it). The</span>
+<span class=c> * caller may move vec_ptr back within the buffer to rewrite</span>
+<span class=c> » the list. */</span>
+<span class=k>extern</span> <span class=t>uint8_t</span> *vec_ptr, *vec_limit;
+<span class=k>extern</span> <span class=t>uint8_t</span> vec_overflow;
+<span class=t>void</span> vec_begin(<span class=t>uint8_t</span> *buf, <span class=t>uint32_t</span> cap);
+<span class=m>#define</span> vec_length(buf) ((<span class=t>uint32_t</span>)(vec_ptr - (<span class=t>uint8_t</span> *)(buf)))
+<span class=t>void</span> vec_colour(<span class=t>uint8_t</span> r, <span class=t>uint8_t</span> g, <span class=t>uint8_t</span> b, <span class=t>uint8_t</span> a);
+<span class=t>void</span> vec_width(<span class=t>uint8_t</span> w);
+<span class=t>void</span> vec_origin(<span class=t>int16_t</span> x, <span class=t>int16_t</span> y);
+<span class=t>void</span> vec_move(<span class=t>int16_t</span> x, <span class=t>int16_t</span> y);
+<span class=t>void</span> vec_line(<span class=t>int16_t</span> x, <span class=t>int16_t</span> y);
+<span class=t>void</span> vec_circle(<span class=t>uint16_t</span> r);
+<span class=t>void</span> vec_disc(<span class=t>uint16_t</span> r);
+<span class=t>void</span> vec_rect(<span class=t>int16_t</span> x, <span class=t>int16_t</span> y);
+<span class=t>void</span> vec_tri(<span class=t>int16_t</span> x1, <span class=t>int16_t</span> y1, <span class=t>int16_t</span> x2, <span class=t>int16_t</span> y2);
+<span class=t>void</span> vec_end(<span class=t>void</span>);
+
+<span class=c>/* The ink cap (SPEC §vector.ink-cap): what one list may draw,</span>
+<span class=c>» in square</span>
+<span class=c> * screen units. A shape that would take a list&#39;s total above</span>
+<span class=c> » it is not</span>
+<span class=c> * drawn, nor anything after it. These count ink as the spec</span>
+<span class=c> » does, so a</span>
+<span class=c> * program can stay under the cap (coordinates resolved, in</span>
+<span class=c> » sixteenths;</span>
+<span class=c> * w the width in effect, 1-255): a line&#39;s or circle outline&#39;s,</span>
+<span class=c> » a filled</span>
+<span class=c> * shape&#39;s box (x0, y0)-(x1, y1), and a whole list&#39;s</span>
+<span class=c> » (`outlined`: in the</span>
+<span class=c> * phosphor style or with fill off, where filled shapes are</span>
+<span class=c> » outlines). */</span>
+<span class=m>#define</span> VEC_INK_CAP <span class=n>230400u</span>
+<span class=t>uint32_t</span> vec_line_ink(<span class=t>int32_t</span> x0, <span class=t>int32_t</span> y0, <span class=t>int32_t</span> x1,
+» <span class=t>int32_t</span> y1, <span class=t>uint32_t</span> w);
+<span class=t>uint32_t</span> vec_circle_ink(<span class=t>int32_t</span> x, <span class=t>int32_t</span> y, <span class=t>uint32_t</span> r,
+» <span class=t>uint32_t</span> w);
+<span class=t>uint32_t</span> vec_fill_ink(<span class=t>int32_t</span> x0, <span class=t>int32_t</span> y0, <span class=t>int32_t</span> x1,
+» <span class=t>int32_t</span> y1);
+<span class=t>uint32_t</span> vec_list_ink(<span class=k>const</span> <span class=t>uint8_t</span> *list, <span class=t>uint32_t</span> len, <span class=t>int</span>
+» outlined);
+
+<span class=c>/* Submits `len` bytes at `list` (which must be in RAM);</span>
+<span class=c>» returns VEC_DONE or</span>
+<span class=c> * VEC_REJECTED. Costs 1 unit per 4 bytes. */</span>
+<span class=k>static</span> <span class=k>inline</span> <span class=t>uint8_t</span> vec_submit(<span class=k>const</span> <span class=t>void</span> *list, <span class=t>uint32_t</span>
+» len) { <span class=k>return</span> terse_call(CALL_VEC_SUBMIT, (<span class=t>uint32_t</span>)list,
+» len, <span class=n>0</span>); }
+<span class=m>#define</span> vec_submit_list(buf) vec_submit((buf), vec_length(buf))
+<span class=k>static</span> <span class=k>inline</span> <span class=t>void</span> vec_clear(<span class=t>void</span>) { terse_call(CALL_VEC_CLEAR,
+» <span class=n>0</span>, <span class=n>0</span>, <span class=n>0</span>); }
+<span class=c>/* Display style (SPEC §vector.phosphor), persistence 0-255,</span>
+<span class=c>» and fill (SPEC §vector.calls):</span>
+<span class=c> * each returns VEC_DONE, or VEC_REJECTED for a value out of</span>
+<span class=c> » range. */</span>
+<span class=m>#define</span> VEC_STYLE_CLEAN <span class=n>0</span>
+<span class=m>#define</span> VEC_STYLE_PHOSPHOR <span class=n>1</span>
+<span class=m>#define</span> VEC_FILL_ON <span class=n>0</span>
+<span class=m>#define</span> VEC_FILL_OFF <span class=n>1</span>
+<span class=k>static</span> <span class=k>inline</span> <span class=t>uint8_t</span> vec_style(<span class=t>uint32_t</span> s) { <span class=k>return</span>
+» terse_call(CALL_VEC_STYLE, s, <span class=n>0</span>, <span class=n>0</span>); }
+<span class=k>static</span> <span class=k>inline</span> <span class=t>uint8_t</span> vec_persistence(<span class=t>uint32_t</span> p) { <span class=k>return</span>
+» terse_call(CALL_VEC_PERSISTENCE, p, <span class=n>0</span>, <span class=n>0</span>); }
+<span class=k>static</span> <span class=k>inline</span> <span class=t>uint8_t</span> vec_fill(<span class=t>uint32_t</span> f) { <span class=k>return</span>
+» terse_call(CALL_VEC_FILL, f, <span class=n>0</span>, <span class=n>0</span>); }
+
+<span class=c>/* Device 9, 3D vector display (SPEC §vector3d). Coordinates</span>
+<span class=c>» are sixteenths of a</span>
+<span class=c> * screen unit: x right, y down, z away from the viewer, 0 at</span>
+<span class=c> » the glass.</span>
+<span class=c> * Transforms apply to later coordinates, the last given first.</span>
+<span class=c> » A rotation</span>
+<span class=c> * angle is in 1/65,536 of a turn: a positive angle about x</span>
+<span class=c> » turns y towards</span>
+<span class=c> * z, about y z towards x, about z x towards y (clockwise on</span>
+<span class=c> » the screen). */</span>
+<span class=m>#define</span> V3_MAX_LIST <span class=n>16384</span>
+<span class=m>#define</span> V3_UNIT <span class=n>16</span>
+<span class=m>#define</span> V3_TURN <span class=n>65536u</span>
+<span class=m>#define</span> V3_AXIS_X <span class=n>0</span>
+<span class=m>#define</span> V3_AXIS_Y <span class=n>1</span>
+<span class=m>#define</span> V3_AXIS_Z <span class=n>2</span>
+<span class=m>#define</span> V3_SCALE_ONE <span class=n>256</span>
+
+<span class=m>#define</span> V3_OP_END <span class=n>0x00</span>
+<span class=m>#define</span> V3_OP_COLOUR <span class=n>0x01</span>
+<span class=m>#define</span> V3_OP_WIDTH <span class=n>0x02</span>
+<span class=m>#define</span> V3_OP_MOVE <span class=n>0x03</span>
+<span class=m>#define</span> V3_OP_LINE <span class=n>0x04</span>
+<span class=m>#define</span> V3_OP_POINT <span class=n>0x05</span>
+<span class=m>#define</span> V3_OP_CIRCLE <span class=n>0x06</span>
+<span class=m>#define</span> V3_OP_PUSH <span class=n>0x07</span>
+<span class=m>#define</span> V3_OP_POP <span class=n>0x08</span>
+<span class=m>#define</span> V3_OP_TRANSLATE <span class=n>0x09</span>
+<span class=m>#define</span> V3_OP_ROTATE <span class=n>0x0A</span>
+<span class=m>#define</span> V3_OP_SCALE <span class=n>0x0B</span>
+<span class=m>#define</span> V3_OP_FACE <span class=n>0x0C</span>
+<span class=m>#define</span> V3_OP_SCREEN <span class=n>0x0D</span>
+<span class=m>#define</span> V3_OP_SURFACE <span class=n>0x0E</span>
+<span class=m>#define</span> V3_MAX_SURFACES <span class=n>4</span>
+
+<span class=c>/* Builder, as the device 3 builder: appends at v3_ptr, never</span>
+<span class=c>» past</span>
+<span class=c> * v3_limit (the end of the `cap` bytes given to v3_begin); a</span>
+<span class=c> » command that</span>
+<span class=c> * does not fit sets v3_overflow and is not written, nor is any</span>
+<span class=c> » later one. */</span>
+<span class=k>extern</span> <span class=t>uint8_t</span> *v3_ptr, *v3_limit;
+<span class=k>extern</span> <span class=t>uint8_t</span> v3_overflow;
+<span class=t>void</span> v3_begin(<span class=t>uint8_t</span> *buf, <span class=t>uint32_t</span> cap);
+<span class=m>#define</span> v3_length(buf) ((<span class=t>uint32_t</span>)(v3_ptr - (<span class=t>uint8_t</span> *)(buf)))
+<span class=t>void</span> v3_colour(<span class=t>uint8_t</span> r, <span class=t>uint8_t</span> g, <span class=t>uint8_t</span> b, <span class=t>uint8_t</span> a);
+<span class=t>void</span> v3_width(<span class=t>uint16_t</span> w);
+<span class=t>void</span> v3_move(<span class=t>int16_t</span> x, <span class=t>int16_t</span> y, <span class=t>int16_t</span> z);
+<span class=t>void</span> v3_line(<span class=t>int16_t</span> x, <span class=t>int16_t</span> y, <span class=t>int16_t</span> z);
+<span class=t>void</span> v3_point(<span class=t>void</span>);
+<span class=t>void</span> v3_circle(<span class=t>uint16_t</span> r);
+<span class=t>void</span> v3_push(<span class=t>void</span>);
+<span class=t>void</span> v3_pop(<span class=t>void</span>);
+<span class=t>void</span> v3_translate(<span class=t>int16_t</span> x, <span class=t>int16_t</span> y, <span class=t>int16_t</span> z);
+<span class=t>void</span> v3_rotate(<span class=t>uint8_t</span> axis, <span class=t>uint16_t</span> angle);
+<span class=t>void</span> v3_scale(<span class=t>uint16_t</span> s);
+<span class=t>void</span> v3_end(<span class=t>void</span>);
+<span class=c>/* A face: a flat polygon that gives no light but hides what is</span>
+<span class=c>» behind it</span>
+<span class=c> * (lines, points, circles), as the eye sees it. Each corner is</span>
+<span class=c> » an x, y, z</span>
+<span class=c> * triple (transformed like Move&#39;s point; the current point</span>
+<span class=c> » stays). A</span>
+<span class=c> * 4-corner face is the triangles a-b-c and a-c-d. */</span>
+<span class=t>void</span> v3_face3(<span class=k>const</span> <span class=t>int16_t</span> *a, <span class=k>const</span> <span class=t>int16_t</span> *b, <span class=k>const</span> <span class=t>int16_t</span>
+» *c);
+<span class=t>void</span> v3_face4(<span class=k>const</span> <span class=t>int16_t</span> *a, <span class=k>const</span> <span class=t>int16_t</span> *b, <span class=k>const</span> <span class=t>int16_t</span>
+» *c, <span class=k>const</span> <span class=t>int16_t</span> *d);
+<span class=c>/* Only in the shell&#39;s list: machine `handle`&#39;s screen as a</span>
+<span class=c>» flat 4:3 panel</span>
+<span class=c> * `width` sixteenths wide, centred on the transform&#39;s origin</span>
+<span class=c> » in its xy</span>
+<span class=c> * plane, facing -z (as the glass faces the viewer). Opaque: it</span>
+<span class=c> » hides lines</span>
+<span class=c> * behind it. The current point stays. */</span>
+<span class=t>void</span> v3_screen(<span class=t>uint8_t</span> handle, <span class=t>uint16_t</span> width);
+<span class=c>/* The rectangle x, y, w, h (screen units) of this machine&#39;s</span>
+<span class=c>» own 2D layers</span>
+<span class=c> * (terminal, page, 2D shapes) as a flat panel `width`</span>
+<span class=c> » sixteenths wide and</span>
+<span class=c> * as high as the rectangle&#39;s shape, centred on the transform&#39;s</span>
+<span class=c> » origin in</span>
+<span class=c> * its xy plane, facing -z. Opaque: it hides lines behind it;</span>
+<span class=c> » the</span>
+<span class=c> * rectangle is then not drawn on the glass, and a pointer over</span>
+<span class=c> » the panel</span>
+<span class=c> * arrives as a pointer inside the rectangle. At most 4 take</span>
+<span class=c> » effect in a</span>
+<span class=c> * list. The current point stays. */</span>
+<span class=t>void</span> v3_surface(<span class=t>uint16_t</span> x, <span class=t>uint16_t</span> y, <span class=t>uint16_t</span> w, <span class=t>uint16_t</span> h,
+» <span class=t>uint16_t</span> width);
+
+<span class=c>/* Submits `len` bytes at `list` (in RAM); returns VEC_DONE or</span>
+<span class=c>» VEC_REJECTED.</span>
+<span class=c> * Costs 1 unit per 4 bytes. */</span>
+<span class=k>static</span> <span class=k>inline</span> <span class=t>uint8_t</span> v3_submit(<span class=k>const</span> <span class=t>void</span> *list, <span class=t>uint32_t</span> len)
+» { <span class=k>return</span> terse_call(CALL_V3_SUBMIT, (<span class=t>uint32_t</span>)list, len, <span class=n>0</span>); }
+<span class=m>#define</span> v3_submit_list(buf) v3_submit((buf), v3_length(buf))
+<span class=k>static</span> <span class=k>inline</span> <span class=t>void</span> v3_clear(<span class=t>void</span>) { terse_call(CALL_V3_CLEAR,
+» <span class=n>0</span>, <span class=n>0</span>, <span class=n>0</span>); }
+<span class=c>/* The display style and persistence, shared with device 3. */</span>
+<span class=k>static</span> <span class=k>inline</span> <span class=t>uint8_t</span> v3_style(<span class=t>uint32_t</span> s) { <span class=k>return</span>
+» terse_call(CALL_V3_STYLE, s, <span class=n>0</span>, <span class=n>0</span>); }
+<span class=k>static</span> <span class=k>inline</span> <span class=t>uint8_t</span> v3_persistence(<span class=t>uint32_t</span> p) { <span class=k>return</span>
+» terse_call(CALL_V3_PERSISTENCE, p, <span class=n>0</span>, <span class=n>0</span>); }
+
+<span class=c>/* Device 4, content (SPEC §content). */</span>
+<span class=m>#define</span> CONTENT_GET <span class=n>0x01</span>
+<span class=m>#define</span> CONTENT_PUT <span class=n>0x02</span>
+<span class=m>#define</span> CONTENT_SUBSCRIPTIONS <span class=n>0x03</span>
+<span class=m>#define</span> CONTENT_TIMELINE <span class=n>0x04</span>
+<span class=m>#define</span> CONTENT_SUBSCRIBE <span class=n>0x05</span>
+<span class=m>#define</span> CONTENT_UNSUBSCRIBE <span class=n>0x06</span>
+<span class=m>#define</span> CONTENT_PUBLISH <span class=n>0x07</span>
+<span class=m>#define</span> CONTENT_IDENTITY <span class=n>0x08</span>
+
+<span class=m>#define</span> STATUS_PENDING <span class=n>0x00</span>
+<span class=m>#define</span> STATUS_DONE <span class=n>0x01</span>
+<span class=m>#define</span> STATUS_NOT_FOUND <span class=n>0x02</span>
+<span class=m>#define</span> STATUS_FAILED <span class=n>0x03</span>
+<span class=m>#define</span> STATUS_BAD_REQUEST <span class=n>0x04</span>
+<span class=m>#define</span> STATUS_REFUSED <span class=n>0x05</span>
+<span class=m>#define</span> STATUS_NO_ROOM <span class=n>0x06</span>
+
+<span class=c>/* The 52-byte request block; it must lie in RAM. */</span>
+<span class=k>typedef</span> <span class=k>struct</span> {
+    <span class=t>uint8_t</span> op;
+    <span class=k>volatile</span> <span class=t>uint8_t</span> status;
+    <span class=t>uint8_t</span> reserved[<span class=n>2</span>];
+    <span class=t>uint8_t</span> id[<span class=n>32</span>];
+    <span class=t>uint32_t</span> offset;
+    <span class=k>volatile</span> <span class=t>uint32_t</span> length;
+    <span class=t>uint32_t</span> addr; <span class=c>/* a guest address */</span>
+    <span class=k>volatile</span> <span class=t>uint32_t</span> size;
+} content_req;
+
+<span class=m>#define</span> TIMELINE_LOCAL <span class=n>0x01</span>
+<span class=c>/* Programs record flag: a program of the host&#39;s program feed,</span>
+<span class=c>» a built-in</span>
+<span class=c> * that mach_start_named starts by the all-zero key (SPEC</span>
+<span class=c> » §content.feeds). */</span>
+<span class=m>#define</span> PROGRAM_BUILTIN <span class=n>0x02</span>
+
+<span class=t>uint32_t</span> get24(<span class=k>const</span> <span class=t>uint8_t</span> *p);
+</pre>
+<p>Next: <a href="src-lib-terse-h-3.html">programs/lib/terse.h (3 of 5)</a>, lines 567 to 807.</p>
+</article>
+<nav class="pn"><a rel="prev" href="src-lib-terse-h.html">← programs/lib/terse.h (1 of 5)</a><a rel="next" href="src-lib-terse-h-3.html">programs/lib/terse.h (3 of 5) →</a></nav>
+</main>
+<footer class="site"><p>Tersenet is free software under the <a href="https://github.com/runvnc/terse/blob/main/LICENSE">Apache License 2.0</a>. <a href="https://github.com/runvnc/terse">Source on GitHub</a>. Public relay: <code>relay.tersenet.org</code>. No cookies, no tracking.</p></footer>
+</body>
+</html>

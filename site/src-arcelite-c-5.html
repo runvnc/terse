@@ -1,0 +1,353 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>programs/arcelite/arcelite.c (5 of 6) - the Tersenet manual</title>
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<header class="site"><nav><a href="index.html" class="home">Tersenet</a> <a href="index.html#download">Download</a> <a href="manual.html" aria-current="page">Manual</a> <a href="try.html">Try in browser</a> <a href="https://github.com/runvnc/terse">Source on GitHub</a></nav></header>
+<main>
+<article>
+<h1 id="programs-arcelite-arcelite-c-5-of-6">programs/arcelite/arcelite.c (5 of 6)</h1>
+<p>Lines 1344 to 1621 of the 1914 of <code>programs/arcelite/arcelite.c</code>, from the repository. A line wider than the column goes on in the next one, after <code>»</code>.</p>
+<p>In this part, by line: <code>render_encyclopedia</code> (1344), <code>draw_nav_footer</code> (1383), <code>render_market</code> (1392), <code>render_equip</code> (1436), <code>render_local_chart</code> (1479), <code>render_gal_chart</code> (1539), <code>render_system_data</code> (1574).</p>
+<pre><span class=k>static</span> <span class=t>void</span> render_encyclopedia(<span class=t>void</span>)
+{
+    m3_rot_step(enc_mat, <span class=n>55</span>, <span class=n>78</span>);
+    mat_tidy(enc_mat);
+
+    <span class=k>const</span> arc_model *m = &amp;arc_models[enc_mdl];
+    <span class=t>char</span> buf[<span class=n>32</span>];
+
+    vec_begin(v2_buf, <span class=k>sizeof</span>(v2_buf));
+    vec_colour(<span class=n>54</span>, <span class=n>96</span>, <span class=n>152</span>, <span class=n>255</span>);
+    vec_width(<span class=n>20</span>);
+    vec_move(<span class=n>20</span> * U, <span class=n>48</span> * U); vec_line(<span class=n>620</span> * U, <span class=n>48</span> * U);
+    vec_move(<span class=n>20</span> * U, <span class=n>432</span> * U); vec_line(<span class=n>620</span> * U, <span class=n>432</span> * U);
+
+    vec_text_center(<span class=n>18</span>, <span class=n>4</span>, <span class=n>20</span>, <span class=n>255</span>, <span class=n>224</span>, <span class=n>96</span>, <span class=s>&quot;ARCHIMEDES ELITE</span>
+    » SHIP ENCYCLOPEDIA<span class=s>&quot;);</span>
+    vec_text(<span class=n>32</span>, <span class=n>392</span>, <span class=n>3</span>, <span class=n>18</span>, <span class=n>100</span>, <span class=n>232</span>, <span class=n>245</span>, <span class=s>&quot;MODEL:&quot;</span>);
+    vec_text(<span class=n>104</span>, <span class=n>392</span>, <span class=n>3</span>, <span class=n>18</span>, <span class=n>240</span>, <span class=n>245</span>, <span class=n>255</span>, m-&gt;name);
+    vec_text(<span class=n>340</span>, <span class=n>392</span>, <span class=n>3</span>, <span class=n>18</span>, <span class=n>150</span>, <span class=n>165</span>, <span class=n>188</span>, <span class=s>&quot;VERTS:&quot;</span>);
+    fmt_u32(buf, m-&gt;v_cnt); vec_text(<span class=n>412</span>, <span class=n>392</span>, <span class=n>3</span>, <span class=n>18</span>, <span class=n>95</span>, <span class=n>235</span>,
+    » <span class=n>130</span>, buf);
+    vec_text(<span class=n>480</span>, <span class=n>392</span>, <span class=n>3</span>, <span class=n>18</span>, <span class=n>150</span>, <span class=n>165</span>, <span class=n>188</span>, <span class=s>&quot;TRIS:&quot;</span>);
+    fmt_u32(buf, m-&gt;t_cnt); vec_text(<span class=n>542</span>, <span class=n>392</span>, <span class=n>3</span>, <span class=n>18</span>, <span class=n>95</span>, <span class=n>235</span>,
+    » <span class=n>130</span>, buf);
+    vec_text_center(<span class=n>448</span>, <span class=n>2</span>, <span class=n>16</span>, <span class=n>145</span>, <span class=n>162</span>, <span class=n>186</span>, <span class=s>&quot;LEFT/RIGHT:</span>
+    » BROWSE <span class=n>80</span>   P: PHOSPHOR   W: WIRE   <span class=n>1</span>: LAUNCH   ESC:
+    » BACK<span class=s>&quot;);</span>
+    vec_end();
+    vec_submit_list(v2_buf);
+
+    v3_begin(v3_buf, <span class=k>sizeof</span>(v3_buf));
+    <span class=t>int32_t</span> scale = (m-&gt;radius &gt; <span class=n>0</span>) ? (<span class=n>56000</span> /
+    » (<span class=t>int32_t</span>)m-&gt;radius) : <span class=n>320</span>;
+    <span class=k>if</span> (scale &gt; <span class=n>900</span>) scale = <span class=n>900</span>;
+    <span class=k>if</span> (scale &lt; <span class=n>64</span>) scale = <span class=n>64</span>;
+    <span class=t>int32_t</span> pos[<span class=n>3</span>] = { <span class=n>0</span>, <span class=n>0</span>, <span class=n>460</span> };
+    <span class=t>uint16_t</span> fl = <span class=n>248</span>;
+    emit_model_3d(enc_mdl, enc_mat, pos, scale, <span class=n>225</span>, <span class=n>385</span>, &amp;fl);
+    v3_end();
+    v3_submit_list(v3_buf);
+
+    term_color(PAL_WHITE, PAL_BLACK);
+    term_cmd(TERM_CLEAR);
+}
+
+<span class=k>static</span> <span class=t>void</span> draw_nav_footer(<span class=t>void</span>)
+{
+    vec_colour(<span class=n>54</span>, <span class=n>96</span>, <span class=n>152</span>, <span class=n>255</span>);
+    vec_width(<span class=n>18</span>);
+    vec_move(<span class=n>20</span> * U, <span class=n>440</span> * U); vec_line(<span class=n>620</span> * U, <span class=n>440</span> * U);
+    vec_text_center(<span class=n>452</span>, <span class=n>2</span>, <span class=n>16</span>, <span class=n>100</span>, <span class=n>232</span>, <span class=n>245</span>,
+        <span class=s>&quot;1:LAUNCH  2:MARKET  3:EQUIP  4:LOCAL  5:GALAXY  6:DATA</span>
+        » <span class=n>7</span>:STATUS  <span class=n>8</span>:SHIPS<span class=s>&quot;);</span>
+}
+
+<span class=k>static</span> <span class=t>void</span> render_market(<span class=t>void</span>)
+{
+    v3_clear();
+    term_color(PAL_WHITE, PAL_BLACK);
+    term_cmd(TERM_CLEAR);
+
+    vec_begin(v2_buf, <span class=k>sizeof</span>(v2_buf));
+    vec_colour(<span class=n>54</span>, <span class=n>96</span>, <span class=n>152</span>, <span class=n>255</span>);
+    vec_width(<span class=n>18</span>);
+    vec_move(<span class=n>20</span> * U, <span class=n>40</span> * U); vec_line(<span class=n>620</span> * U, <span class=n>40</span> * U);
+
+    vec_text(<span class=n>20</span>, <span class=n>14</span>, <span class=n>3</span>, <span class=n>18</span>, <span class=n>255</span>, <span class=n>224</span>, <span class=n>96</span>, <span class=s>&quot;MARKET -&quot;</span>);
+    vec_text(<span class=n>104</span>, <span class=n>14</span>, <span class=n>3</span>, <span class=n>18</span>, <span class=n>100</span>, <span class=n>232</span>, <span class=n>245</span>,
+    » galaxy[cmdr.planet_idx].name);
+    <span class=k>if</span> (docked) vec_text(<span class=n>216</span>, <span class=n>14</span>, <span class=n>2</span>, <span class=n>16</span>, <span class=n>95</span>, <span class=n>235</span>, <span class=n>130</span>,
+    » <span class=s>&quot;[DOCKED]&quot;</span>);
+    <span class=k>else</span>        vec_text(<span class=n>216</span>, <span class=n>14</span>, <span class=n>2</span>, <span class=n>16</span>, <span class=n>255</span>, <span class=n>85</span>, <span class=n>75</span>, <span class=s>&quot;[IN</span>
+    » SPACE]<span class=s>&quot;);</span>
+
+    <span class=t>char</span> buf[<span class=n>24</span>];
+    vec_text(<span class=n>348</span>, <span class=n>14</span>, <span class=n>2</span>, <span class=n>16</span>, <span class=n>150</span>, <span class=n>165</span>, <span class=n>188</span>, <span class=s>&quot;CASH:&quot;</span>);
+    fmt_tenths(buf, cmdr.credits); vec_text(<span class=n>384</span>, <span class=n>14</span>, <span class=n>2</span>, <span class=n>16</span>, <span class=n>95</span>,
+    » <span class=n>235</span>, <span class=n>130</span>, buf);
+    vec_text(<span class=n>476</span>, <span class=n>14</span>, <span class=n>2</span>, <span class=n>16</span>, <span class=n>150</span>, <span class=n>165</span>, <span class=n>188</span>, <span class=s>&quot;HOLD:&quot;</span>);
+    fmt_u32(buf, cmdr_cargo_used(&amp;cmdr)); vec_text(<span class=n>512</span>, <span class=n>14</span>, <span class=n>2</span>,
+    » <span class=n>16</span>, <span class=n>240</span>, <span class=n>245</span>, <span class=n>255</span>, buf);
+    vec_text(<span class=n>534</span>, <span class=n>14</span>, <span class=n>2</span>, <span class=n>16</span>, <span class=n>150</span>, <span class=n>165</span>, <span class=n>188</span>, <span class=s>&quot;/&quot;</span>);
+    fmt_u32(buf, cmdr.cargo_cap); vec_text(<span class=n>544</span>, <span class=n>14</span>, <span class=n>2</span>, <span class=n>16</span>, <span class=n>150</span>,
+    » <span class=n>165</span>, <span class=n>188</span>, buf);
+
+    vec_text(<span class=n>32</span>, <span class=n>50</span>, <span class=n>2</span>, <span class=n>16</span>, <span class=n>100</span>, <span class=n>232</span>, <span class=n>245</span>, <span class=s>&quot;PRODUCT</span>
+    » UNIT     PRICE      STOCK     HOLD<span class=s>&quot;);</span>
+    <span class=k>for</span> (<span class=t>int</span> i = <span class=n>0</span>; i &lt; NUM_COMMODITIES; i++) {
+        <span class=t>int16_t</span> y = (<span class=t>int16_t</span>)(<span class=n>72</span> + i * <span class=n>19</span>);
+        <span class=t>uint8_t</span> sel = (i == sel_idx);
+        <span class=t>uint8_t</span> r = sel ? <span class=n>255</span> : <span class=n>220</span>, g = sel ? <span class=n>224</span> : <span class=n>230</span>, b =
+        » sel ? <span class=n>96</span> : <span class=n>242</span>;
+        <span class=k>if</span> (sel) vec_text(<span class=n>16</span>, y, <span class=n>2</span>, <span class=n>18</span>, <span class=n>255</span>, <span class=n>224</span>, <span class=n>96</span>, <span class=s>&quot;&gt;&quot;</span>);
+        vec_text(<span class=n>32</span>, y, <span class=n>2</span>, <span class=n>16</span>, r, g, b, COMMODITIES[i].name);
+        vec_text(<span class=n>152</span>, y, <span class=n>2</span>, <span class=n>16</span>, <span class=n>145</span>, <span class=n>162</span>, <span class=n>186</span>,
+        » COMMODITIES[i].unit == <span class=n>0</span> ? <span class=s>&quot;T&quot;</span> : COMMODITIES[i].unit
+        » == <span class=n>1</span> ? <span class=s>&quot;KG&quot;</span> : <span class=s>&quot;G&quot;</span>);
+        fmt_tenths(buf, mkt_price[i]); vec_text(<span class=n>212</span>, y, <span class=n>2</span>, <span class=n>16</span>,
+        » r, g, b, buf);
+        fmt_u32(buf, mkt_qty[i]);      vec_text(<span class=n>296</span>, y, <span class=n>2</span>, <span class=n>16</span>,
+        » <span class=n>95</span>, <span class=n>235</span>, <span class=n>130</span>, buf);
+        fmt_u32(buf, cmdr.cargo[i]);   vec_text(<span class=n>364</span>, y, <span class=n>2</span>, <span class=n>16</span>,
+        » cmdr.cargo[i] ? <span class=n>100</span> : <span class=n>120</span>, cmdr.cargo[i] ? <span class=n>232</span> : <span class=n>132</span>,
+        » cmdr.cargo[i] ? <span class=n>245</span> : <span class=n>150</span>, buf);
+    }
+
+    <span class=k>if</span> (toast_timer &gt; <span class=n>0</span>) { toast_timer--; vec_text_center(<span class=n>404</span>,
+    » <span class=n>2</span>, <span class=n>18</span>, <span class=n>255</span>, <span class=n>224</span>, <span class=n>96</span>, toast); }
+    vec_text_center(<span class=n>422</span>, <span class=n>2</span>, <span class=n>16</span>, <span class=n>145</span>, <span class=n>162</span>, <span class=n>186</span>, <span class=s>&quot;UP/DOWN: SELECT</span>
+    » RIGHT/B: BUY <span class=n>1</span>   LEFT/S: SELL <span class=n>1</span><span class=s>&quot;);</span>
+    draw_nav_footer();
+    vec_end();
+    vec_submit_list(v2_buf);
+}
+
+<span class=k>static</span> <span class=t>void</span> render_equip(<span class=t>void</span>)
+{
+    v3_clear();
+    term_color(PAL_WHITE, PAL_BLACK);
+    term_cmd(TERM_CLEAR);
+
+    <span class=k>const</span> planet_info *p = &amp;galaxy[cmdr.planet_idx];
+    <span class=t>char</span> buf[<span class=n>24</span>];
+
+    vec_begin(v2_buf, <span class=k>sizeof</span>(v2_buf));
+    vec_colour(<span class=n>54</span>, <span class=n>96</span>, <span class=n>152</span>, <span class=n>255</span>);
+    vec_width(<span class=n>18</span>);
+    vec_move(<span class=n>20</span> * U, <span class=n>40</span> * U); vec_line(<span class=n>620</span> * U, <span class=n>40</span> * U);
+
+    vec_text(<span class=n>20</span>, <span class=n>14</span>, <span class=n>3</span>, <span class=n>18</span>, <span class=n>255</span>, <span class=n>224</span>, <span class=n>96</span>, <span class=s>&quot;EQUIP SHIP -&quot;</span>);
+    vec_text(<span class=n>142</span>, <span class=n>14</span>, <span class=n>3</span>, <span class=n>18</span>, <span class=n>100</span>, <span class=n>232</span>, <span class=n>245</span>, p-&gt;name);
+    vec_text(<span class=n>280</span>, <span class=n>14</span>, <span class=n>2</span>, <span class=n>16</span>, <span class=n>150</span>, <span class=n>165</span>, <span class=n>188</span>, <span class=s>&quot;TECH:&quot;</span>);
+    fmt_u32(buf, p-&gt;techlev + <span class=n>1</span>); vec_text(<span class=n>318</span>, <span class=n>14</span>, <span class=n>2</span>, <span class=n>16</span>, <span class=n>240</span>,
+    » <span class=n>245</span>, <span class=n>255</span>, buf);
+    vec_text(<span class=n>404</span>, <span class=n>14</span>, <span class=n>2</span>, <span class=n>16</span>, <span class=n>150</span>, <span class=n>165</span>, <span class=n>188</span>, <span class=s>&quot;CASH:&quot;</span>);
+    fmt_tenths(buf, cmdr.credits); vec_text(<span class=n>442</span>, <span class=n>14</span>, <span class=n>2</span>, <span class=n>16</span>, <span class=n>95</span>,
+    » <span class=n>235</span>, <span class=n>130</span>, buf);
+
+    <span class=k>for</span> (<span class=t>int</span> i = <span class=n>0</span>; i &lt; NUM_EQUIP; i++) {
+        <span class=t>int16_t</span> y = (<span class=t>int16_t</span>)(<span class=n>60</span> + i * <span class=n>24</span>);
+        <span class=t>uint8_t</span> avail = (p-&gt;techlev &gt;= EQUIPMENT[i].min_tech);
+        <span class=t>uint8_t</span> sel = (i == sel_idx);
+        <span class=t>uint8_t</span> r = sel ? <span class=n>255</span> : (avail ? <span class=n>225</span> : <span class=n>115</span>);
+        <span class=t>uint8_t</span> g = sel ? <span class=n>224</span> : (avail ? <span class=n>235</span> : <span class=n>125</span>);
+        <span class=t>uint8_t</span> b = sel ?  <span class=n>96</span> : (avail ? <span class=n>245</span> : <span class=n>145</span>);
+        <span class=k>if</span> (sel) vec_text(<span class=n>16</span>, y, <span class=n>3</span>, <span class=n>18</span>, <span class=n>255</span>, <span class=n>224</span>, <span class=n>96</span>, <span class=s>&quot;&gt;&quot;</span>);
+        vec_text(<span class=n>36</span>, y, <span class=n>2</span>, <span class=n>16</span>, r, g, b, EQUIPMENT[i].name);
+        fmt_tenths(buf, EQUIPMENT[i].price);
+        vec_text(<span class=n>260</span>, y, <span class=n>2</span>, <span class=n>16</span>, r, g, b, buf);
+        vec_text(<span class=n>334</span>, y, <span class=n>2</span>, <span class=n>16</span>, <span class=n>145</span>, <span class=n>162</span>, <span class=n>186</span>, <span class=s>&quot;CR&quot;</span>);
+        <span class=k>if</span> (!avail) vec_text(<span class=n>376</span>, y, <span class=n>2</span>, <span class=n>16</span>, <span class=n>240</span>, <span class=n>85</span>, <span class=n>75</span>,
+        » <span class=s>&quot;TECH+&quot;</span>);
+    }
+
+    <span class=k>if</span> (toast_timer &gt; <span class=n>0</span>) { toast_timer--; vec_text_center(<span class=n>404</span>,
+    » <span class=n>2</span>, <span class=n>18</span>, <span class=n>255</span>, <span class=n>224</span>, <span class=n>96</span>, toast); }
+    vec_text_center(<span class=n>422</span>, <span class=n>2</span>, <span class=n>16</span>, <span class=n>145</span>, <span class=n>162</span>, <span class=n>186</span>, <span class=s>&quot;UP/DOWN: SELECT</span>
+    » ENTER/B: PURCHASE (MUST BE DOCKED)<span class=s>&quot;);</span>
+    draw_nav_footer();
+    vec_end();
+    vec_submit_list(v2_buf);
+}
+
+<span class=k>static</span> <span class=t>void</span> render_local_chart(<span class=t>void</span>)
+{
+    v3_clear();
+    term_color(PAL_WHITE, PAL_BLACK);
+    term_cmd(TERM_CLEAR);
+
+    <span class=k>const</span> planet_info *cur = &amp;galaxy[cmdr.planet_idx];
+    <span class=k>const</span> planet_info *tgt = &amp;galaxy[cmdr.target_idx];
+
+    vec_begin(v2_buf, <span class=k>sizeof</span>(v2_buf));
+    vec_colour(<span class=n>54</span>, <span class=n>96</span>, <span class=n>152</span>, <span class=n>255</span>);
+    vec_width(<span class=n>18</span>);
+    vec_move(<span class=n>20</span> * U, <span class=n>40</span> * U); vec_line(<span class=n>620</span> * U, <span class=n>40</span> * U);
+    vec_text(<span class=n>20</span>, <span class=n>14</span>, <span class=n>3</span>, <span class=n>18</span>, <span class=n>255</span>, <span class=n>224</span>, <span class=n>96</span>, <span class=s>&quot;SHORT RANGE CHART</span>
+    » -<span class=s>&quot;);</span>
+    vec_text(<span class=n>206</span>, <span class=n>14</span>, <span class=n>3</span>, <span class=n>18</span>, <span class=n>100</span>, <span class=n>232</span>, <span class=n>245</span>, cur-&gt;name);
+
+    <span class=c>/* Fuel range circle (7.0 LY = 70 tenths -&gt; radius ~140px)</span>
+<span class=c>    » */</span>
+    vec_colour(<span class=n>60</span>, <span class=n>160</span>, <span class=n>95</span>, <span class=n>255</span>);
+    vec_width(<span class=n>18</span>);
+    vec_move(<span class=n>320</span> * U, <span class=n>220</span> * U);
+    vec_circle((<span class=t>uint16_t</span>)(cmdr.fuel * <span class=n>2</span> * U));
+
+    <span class=c>/* Crosshair on current system */</span>
+    vec_colour(<span class=n>220</span>, <span class=n>220</span>, <span class=n>90</span>, <span class=n>255</span>);
+    vec_move(<span class=n>312</span> * U, <span class=n>220</span> * U); vec_line(<span class=n>328</span> * U, <span class=n>220</span> * U);
+    vec_move(<span class=n>320</span> * U, <span class=n>212</span> * U); vec_line(<span class=n>320</span> * U, <span class=n>228</span> * U);
+
+    <span class=c>/* Plot nearby stars + vector labels */</span>
+    <span class=k>for</span> (<span class=t>int</span> i = <span class=n>0</span>; i &lt; <span class=n>256</span>; i++) {
+        <span class=t>int32_t</span> dx = ((<span class=t>int32_t</span>)galaxy[i].x - (<span class=t>int32_t</span>)cur-&gt;x) *
+        » <span class=n>8</span>;
+        <span class=t>int32_t</span> dy = ((<span class=t>int32_t</span>)galaxy[i].y - (<span class=t>int32_t</span>)cur-&gt;y) *
+        » <span class=n>4</span>;
+        <span class=t>int32_t</span> sx = <span class=n>320</span> + dx, sy = <span class=n>220</span> + dy;
+        <span class=k>if</span> (sx &lt; <span class=n>30</span> || sx &gt; <span class=n>600</span> || sy &lt; <span class=n>52</span> || sy &gt; <span class=n>376</span>)
+        » <span class=k>continue</span>;
+        <span class=k>if</span> (i == cmdr.target_idx) vec_colour(<span class=n>255</span>, <span class=n>230</span>, <span class=n>60</span>, <span class=n>255</span>);
+        <span class=k>else</span> <span class=k>if</span> (uni_distance(cur, &amp;galaxy[i]) &lt;= cmdr.fuel)
+        » vec_colour(<span class=n>100</span>, <span class=n>210</span>, <span class=n>255</span>, <span class=n>255</span>);
+        <span class=k>else</span> vec_colour(<span class=n>110</span>, <span class=n>120</span>, <span class=n>140</span>, <span class=n>255</span>);
+        vec_move((<span class=t>int16_t</span>)(sx * U), (<span class=t>int16_t</span>)(sy * U));
+        vec_disc((i == cmdr.target_idx ? <span class=n>5</span> : <span class=n>3</span>) * U);
+        <span class=k>if</span> (sx &lt; <span class=n>548</span>) {
+            <span class=k>if</span> (i == cmdr.target_idx)
+                vec_text((<span class=t>int16_t</span>)(sx + <span class=n>7</span>), (<span class=t>int16_t</span>)(sy - <span class=n>4</span>),
+                » <span class=n>2</span>, <span class=n>16</span>, <span class=n>255</span>, <span class=n>230</span>, <span class=n>80</span>, galaxy[i].name);
+            <span class=k>else</span>
+                vec_text((<span class=t>int16_t</span>)(sx + <span class=n>6</span>), (<span class=t>int16_t</span>)(sy - <span class=n>4</span>),
+                » <span class=n>2</span>, <span class=n>14</span>, <span class=n>195</span>, <span class=n>210</span>, <span class=n>230</span>, galaxy[i].name);
+        }
+    }
+
+    <span class=t>char</span> buf[<span class=n>24</span>];
+    vec_text(<span class=n>32</span>, <span class=n>396</span>, <span class=n>3</span>, <span class=n>18</span>, <span class=n>100</span>, <span class=n>232</span>, <span class=n>245</span>, <span class=s>&quot;TARGET:&quot;</span>);
+    vec_text(<span class=n>106</span>, <span class=n>396</span>, <span class=n>3</span>, <span class=n>18</span>, <span class=n>255</span>, <span class=n>230</span>, <span class=n>80</span>, tgt-&gt;name);
+    vec_text(<span class=n>224</span>, <span class=n>396</span>, <span class=n>3</span>, <span class=n>18</span>, <span class=n>150</span>, <span class=n>165</span>, <span class=n>188</span>, <span class=s>&quot;DIST:&quot;</span>);
+    fmt_tenths(buf, uni_distance(cur, tgt)); vec_text(<span class=n>280</span>, <span class=n>396</span>,
+    » <span class=n>3</span>, <span class=n>18</span>, <span class=n>240</span>, <span class=n>245</span>, <span class=n>255</span>, buf);
+    vec_text(<span class=n>334</span>, <span class=n>396</span>, <span class=n>3</span>, <span class=n>18</span>, <span class=n>150</span>, <span class=n>165</span>, <span class=n>188</span>, <span class=s>&quot;LY   FUEL:&quot;</span>);
+    fmt_tenths(buf, cmdr.fuel); vec_text(<span class=n>440</span>, <span class=n>396</span>, <span class=n>3</span>, <span class=n>18</span>, <span class=n>95</span>,
+    » <span class=n>235</span>, <span class=n>130</span>, buf);
+    vec_text(<span class=n>494</span>, <span class=n>396</span>, <span class=n>3</span>, <span class=n>18</span>, <span class=n>150</span>, <span class=n>165</span>, <span class=n>188</span>, <span class=s>&quot;LY&quot;</span>);
+    vec_text_center(<span class=n>422</span>, <span class=n>2</span>, <span class=n>16</span>, <span class=n>145</span>, <span class=n>162</span>, <span class=n>186</span>, <span class=s>&quot;LEFT/RIGHT:</span>
+    » CYCLE TARGET   H: HYPERSPACE (WHEN IN SPACE)<span class=s>&quot;);</span>
+    draw_nav_footer();
+    vec_end();
+    vec_submit_list(v2_buf);
+}
+
+<span class=k>static</span> <span class=t>void</span> render_gal_chart(<span class=t>void</span>)
+{
+    v3_clear();
+    term_color(PAL_WHITE, PAL_BLACK);
+    term_cmd(TERM_CLEAR);
+
+    <span class=t>char</span> buf[<span class=n>16</span>];
+    vec_begin(v2_buf, <span class=k>sizeof</span>(v2_buf));
+    vec_text(<span class=n>20</span>, <span class=n>14</span>, <span class=n>3</span>, <span class=n>18</span>, <span class=n>255</span>, <span class=n>224</span>, <span class=n>96</span>, <span class=s>&quot;GALACTIC CHART -</span>
+    » GALAXY<span class=s>&quot;);</span>
+    fmt_u32(buf, cmdr.galaxy + <span class=n>1</span>); vec_text(<span class=n>244</span>, <span class=n>14</span>, <span class=n>3</span>, <span class=n>18</span>,
+    » <span class=n>100</span>, <span class=n>232</span>, <span class=n>245</span>, buf);
+
+    vec_colour(<span class=n>54</span>, <span class=n>96</span>, <span class=n>152</span>, <span class=n>255</span>);
+    vec_width(<span class=n>18</span>);
+    vec_move(<span class=n>64</span> * U, <span class=n>64</span> * U); vec_line(<span class=n>576</span> * U, <span class=n>64</span> * U);
+    vec_line(<span class=n>576</span> * U, <span class=n>360</span> * U); vec_line(<span class=n>64</span> * U, <span class=n>360</span> * U);
+    » vec_line(<span class=n>64</span> * U, <span class=n>64</span> * U);
+
+    <span class=k>for</span> (<span class=t>int</span> i = <span class=n>0</span>; i &lt; <span class=n>256</span>; i++) {
+        <span class=t>int16_t</span> sx = (<span class=t>int16_t</span>)(<span class=n>64</span> + galaxy[i].x * <span class=n>2</span>);
+        <span class=t>int16_t</span> sy = (<span class=t>int16_t</span>)(<span class=n>64</span> + galaxy[i].y);
+        <span class=k>if</span> (i == cmdr.planet_idx) vec_colour(<span class=n>80</span>, <span class=n>255</span>, <span class=n>110</span>, <span class=n>255</span>);
+        <span class=k>else</span> <span class=k>if</span> (i == cmdr.target_idx) vec_colour(<span class=n>255</span>, <span class=n>230</span>, <span class=n>60</span>,
+        » <span class=n>255</span>);
+        <span class=k>else</span> vec_colour(<span class=n>180</span>, <span class=n>195</span>, <span class=n>220</span>, <span class=n>255</span>);
+        vec_move(sx * U, sy * U);
+        vec_disc((i == cmdr.planet_idx || i == cmdr.target_idx
+        » ? <span class=n>4</span> : <span class=n>2</span>) * U);
+    }
+
+    vec_text(<span class=n>40</span>, <span class=n>396</span>, <span class=n>3</span>, <span class=n>18</span>, <span class=n>95</span>, <span class=n>235</span>, <span class=n>130</span>, <span class=s>&quot;CURRENT:&quot;</span>);
+    vec_text(<span class=n>124</span>, <span class=n>396</span>, <span class=n>3</span>, <span class=n>18</span>, <span class=n>240</span>, <span class=n>245</span>, <span class=n>255</span>,
+    » galaxy[cmdr.planet_idx].name);
+    vec_text(<span class=n>280</span>, <span class=n>396</span>, <span class=n>3</span>, <span class=n>18</span>, <span class=n>255</span>, <span class=n>230</span>, <span class=n>80</span>, <span class=s>&quot;SELECTED:&quot;</span>);
+    vec_text(<span class=n>374</span>, <span class=n>396</span>, <span class=n>3</span>, <span class=n>18</span>, <span class=n>240</span>, <span class=n>245</span>, <span class=n>255</span>,
+    » galaxy[cmdr.target_idx].name);
+    draw_nav_footer();
+    vec_end();
+    vec_submit_list(v2_buf);
+}
+
+<span class=k>static</span> <span class=t>void</span> render_system_data(<span class=t>void</span>)
+{
+    v3_clear();
+    term_color(PAL_WHITE, PAL_BLACK);
+    term_cmd(TERM_CLEAR);
+
+    <span class=k>const</span> planet_info *p = &amp;galaxy[cmdr.target_idx];
+    <span class=k>const</span> planet_info *cur = &amp;galaxy[cmdr.planet_idx];
+    <span class=t>char</span> buf[<span class=n>24</span>];
+
+    vec_begin(v2_buf, <span class=k>sizeof</span>(v2_buf));
+    vec_colour(<span class=n>54</span>, <span class=n>96</span>, <span class=n>152</span>, <span class=n>255</span>);
+    vec_width(<span class=n>18</span>);
+    vec_move(<span class=n>20</span> * U, <span class=n>44</span> * U); vec_line(<span class=n>620</span> * U, <span class=n>44</span> * U);
+
+    vec_text(<span class=n>20</span>, <span class=n>14</span>, <span class=n>4</span>, <span class=n>20</span>, <span class=n>255</span>, <span class=n>224</span>, <span class=n>96</span>, <span class=s>&quot;DATA ON&quot;</span>);
+    vec_text(<span class=n>118</span>, <span class=n>14</span>, <span class=n>4</span>, <span class=n>20</span>, <span class=n>100</span>, <span class=n>232</span>, <span class=n>245</span>, p-&gt;name);
+
+    vec_text(<span class=n>48</span>, <span class=n>84</span>,  <span class=n>3</span>, <span class=n>18</span>, <span class=n>150</span>, <span class=n>165</span>, <span class=n>188</span>, <span class=s>&quot;DISTANCE:&quot;</span>);
+    fmt_tenths(buf, uni_distance(cur, p)); vec_text(<span class=n>230</span>, <span class=n>84</span>, <span class=n>3</span>,
+    » <span class=n>18</span>, <span class=n>240</span>, <span class=n>245</span>, <span class=n>255</span>, buf);
+    vec_text(<span class=n>294</span>, <span class=n>84</span>, <span class=n>3</span>, <span class=n>18</span>, <span class=n>150</span>, <span class=n>165</span>, <span class=n>188</span>, <span class=s>&quot;LIGHT YEARS&quot;</span>);
+
+    vec_text(<span class=n>48</span>, <span class=n>122</span>, <span class=n>3</span>, <span class=n>18</span>, <span class=n>150</span>, <span class=n>165</span>, <span class=n>188</span>, <span class=s>&quot;ECONOMY:&quot;</span>);
+    vec_text(<span class=n>230</span>, <span class=n>122</span>, <span class=n>3</span>, <span class=n>18</span>, <span class=n>240</span>, <span class=n>245</span>, <span class=n>255</span>,
+    » ECON_NAMES[p-&gt;economy &amp; <span class=n>7</span>]);
+
+    vec_text(<span class=n>48</span>, <span class=n>160</span>, <span class=n>3</span>, <span class=n>18</span>, <span class=n>150</span>, <span class=n>165</span>, <span class=n>188</span>, <span class=s>&quot;GOVERNMENT:&quot;</span>);
+    vec_text(<span class=n>230</span>, <span class=n>160</span>, <span class=n>3</span>, <span class=n>18</span>, <span class=n>240</span>, <span class=n>245</span>, <span class=n>255</span>,
+    » GOV_NAMES[p-&gt;govtype &amp; <span class=n>7</span>]);
+
+    vec_text(<span class=n>48</span>, <span class=n>198</span>, <span class=n>3</span>, <span class=n>18</span>, <span class=n>150</span>, <span class=n>165</span>, <span class=n>188</span>, <span class=s>&quot;TECH LEVEL:&quot;</span>);
+    fmt_u32(buf, p-&gt;techlev + <span class=n>1</span>); vec_text(<span class=n>230</span>, <span class=n>198</span>, <span class=n>3</span>, <span class=n>18</span>,
+    » <span class=n>240</span>, <span class=n>245</span>, <span class=n>255</span>, buf);
+
+    vec_text(<span class=n>48</span>, <span class=n>236</span>, <span class=n>3</span>, <span class=n>18</span>, <span class=n>150</span>, <span class=n>165</span>, <span class=n>188</span>, <span class=s>&quot;POPULATION:&quot;</span>);
+    fmt_tenths(buf, p-&gt;population); vec_text(<span class=n>230</span>, <span class=n>236</span>, <span class=n>3</span>, <span class=n>18</span>,
+    » <span class=n>240</span>, <span class=n>245</span>, <span class=n>255</span>, buf);
+    vec_text(<span class=n>294</span>, <span class=n>236</span>, <span class=n>3</span>, <span class=n>18</span>, <span class=n>150</span>, <span class=n>165</span>, <span class=n>188</span>, <span class=s>&quot;BILLION&quot;</span>);
+
+    vec_text(<span class=n>48</span>, <span class=n>274</span>, <span class=n>3</span>, <span class=n>18</span>, <span class=n>150</span>, <span class=n>165</span>, <span class=n>188</span>, <span class=s>&quot;PRODUCTIVITY:&quot;</span>);
+    fmt_u32(buf, p-&gt;productivity); vec_text(<span class=n>230</span>, <span class=n>274</span>, <span class=n>3</span>, <span class=n>18</span>,
+    » <span class=n>240</span>, <span class=n>245</span>, <span class=n>255</span>, buf);
+    vec_text(<span class=n>310</span>, <span class=n>274</span>, <span class=n>3</span>, <span class=n>18</span>, <span class=n>150</span>, <span class=n>165</span>, <span class=n>188</span>, <span class=s>&quot;M CR&quot;</span>);
+
+    vec_text(<span class=n>48</span>, <span class=n>312</span>, <span class=n>3</span>, <span class=n>18</span>, <span class=n>150</span>, <span class=n>165</span>, <span class=n>188</span>, <span class=s>&quot;AVERAGE RADIUS:&quot;</span>);
+    fmt_u32(buf, p-&gt;radius); vec_text(<span class=n>230</span>, <span class=n>312</span>, <span class=n>3</span>, <span class=n>18</span>, <span class=n>240</span>,
+    » <span class=n>245</span>, <span class=n>255</span>, buf);
+    vec_text(<span class=n>310</span>, <span class=n>312</span>, <span class=n>3</span>, <span class=n>18</span>, <span class=n>150</span>, <span class=n>165</span>, <span class=n>188</span>, <span class=s>&quot;KM&quot;</span>);
+
+    draw_nav_footer();
+    vec_end();
+    vec_submit_list(v2_buf);
+}
+</pre>
+<p>Next: <a href="src-arcelite-c-6.html">programs/arcelite/arcelite.c (6 of 6)</a>, lines 1622 to 1914.</p>
+</article>
+<nav class="pn"><a rel="prev" href="src-arcelite-c-4.html">← programs/arcelite/arcelite.c (4 of 6)</a><a rel="next" href="src-arcelite-c-6.html">programs/arcelite/arcelite.c (6 of 6) →</a></nav>
+</main>
+<footer class="site"><p>Tersenet is free software under the <a href="https://github.com/runvnc/terse/blob/main/LICENSE">Apache License 2.0</a>. <a href="https://github.com/runvnc/terse">Source on GitHub</a>. Public relay: <code>relay.tersenet.org</code>. No cookies, no tracking.</p></footer>
+</body>
+</html>

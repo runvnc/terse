@@ -6,8 +6,8 @@ A host does not have to build its devices in. On the device bus each device is a
 
 The terminal, device 2, written as a driver in two languages, each one file with no dependencies:
 
-- In Go, in `examples/device/go`: [Make a device in Go](terse:bbc4227d63e9f6be07ed061b4697bd6df99b8aac018153121cc37f74cf6784a9).
-- In Rust, in `examples/device/rust`: [Make a device in Rust](terse:eb13200c6001591b7a6f01479cece372658ded5781359002fd0b45f5ceee711f).
+- In Go, in `examples/device/go`: [Make a device in Go](terse:24749fd8367949865f0102e6e125db5bba66bdf265c8f1d6c88507cdeb9817ad).
+- In Rust, in `examples/device/rust`: [Make a device in Rust](terse:9e1048fe659bb15a62c4d1fd5d7b4e7affb1e2ce612159d3d7ee0f91092bc59d).
 
 Each does just enough of the terminal for `programs/hello`: under the reference core, `hello` gives exactly the hashes it gives with the reference terminal, frame after frame. Each also runs under the other language's host, which is a good test of both.
 

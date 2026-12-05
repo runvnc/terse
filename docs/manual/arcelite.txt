@@ -39,18 +39,20 @@ To dock, fly into the station's slot, or press C and let the docking computer ta
 
 | File | What it is |
 |---|---|
-| `arcelite.c` | The game: its loop, screens, flight and combat |
-| `universe.c`, `universe.h` | The galaxies, the market, the equipment and the commander |
-| `math3d.S`, `math3d.h` | The 3D arithmetic, in RV32IMC assembly |
-| `ships_data.h` | The 80 ship models, as C tables |
-| `gen_ships.py` | Makes `ships_data.h` from the original model source |
-| `build.sh` | Builds `arcelite.terse` |
+| [arcelite.c](terse:{src-arcelite-c}) | The game: its loop, screens, flight and combat |
+| [universe.c](terse:{src-arcelite-universe-c}), [universe.h](terse:{src-arcelite-universe-h}) | The galaxies, the market, the equipment and the commander |
+| [math3d.S](terse:{src-arcelite-math3d-s}), [math3d.h](terse:{src-arcelite-math3d-h}) | The 3D arithmetic, in RV32IMC assembly |
+| [ships_data.h](terse:{src-arcelite-ships-data-h}) | The 80 ship models, as C tables |
+| [gen_ships.py](terse:{src-arcelite-gen-ships-py}) | Makes `ships_data.h` from the original model source |
+| [build.sh](terse:{src-arcelite-build-sh}) | Builds `arcelite.terse` |
+
+Each file is a page of this manual too, or several pages for a long one: they are made from the files themselves whenever the manual is built, so they are always the source the image is built from. A page lists the functions it holds, by line, and ends with a link to the next page of the file. `arcelite.c` begins with [its state and sound](terse:{src-arcelite-c}), then [flight](terse:{src-arcelite-c:step_space}), [drawing the models and the font](terse:{src-arcelite-c:emit_model_3d}), [the space view](terse:{src-arcelite-c:render_space_frame}), [the other screens](terse:{src-arcelite-c:render_market}), and [the keys and main](terse:{src-arcelite-c:handle_key}). The pages below link each function they explain to the page that holds it.
 
 It uses five devices: the terminal (device 2), only cleared, with its palette set; the 2D vector display (device 3), for the cockpit, the scanner, the planet and the sun and every word on the screen, in a font of its own made of strokes; the 3D vector display (device 9), for the stars and the ships; content (device 4), optional, for the saved commander, as a named record; and sound (device 6), optional, for the laser, the explosions, the beeps and the waltz. Without device 4 the game cannot save; without device 6 it is silent.
 
 ## The pages
 
-- [Building and running ArcElite](terse:{arcelite-build}): `build.sh`, running it in a window and in a browser.
+- [Building and running ArcElite](terse:{arcelite-build}): `terse build`, running it in a window and in a browser.
 - [ArcElite: the game loop and screens](terse:{arcelite-game}): `main`, the keys, the screens, saving and sound.
 - [ArcElite: flight, combat and docking](terse:{arcelite-space}): one frame in space, the ships, the cockpit and the scanner, drawing the models.
 - [ArcElite: the galaxies](terse:{arcelite-universe}): the eight galaxies from three seed words, and the market.

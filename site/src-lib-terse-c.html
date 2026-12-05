@@ -1,0 +1,544 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>programs/lib/terse.c (1 of 3) - the Tersenet manual</title>
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<header class="site"><nav><a href="index.html" class="home">Tersenet</a> <a href="index.html#download">Download</a> <a href="manual.html" aria-current="page">Manual</a> <a href="try.html">Try in browser</a> <a href="https://github.com/runvnc/terse">Source on GitHub</a></nav></header>
+<main>
+<article>
+<h1 id="programs-lib-terse-c-1-of-3">programs/lib/terse.c (1 of 3)</h1>
+<p>Lines 1 to 468 of the 1172 of <code>programs/lib/terse.c</code>, from the repository. A line wider than the column goes on in the next one, after <code>»</code>.</p>
+<p>In this part, by line: <code>terse_event_pop</code> (5), <code>terse_wait_frame</code> (14), <code>terse_random</code> (22), <code>term_write</code> (33), <code>term_putc</code> (46), <code>term_puts</code> (51), <code>term_fg</code> (59), <code>term_put_ascii</code> (64), <code>term_put_cp</code> (74), <code>term_fill</code> (100), <code>term_is_wide</code> (135), <code>get24</code> (152), <code>content_get</code> (157), <code>content_feed</code> (167), <code>content_put</code> (176), <code>follow_hints</code> (184), <code>content_follow</code> (193), <code>content_subscribe</code> (198), <code>content_publish</code> (203), <code>content_publish_kind</code> (208), <code>content_identity</code> (218), <code>content_identity_hints</code> (223), <code>content_names</code> (232), <code>content_find</code> (237), <code>content_find_more</code> (249), <code>content_replies</code> (258), <code>content_article</code> (268), <code>content_write_reply</code> (277), <code>content_publish_reply</code> (284), <code>content_set_profile</code> (294), <code>content_set_nickname</code> (303), <code>content_programs</code> (313), <code>record_name</code> (322), <code>record_save</code> (336), <code>record_load</code> (346), <code>record_delete</code> (357), <code>record_list</code> (365), <code>shared_path</code> (370), <code>shared_save</code> (391), <code>shared_load</code> (401), <code>shared_delete</code> (412), <code>shared_list</code> (420), <code>mach_start_named</code> (432), <code>vec_begin</code> (448), <code>vec_room</code> (457).</p>
+<pre><span class=c>/* terse.c: see terse.h. */</span>
+
+<span class=m>#include</span> <span class=s>&quot;terse.h&quot;</span>
+
+<span class=t>uint8_t</span> terse_event_pop(terse_event *e)
+{
+    terse_event t;
+    <span class=k>if</span> (!terse_call(CALL_NEXT_EVENT, (<span class=t>uint32_t</span>)&amp;t, <span class=n>0</span>, <span class=n>0</span>))
+        <span class=k>return</span> EV_NONE;
+    *e = t;
+    <span class=k>return</span> t.type;
+}
+
+<span class=t>uint8_t</span> terse_wait_frame(<span class=t>void</span>)
+{
+    <span class=k>static</span> <span class=t>uint32_t</span> last;
+    <span class=t>uint32_t</span> now = terse_call(CALL_WAIT_FRAME, <span class=n>0</span>, <span class=n>0</span>, <span class=n>0</span>), n =
+    » now - last;
+    last = now;
+    <span class=k>return</span> n &gt; <span class=n>255</span> ? <span class=n>255</span> : n;
+}
+
+<span class=t>void</span> terse_random(<span class=t>void</span> *buf, <span class=t>uint32_t</span> len)
+{
+    <span class=t>uint8_t</span> *p = buf;
+    <span class=k>while</span> (len) {
+        <span class=t>uint32_t</span> n = len &gt; <span class=n>256</span> ? <span class=n>256</span> : len;
+        terse_call(CALL_RANDOM, (<span class=t>uint32_t</span>)p, n, <span class=n>0</span>);
+        p += n;
+        len -= n;
+    }
+}
+
+<span class=t>void</span> term_write(<span class=k>const</span> <span class=t>void</span> *p, <span class=t>uint32_t</span> len)
+{
+    <span class=c>/* write takes the whole buffer, at most TERM_WRITE_MAX</span>
+<span class=c>    » bytes a call. */</span>
+    <span class=k>const</span> <span class=t>uint8_t</span> *b = p;
+    <span class=k>while</span> (len) {
+        <span class=t>uint32_t</span> n = len &gt; TERM_WRITE_MAX ? TERM_WRITE_MAX :
+        » len;
+        <span class=k>if</span> (terse_call(CALL_TERM_WRITE, (<span class=t>uint32_t</span>)b, n, <span class=n>0</span>) != n)
+            <span class=k>return</span>; <span class=c>/* a bad buffer */</span>
+        b += n;
+        len -= n;
+    }
+}
+
+<span class=t>void</span> term_putc(<span class=t>uint8_t</span> byte)
+{
+    term_write(&amp;byte, <span class=n>1</span>);
+}
+
+<span class=t>void</span> term_puts(<span class=k>const</span> <span class=t>char</span> *s)
+{
+    <span class=k>const</span> <span class=t>char</span> *e = s;
+    <span class=k>while</span> (*e)
+        e++;
+    term_write(s, e - s);
+}
+
+<span class=t>void</span> term_fg(<span class=t>uint8_t</span> fg)
+{
+    terse_call(CALL_TERM_SET_COLOURS, fg, <span class=n>0x100</span>, <span class=n>0</span>);
+}
+
+<span class=t>uint32_t</span> term_put_ascii(<span class=t>uint32_t</span> max, <span class=k>const</span> <span class=t>uint8_t</span> *p)
+{
+    <span class=t>uint32_t</span> n = <span class=n>0</span>;
+    <span class=k>while</span> (n &lt; max &amp;&amp; p[n] &gt;= <span class=n>0x20</span> &amp;&amp; p[n] &lt; <span class=n>0x7F</span>)
+        n++;
+    <span class=k>if</span> (n)
+        term_write(p, n);
+    <span class=k>return</span> n;
+}
+
+<span class=t>void</span> term_put_cp(<span class=t>uint32_t</span> cp)
+{
+    <span class=t>uint8_t</span> b[<span class=n>4</span>];
+    <span class=k>if</span> (cp &gt; <span class=n>0x10FFFF</span> || (cp &gt;= <span class=n>0xD800</span> &amp;&amp; cp &lt; <span class=n>0xE000</span>))
+        cp = <span class=n>0xFFFD</span>;
+    <span class=k>if</span> (cp &lt; <span class=n>0x80</span>) {
+        b[<span class=n>0</span>] = cp;
+        term_write(b, <span class=n>1</span>);
+    } <span class=k>else</span> <span class=k>if</span> (cp &lt; <span class=n>0x800</span>) {
+        b[<span class=n>0</span>] = <span class=n>0xC0</span> | cp &gt;&gt; <span class=n>6</span>;
+        b[<span class=n>1</span>] = <span class=n>0x80</span> | (cp &amp; <span class=n>0x3F</span>);
+        term_write(b, <span class=n>2</span>);
+    } <span class=k>else</span> <span class=k>if</span> (cp &lt; <span class=n>0x10000</span>) {
+        b[<span class=n>0</span>] = <span class=n>0xE0</span> | cp &gt;&gt; <span class=n>12</span>;
+        b[<span class=n>1</span>] = <span class=n>0x80</span> | (cp &gt;&gt; <span class=n>6</span> &amp; <span class=n>0x3F</span>);
+        b[<span class=n>2</span>] = <span class=n>0x80</span> | (cp &amp; <span class=n>0x3F</span>);
+        term_write(b, <span class=n>3</span>);
+    } <span class=k>else</span> {
+        b[<span class=n>0</span>] = <span class=n>0xF0</span> | cp &gt;&gt; <span class=n>18</span>;
+        b[<span class=n>1</span>] = <span class=n>0x80</span> | (cp &gt;&gt; <span class=n>12</span> &amp; <span class=n>0x3F</span>);
+        b[<span class=n>2</span>] = <span class=n>0x80</span> | (cp &gt;&gt; <span class=n>6</span> &amp; <span class=n>0x3F</span>);
+        b[<span class=n>3</span>] = <span class=n>0x80</span> | (cp &amp; <span class=n>0x3F</span>);
+        term_write(b, <span class=n>4</span>);
+    }
+}
+
+<span class=t>void</span> term_fill(<span class=t>uint8_t</span> col, <span class=t>uint8_t</span> row, <span class=t>uint8_t</span> n, <span class=t>uint16_t</span>
+» ch, <span class=t>uint8_t</span> fg, <span class=t>uint8_t</span> bg)
+{
+    <span class=k>static</span> <span class=t>uint32_t</span> cells[TERM_COLS];
+    <span class=t>uint32_t</span> cell = ch | (<span class=t>uint32_t</span>)fg &lt;&lt; <span class=n>16</span> | (<span class=t>uint32_t</span>)bg &lt;&lt;
+    » <span class=n>24</span>, i, at = (<span class=t>uint32_t</span>)row * TERM_COLS + col;
+    <span class=k>while</span> (n) {
+        <span class=t>uint32_t</span> k = n &gt; TERM_COLS ? TERM_COLS : n;
+        <span class=k>for</span> (i = <span class=n>0</span>; i &lt; k; i++)
+            cells[i] = cell;
+        term_cells_write(at, cells, k);
+        at += k;
+        n -= k;
+    }
+}
+
+<span class=c>/* Code points U+0000-U+FFFF whose Unicode 16.0 East Asian</span>
+<span class=c>» Width is W or F,</span>
+<span class=c> * as inclusive ranges (first, last): the table of</span>
+<span class=c> * crates/terse-core/src/wide.rs (a test checks they agree). */</span>
+<span class=k>static</span> <span class=k>const</span> <span class=t>uint16_t</span> wide[] = {
+    <span class=n>0x1100</span>, <span class=n>0x115F</span>, <span class=n>0x231A</span>, <span class=n>0x231B</span>, <span class=n>0x2329</span>, <span class=n>0x232A</span>, <span class=n>0x23E9</span>,
+    » <span class=n>0x23EC</span>,
+    <span class=n>0x23F0</span>, <span class=n>0x23F0</span>, <span class=n>0x23F3</span>, <span class=n>0x23F3</span>, <span class=n>0x25FD</span>, <span class=n>0x25FE</span>, <span class=n>0x2614</span>,
+    » <span class=n>0x2615</span>,
+    <span class=n>0x2630</span>, <span class=n>0x2637</span>, <span class=n>0x2648</span>, <span class=n>0x2653</span>, <span class=n>0x267F</span>, <span class=n>0x267F</span>, <span class=n>0x268A</span>,
+    » <span class=n>0x268F</span>,
+    <span class=n>0x2693</span>, <span class=n>0x2693</span>, <span class=n>0x26A1</span>, <span class=n>0x26A1</span>, <span class=n>0x26AA</span>, <span class=n>0x26AB</span>, <span class=n>0x26BD</span>,
+    » <span class=n>0x26BE</span>,
+    <span class=n>0x26C4</span>, <span class=n>0x26C5</span>, <span class=n>0x26CE</span>, <span class=n>0x26CE</span>, <span class=n>0x26D4</span>, <span class=n>0x26D4</span>, <span class=n>0x26EA</span>,
+    » <span class=n>0x26EA</span>,
+    <span class=n>0x26F2</span>, <span class=n>0x26F3</span>, <span class=n>0x26F5</span>, <span class=n>0x26F5</span>, <span class=n>0x26FA</span>, <span class=n>0x26FA</span>, <span class=n>0x26FD</span>,
+    » <span class=n>0x26FD</span>,
+    <span class=n>0x2705</span>, <span class=n>0x2705</span>, <span class=n>0x270A</span>, <span class=n>0x270B</span>, <span class=n>0x2728</span>, <span class=n>0x2728</span>, <span class=n>0x274C</span>,
+    » <span class=n>0x274C</span>,
+    <span class=n>0x274E</span>, <span class=n>0x274E</span>, <span class=n>0x2753</span>, <span class=n>0x2755</span>, <span class=n>0x2757</span>, <span class=n>0x2757</span>, <span class=n>0x2795</span>,
+    » <span class=n>0x2797</span>,
+    <span class=n>0x27B0</span>, <span class=n>0x27B0</span>, <span class=n>0x27BF</span>, <span class=n>0x27BF</span>, <span class=n>0x2B1B</span>, <span class=n>0x2B1C</span>, <span class=n>0x2B50</span>,
+    » <span class=n>0x2B50</span>,
+    <span class=n>0x2B55</span>, <span class=n>0x2B55</span>, <span class=n>0x2E80</span>, <span class=n>0x2E99</span>, <span class=n>0x2E9B</span>, <span class=n>0x2EF3</span>, <span class=n>0x2F00</span>,
+    » <span class=n>0x2FD5</span>,
+    <span class=n>0x2FF0</span>, <span class=n>0x303E</span>, <span class=n>0x3041</span>, <span class=n>0x3096</span>, <span class=n>0x3099</span>, <span class=n>0x30FF</span>, <span class=n>0x3105</span>,
+    » <span class=n>0x312F</span>,
+    <span class=n>0x3131</span>, <span class=n>0x318E</span>, <span class=n>0x3190</span>, <span class=n>0x31E5</span>, <span class=n>0x31EF</span>, <span class=n>0x321E</span>, <span class=n>0x3220</span>,
+    » <span class=n>0x3247</span>,
+    <span class=n>0x3250</span>, <span class=n>0xA48C</span>, <span class=n>0xA490</span>, <span class=n>0xA4C6</span>, <span class=n>0xA960</span>, <span class=n>0xA97C</span>, <span class=n>0xAC00</span>,
+    » <span class=n>0xD7A3</span>,
+    <span class=n>0xF900</span>, <span class=n>0xFAFF</span>, <span class=n>0xFE10</span>, <span class=n>0xFE19</span>, <span class=n>0xFE30</span>, <span class=n>0xFE52</span>, <span class=n>0xFE54</span>,
+    » <span class=n>0xFE66</span>,
+    <span class=n>0xFE68</span>, <span class=n>0xFE6B</span>, <span class=n>0xFF01</span>, <span class=n>0xFF60</span>, <span class=n>0xFFE0</span>, <span class=n>0xFFE6</span>,
+};
+
+<span class=t>uint8_t</span> term_is_wide(<span class=t>uint32_t</span> cp)
+{
+    <span class=t>uint32_t</span> lo = <span class=n>0</span>, hi = <span class=k>sizeof</span> wide / <span class=k>sizeof</span> wide[<span class=n>0</span>] / <span class=n>2</span>;
+    <span class=k>if</span> (cp &lt; <span class=n>0x1100</span>)
+        <span class=k>return</span> <span class=n>0</span>;
+    <span class=k>while</span> (lo &lt; hi) {
+        <span class=t>uint32_t</span> mid = (lo + hi) / <span class=n>2</span>;
+        <span class=k>if</span> (cp &lt; wide[<span class=n>2</span> * mid])
+            hi = mid;
+        <span class=k>else</span> <span class=k>if</span> (cp &gt; wide[<span class=n>2</span> * mid + <span class=n>1</span>])
+            lo = mid + <span class=n>1</span>;
+        <span class=k>else</span>
+            <span class=k>return</span> <span class=n>1</span>;
+    }
+    <span class=k>return</span> <span class=n>0</span>;
+}
+
+<span class=t>uint32_t</span> get24(<span class=k>const</span> <span class=t>uint8_t</span> *p)
+{
+    <span class=k>return</span> p[<span class=n>0</span>] | (<span class=t>uint32_t</span>)p[<span class=n>1</span>] &lt;&lt; <span class=n>8</span> | (<span class=t>uint32_t</span>)p[<span class=n>2</span>] &lt;&lt; <span class=n>16</span>;
+}
+
+<span class=t>uint32_t</span> content_get(content_req *r, <span class=k>const</span> <span class=t>uint8_t</span> *id,
+» <span class=t>uint32_t</span> offset, <span class=t>uint32_t</span> length, <span class=t>void</span> *buf)
+{
+    r-&gt;op = CONTENT_GET;
+    memcpy(r-&gt;id, id, <span class=n>32</span>);
+    r-&gt;offset = offset;
+    r-&gt;length = length;
+    r-&gt;addr = (<span class=t>uint32_t</span>)buf;
+    <span class=k>return</span> content_submit(r);
+}
+
+<span class=t>uint32_t</span> content_feed(content_req *r, <span class=t>uint8_t</span> op, <span class=t>uint32_t</span>
+» first, <span class=t>uint32_t</span> length, <span class=t>void</span> *buf)
+{
+    r-&gt;op = op;
+    r-&gt;offset = first;
+    r-&gt;length = length;
+    r-&gt;addr = (<span class=t>uint32_t</span>)buf;
+    <span class=k>return</span> content_submit(r);
+}
+
+<span class=t>uint32_t</span> content_put(content_req *r, <span class=k>const</span> <span class=t>void</span> *data, <span class=t>uint32_t</span>
+» size)
+{
+    r-&gt;op = CONTENT_PUT;
+    r-&gt;addr = (<span class=t>uint32_t</span>)data;
+    r-&gt;size = size;
+    <span class=k>return</span> content_submit(r);
+}
+
+<span class=k>static</span> <span class=t>uint32_t</span> follow_hints(content_req *r, <span class=t>uint8_t</span> op, <span class=k>const</span>
+» <span class=t>uint8_t</span> *key, <span class=k>const</span> <span class=t>void</span> *hints, <span class=t>uint32_t</span> len)
+{
+    r-&gt;op = op;
+    memcpy(r-&gt;id, key, <span class=n>32</span>);
+    r-&gt;addr = (<span class=t>uint32_t</span>)hints;
+    r-&gt;length = len;
+    <span class=k>return</span> content_submit(r);
+}
+
+<span class=t>uint32_t</span> content_follow(content_req *r, <span class=t>uint8_t</span> op, <span class=k>const</span>
+» <span class=t>uint8_t</span> *key)
+{
+    <span class=k>return</span> follow_hints(r, op, key, <span class=n>0</span>, <span class=n>0</span>);
+}
+
+<span class=t>uint32_t</span> content_subscribe(content_req *r, <span class=k>const</span> <span class=t>uint8_t</span> *key,
+» <span class=k>const</span> <span class=t>void</span> *hints, <span class=t>uint32_t</span> len)
+{
+    <span class=k>return</span> follow_hints(r, CONTENT_SUBSCRIBE, key, hints, len);
+}
+
+<span class=t>uint32_t</span> content_publish(content_req *r, <span class=k>const</span> <span class=t>uint8_t</span> *blob,
+» <span class=k>const</span> <span class=t>void</span> *title, <span class=t>uint32_t</span> len)
+{
+    <span class=k>return</span> content_publish_kind(r, blob, title, len, <span class=n>0</span>);
+}
+
+<span class=t>uint32_t</span> content_publish_kind(content_req *r, <span class=k>const</span> <span class=t>uint8_t</span>
+» *blob, <span class=k>const</span> <span class=t>void</span> *title, <span class=t>uint32_t</span> len, <span class=t>uint8_t</span> kind)
+{
+    r-&gt;op = CONTENT_PUBLISH;
+    memcpy(r-&gt;id, blob, <span class=n>32</span>);
+    r-&gt;offset = kind;
+    r-&gt;addr = (<span class=t>uint32_t</span>)title;
+    r-&gt;length = len;
+    <span class=k>return</span> content_submit(r);
+}
+
+<span class=t>uint32_t</span> content_identity(content_req *r)
+{
+    <span class=k>return</span> content_identity_hints(r, <span class=n>0</span>, <span class=n>0</span>);
+}
+
+<span class=t>uint32_t</span> content_identity_hints(content_req *r, <span class=t>void</span> *buf,
+» <span class=t>uint32_t</span> len)
+{
+    r-&gt;op = CONTENT_IDENTITY;
+    r-&gt;addr = (<span class=t>uint32_t</span>)buf;
+    r-&gt;length = len;
+    <span class=k>return</span> content_submit(r);
+}
+
+<span class=c>/* Content: names, search, profile and nicknames. */</span>
+<span class=t>uint32_t</span> content_names(content_req *r, <span class=t>uint32_t</span> first, <span class=t>uint32_t</span>
+» length, <span class=t>void</span> *buf)
+{
+    <span class=k>return</span> content_feed(r, CONTENT_NAMES, first, length, buf);
+}
+
+<span class=t>uint32_t</span> content_find(content_req *r, <span class=t>uint8_t</span> scope, <span class=k>const</span> <span class=t>void</span>
+» *query, <span class=t>uint32_t</span> qlen, <span class=t>void</span> *buf, <span class=t>uint32_t</span> buflen)
+{
+    <span class=k>if</span> (query != buf)
+        memmove(buf, query, qlen);
+    r-&gt;op = CONTENT_FIND;
+    r-&gt;offset = scope;
+    r-&gt;length = buflen;
+    r-&gt;addr = (<span class=t>uint32_t</span>)buf;
+    r-&gt;size = qlen;
+    <span class=k>return</span> content_submit(r);
+}
+
+<span class=t>uint32_t</span> content_find_more(content_req *r, <span class=t>uint8_t</span> scope, <span class=t>void</span>
+» *buf, <span class=t>uint32_t</span> buflen)
+{
+    r-&gt;op = CONTENT_FIND_MORE;
+    r-&gt;offset = scope;
+    r-&gt;length = buflen;
+    r-&gt;addr = (<span class=t>uint32_t</span>)buf;
+    <span class=k>return</span> content_submit(r);
+}
+
+<span class=t>uint32_t</span> content_replies(content_req *r, <span class=k>const</span> <span class=t>uint8_t</span>
+» *article, <span class=t>void</span> *buf, <span class=t>uint32_t</span> buflen)
+{
+    r-&gt;op = CONTENT_REPLIES;
+    memcpy(r-&gt;id, article, <span class=n>32</span>);
+    r-&gt;offset = <span class=n>0</span>;
+    r-&gt;length = buflen;
+    r-&gt;addr = (<span class=t>uint32_t</span>)buf;
+    <span class=k>return</span> content_submit(r);
+}
+
+<span class=t>uint32_t</span> content_article(content_req *r, <span class=k>const</span> <span class=t>uint8_t</span> *blob,
+» <span class=t>void</span> *buf, <span class=t>uint32_t</span> buflen)
+{
+    r-&gt;op = CONTENT_ARTICLE;
+    memcpy(r-&gt;id, blob, <span class=n>32</span>);
+    r-&gt;length = buflen;
+    r-&gt;addr = (<span class=t>uint32_t</span>)buf;
+    <span class=k>return</span> content_submit(r);
+}
+
+<span class=t>uint32_t</span> content_write_reply(content_req *r, <span class=k>const</span> <span class=t>uint8_t</span>
+» *article)
+{
+    r-&gt;op = CONTENT_WRITE_REPLY;
+    memcpy(r-&gt;id, article, <span class=n>32</span>);
+    <span class=k>return</span> content_submit(r);
+}
+
+<span class=t>uint32_t</span> content_publish_reply(content_req *r, <span class=k>const</span> <span class=t>uint8_t</span>
+» *blob, <span class=k>const</span> <span class=t>void</span> *buf, <span class=t>uint32_t</span> len)
+{
+    r-&gt;op = CONTENT_PUBLISH;
+    memcpy(r-&gt;id, blob, <span class=n>32</span>);
+    r-&gt;offset = CONTENT_PUBLISH_REPLY | ENTRY_ARTICLE;
+    r-&gt;addr = (<span class=t>uint32_t</span>)buf;
+    r-&gt;length = len;
+    <span class=k>return</span> content_submit(r);
+}
+
+<span class=t>uint32_t</span> content_set_profile(content_req *r, <span class=k>const</span> <span class=t>void</span> *name,
+» <span class=t>uint32_t</span> len, <span class=t>uint8_t</span> listed)
+{
+    r-&gt;op = CONTENT_SET_PROFILE;
+    r-&gt;offset = listed ? <span class=n>1</span> : <span class=n>0</span>;
+    r-&gt;length = len;
+    r-&gt;addr = (<span class=t>uint32_t</span>)name;
+    <span class=k>return</span> content_submit(r);
+}
+
+<span class=t>uint32_t</span> content_set_nickname(content_req *r, <span class=k>const</span> <span class=t>uint8_t</span>
+» *key, <span class=k>const</span> <span class=t>void</span> *name, <span class=t>uint32_t</span> len)
+{
+    r-&gt;op = CONTENT_SET_NICKNAME;
+    memcpy(r-&gt;id, key, <span class=n>32</span>);
+    r-&gt;length = len;
+    r-&gt;addr = (<span class=t>uint32_t</span>)name;
+    <span class=k>return</span> content_submit(r);
+}
+
+<span class=c>/* Content: programs and named records (SPEC §content.feeds,</span>
+<span class=c>» §content.records). */</span>
+<span class=t>uint32_t</span> content_programs(content_req *r, <span class=t>uint32_t</span> first,
+» <span class=t>uint32_t</span> length, <span class=t>void</span> *buf)
+{
+    <span class=k>return</span> content_feed(r, CONTENT_PROGRAMS, first, length,
+    » buf);
+}
+
+<span class=c>/* The record name: `name` up to its 0, zero padded to 32</span>
+<span class=c>» bytes. A name</span>
+<span class=c> * longer than 32 bytes is not cut (a cut could also split a</span>
+<span class=c> » character):</span>
+<span class=c> * 0, and r-&gt;status is STATUS_BAD_REQUEST, as the device</span>
+<span class=c> » answers an</span>
+<span class=c> * invalid name. */</span>
+<span class=k>static</span> <span class=t>uint8_t</span> record_name(content_req *r, <span class=k>const</span> <span class=t>char</span> *name)
+{
+    <span class=t>uint8_t</span> i = <span class=n>0</span>;
+    <span class=k>for</span> (; i &lt; <span class=n>32</span> &amp;&amp; name[i]; i++)
+        r-&gt;id[i] = name[i];
+    <span class=k>if</span> (i == <span class=n>32</span> &amp;&amp; name[i]) {
+        r-&gt;status = STATUS_BAD_REQUEST;
+        <span class=k>return</span> <span class=n>0</span>;
+    }
+    <span class=k>for</span> (; i &lt; <span class=n>32</span>; i++)
+        r-&gt;id[i] = <span class=n>0</span>;
+    <span class=k>return</span> <span class=n>1</span>;
+}
+
+<span class=t>uint32_t</span> record_save(content_req *r, <span class=k>const</span> <span class=t>char</span> *name, <span class=k>const</span>
+» <span class=t>void</span> *data, <span class=t>uint32_t</span> size)
+{
+    <span class=k>if</span> (!record_name(r, name))
+        <span class=k>return</span> <span class=n>0</span>;
+    r-&gt;op = CONTENT_SAVE;
+    r-&gt;addr = (<span class=t>uint32_t</span>)data;
+    r-&gt;size = size;
+    <span class=k>return</span> content_submit(r);
+}
+
+<span class=t>uint32_t</span> record_load(content_req *r, <span class=k>const</span> <span class=t>char</span> *name, <span class=t>uint32_t</span>
+» offset, <span class=t>uint32_t</span> length, <span class=t>void</span> *buf)
+{
+    <span class=k>if</span> (!record_name(r, name))
+        <span class=k>return</span> <span class=n>0</span>;
+    r-&gt;op = CONTENT_LOAD;
+    r-&gt;offset = offset;
+    r-&gt;length = length;
+    r-&gt;addr = (<span class=t>uint32_t</span>)buf;
+    <span class=k>return</span> content_submit(r);
+}
+
+<span class=t>uint32_t</span> record_delete(content_req *r, <span class=k>const</span> <span class=t>char</span> *name)
+{
+    <span class=k>if</span> (!record_name(r, name))
+        <span class=k>return</span> <span class=n>0</span>;
+    r-&gt;op = CONTENT_DELETE;
+    <span class=k>return</span> content_submit(r);
+}
+
+<span class=t>uint32_t</span> record_list(content_req *r, <span class=t>uint32_t</span> first, <span class=t>uint32_t</span>
+» length, <span class=t>void</span> *buf)
+{
+    <span class=k>return</span> content_feed(r, CONTENT_RECORDS, first, length, buf);
+}
+
+<span class=k>static</span> <span class=t>int</span> shared_path(content_req *r, <span class=k>const</span> <span class=t>char</span> *path, <span class=t>int</span>
+» allow_empty)
+{
+    memset(r, <span class=n>0</span>, <span class=k>sizeof</span> *r);
+    <span class=t>uint32_t</span> n = <span class=n>0</span>;
+    <span class=k>if</span> (path) {
+        <span class=k>while</span> (path[n] &amp;&amp; n &lt;= SHARED_PATH_MAX)
+            n++;
+    }
+    <span class=k>if</span> ((!allow_empty &amp;&amp; n == <span class=n>0</span>) || n &gt; SHARED_PATH_MAX) {
+        r-&gt;status = STATUS_BAD_REQUEST;
+        <span class=k>return</span> <span class=n>0</span>;
+    }
+    <span class=t>uint32_t</span> p = (<span class=t>uint32_t</span>)path;
+    r-&gt;id[<span class=n>0</span>] = (<span class=t>uint8_t</span>)p;
+    r-&gt;id[<span class=n>1</span>] = (<span class=t>uint8_t</span>)(p &gt;&gt; <span class=n>8</span>);
+    r-&gt;id[<span class=n>2</span>] = (<span class=t>uint8_t</span>)(p &gt;&gt; <span class=n>16</span>);
+    r-&gt;id[<span class=n>3</span>] = (<span class=t>uint8_t</span>)(p &gt;&gt; <span class=n>24</span>);
+    r-&gt;id[<span class=n>4</span>] = (<span class=t>uint8_t</span>)n;
+    <span class=k>return</span> <span class=n>1</span>;
+}
+
+<span class=t>uint32_t</span> shared_save(content_req *r, <span class=k>const</span> <span class=t>char</span> *path, <span class=k>const</span>
+» <span class=t>void</span> *data, <span class=t>uint32_t</span> size)
+{
+    <span class=k>if</span> (!shared_path(r, path, <span class=n>0</span>))
+        <span class=k>return</span> <span class=n>0</span>;
+    r-&gt;op = CONTENT_SHARED_SAVE;
+    r-&gt;addr = (<span class=t>uint32_t</span>)data;
+    r-&gt;size = size;
+    <span class=k>return</span> content_submit(r);
+}
+
+<span class=t>uint32_t</span> shared_load(content_req *r, <span class=k>const</span> <span class=t>char</span> *path, <span class=t>uint32_t</span>
+» offset, <span class=t>uint32_t</span> length, <span class=t>void</span> *buf)
+{
+    <span class=k>if</span> (!shared_path(r, path, <span class=n>0</span>))
+        <span class=k>return</span> <span class=n>0</span>;
+    r-&gt;op = CONTENT_SHARED_LOAD;
+    r-&gt;offset = offset;
+    r-&gt;length = length;
+    r-&gt;addr = (<span class=t>uint32_t</span>)buf;
+    <span class=k>return</span> content_submit(r);
+}
+
+<span class=t>uint32_t</span> shared_delete(content_req *r, <span class=k>const</span> <span class=t>char</span> *path)
+{
+    <span class=k>if</span> (!shared_path(r, path, <span class=n>0</span>))
+        <span class=k>return</span> <span class=n>0</span>;
+    r-&gt;op = CONTENT_SHARED_DELETE;
+    <span class=k>return</span> content_submit(r);
+}
+
+<span class=t>uint32_t</span> shared_list(content_req *r, <span class=k>const</span> <span class=t>char</span> *prefix,
+» <span class=t>uint32_t</span> first, <span class=t>uint32_t</span> length, <span class=t>void</span> *buf)
+{
+    <span class=k>if</span> (!shared_path(r, prefix, <span class=n>1</span>))
+        <span class=k>return</span> <span class=n>0</span>;
+    r-&gt;op = CONTENT_SHARED_LIST;
+    r-&gt;offset = first;
+    r-&gt;length = length;
+    r-&gt;addr = (<span class=t>uint32_t</span>)buf;
+    <span class=k>return</span> content_submit(r);
+}
+
+<span class=c>/* Device 8: start_program with a record built here. */</span>
+<span class=t>uint32_t</span> mach_start_named(<span class=k>const</span> <span class=t>uint8_t</span> *key, <span class=k>const</span> <span class=t>void</span> *name,
+» <span class=t>uint32_t</span> len)
+{
+    <span class=t>uint8_t</span> rec[<span class=n>33</span> + <span class=n>48</span>];
+    <span class=k>if</span> (len &gt; <span class=n>48</span>)
+        <span class=k>return</span> TERSE_ERR_BUFFER;
+    memcpy(rec, key, <span class=n>32</span>);
+    rec[<span class=n>32</span>] = (<span class=t>uint8_t</span>)len;
+    memcpy(rec + <span class=n>33</span>, name, len);
+    <span class=k>return</span> mach_start_program(rec);
+}
+
+<span class=c>/* Device 3 display-list builder. The list is packed:</span>
+<span class=c>» coordinates are</span>
+<span class=c> * little-endian 16-bit values at any alignment. */</span>
+<span class=t>uint8_t</span> *vec_ptr, *vec_limit;
+<span class=t>uint8_t</span> vec_overflow;
+
+<span class=t>void</span> vec_begin(<span class=t>uint8_t</span> *buf, <span class=t>uint32_t</span> cap)
+{
+    vec_ptr = buf;
+    vec_limit = buf + cap;
+    vec_overflow = <span class=n>0</span>;
+}
+
+<span class=c>/* Room for an n-byte command at vec_ptr, its opcode written;</span>
+<span class=c>» or 0 (and</span>
+<span class=c> * vec_overflow set). */</span>
+<span class=k>static</span> <span class=t>uint8_t</span> *vec_room(<span class=t>uint32_t</span> n, <span class=t>uint8_t</span> op)
+{
+    <span class=k>if</span> (vec_overflow || (<span class=t>uint32_t</span>)(vec_limit - vec_ptr) &lt; n) {
+        vec_overflow = <span class=n>1</span>;
+        <span class=k>return</span> <span class=n>0</span>;
+    }
+    <span class=t>uint8_t</span> *p = vec_ptr;
+    vec_ptr = p + n;
+    p[<span class=n>0</span>] = op;
+    <span class=k>return</span> p + <span class=n>1</span>;
+}
+</pre>
+<p>Next: <a href="src-lib-terse-c-2.html">programs/lib/terse.c (2 of 3)</a>, lines 469 to 922.</p>
+</article>
+<nav class="pn"><a rel="prev" href="src-lib-terse-h-5.html">← programs/lib/terse.h (5 of 5)</a><a rel="next" href="src-lib-terse-c-2.html">programs/lib/terse.c (2 of 3) →</a></nav>
+</main>
+<footer class="site"><p>Tersenet is free software under the <a href="https://github.com/runvnc/terse/blob/main/LICENSE">Apache License 2.0</a>. <a href="https://github.com/runvnc/terse">Source on GitHub</a>. Public relay: <code>relay.tersenet.org</code>. No cookies, no tracking.</p></footer>
+</body>
+</html>

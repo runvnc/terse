@@ -613,5 +613,5 @@ fn image_is_up_to_date() {
     let code = &img.rom[..img.rom.len() - 4 - 36 * listed.len()];
     let devices: Vec<terse_core::DeviceReq> = img.devices.clone();
     let without = Image::build(NAME, img.ram_pages, &devices, code);
-    common::check_up_to_date(&without, &[&format!("{NAME}/{NAME}.c")], true, NAME, RAM_PAGES, &[(2, 0), (3, 0), (7, 0), (4, 0x80)]);
+    common::check_up_to_date(&without, &[&format!("{NAME}/{NAME}.c")], NAME, RAM_PAGES, &[(2, 0), (3, 0), (7, 0), (4, 0x80)]);
 }

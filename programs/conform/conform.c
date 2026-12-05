@@ -55,6 +55,8 @@
  *           event at 145
  *   145-    the results; Esc exits. */
 
+/* terse build: --title conform --no-lib --linker-script conform.ld --ram-pages 16 --device 2:0 --device 3:0 --device 4:0 --device 7:0 --device 9:0 */
+
 #include <stdint.h>
 #include <stddef.h>
 

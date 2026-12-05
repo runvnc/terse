@@ -1,6 +1,6 @@
 # ArcElite: the 3D math kernel
 
-Everything that turns in ArcElite (your view, the ships, the station, the models on the title screen) turns by a few small functions in `math3d.S`, written in RV32IMC assembly, and declared for C in `math3d.h`. They are short, run often, and show how C and assembly mix in one program.
+Everything that turns in ArcElite (your view, the ships, the station, the models on the title screen) turns by a few small functions in [math3d.S](terse:0c3049f6053f5ed70dce178e84604f13bb7d68cd8d09bd2bebccb1b3c22fe5fb), written in RV32IMC assembly, and declared for C in [math3d.h](terse:43edfd3ddaf12d5ee5086f2235295ea5750b7ec1c834f4f44bca41f79061f697). They are short, run often, and show how C and assembly mix in one program.
 
 ## Fixed point
 
@@ -17,14 +17,14 @@ A product of two Q14 numbers is Q28, so each one is shifted right by 14 to come 
 
 ## The functions
 
-| Function | Gives |
-|---|---|
-| `m3_vec_mul(m, v, out)` | M v: a vector into the space M describes |
-| `m3_vec_mul_t(m, v, out)` | Mᵀ v: back the other way |
-| `m3_dot(a, b)` | a · b, in Q14 |
-| `m3_cross(a, b, out)` | a × b, in Q14 |
-| `m3_rot_step(m, pitch, roll)` | a small pitch and roll of M |
-| `m3_yaw_step(m, yaw)` | a small yaw of M |
+| Function | Gives | Source |
+|---|---|---|
+| `m3_vec_mul(m, v, out)` | M v: a vector into the space M describes | [m3_vec_mul](terse:0c3049f6053f5ed70dce178e84604f13bb7d68cd8d09bd2bebccb1b3c22fe5fb) |
+| `m3_vec_mul_t(m, v, out)` | Mᵀ v: back the other way | [m3_vec_mul_t](terse:0c3049f6053f5ed70dce178e84604f13bb7d68cd8d09bd2bebccb1b3c22fe5fb) |
+| `m3_dot(a, b)` | a · b, in Q14 | [m3_dot](terse:0c3049f6053f5ed70dce178e84604f13bb7d68cd8d09bd2bebccb1b3c22fe5fb) |
+| `m3_cross(a, b, out)` | a × b, in Q14 | [m3_cross](terse:0c3049f6053f5ed70dce178e84604f13bb7d68cd8d09bd2bebccb1b3c22fe5fb) |
+| `m3_rot_step(m, pitch, roll)` | a small pitch and roll of M | [m3_rot_step](terse:0c3049f6053f5ed70dce178e84604f13bb7d68cd8d09bd2bebccb1b3c22fe5fb) |
+| `m3_yaw_step(m, yaw)` | a small yaw of M | [m3_yaw_step](terse:0c3049f6053f5ed70dce178e84604f13bb7d68cd8d09bd2bebccb1b3c22fe5fb) |
 
 They follow the standard calling convention of RISC-V (ILP32): the arguments in `a0` to `a2`, the result in `a0`, and only the temporary registers `t0` to `t6` (and `a3`) used, so nothing is saved. `m3_vec_mul` is nine `mul`s, six `add`s and three shifts, with no loop and no branch.
 
@@ -61,7 +61,7 @@ Like the original Elite, the game computes no sines. It turns a matrix by a smal
 
 The angles are in Q14 radians: the game's pitch of up to 260 is about 0.016 radians, nearly a degree a frame. `m3_yaw_step` is the same for one pair of rows, right and forward.
 
-The small errors still add up over thousands of frames, so after turning, the game tidies the matrix (`mat_tidy` in `arcelite.c`): it scales the forward row back to length 1, makes the right row the cross product of up and forward, scales it, and makes up the cross product of forward and right. The rows are then square to each other and of length 1 again. The length is a square root of integers (`isqrt32`, bit by bit) and one division.
+The small errors still add up over thousands of frames, so after turning, the game tidies the matrix ([mat_tidy](terse:b864586fcb5708c41bd703d98ae6a76958d0fb7b101effe35b16673b6b4a3767) in arcelite.c): it scales the forward row back to length 1, makes the right row the cross product of up and forward, scales it, and makes up the cross product of forward and right. The rows are then square to each other and of length 1 again. The length is a square root of integers (`isqrt32`, bit by bit) and one division.
 
 ## Where it is used
 
@@ -74,4 +74,4 @@ The small errors still add up over thousands of frames, so after turning, the ga
 
 The functions are small enough that a C compiler would make nearly the same code; they are in assembly to show how a Terse32 program mixes the two. An assembly file is assembled by the same clang as the C files (`-c math3d.S`), and its functions are named with `.globl` so the linker finds them. The instructions are the base set and `mul` from the M extension. Each instruction fetched from ROM, as these are, costs one unit of the frame's budget of 125,000 ([The Terse32 machine](terse:be0ed9ecae2106c69af20b994ae9b2266b50de4f08127c07aa0665273db1762b)).
 
-Next: [the ship models](terse:62dcb95bcf692da612080fd0d89493d04b3d084688179a7a4c61cd4129a10eaa).
+Next: [the ship models](terse:594224cd66b1458cab3b5a30200289cfb48be844052039db90b06b53182ca413).

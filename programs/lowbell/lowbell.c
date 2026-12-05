@@ -22,6 +22,8 @@
  *
  * Built with clang (see build.sh), which runs story.py first. */
 
+/* terse build: --ram-pages 16 --device 2:0 --device 3:0 --optional 4:0 --optional 6:0 --hint look=pencil */
+
 #include "terse.h"
 
 struct word {

@@ -58,6 +58,8 @@
  * nothing, ignores an argument, and S and P only say that they cannot
  * save or publish there. Drawing is the same. */
 
+/* terse build: --ram-pages 4 --device 2:0 --device 3:0 --optional 4:0 */
+
 #include <stdint.h>
 #include "terse.h"
 

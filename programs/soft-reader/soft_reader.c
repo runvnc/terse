@@ -14,10 +14,12 @@
  * asks for the name first. The page scrolls by wheel, keys and dragging;
  * a link or a row opens on release, so a drag over it only scrolls. */
 
+/* terse build: --title soft-reader --ram-pages 45 --device 2:0 --device 3:0 --device 4:0 --device 7:0 --device 9:0 --device 10:0 --blob icon.path --hint icon-blob=0 --hint 3d-fill=wanted */
+
 #include <stdint.h>
 #include "terse.h"
-#include "reader_core.h"
-#include "softui.h"
+#include "../lib/reader_core.h"
+#include "../lib/softui.h"
 #include "manual_id.h"
 
 #define KEY_1 0x1E

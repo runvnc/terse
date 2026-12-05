@@ -1,0 +1,362 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>programs/lib/terse.h (4 of 5) - the Tersenet manual</title>
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<header class="site"><nav><a href="index.html" class="home">Tersenet</a> <a href="index.html#download">Download</a> <a href="manual.html" aria-current="page">Manual</a> <a href="try.html">Try in browser</a> <a href="https://github.com/runvnc/terse">Source on GitHub</a></nav></header>
+<main>
+<article>
+<h1 id="programs-lib-terse-h-4-of-5">programs/lib/terse.h (4 of 5)</h1>
+<p>Lines 808 to 1039 of the 1137 of <code>programs/lib/terse.h</code>, from the repository. A line wider than the column goes on in the next one, after <code>»</code>.</p>
+<p>In this part, by line: <code>snd_submit</code> (810), <code>snd_load_wave</code> (814), <code>snd_load_sample</code> (817), <code>snd_info</code> (822), <code>page_submit</code> (833), <code>page_clear</code> (836), <code>page_region</code> (838), <code>page_scroll</code> (841), <code>page_locate</code> (847), <code>page_layer</code> (875), <code>page_background</code> (881), <code>mach_start</code> (1005), <code>mach_stop</code> (1006), <code>mach_place</code> (1009), <code>mach_run</code> (1013), <code>mach_focus</code> (1015), <code>mach_info</code> (1016), <code>mach_builtin</code> (1018), <code>mach_start_program</code> (1025), <code>mach_identity</code> (1030), <code>mach_request</code> (1035), <code>mach_argument</code> (1038).</p>
+<pre><span class=c>/* Carries out `len` bytes of commands at `list` (ROM or RAM, 1</span>
+<span class=c>» to 4,096</span>
+<span class=c> * bytes); SND_DONE or SND_REJECTED. Costs 2 units a byte. */</span>
+<span class=k>static</span> <span class=k>inline</span> <span class=t>uint8_t</span> snd_submit(<span class=k>const</span> <span class=t>void</span> *list, <span class=t>uint32_t</span>
+» len) { <span class=k>return</span> terse_call(CALL_SND_SUBMIT, (<span class=t>uint32_t</span>)list,
+» len, <span class=n>0</span>); }
+<span class=m>#define</span> snd_submit_list(buf) snd_submit((buf), snd_length(buf))
+<span class=c>/* Loads wavetable `slot` (0-31) from 64 signed bytes; 0, or</span>
+<span class=c> * TERSE_ERR_BUFFER. */</span>
+<span class=k>static</span> <span class=k>inline</span> <span class=t>uint32_t</span> snd_load_wave(<span class=t>uint32_t</span> slot, <span class=k>const</span>
+» <span class=t>int8_t</span> *wave) { <span class=k>return</span> terse_call(CALL_SND_WAVE, slot,
+» (<span class=t>uint32_t</span>)wave, <span class=n>0</span>); }
+<span class=c>/* Loads sample slot `slot` (0-3) with `len` signed bytes (at</span>
+<span class=c>» most 65,536);</span>
+<span class=c> * it loops from byte `loop_start`, or plays once if that is</span>
+<span class=c> » `len` or more. */</span>
+<span class=k>static</span> <span class=k>inline</span> <span class=t>uint32_t</span> snd_load_sample(<span class=t>uint32_t</span> slot, <span class=k>const</span>
+» <span class=t>int8_t</span> *data, <span class=t>uint32_t</span> len, <span class=t>uint32_t</span> loop_start)
+{
+    <span class=k>return</span> terse_call4(CALL_SND_SAMPLE, slot, (<span class=t>uint32_t</span>)data,
+    » len, loop_start);
+}
+<span class=c>/* The number of voices; *caps gets the capabilities</span>
+<span class=c>» (SND_CAP_SAMPLES). */</span>
+<span class=k>static</span> <span class=k>inline</span> <span class=t>uint32_t</span> snd_info(<span class=t>uint32_t</span> *caps) { <span class=k>return</span>
+» terse_call2(CALL_SND_INFO, <span class=n>0</span>, <span class=n>0</span>, caps); }
+
+<span class=c>/* Device 7, page (SPEC §page): typeset text in a rectangle. */</span>
+<span class=m>#define</span> PAGE_DONE <span class=n>0x00</span>
+<span class=m>#define</span> PAGE_REJECTED <span class=n>0x01</span>
+<span class=m>#define</span> PAGE_MAX_DOC <span class=n>65536u</span>
+
+<span class=c>/* Submits the document of `len` bytes at `doc` (ROM or RAM):</span>
+<span class=c>» PAGE_DONE, and</span>
+<span class=c> * the scroll value is 0 again; PAGE_REJECTED for a length of 0</span>
+<span class=c> » or more</span>
+<span class=c> * than 65,536; TERSE_ERR_BUFFER if the bytes are not wholly in</span>
+<span class=c> » ROM or RAM.</span>
+<span class=c> * Costs 1 unit per 4 bytes. The height arrives later, as</span>
+<span class=c> » EV_PAGE_LAID_OUT. */</span>
+<span class=k>static</span> <span class=k>inline</span> <span class=t>uint32_t</span> page_submit(<span class=k>const</span> <span class=t>void</span> *doc, <span class=t>uint32_t</span>
+» len) { <span class=k>return</span> terse_call(CALL_PAGE_SUBMIT, (<span class=t>uint32_t</span>)doc,
+» len, <span class=n>0</span>); }
+<span class=m>#define</span> page_submit_doc(buf) page_submit((buf), doc_length(buf))
+<span class=c>/* No document: only the background shows (the scroll value is</span>
+<span class=c>» kept). */</span>
+<span class=k>static</span> <span class=k>inline</span> <span class=t>void</span> page_clear(<span class=t>void</span>) {
+» terse_call(CALL_PAGE_CLEAR, <span class=n>0</span>, <span class=n>0</span>, <span class=n>0</span>); }
+<span class=c>/* The rectangle in screen units (clamped to the screen); w or</span>
+<span class=c>» h 0 hides it. */</span>
+<span class=k>static</span> <span class=k>inline</span> <span class=t>void</span> page_region(<span class=t>uint32_t</span> x, <span class=t>uint32_t</span> y, <span class=t>uint32_t</span>
+» w, <span class=t>uint32_t</span> h) { terse_call4(CALL_PAGE_REGION, x, y, w, h); }
+<span class=c>/* Units from the top of the document to the top of the</span>
+<span class=c>» rectangle; the host</span>
+<span class=c> * clamps it to 0 .. max(0, height - rectangle height) when it</span>
+<span class=c> » draws. */</span>
+<span class=k>static</span> <span class=k>inline</span> <span class=t>void</span> page_scroll(<span class=t>int32_t</span> y) {
+» terse_call(CALL_PAGE_SCROLL, (<span class=t>uint32_t</span>)y, <span class=n>0</span>, <span class=n>0</span>); }
+<span class=c>/* Asks where anchor `id` (1-65535) is laid out in the current</span>
+<span class=c>» document:</span>
+<span class=c> * PAGE_DONE, or PAGE_REJECTED (no document, id 0, or 8 locates</span>
+<span class=c> » already this</span>
+<span class=c> * frame). The answer arrives in a later frame as</span>
+<span class=c> » EV_PAGE_LOCATED and</span>
+<span class=c> * EV_PAGE_LOCATED_Y (page_place_event), unless the document is</span>
+<span class=c> » replaced</span>
+<span class=c> * first. */</span>
+<span class=k>static</span> <span class=k>inline</span> <span class=t>uint32_t</span> page_locate(<span class=t>uint32_t</span> id) { <span class=k>return</span>
+» terse_call(CALL_PAGE_LOCATE, id, <span class=n>0</span>, <span class=n>0</span>); }
+
+<span class=c>/* Where an anchor is: y and height of the first line (or</span>
+<span class=c>» figure) carrying</span>
+<span class=c> * it, in screen units from the top of the document; height 0</span>
+<span class=c> » (and y</span>
+<span class=c> * PAGE_ABSENT) if the document has no such anchor. */</span>
+<span class=m>#define</span> PAGE_ABSENT <span class=n>0xFFFFFFu</span>
+<span class=k>typedef</span> <span class=k>struct</span> {
+    <span class=t>uint16_t</span> id;
+    <span class=t>uint8_t</span> height, half; <span class=c>/* half: the EV_PAGE_LOCATED half has</span>
+<span class=c>    » arrived */</span>
+    <span class=t>uint32_t</span> y;
+} page_place;
+<span class=c>/* Give it every EV_PAGE_LOCATED and EV_PAGE_LOCATED_Y event:</span>
+<span class=c>» returns 1</span>
+<span class=c> * when *p holds a whole answer (at the second of the pair),</span>
+<span class=c> » else 0. */</span>
+<span class=t>uint8_t</span> page_place_event(<span class=k>const</span> terse_event *e, page_place *p);
+
+<span class=c>/* Layers (SPEC §page.layers): sets the state of layer `id`</span>
+<span class=c>» (0-63) of the</span>
+<span class=c> * figures&#39; Layer commands (path_layer): PAGE_LAYER_SHOWN and</span>
+<span class=c> * PAGE_LAYER_MIRRORED in `flags`; the offset (x, y) in</span>
+<span class=c> » sixteenths of a</span>
+<span class=c> * screen unit; the scale in 256ths, 1-256 (PAGE_SCALE_FULL),</span>
+<span class=c> » never larger.</span>
+<span class=c> * A point (px, py) of the layer&#39;s picture is drawn at (x +</span>
+<span class=c> » scale * px / 256,</span>
+<span class=c> * y + scale * py / 256), x - ... when mirrored, clipped to the</span>
+<span class=c> » figure&#39;s</span>
+<span class=c> * box. No new layout, no event: costs 4 units. PAGE_DONE, or</span>
+<span class=c> » PAGE_REJECTED</span>
+<span class=c> * for an id above 63. After reset every layer is shown at (0,</span>
+<span class=c> » 0), full</span>
+<span class=c> * size; submit and clear keep the layers&#39; state. */</span>
+<span class=m>#define</span> PAGE_LAYERS <span class=n>64</span>
+<span class=m>#define</span> PAGE_LAYER_SHOWN <span class=n>0x01</span>
+<span class=m>#define</span> PAGE_LAYER_MIRRORED <span class=n>0x02</span>
+<span class=m>#define</span> PAGE_SCALE_FULL <span class=n>256</span>
+<span class=k>static</span> <span class=k>inline</span> <span class=t>uint32_t</span> page_layer(<span class=t>uint32_t</span> id, <span class=t>uint32_t</span> flags,
+» <span class=t>int32_t</span> x, <span class=t>int32_t</span> y, <span class=t>uint32_t</span> scale)
+{
+    <span class=k>return</span> terse_call5(CALL_PAGE_LAYER, id, flags, (<span class=t>uint32_t</span>)x,
+    » (<span class=t>uint32_t</span>)y, scale);
+}
+
+<span class=c>/* The colour behind the text; a = 0 lets the cell backgrounds</span>
+<span class=c>» show. */</span>
+<span class=k>static</span> <span class=k>inline</span> <span class=t>void</span> page_background(<span class=t>uint8_t</span> r, <span class=t>uint8_t</span> g,
+» <span class=t>uint8_t</span> b, <span class=t>uint8_t</span> a)
+{
+    terse_call(CALL_PAGE_BACKGROUND, r | (<span class=t>uint32_t</span>)g &lt;&lt; <span class=n>8</span> |
+    » (<span class=t>uint32_t</span>)b &lt;&lt; <span class=n>16</span> | (<span class=t>uint32_t</span>)a &lt;&lt; <span class=n>24</span>, <span class=n>0</span>, <span class=n>0</span>);
+}
+
+<span class=c>/* Document opcodes (SPEC §page.document). */</span>
+<span class=m>#define</span> DOC_OP_END <span class=n>0x00</span>
+<span class=m>#define</span> DOC_OP_TEXT <span class=n>0x01</span>
+<span class=m>#define</span> DOC_OP_FONT <span class=n>0x02</span>
+<span class=m>#define</span> DOC_OP_SIZE <span class=n>0x03</span>
+<span class=m>#define</span> DOC_OP_COLOUR <span class=n>0x04</span>
+<span class=m>#define</span> DOC_OP_PARAGRAPH <span class=n>0x05</span>
+<span class=m>#define</span> DOC_OP_RULE <span class=n>0x06</span>
+<span class=m>#define</span> DOC_OP_ANCHOR <span class=n>0x07</span>
+<span class=m>#define</span> DOC_OP_FIGURE <span class=n>0x08</span>
+
+<span class=c>/* Faces and font flags (doc_font), alignment and flags</span>
+<span class=c>» (doc_paragraph). */</span>
+<span class=m>#define</span> DOC_SANS <span class=n>0</span>
+<span class=m>#define</span> DOC_SERIF <span class=n>1</span>
+<span class=m>#define</span> DOC_MONO <span class=n>2</span>
+<span class=m>#define</span> DOC_BOLD <span class=n>0x01</span>
+<span class=m>#define</span> DOC_ITALIC <span class=n>0x02</span>
+<span class=m>#define</span> DOC_START <span class=n>0</span>
+<span class=m>#define</span> DOC_CENTRE <span class=n>1</span>
+<span class=m>#define</span> DOC_END <span class=n>2</span>
+<span class=m>#define</span> DOC_NOWRAP <span class=n>0x01</span>
+<span class=c>/* With DOC_NOWRAP: a line that does not fit ends in an</span>
+<span class=c>» ellipsis. */</span>
+<span class=m>#define</span> DOC_ELLIPSIS <span class=n>0x02</span>
+<span class=c>/* Longest text of one Text command. */</span>
+<span class=m>#define</span> DOC_TEXT_MAX <span class=n>65535u</span>
+
+<span class=c>/* Document builder: appends commands at doc_ptr into a buffer</span>
+<span class=c>» the caller</span>
+<span class=c> * owns, never past doc_limit. A command that does not fit is</span>
+<span class=c> » not written:</span>
+<span class=c> * doc_overflow is set and every later command is dropped too,</span>
+<span class=c> » so the</span>
+<span class=c> * document holds a clean prefix. The caller may lower</span>
+<span class=c> » doc_limit to keep</span>
+<span class=c> * room in reserve (for a closing note, the End byte) and raise</span>
+<span class=c> » it later</span>
+<span class=c> * (clearing doc_overflow), but never past the end of its</span>
+<span class=c> » buffer. */</span>
+<span class=k>extern</span> <span class=t>uint8_t</span> *doc_ptr, *doc_limit;
+<span class=k>extern</span> <span class=t>uint8_t</span> doc_overflow;
+<span class=t>void</span> doc_begin(<span class=t>uint8_t</span> *buf, <span class=t>uint32_t</span> cap);
+<span class=m>#define</span> doc_length(buf) ((<span class=t>uint32_t</span>)(doc_ptr - (<span class=t>uint8_t</span> *)(buf)))
+<span class=c>/* Appends `len` bytes of UTF-8 as Text commands of at most</span>
+<span class=c>» 65,535 bytes</span>
+<span class=c> * each, split between characters (a sequence split across two</span>
+<span class=c> » commands</span>
+<span class=c> * would be malformed in both). If the buffer fills, appends as</span>
+<span class=c> » much as</span>
+<span class=c> * fits, cut between characters, and sets doc_overflow. Returns</span>
+<span class=c> » the bytes</span>
+<span class=c> * of text appended. */</span>
+<span class=t>uint32_t</span> doc_text(<span class=k>const</span> <span class=t>void</span> *p, <span class=t>uint32_t</span> len);
+<span class=t>void</span> doc_font(<span class=t>uint8_t</span> face, <span class=t>uint8_t</span> flags);
+<span class=t>void</span> doc_size(<span class=t>uint8_t</span> size);
+<span class=t>void</span> doc_colour(<span class=t>uint8_t</span> r, <span class=t>uint8_t</span> g, <span class=t>uint8_t</span> b);
+<span class=t>void</span> doc_paragraph(<span class=t>uint8_t</span> align, <span class=t>uint8_t</span> indent, <span class=t>uint8_t</span>
+» space, <span class=t>uint8_t</span> flags);
+<span class=t>void</span> doc_rule(<span class=t>void</span>);
+<span class=t>void</span> doc_anchor(<span class=t>uint16_t</span> id);
+<span class=t>void</span> doc_end(<span class=t>void</span>);
+<span class=c>/* A Figure command: a box of width x height screen units</span>
+<span class=c>» (1-1024), aligned</span>
+<span class=c> * DOC_START, DOC_CENTRE or DOC_END, drawn by the `n` bytes of</span>
+<span class=c> » path commands</span>
+<span class=c> * at `path` (built with path_*). Written whole or not at all.</span>
+<span class=c> » `path` may</span>
+<span class=c> * lie at doc_ptr + DOC_FIGURE_HEAD, where the bytes already</span>
+<span class=c> » are (build them</span>
+<span class=c> * there to save a copy), or anywhere else. */</span>
+<span class=m>#define</span> DOC_FIGURE_HEAD <span class=n>8</span>
+<span class=t>void</span> doc_figure(<span class=t>uint16_t</span> width, <span class=t>uint16_t</span> height, <span class=t>uint8_t</span> align,
+» <span class=k>const</span> <span class=t>void</span> *path, <span class=t>uint16_t</span> n);
+
+<span class=c>/* Path commands of a figure (SPEC §page.document): coordinates</span>
+<span class=c>» in sixteenths of a</span>
+<span class=c> * screen unit from the figure&#39;s top left. */</span>
+<span class=m>#define</span> PATH_FILL <span class=n>0x01</span>
+<span class=m>#define</span> PATH_STROKE <span class=n>0x02</span>
+<span class=m>#define</span> PATH_MOVE <span class=n>0x03</span>
+<span class=m>#define</span> PATH_LINE <span class=n>0x04</span>
+<span class=m>#define</span> PATH_QUAD <span class=n>0x05</span>
+<span class=m>#define</span> PATH_CUBIC <span class=n>0x06</span>
+<span class=m>#define</span> PATH_CLOSE <span class=n>0x07</span>
+<span class=m>#define</span> PATH_LAYER <span class=n>0x08</span>
+
+<span class=c>/* Path builder, like the document builder: appends at</span>
+<span class=c>» path_ptr, never past</span>
+<span class=c> * path_limit; a command that does not fit sets path_overflow</span>
+<span class=c> » and is not</span>
+<span class=c> * written, nor is any later one. */</span>
+<span class=k>extern</span> <span class=t>uint8_t</span> *path_ptr, *path_limit;
+<span class=k>extern</span> <span class=t>uint8_t</span> path_overflow;
+<span class=t>void</span> path_begin(<span class=t>uint8_t</span> *buf, <span class=t>uint32_t</span> cap);
+<span class=m>#define</span> path_length(buf) ((<span class=t>uint32_t</span>)(path_ptr - (<span class=t>uint8_t</span>
+» *)(buf)))
+<span class=c>/* a = 0: no fill (no stroke); stroke width in sixteenths, 0:</span>
+<span class=c>» no stroke. */</span>
+<span class=t>void</span> path_fill(<span class=t>uint8_t</span> r, <span class=t>uint8_t</span> g, <span class=t>uint8_t</span> b, <span class=t>uint8_t</span> a);
+<span class=t>void</span> path_stroke(<span class=t>uint8_t</span> r, <span class=t>uint8_t</span> g, <span class=t>uint8_t</span> b, <span class=t>uint8_t</span> a,
+» <span class=t>uint16_t</span> width);
+<span class=t>void</span> path_move(<span class=t>int16_t</span> x, <span class=t>int16_t</span> y);
+<span class=t>void</span> path_line(<span class=t>int16_t</span> x, <span class=t>int16_t</span> y);
+<span class=t>void</span> path_quad(<span class=t>int16_t</span> x1, <span class=t>int16_t</span> y1, <span class=t>int16_t</span> x, <span class=t>int16_t</span> y);
+<span class=t>void</span> path_cubic(<span class=t>int16_t</span> x1, <span class=t>int16_t</span> y1, <span class=t>int16_t</span> x2, <span class=t>int16_t</span> y2,
+» <span class=t>int16_t</span> x, <span class=t>int16_t</span> y);
+<span class=t>void</span> path_close(<span class=t>void</span>);
+<span class=c>/* Ends the path; the paths after it are in layer `id` (0-63),</span>
+<span class=c>» until the</span>
+<span class=c> * next path_layer (SPEC §page.layers). The fill and stroke</span>
+<span class=c> » carry on. */</span>
+<span class=t>void</span> path_layer(<span class=t>uint8_t</span> id);
+<span class=c>/* Opcode `op` (PATH_MOVE ... PATH_CUBIC) and its `n` points, x</span>
+<span class=c>» and y</span>
+<span class=c> * alternating in `xy`. */</span>
+<span class=t>void</span> path_points(<span class=t>uint8_t</span> op, <span class=t>uint32_t</span> n, <span class=k>const</span> <span class=t>int16_t</span> *xy);
+
+<span class=c>/* Device 8, machines (SPEC §machines): only the shell has it.</span>
+<span class=c>» Handles 1-8. */</span>
+<span class=m>#define</span> MACH_MAX <span class=n>8</span>
+<span class=m>#define</span> MACH_NONE <span class=n>0</span>
+<span class=m>#define</span> MACH_LOADING <span class=n>1</span>
+<span class=m>#define</span> MACH_RUNNING <span class=n>2</span>
+<span class=m>#define</span> MACH_PAUSED <span class=n>3</span>
+<span class=m>#define</span> MACH_EXITED <span class=n>4</span>
+<span class=m>#define</span> MACH_FAULTED <span class=n>5</span>
+<span class=m>#define</span> MACH_FAILED <span class=n>6</span>
+<span class=m>#define</span> MACH_HALTED <span class=n>7</span> <span class=c>/* stopped by the host: a device it used</span>
+<span class=c>» did not keep up; exit_code is the device&#39;s slot */</span>
+
+<span class=c>/* Why a start failed (mach_record.failure, when the state is</span>
+<span class=c>» failed). */</span>
+<span class=m>#define</span> MACH_FAIL_NOT_FOUND <span class=n>1</span>
+<span class=m>#define</span> MACH_FAIL_INVALID <span class=n>2</span>
+<span class=m>#define</span> MACH_FAIL_NEEDS_DEVICE <span class=n>3</span>
+<span class=m>#define</span> MACH_FAIL_NO_ROOM <span class=n>4</span>
+<span class=m>#define</span> MACH_FAIL_SNAPSHOT <span class=n>5</span> <span class=c>/* restore: no snapshot,</span>
+<span class=c>» unreadable, or not of its image */</span>
+
+<span class=c>/* The 48-byte record of mach_info. */</span>
+<span class=k>typedef</span> <span class=k>struct</span> {
+    <span class=t>uint8_t</span> state, exit_code, fault_kind, failure;
+    <span class=t>uint32_t</span> units;    <span class=c>/* units used in the machine&#39;s last</span>
+<span class=c>    » frame */</span>
+    <span class=t>uint32_t</span> frames;   <span class=c>/* its frame counter */</span>
+    <span class=t>uint32_t</span> fault_pc;
+    <span class=t>uint8_t</span> image[<span class=n>32</span>]; <span class=c>/* the image&#39;s blob ID */</span>
+} mach_record;
+
+<span class=c>/* Starts the image with blob ID `id` (32 bytes): its handle, 0</span>
+<span class=c>» if none is</span>
+<span class=c> * free. The machine is loading until the host has the image. */</span>
+<span class=k>static</span> <span class=k>inline</span> <span class=t>uint32_t</span> mach_start(<span class=k>const</span> <span class=t>uint8_t</span> *id) { <span class=k>return</span>
+» terse_call(CALL_MACH_START, (<span class=t>uint32_t</span>)id, <span class=n>0</span>, <span class=n>0</span>); }
+<span class=k>static</span> <span class=k>inline</span> <span class=t>uint32_t</span> mach_stop(<span class=t>uint32_t</span> h) { <span class=k>return</span>
+» terse_call(CALL_MACH_STOP, h, <span class=n>0</span>, <span class=n>0</span>); }
+<span class=c>/* Shows machine h&#39;s screen in the rectangle (scaled to fit,</span>
+<span class=c>» centred);</span>
+<span class=c> * w or h 0 hides it. */</span>
+<span class=k>static</span> <span class=k>inline</span> <span class=t>uint32_t</span> mach_place(<span class=t>uint32_t</span> h, <span class=t>uint32_t</span> x,
+» <span class=t>uint32_t</span> y, <span class=t>uint32_t</span> w, <span class=t>uint32_t</span> ht)
+{
+    <span class=k>return</span> terse_call5(CALL_MACH_PLACE, h, x, y, w, ht);
+}
+<span class=k>static</span> <span class=k>inline</span> <span class=t>uint32_t</span> mach_run(<span class=t>uint32_t</span> h, <span class=t>uint32_t</span> run) {
+» <span class=k>return</span> terse_call(CALL_MACH_RUN, h, run, <span class=n>0</span>); }
+<span class=c>/* Keyboard and controllers go to machine h (0: the shell); 1</span>
+<span class=c>» if done. */</span>
+<span class=k>static</span> <span class=k>inline</span> <span class=t>uint32_t</span> mach_focus(<span class=t>uint32_t</span> h) { <span class=k>return</span>
+» terse_call(CALL_MACH_FOCUS, h, <span class=n>0</span>, <span class=n>0</span>); }
+<span class=k>static</span> <span class=k>inline</span> <span class=t>uint32_t</span> mach_info(<span class=t>uint32_t</span> h, mach_record *r) {
+» <span class=k>return</span> terse_call(CALL_MACH_INFO, h, (<span class=t>uint32_t</span>)r, <span class=n>0</span>); }
+<span class=c>/* The blob ID of the host&#39;s nth built-in program: 1, or 0 past</span>
+<span class=c>» the end. */</span>
+<span class=k>static</span> <span class=k>inline</span> <span class=t>uint32_t</span> mach_builtin(<span class=t>uint32_t</span> n, <span class=t>uint8_t</span> *id) {
+» <span class=k>return</span> terse_call(CALL_MACH_BUILTIN, n, (<span class=t>uint32_t</span>)id, <span class=n>0</span>); }
+<span class=c>/* Starts the current version of a program by its identity:</span>
+<span class=c>» `record` is the</span>
+<span class=c> * publisher&#39;s feed key (32 bytes; all zero: a built-in, by</span>
+<span class=c> » title), the</span>
+<span class=c> * name&#39;s length (1) and the name (1 to 48 bytes). Its handle,</span>
+<span class=c> » 0 if none is</span>
+<span class=c> * free; TERSE_ERR_BUFFER if the name is not a valid name.</span>
+<span class=c> » Loading until the</span>
+<span class=c> * host has the image; failed (MACH_FAIL_NOT_FOUND) if it holds</span>
+<span class=c> » no such</span>
+<span class=c> * program. */</span>
+<span class=k>static</span> <span class=k>inline</span> <span class=t>uint32_t</span> mach_start_program(<span class=k>const</span> <span class=t>uint8_t</span>
+» *record) { <span class=k>return</span> terse_call(CALL_MACH_START_PROGRAM,
+» (<span class=t>uint32_t</span>)record, <span class=n>0</span>, <span class=n>0</span>); }
+<span class=c>/* The same, with the key and the name given apart. */</span>
+<span class=t>uint32_t</span> mach_start_named(<span class=k>const</span> <span class=t>uint8_t</span> *key, <span class=k>const</span> <span class=t>void</span> *name,
+» <span class=t>uint32_t</span> len);
+<span class=c>/* Machine h&#39;s identity into 81 bytes at `out`: feed key (32),</span>
+<span class=c>» name length</span>
+<span class=c> * (1), name (48, zero padded); 1, or 0 if it has none. */</span>
+<span class=k>static</span> <span class=k>inline</span> <span class=t>uint32_t</span> mach_identity(<span class=t>uint32_t</span> h, <span class=t>uint8_t</span> *out)
+» { <span class=k>return</span> terse_call(CALL_MACH_IDENTITY, h, (<span class=t>uint32_t</span>)out, <span class=n>0</span>);
+» }
+
+<span class=c>/* Machine h&#39;s open request (after EV_OPEN_REQUESTED) into 82</span>
+<span class=c>» bytes of RAM:</span>
+<span class=c> * the kind, then the blob ID, or the feed key, name length and</span>
+<span class=c> » name (zero</span>
+<span class=c> * padded to 48). 1, and the request is no longer waiting; 0 if</span>
+<span class=c> » none waits. */</span>
+<span class=k>static</span> <span class=k>inline</span> <span class=t>uint32_t</span> mach_request(<span class=t>uint32_t</span> h, <span class=t>uint8_t</span> *out) {
+» <span class=k>return</span> terse_call(CALL_MACH_REQUEST, h, (<span class=t>uint32_t</span>)out, <span class=n>0</span>); }
+<span class=c>/* Gives loading machine h the blob ID `id` as its argument</span>
+<span class=c>» (terse_argument);</span>
+<span class=c> * 1, or 0 if h is not loading. */</span>
+<span class=k>static</span> <span class=k>inline</span> <span class=t>uint32_t</span> mach_argument(<span class=t>uint32_t</span> h, <span class=k>const</span> <span class=t>uint8_t</span>
+» *id) { <span class=k>return</span> terse_call(CALL_MACH_ARGUMENT, h, (<span class=t>uint32_t</span>)id,
+» <span class=n>0</span>); }
+</pre>
+<p>Next: <a href="src-lib-terse-h-5.html">programs/lib/terse.h (5 of 5)</a>, lines 1040 to 1137.</p>
+</article>
+<nav class="pn"><a rel="prev" href="src-lib-terse-h-3.html">← programs/lib/terse.h (3 of 5)</a><a rel="next" href="src-lib-terse-h-5.html">programs/lib/terse.h (5 of 5) →</a></nav>
+</main>
+<footer class="site"><p>Tersenet is free software under the <a href="https://github.com/runvnc/terse/blob/main/LICENSE">Apache License 2.0</a>. <a href="https://github.com/runvnc/terse">Source on GitHub</a>. Public relay: <code>relay.tersenet.org</code>. No cookies, no tracking.</p></footer>
+</body>
+</html>

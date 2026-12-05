@@ -4,9 +4,9 @@ The C library is four files of programs/lib, built into `terse` (`terse build --
 
 ## The library
 
-- `crt0.S` is the entry point, `_start`, in the section `.text.start`, which the linker script puts at the first byte of ROM. It copies `.data` from its load address in ROM to RAM (`.bss` needs no clearing, since RAM is zero at reset), calls `main`, and calls `exit` with `main`'s return value.
-- `terse.ld` places code and constants in ROM from `0001_0000h` and `.data`, `.bss` and the stack in RAM from `0010_0000h`. The stack grows down from the end of RAM, whose size is set only by the image's header (`--ram-pages`): nothing checks that it leaves room above `.bss`, at link time or when the program runs. A stack that grows into `.bss` corrupts it silently.
-- `terse.h` and `terse.c` give every call as a C function or macro, with the call numbers (`CALL_WAIT_FRAME` ... `CALL_V3_PERSISTENCE`), event types (`EV_KEY_DOWN` ...), key codes (`KEY_ENTER` ...), and `TERSE_ERR_UNKNOWN` and `TERSE_ERR_BUFFER`. Generic calls: `terse_call` (three arguments), `terse_call4`, `terse_call5` and `terse_call2` (two results). Calls without a wrapper of their own, such as `palette_set` and `get_cursor`, go through these.
+- [crt0.S](terse:fea07e792ca7d50555b7454eba7ad29317f4cf5adadc49247b2e8c6b4006eebe) is the entry point, `_start`, in the section `.text.start`, which the linker script puts at the first byte of ROM. It copies `.data` from its load address in ROM to RAM (`.bss` needs no clearing, since RAM is zero at reset), calls `main`, and calls `exit` with `main`'s return value.
+- [terse.ld](terse:8e6e5443e53cbbf2b5863e28222e5297289905ccb4daf3e16399b7da2c7c4217) places code and constants in ROM from `0001_0000h` and `.data`, `.bss` and the stack in RAM from `0010_0000h`. The stack grows down from the end of RAM, whose size is set only by the image's header (`--ram-pages`): nothing checks that it leaves room above `.bss`, at link time or when the program runs. A stack that grows into `.bss` corrupts it silently.
+- [terse.h](terse:92935ed9c9a8bfd07300aa55974f7e39e09620667456585dbeceed38455df5d5) and [terse.c](terse:0eef308f34cd352672ef1f29d320b3bf5af3845dae565f25096dc756f731701f) give every call as a C function or macro, with the call numbers (`CALL_WAIT_FRAME` ... `CALL_V3_PERSISTENCE`), event types (`EV_KEY_DOWN` ...), key codes (`KEY_ENTER` ...), and `TERSE_ERR_UNKNOWN` and `TERSE_ERR_BUFFER`. Generic calls: `terse_call` (three arguments), `terse_call4`, `terse_call5` and `terse_call2` (two results). Calls without a wrapper of their own, such as `palette_set` and `get_cursor`, go through these.
 
 What `terse.h` provides, by area:
 
@@ -23,7 +23,7 @@ There is no other C library and no compiler runtime. Avoid floating point and 64
 
 ## The hello program
 
-`programs/hello` is written in assembly, `hello.S`, without the library: it shows how bare the machine is. Its `build.sh` assembles it with the same flags, links it alone with `terse.ld`, and packs it with one RAM page and the terminal (`--device 2:0`). It does this:
+`programs/hello` is written in assembly, [hello.S](terse:6ebbb40846d0d0ec3b1555fcc170692fee5c2901ae80da1479ed235a879bfeff), without the library: it shows how bare the machine is. `terse build hello.S` assembles it with the same flags, links it with `terse.ld` (nothing of the library is used, so nothing of it is kept), and packs it with one RAM page, the terminal (`--device 2:0`) and full text if there (`--optional 10:0`), as the `terse build:` line at its top says. It does this:
 
 - Names the calls it uses with `.equ` (`WAIT_FRAME` = `100h`, `TERM_WRITE` = `200h`, `CELLS_WRITE` = `207h` and so on). Each call is `li a7, number`, arguments in `a0`-`a2`, `ecall`, result in `a0`.
 - At `_start` (in `.text.start`, so at `0001_0000h`) it sets the colours to 15 on 4, writes the title with `write` and sends command `04h` (clear to end of row), which paints row 0 blue.
@@ -67,4 +67,4 @@ int main(void)
 }
 ```
 
-Next: [Rust programs](terse:3787d595cae88872ec7cc09d4ef45ae98bebf4a1e8d0d8aac94f74021e38655c).
+Next: [Rust programs](terse:f121fd1a236ba0f4bc70eb07700cfb539bb05cb3718ad50c7792e867ffa068b7).

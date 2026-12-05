@@ -11,7 +11,7 @@
 <main>
 <article>
 <h1 id="arcelite-the-ship-models">ArcElite: the ship models</h1>
-<p>The ships in ArcElite are the Archimedes game&#39;s own: 80 models, from the Cobra and the Coriolis station to the Thargoid, the asteroids, the cargo canisters and the coloured triangles of an explosion. They come from Ian Bell&#39;s Elite archive, which holds the Archimedes models as a C source file, <code>b5052480</code>. <code>gen_ships.py</code> reads that file and writes <code>ships_data.h</code>, which the game compiles in. The archive&#39;s file is not in the repository; <code>ships_data.h</code>, made from it, is.</p>
+<p>The ships in ArcElite are the Archimedes game&#39;s own: 80 models, from the Cobra and the Coriolis station to the Thargoid, the asteroids, the cargo canisters and the coloured triangles of an explosion. They come from Ian Bell&#39;s Elite archive, which holds the Archimedes models as a C source file, <code>b5052480</code>. <a href="src-arcelite-gen-ships-py.html">gen_ships.py</a> reads that file and writes <a href="src-arcelite-ships-data-h.html">ships_data.h</a>, which the game compiles in. The archive&#39;s file is not in the repository; <code>ships_data.h</code>, made from it, is.</p>
 <pre class="sh"><span class=k>python3</span> programs/arcelite/gen_ships.py B5052480.C \
     programs/arcelite/ships_data.h</pre>
 <h2 id="what-the-original-gives">What the original gives</h2>
@@ -38,7 +38,7 @@
 </ul>
 <p>The faces&#39; normals are computed from the original&#39;s winding, which turns the other way from what the cross product gives for an outward face, so the script negates it; the game culls back faces with the same winding.</p>
 <h2 id="ships-data-h">ships_data.h</h2>
-<p>The output is plain C, all <code>static const</code>:</p>
+<p>The output, <a href="src-arcelite-ships-data-h.html">ships_data.h</a>, is plain C, all <code>static const</code>:</p>
 <div class="table"><table>
 <thead><tr><th>Table</th><th>Holds</th></tr></thead>
 <tbody>
@@ -51,7 +51,7 @@
 </tbody></table></div>
 <p>Every model&#39;s data is in the same three arrays, one after another: a model is a slice of each, given by its offsets and counts. The radius is the largest coordinate, which the game uses to decide what a laser hits and to size a model in the encyclopedia. Together they are 1,098 vertices and 1,132 triangles, about 13 KB with the palette. Each ship class in <code>arcelite.c</code> names its near and far models by their <code>MDL_</code> names: the far ones are the original&#39;s simpler versions, drawn beyond 1,400 units.</p>
 <h2 id="what-you-have-now">What you have now</h2>
-<p>The whole port: the image and how it is built, the game loop, flight and combat, the galaxies, the arithmetic, and the ships. To change it, edit the files in <code>programs/arcelite</code>, run <code>build.sh</code>, and run the image as on the building page.</p>
+<p>The whole port: the image and how it is built, the game loop, flight and combat, the galaxies, the arithmetic, and the ships. To change it, edit the files in <code>programs/arcelite</code>, build it again with <code>terse build arcelite.c universe.c math3d.S</code>, and run the image as on the building page.</p>
 </article>
 <nav class="pn"><a rel="prev" href="arcelite-math.html">← ArcElite: the 3D math kernel</a><a rel="next" href="using.html">Using the shell →</a></nav>
 </main>

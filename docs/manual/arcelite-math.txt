@@ -1,6 +1,6 @@
 # ArcElite: the 3D math kernel
 
-Everything that turns in ArcElite (your view, the ships, the station, the models on the title screen) turns by a few small functions in `math3d.S`, written in RV32IMC assembly, and declared for C in `math3d.h`. They are short, run often, and show how C and assembly mix in one program.
+Everything that turns in ArcElite (your view, the ships, the station, the models on the title screen) turns by a few small functions in [math3d.S](terse:{src-arcelite-math3d-s}), written in RV32IMC assembly, and declared for C in [math3d.h](terse:{src-arcelite-math3d-h}). They are short, run often, and show how C and assembly mix in one program.
 
 ## Fixed point
 
@@ -17,14 +17,14 @@ A product of two Q14 numbers is Q28, so each one is shifted right by 14 to come 
 
 ## The functions
 
-| Function | Gives |
-|---|---|
-| `m3_vec_mul(m, v, out)` | M v: a vector into the space M describes |
-| `m3_vec_mul_t(m, v, out)` | Mᵀ v: back the other way |
-| `m3_dot(a, b)` | a · b, in Q14 |
-| `m3_cross(a, b, out)` | a × b, in Q14 |
-| `m3_rot_step(m, pitch, roll)` | a small pitch and roll of M |
-| `m3_yaw_step(m, yaw)` | a small yaw of M |
+| Function | Gives | Source |
+|---|---|---|
+| `m3_vec_mul(m, v, out)` | M v: a vector into the space M describes | [m3_vec_mul](terse:{src-arcelite-math3d-s:m3_vec_mul}) |
+| `m3_vec_mul_t(m, v, out)` | Mᵀ v: back the other way | [m3_vec_mul_t](terse:{src-arcelite-math3d-s:m3_vec_mul_t}) |
+| `m3_dot(a, b)` | a · b, in Q14 | [m3_dot](terse:{src-arcelite-math3d-s:m3_dot}) |
+| `m3_cross(a, b, out)` | a × b, in Q14 | [m3_cross](terse:{src-arcelite-math3d-s:m3_cross}) |
+| `m3_rot_step(m, pitch, roll)` | a small pitch and roll of M | [m3_rot_step](terse:{src-arcelite-math3d-s:m3_rot_step}) |
+| `m3_yaw_step(m, yaw)` | a small yaw of M | [m3_yaw_step](terse:{src-arcelite-math3d-s:m3_yaw_step}) |
 
 They follow the standard calling convention of RISC-V (ILP32): the arguments in `a0` to `a2`, the result in `a0`, and only the temporary registers `t0` to `t6` (and `a3`) used, so nothing is saved. `m3_vec_mul` is nine `mul`s, six `add`s and three shifts, with no loop and no branch.
 
@@ -61,7 +61,7 @@ Like the original Elite, the game computes no sines. It turns a matrix by a smal
 
 The angles are in Q14 radians: the game's pitch of up to 260 is about 0.016 radians, nearly a degree a frame. `m3_yaw_step` is the same for one pair of rows, right and forward.
 
-The small errors still add up over thousands of frames, so after turning, the game tidies the matrix (`mat_tidy` in `arcelite.c`): it scales the forward row back to length 1, makes the right row the cross product of up and forward, scales it, and makes up the cross product of forward and right. The rows are then square to each other and of length 1 again. The length is a square root of integers (`isqrt32`, bit by bit) and one division.
+The small errors still add up over thousands of frames, so after turning, the game tidies the matrix ([mat_tidy](terse:{src-arcelite-c:mat_tidy}) in arcelite.c): it scales the forward row back to length 1, makes the right row the cross product of up and forward, scales it, and makes up the cross product of forward and right. The rows are then square to each other and of length 1 again. The length is a square root of integers (`isqrt32`, bit by bit) and one division.
 
 ## Where it is used
 

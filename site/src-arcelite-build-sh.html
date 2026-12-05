@@ -1,0 +1,50 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>programs/arcelite/build.sh - the Tersenet manual</title>
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<header class="site"><nav><a href="index.html" class="home">Tersenet</a> <a href="index.html#download">Download</a> <a href="manual.html" aria-current="page">Manual</a> <a href="try.html">Try in browser</a> <a href="https://github.com/runvnc/terse">Source on GitHub</a></nav></header>
+<main>
+<article>
+<h1 id="programs-arcelite-build-sh">programs/arcelite/build.sh</h1>
+<p>The file <code>programs/arcelite/build.sh</code> of the repository, all 21 lines of it. A line wider than the column goes on in the next one, after <code>»</code>.</p>
+<p>In this part, by line: <code>terse</code> (13).</p>
+<pre class="sh"><span class=c>#!/bin/sh</span>
+<span class=c># Builds arcelite.terse from arcelite.c, universe.c and</span>
+<span class=k>»</span> math3d.S (<span class=k>RV32IMC</span>
+<span class=c># assembly) with `terse build`, which compiles them with</span>
+<span class=k>»</span> programs/lib (<span class=k>built</span>
+<span class=c># into terse). The title, RAM and devices are on the `terse</span>
+<span class=k>»</span> build:` line of
+<span class=c># arcelite.c.</span>
+<span class=c>#   ./build.sh [&lt;out dir&gt;]     default: this directory</span>
+<span class=c># TERSE names a built terse; else cargo runs the workspace&#39;s</span>
+<span class=k>»</span> (<span class=k>CARGO</span> names
+<span class=c># cargo, default scripts/cargo). CLANG and LLD name the</span>
+<span class=k>»</span> compiler and linker
+<span class=c># (default clang and ld.lld).</span>
+<span class=k>set</span> -eu
+<span class=m>here</span>=<span class=m>$(</span><span class=k>cd</span> <span class=s>&quot;$(dirname &quot;</span><span class=m>$0</span><span class=s>&quot;)&quot;</span> &amp;&amp; <span class=k>pwd</span>)
+<span class=m>out</span>=<span class=m>$(</span><span class=k>cd</span> <span class=s>&quot;${1:-$here}&quot;</span> &amp;&amp; <span class=k>pwd</span>)
+<span class=k>terse</span>() <span class=k>{</span>
+    <span class=k>if</span> <span class=k>[</span> -n <span class=s>&quot;${TERSE:-}&quot;</span> ]; <span class=k>then</span>
+        <span class=s>&quot;$TERSE&quot;</span> <span class=s>&quot;$@&quot;</span>
+    <span class=k>else</span>
+        <span class=s>&quot;${CARGO:-$here/../../scripts/cargo}&quot;</span> run -q
+        <span class=k>»</span> --manifest-path <span class=s>&quot;$here/../../Cargo.toml&quot;</span> -p terse-cli
+        <span class=k>»</span> --bin terse -- <span class=s>&quot;$@&quot;</span>
+    <span class=k>fi</span>
+<span class=k>}</span>
+
+<span class=k>terse</span> build <span class=s>&quot;$here/arcelite.c&quot;</span> <span class=s>&quot;$here/universe.c&quot;</span>
+<span class=k>»</span> <span class=s>&quot;$here/math3d.S&quot;</span> -o <span class=s>&quot;$out/arcelite.terse&quot;</span></pre>
+</article>
+<nav class="pn"><a rel="prev" href="src-arcelite-gen-ships-py.html">← programs/arcelite/gen_ships.py</a><a rel="next" href="src-lib-crt0-s.html">programs/lib/crt0.S →</a></nav>
+</main>
+<footer class="site"><p>Tersenet is free software under the <a href="https://github.com/runvnc/terse/blob/main/LICENSE">Apache License 2.0</a>. <a href="https://github.com/runvnc/terse">Source on GitHub</a>. Public relay: <code>relay.tersenet.org</code>. No cookies, no tracking.</p></footer>
+</body>
+</html>

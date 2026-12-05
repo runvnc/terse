@@ -245,7 +245,7 @@ in a window (a tile) of its own.
 
 ## Where to go next
 
-- [Building a program](terse:9c38f1ca5c0abcb9693825754e5fed2bfac455b3a50044d404e4258b0d50891b): `terse build`, in C, assembly or Rust; [running and publishing a program](terse:345ffc375c530beb28ec2ccf6b26ae800f362564032f0215540ede90378490ee).
+- [Building a program](terse:1351f470d68105b6db763d7c7a4e6cd83aa344883fa9738fdfde81e73b07e428): `terse build`, in C, assembly or Rust; [running and publishing a program](terse:345ffc375c530beb28ec2ccf6b26ae800f362564032f0215540ede90378490ee).
 - [Using Tersenet](terse:01424fdad5284973d31ef0add89e3e404d145cd828a90b99a6859f2724cd743f): the tools, the shell and the reader.
 - [Writing articles](terse:ad604c76925b06905339e394abf53f8bc81da849bac271d6f2a3a750bbee5743): the article format, tables and figures.
 - [The machine](terse:be0ed9ecae2106c69af20b994ae9b2266b50de4f08127c07aa0665273db1762b): the CPU, memory, frames, image format and the full call table.

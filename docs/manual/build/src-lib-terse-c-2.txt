@@ -1,0 +1,518 @@
+# programs/lib/terse.c (2 of 3)
+
+Lines 469 to 922 of the 1172 of `programs/lib/terse.c`, from the repository.
+A line wider than the column goes on in the next one, after `»`.
+
+In this part, by line: `put16` (469), `vec_xy` (475), `vec_r` (484), `vec_move` (491), `vec_line` (492), `vec_rect` (493), `vec_origin` (494), `vec_circle` (495), `vec_disc` (496), `vec_width` (498), `vec_end` (505), `rgba` (510), `vec_colour` (518), `vec_tri` (525), `stroke_ink` (538), `vec_line_ink` (548), `vec_circle_ink` (554), `vec_fill_ink` (559), `min3` (573), `max3` (574), `vec_list_ink` (576), `v3_begin` (639), `v3_room` (648), `v3_xyz` (660), `v3_u16` (670), `v3_move` (677), `v3_line` (678), `v3_translate` (679), `v3_width` (680), `v3_circle` (681), `v3_scale` (682), `v3_point` (683), `v3_push` (684), `v3_pop` (685), `v3_end` (686), `v3_screen` (688), `v3_surface` (697), `v3_rotate` (709), `v3_face` (719), `v3_face3` (730), `v3_face4` (736), `v3_colour` (742), `memcpy` (753), `memmove` (787), `memset` (798), `memcmp` (806), `doc_begin` (819), `doc_room` (827), `doc_cut` (842), `doc_text` (850), `doc_font` (881), `doc_size` (891), `doc_colour` (900), `doc_paragraph` (911).
+
+```c
+static void put16(uint8_t *p, uint32_t v)
+{
+    p[0] = v;
+    p[1] = v >> 8;
+}
+
+static void vec_xy(uint8_t op, int16_t x, int16_t y)
+{
+    uint8_t *p = vec_room(5, op);
+    if (p) {
+        put16(p, (uint16_t)x);
+        put16(p + 2, (uint16_t)y);
+    }
+}
+
+static void vec_r(uint8_t op, uint16_t r)
+{
+    uint8_t *p = vec_room(3, op);
+    if (p)
+        put16(p, r);
+}
+
+void vec_move(int16_t x, int16_t y) { vec_xy(VEC_OP_MOVE, x,
+» y); }
+void vec_line(int16_t x, int16_t y) { vec_xy(VEC_OP_LINE, x,
+» y); }
+void vec_rect(int16_t x, int16_t y) { vec_xy(VEC_OP_RECT, x,
+» y); }
+void vec_origin(int16_t x, int16_t y) { vec_xy(VEC_OP_ORIGIN,
+» x, y); }
+void vec_circle(uint16_t r) { vec_r(VEC_OP_CIRCLE, r); }
+void vec_disc(uint16_t r) { vec_r(VEC_OP_DISC, r); }
+
+void vec_width(uint8_t w)
+{
+    uint8_t *p = vec_room(2, VEC_OP_WIDTH);
+    if (p)
+        p[0] = w;
+}
+
+void vec_end(void)
+{
+    vec_room(1, VEC_OP_END);
+}
+
+static void rgba(uint8_t *p, uint8_t r, uint8_t g, uint8_t b,
+» uint8_t a)
+{
+    p[0] = r;
+    p[1] = g;
+    p[2] = b;
+    p[3] = a;
+}
+
+void vec_colour(uint8_t r, uint8_t g, uint8_t b, uint8_t a)
+{
+    uint8_t *p = vec_room(5, VEC_OP_COLOUR);
+    if (p)
+        rgba(p, r, g, b, a);
+}
+
+void vec_tri(int16_t x1, int16_t y1, int16_t x2, int16_t y2)
+{
+    uint8_t *p = vec_room(9, VEC_OP_TRIANGLE);
+    if (p) {
+        put16(p, (uint16_t)x1);
+        put16(p + 2, (uint16_t)y1);
+        put16(p + 4, (uint16_t)x2);
+        put16(p + 6, (uint16_t)y2);
+    }
+}
+
+/* Ink (SPEC §vector.ink-cap): a stroke's (L + w) x (w + 48),
+» or its box
+ * grown by (w + 48) / 2 and clipped to the screen if smaller,
+ » / 256 up. */
+static uint32_t stroke_ink(int32_t lx, int32_t ly, int32_t hx,
+» int32_t hy, uint32_t length, uint32_t w)
+{
+    uint32_t stroke = (length + w) * (w + 48);
+    int32_t g = (int32_t)(w + 48) / 2;
+    int32_t x0 = lx - g < 0 ? 0 : lx - g, y0 = ly - g < 0 ? 0 :
+    » ly - g;
+    int32_t x1 = hx + g > VEC_SCREEN_W ? VEC_SCREEN_W : hx + g,
+    » y1 = hy + g > VEC_SCREEN_H ? VEC_SCREEN_H : hy + g;
+    uint32_t box = x1 > x0 && y1 > y0 ? (uint32_t)(x1 - x0) *
+    » (uint32_t)(y1 - y0) : 0;
+    return ((stroke < box ? stroke : box) + 255) / 256;
+}
+
+uint32_t vec_line_ink(int32_t x0, int32_t y0, int32_t x1,
+» int32_t y1, uint32_t w)
+{
+    int32_t dx = x1 > x0 ? x1 - x0 : x0 - x1, dy = y1 > y0 ? y1
+    » - y0 : y0 - y1;
+    return stroke_ink(x0 < x1 ? x0 : x1, y0 < y1 ? y0 : y1, x0
+    » < x1 ? x1 : x0, y0 < y1 ? y1 : y0, (uint32_t)(dx + dy),
+    » w);
+}
+
+uint32_t vec_circle_ink(int32_t x, int32_t y, uint32_t r,
+» uint32_t w)
+{
+    return stroke_ink(x - (int32_t)r, y - (int32_t)r, x +
+    » (int32_t)r, y + (int32_t)r, 8 * r, w);
+}
+
+uint32_t vec_fill_ink(int32_t x0, int32_t y0, int32_t x1,
+» int32_t y1)
+{
+    int32_t lx = x0 < x1 ? x0 : x1, hx = x0 < x1 ? x1 : x0, ly
+    » = y0 < y1 ? y0 : y1, hy = y0 < y1 ? y1 : y0;
+    if (lx < 0)
+        lx = 0;
+    if (ly < 0)
+        ly = 0;
+    if (hx > VEC_SCREEN_W)
+        hx = VEC_SCREEN_W;
+    if (hy > VEC_SCREEN_H)
+        hy = VEC_SCREEN_H;
+    return hx > lx && hy > ly ? ((uint32_t)(hx - lx) *
+    » (uint32_t)(hy - ly) + 511) / 512 : 0;
+}
+
+static int32_t min3(int32_t a, int32_t b, int32_t c) { return a
+» < b ? (a < c ? a : c) : (b < c ? b : c); }
+static int32_t max3(int32_t a, int32_t b, int32_t c) { return a
+» > b ? (a > c ? a : c) : (b > c ? b : c); }
+
+uint32_t vec_list_ink(const uint8_t *list, uint32_t len, int
+» outlined)
+{
+    static const uint8_t operands[10] = { 0, 4, 1, 4, 4, 4, 2,
+    » 2, 4, 8 };
+    uint32_t at = 0, total = 0, w = 16;
+    uint16_t ox = 0, oy = 0;
+    int32_t px = 0, py = 0;
+    while (at < len) {
+        uint8_t op = list[at];
+        if (op == VEC_OP_END || op > VEC_OP_TRIANGLE || at + 1
+        » + operands[op] > len)
+            break;
+        const uint8_t *o = list + at + 1;
+        at += 1 + operands[op];
+        /* Coordinate pair i, the origin added with 16-bit
+        » wrap. */
+#define X(i) ((int32_t)(int16_t)(uint16_t)((o[4 * (i)] | o[4 *
+» (i) + 1] << 8) + ox))
+#define Y(i) ((int32_t)(int16_t)(uint16_t)((o[4 * (i) + 2] |
+» o[4 * (i) + 3] << 8) + oy))
+        uint32_t r = o[0] | o[1] << 8;
+        switch (op) {
+        case VEC_OP_WIDTH:
+            w = o[0] ? o[0] : 1;
+            break;
+        case VEC_OP_ORIGIN:
+            ox = o[0] | o[1] << 8;
+            oy = o[2] | o[3] << 8;
+            break;
+        case VEC_OP_MOVE:
+            px = X(0);
+            py = Y(0);
+            break;
+        case VEC_OP_LINE:
+            total += vec_line_ink(px, py, X(0), Y(0), w);
+            px = X(0);
+            py = Y(0);
+            break;
+        case VEC_OP_CIRCLE:
+            total += vec_circle_ink(px, py, r, w);
+            break;
+        case VEC_OP_DISC:
+            total += outlined ? vec_circle_ink(px, py, r, w) :
+            » vec_fill_ink(px - (int32_t)r, py - (int32_t)r, px
+            » + (int32_t)r, py + (int32_t)r);
+            break;
+        case VEC_OP_RECT:
+            if (outlined)
+                total += vec_line_ink(px, py, X(0), py, w) +
+                » vec_line_ink(X(0), py, X(0), Y(0), w) +
+                » vec_line_ink(X(0), Y(0), px, Y(0), w)
+                    + vec_line_ink(px, Y(0), px, py, w);
+            else
+                total += vec_fill_ink(px, py, X(0), Y(0));
+            break;
+        case VEC_OP_TRIANGLE:
+            if (outlined)
+                total += vec_line_ink(px, py, X(0), Y(0), w) +
+                » vec_line_ink(X(0), Y(0), X(1), Y(1), w) +
+                » vec_line_ink(X(1), Y(1), px, py, w);
+            else
+                total += vec_fill_ink(min3(px, X(0), X(1)),
+                » min3(py, Y(0), Y(1)), max3(px, X(0), X(1)),
+                » max3(py, Y(0), Y(1)));
+            break;
+        }
+#undef X
+#undef Y
+    }
+    return total;
+}
+
+/* Device 9 display-list builder, packed the same way. */
+uint8_t *v3_ptr, *v3_limit;
+uint8_t v3_overflow;
+
+void v3_begin(uint8_t *buf, uint32_t cap)
+{
+    v3_ptr = buf;
+    v3_limit = buf + cap;
+    v3_overflow = 0;
+}
+
+/* Room for an n-byte command at v3_ptr, its opcode written; or
+» 0 (and
+ * v3_overflow set). */
+static uint8_t *v3_room(uint32_t n, uint8_t op)
+{
+    if (v3_overflow || (uint32_t)(v3_limit - v3_ptr) < n) {
+        v3_overflow = 1;
+        return 0;
+    }
+    uint8_t *p = v3_ptr;
+    v3_ptr = p + n;
+    p[0] = op;
+    return p + 1;
+}
+
+static void v3_xyz(uint8_t op, int16_t x, int16_t y, int16_t z)
+{
+    uint8_t *p = v3_room(7, op);
+    if (p) {
+        put16(p, (uint16_t)x);
+        put16(p + 2, (uint16_t)y);
+        put16(p + 4, (uint16_t)z);
+    }
+}
+
+static void v3_u16(uint8_t op, uint16_t v)
+{
+    uint8_t *p = v3_room(3, op);
+    if (p)
+        put16(p, v);
+}
+
+void v3_move(int16_t x, int16_t y, int16_t z) {
+» v3_xyz(V3_OP_MOVE, x, y, z); }
+void v3_line(int16_t x, int16_t y, int16_t z) {
+» v3_xyz(V3_OP_LINE, x, y, z); }
+void v3_translate(int16_t x, int16_t y, int16_t z) {
+» v3_xyz(V3_OP_TRANSLATE, x, y, z); }
+void v3_width(uint16_t w) { v3_u16(V3_OP_WIDTH, w); }
+void v3_circle(uint16_t r) { v3_u16(V3_OP_CIRCLE, r); }
+void v3_scale(uint16_t s) { v3_u16(V3_OP_SCALE, s); }
+void v3_point(void) { v3_room(1, V3_OP_POINT); }
+void v3_push(void) { v3_room(1, V3_OP_PUSH); }
+void v3_pop(void) { v3_room(1, V3_OP_POP); }
+void v3_end(void) { v3_room(1, V3_OP_END); }
+
+void v3_screen(uint8_t handle, uint16_t width)
+{
+    uint8_t *p = v3_room(4, V3_OP_SCREEN);
+    if (p) {
+        p[0] = handle;
+        put16(p + 1, width);
+    }
+}
+
+void v3_surface(uint16_t x, uint16_t y, uint16_t w, uint16_t h,
+» uint16_t width)
+{
+    uint8_t *p = v3_room(11, V3_OP_SURFACE);
+    if (p) {
+        put16(p, x);
+        put16(p + 2, y);
+        put16(p + 4, w);
+        put16(p + 6, h);
+        put16(p + 8, width);
+    }
+}
+
+void v3_rotate(uint8_t axis, uint16_t angle)
+{
+    uint8_t *p = v3_room(4, V3_OP_ROTATE);
+    if (p) {
+        p[0] = axis;
+        put16(p + 1, angle);
+    }
+}
+
+/* A face of `n` corners. */
+static void v3_face(uint8_t n, const int16_t *const *corners)
+{
+    uint8_t *p = v3_room(2 + 6 * (uint32_t)n, V3_OP_FACE);
+    if (!p)
+        return;
+    *p++ = n;
+    for (uint8_t i = 0; i < n; i++)
+        for (uint8_t k = 0; k < 3; k++, p += 2)
+            put16(p, (uint16_t)corners[i][k]);
+}
+
+void v3_face3(const int16_t *a, const int16_t *b, const int16_t
+» *c)
+{
+    const int16_t *corners[3] = { a, b, c };
+    v3_face(3, corners);
+}
+
+void v3_face4(const int16_t *a, const int16_t *b, const int16_t
+» *c, const int16_t *d)
+{
+    const int16_t *corners[4] = { a, b, c, d };
+    v3_face(4, corners);
+}
+
+void v3_colour(uint8_t r, uint8_t g, uint8_t b, uint8_t a)
+{
+    uint8_t *p = v3_room(5, V3_OP_COLOUR);
+    if (p)
+        rgba(p, r, g, b, a);
+}
+
+/* What the compiler may call. memcpy copies whole words where
+» it can (about
+ * 1.5 units a byte instead of 5): a word at a time when both
+ » pointers have
+ * the same alignment, else shifting words together (never
+ » reading a word
+ * that holds no byte of the source). */
+void *memcpy(void *d, const void *s, size_t n)
+{
+    uint8_t *dp = d;
+    const uint8_t *sp = s;
+    if (n >= 8) {
+        uint32_t *dw;
+        while ((uint32_t)dp & 3) {
+            *dp++ = *sp++;
+            n--;
+        }
+        dw = (uint32_t *)dp;
+        if (!((uint32_t)sp & 3)) {
+            const uint32_t *sw = (const uint32_t *)sp;
+            for (; n >= 4; n -= 4)
+                *dw++ = *sw++;
+            sp = (const uint8_t *)sw;
+        } else {
+            uint32_t sh = ((uint32_t)sp & 3) * 8;
+            const uint32_t *sw = (const uint32_t
+            » *)((uint32_t)sp & ~3u);
+            uint32_t w = *sw++;
+            for (; n >= 8; n -= 4) {
+                uint32_t next = *sw++;
+                *dw++ = w >> sh | next << (32 - sh);
+                w = next;
+                sp += 4;
+            }
+        }
+        dp = (uint8_t *)dw;
+    }
+    while (n--)
+        *dp++ = *sp++;
+    return d;
+}
+
+void *memmove(void *d, const void *s, size_t n)
+{
+    uint8_t *dp = d;
+    const uint8_t *sp = s;
+    if (dp < sp)
+        return memcpy(d, s, n);
+    while (n--)
+        dp[n] = sp[n];
+    return d;
+}
+
+void *memset(void *d, int c, size_t n)
+{
+    uint8_t *dp = d;
+    while (n--)
+        *dp++ = c;
+    return d;
+}
+
+int memcmp(const void *a, const void *b, size_t n)
+{
+    const uint8_t *p = a, *q = b;
+    for (; n; n--, p++, q++)
+        if (*p != *q)
+            return *p - *q;
+    return 0;
+}
+
+/* Device 7 document builder. */
+uint8_t *doc_ptr, *doc_limit;
+uint8_t doc_overflow;
+
+void doc_begin(uint8_t *buf, uint32_t cap)
+{
+    doc_ptr = buf;
+    doc_limit = buf + cap;
+    doc_overflow = 0;
+}
+
+/* Room for an n-byte command at doc_ptr, or 0 (and
+» doc_overflow set). */
+static uint8_t *doc_room(uint32_t n)
+{
+    if (doc_overflow || (uint32_t)(doc_limit - doc_ptr) < n) {
+        doc_overflow = 1;
+        return 0;
+    }
+    uint8_t *p = doc_ptr;
+    doc_ptr = p + n;
+    return p;
+}
+
+/* Where to cut the text at p (longer than n) at most n bytes
+» in: moves the
+ * cut back to the start of a character (ASCII or a lead byte),
+ » at most 3
+ * bytes; a longer run of continuation bytes is malformed
+ » anyway and is cut
+ * where it is. */
+static uint32_t doc_cut(const uint8_t *p, uint32_t n)
+{
+    uint32_t k = n;
+    while (k && n - k < 3 && (p[k] & 0xC0) == 0x80)
+        k--;
+    return (p[k] & 0xC0) == 0x80 ? n : k;
+}
+
+uint32_t doc_text(const void *src, uint32_t len)
+{
+    const uint8_t *p = src;
+    uint32_t done = 0;
+    while (len) {
+        uint32_t n = len > DOC_TEXT_MAX ? DOC_TEXT_MAX : len;
+        uint32_t room = doc_overflow ? 0 : (uint32_t)(doc_limit
+        » - doc_ptr);
+        uint8_t full = room < 3 + n;
+        if (full)
+            n = room > 3 ? room - 3 : 0;
+        if (n < len)
+            n = doc_cut(p, n);
+        if (n) {
+            uint8_t *d = doc_ptr;
+            d[0] = DOC_OP_TEXT;
+            d[1] = n;
+            d[2] = n >> 8;
+            memcpy(d + 3, p, n);
+            doc_ptr = d + 3 + n;
+        }
+        p += n;
+        len -= n;
+        done += n;
+        if (full) {
+            doc_overflow = 1;
+            break;
+        }
+    }
+    return done;
+}
+
+void doc_font(uint8_t face, uint8_t flags)
+{
+    uint8_t *p = doc_room(3);
+    if (p) {
+        p[0] = DOC_OP_FONT;
+        p[1] = face;
+        p[2] = flags;
+    }
+}
+
+void doc_size(uint8_t size)
+{
+    uint8_t *p = doc_room(2);
+    if (p) {
+        p[0] = DOC_OP_SIZE;
+        p[1] = size;
+    }
+}
+
+void doc_colour(uint8_t r, uint8_t g, uint8_t b)
+{
+    uint8_t *p = doc_room(4);
+    if (p) {
+        p[0] = DOC_OP_COLOUR;
+        p[1] = r;
+        p[2] = g;
+        p[3] = b;
+    }
+}
+
+void doc_paragraph(uint8_t align, uint8_t indent, uint8_t
+» space, uint8_t flags)
+{
+    uint8_t *p = doc_room(5);
+    if (p) {
+        p[0] = DOC_OP_PARAGRAPH;
+        p[1] = align;
+        p[2] = indent;
+        p[3] = space;
+        p[4] = flags;
+    }
+}
+
+```
+
+Next: [programs/lib/terse.c (3 of 3)](terse:3b87610d9a5ca5d40dcf0ba22a94422755888621cd08b1b8cd2040087adbb2de), lines 923 to 1172.

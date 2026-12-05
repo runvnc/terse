@@ -12,6 +12,8 @@
  * 2^32 / 48,000) for MIDI notes 36 to 96), so the same image gives the
  * same samples on every host. Built with clang (see build.sh). */
 
+/* terse build: --ram-pages 1 --device 2:0 --device 6:0 */
+
 #include <stdint.h>
 #include "terse.h"
 

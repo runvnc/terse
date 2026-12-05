@@ -1,0 +1,383 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>programs/lib/terse.h (3 of 5) - the Tersenet manual</title>
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<header class="site"><nav><a href="index.html" class="home">Tersenet</a> <a href="index.html#download">Download</a> <a href="manual.html" aria-current="page">Manual</a> <a href="try.html">Try in browser</a> <a href="https://github.com/runvnc/terse">Source on GitHub</a></nav></header>
+<main>
+<article>
+<h1 id="programs-lib-terse-h-3-of-5">programs/lib/terse.h (3 of 5)</h1>
+<p>Lines 567 to 807 of the 1137 of <code>programs/lib/terse.h</code>, from the repository. A line wider than the column goes on in the next one, after <code>»</code>.</p>
+<p>In this part, by line: <code>content_submit</code> (574).</p>
+<pre><span class=c>/* Submits the request (SPEC §content.submit): its handle</span>
+<span class=c>» (1-8), 0 if it was rejected</span>
+<span class=c> * (r-&gt;status is STATUS_BAD_REQUEST if it was invalid;</span>
+<span class=c> » unchanged if eight</span>
+<span class=c> * requests are pending or the block is not in RAM), or</span>
+<span class=c> » TERSE_ERR_UNKNOWN</span>
+<span class=c> * if the image does not list the content device. Every</span>
+<span class=c> » content_* and</span>
+<span class=c> * record_* wrapper below returns this. A handle fits in a</span>
+<span class=c> » uint8_t, but</span>
+<span class=c> * TERSE_ERR_UNKNOWN does not: keep the result in a uint32_t</span>
+<span class=c> » unless the</span>
+<span class=c> * image lists device 4. */</span>
+<span class=k>static</span> <span class=k>inline</span> <span class=t>uint32_t</span> content_submit(content_req *r) { <span class=k>return</span>
+» terse_call(CALL_CONTENT_SUBMIT, (<span class=t>uint32_t</span>)r, <span class=n>0</span>, <span class=n>0</span>); }
+<span class=t>uint32_t</span> content_get(content_req *r, <span class=k>const</span> <span class=t>uint8_t</span> *id,
+» <span class=t>uint32_t</span> offset, <span class=t>uint32_t</span> length, <span class=t>void</span> *buf);
+<span class=t>uint32_t</span> content_feed(content_req *r, <span class=t>uint8_t</span> op, <span class=t>uint32_t</span>
+» first, <span class=t>uint32_t</span> length, <span class=t>void</span> *buf);
+<span class=c>/* Puts `size` bytes (ROM or RAM, copied at submit); on</span>
+<span class=c>» completion r-&gt;id is</span>
+<span class=c> * the blob&#39;s ID. */</span>
+<span class=t>uint32_t</span> content_put(content_req *r, <span class=k>const</span> <span class=t>void</span> *data, <span class=t>uint32_t</span>
+» size);
+<span class=c>/* Subscribes to (CONTENT_SUBSCRIBE) or unsubscribes from</span>
+<span class=c> * (CONTENT_UNSUBSCRIBE) the feed `key` (32 bytes). The host</span>
+<span class=c> » asks the user;</span>
+<span class=c> * STATUS_REFUSED if the answer is no (SPEC §content.feeds). */</span>
+<span class=t>uint32_t</span> content_follow(content_req *r, <span class=t>uint8_t</span> op, <span class=k>const</span>
+» <span class=t>uint8_t</span> *key);
+<span class=c>/* Subscribes to the feed `key` with the hint list of its</span>
+<span class=c>» address (`len`</span>
+<span class=c> * bytes at `hints`, ROM or RAM, copied at submit; NETWORK</span>
+<span class=c> » 4.9), e.g.</span>
+<span class=c> * &quot;relay.example:7000,b.example&quot;: where the host looks for the</span>
+<span class=c> » feed if its</span>
+<span class=c> * own relays do not hold it. STATUS_BAD_REQUEST if the hints</span>
+<span class=c> » are</span>
+<span class=c> * malformed or over CONTENT_MAX_HINTS bytes; len 0: no hints.</span>
+<span class=c> » */</span>
+<span class=m>#define</span> CONTENT_MAX_HINTS <span class=n>161</span>
+<span class=t>uint32_t</span> content_subscribe(content_req *r, <span class=k>const</span> <span class=t>uint8_t</span> *key,
+» <span class=k>const</span> <span class=t>void</span> *hints, <span class=t>uint32_t</span> len);
+<span class=c>/* Publishes blob `blob` (already in the host&#39;s store: put it</span>
+<span class=c>» first) as the</span>
+<span class=c> * next entry of the host&#39;s feed, with a title of `len` bytes</span>
+<span class=c> » of UTF-8 (at</span>
+<span class=c> * most 120, copied at submit). The host asks the user; on</span>
+<span class=c> » completion</span>
+<span class=c> * r-&gt;size is the entry&#39;s seq. */</span>
+<span class=t>uint32_t</span> content_publish(content_req *r, <span class=k>const</span> <span class=t>uint8_t</span> *blob,
+» <span class=k>const</span> <span class=t>void</span> *title, <span class=t>uint32_t</span> len);
+<span class=c>/* The same with the entry&#39;s kind: 0 or ENTRY_ARTICLE, or</span>
+<span class=c>» ENTRY_DOCUMENT for</span>
+<span class=c> * a blob that starts with a document header (TDOC_*);</span>
+<span class=c> » STATUS_BAD_REQUEST</span>
+<span class=c> * on completion if it does not. */</span>
+<span class=m>#define</span> ENTRY_ARTICLE <span class=n>1</span>
+<span class=m>#define</span> ENTRY_PROFILE <span class=n>2</span>
+<span class=m>#define</span> ENTRY_PROGRAM <span class=n>3</span>
+<span class=m>#define</span> ENTRY_DOCUMENT <span class=n>4</span>
+<span class=t>uint32_t</span> content_publish_kind(content_req *r, <span class=k>const</span> <span class=t>uint8_t</span>
+» *blob, <span class=k>const</span> <span class=t>void</span> *title, <span class=t>uint32_t</span> len, <span class=t>uint8_t</span> kind);
+<span class=c>/* A document (SPEC §content.documents) starts with &quot;TDOC&quot;,</span>
+<span class=c>» version 0, the format owner&#39;s</span>
+<span class=c> * feed key (32; zero: a built-in program&#39;s format), the format</span>
+<span class=c> » name&#39;s</span>
+<span class=c> * length (1) and the name (1-48), then the data. */</span>
+<span class=m>#define</span> TDOC_HEAD <span class=n>38</span>
+<span class=c>/* The host&#39;s own feed key, in r-&gt;id on completion;</span>
+<span class=c>» STATUS_NOT_FOUND if the</span>
+<span class=c> * host has no identity yet. */</span>
+<span class=t>uint32_t</span> content_identity(content_req *r);
+<span class=c>/* The same, and the hint list of the host&#39;s own feed address</span>
+<span class=c>» in the `len`</span>
+<span class=c> * bytes at `buf` (RAM): on completion r-&gt;length is the bytes</span>
+<span class=c> » written (the</span>
+<span class=c> * whole hints that fit; 0: the host has none, so its address</span>
+<span class=c> » is the bare</span>
+<span class=c> * key). */</span>
+<span class=t>uint32_t</span> content_identity_hints(content_req *r, <span class=t>void</span> *buf,
+» <span class=t>uint32_t</span> len);
+
+<span class=c>/* Content: names, search, profile and nicknames (SPEC</span>
+<span class=c>» §content.feeds). */</span>
+<span class=m>#define</span> CONTENT_NAMES <span class=n>0x09</span>
+<span class=m>#define</span> CONTENT_FIND <span class=n>0x0A</span>
+<span class=m>#define</span> CONTENT_SET_PROFILE <span class=n>0x0B</span>
+<span class=m>#define</span> CONTENT_SET_NICKNAME <span class=n>0x0C</span>
+
+<span class=c>/* Names record flags: the name is the user&#39;s nickname; the</span>
+<span class=c>» feed has a</span>
+<span class=c> * profile in force; the feed is not subscribed (listed for its</span>
+<span class=c> » nickname). */</span>
+<span class=m>#define</span> NAME_NICKNAME <span class=n>0x01</span>
+<span class=m>#define</span> NAME_PROFILE <span class=n>0x02</span>
+<span class=m>#define</span> NAME_UNSUBSCRIBED <span class=n>0x04</span>
+<span class=c>/* The host follows the feed through a relay a hint of its</span>
+<span class=c>» address names. */</span>
+<span class=m>#define</span> NAME_HINTED <span class=n>0x08</span>
+
+<span class=c>/* Find scopes. */</span>
+<span class=m>#define</span> FIND_FEEDS <span class=n>1</span>
+<span class=m>#define</span> FIND_ENTRIES <span class=n>2</span>
+<span class=m>#define</span> FIND_PROGRAMS <span class=n>3</span>
+
+<span class=c>/* Names records from index `first`, as many as fit in `length`</span>
+<span class=c>» bytes at</span>
+<span class=c> * `buf`: L, flags, feed key (32), name (L - 33 bytes, 0 to</span>
+<span class=c> » 48). Names are</span>
+<span class=c> * self-declared; show the short key beside one. */</span>
+<span class=t>uint32_t</span> content_names(content_req *r, <span class=t>uint32_t</span> first, <span class=t>uint32_t</span>
+» length, <span class=t>void</span> *buf);
+<span class=c>/* Searches the host&#39;s relays for `qlen` bytes of UTF-8 (1 to</span>
+<span class=c>» 48) at</span>
+<span class=c> * `query`, FIND_FEEDS (profile entries), FIND_ENTRIES</span>
+<span class=c> » (articles and</span>
+<span class=c> * documents) or FIND_PROGRAMS (programs, by name). The query</span>
+<span class=c> » is copied to</span>
+<span class=c> * the start of `buf` first (unless it is there already), so</span>
+<span class=c> » `buf` (in RAM)</span>
+<span class=c> * must have room for the query and for `buflen` bytes (1 to</span>
+<span class=c> » 16,384) of</span>
+<span class=c> * results; `buflen` may be shorter than the query. The</span>
+<span class=c> » results, timeline</span>
+<span class=c> * records, replace the query: r-&gt;length is the bytes</span>
+<span class=c> » delivered, r-&gt;size</span>
+<span class=c> * the number of results (at most 16). */</span>
+<span class=t>uint32_t</span> content_find(content_req *r, <span class=t>uint8_t</span> scope, <span class=k>const</span> <span class=t>void</span>
+» *query, <span class=t>uint32_t</span> qlen, <span class=t>void</span> *buf, <span class=t>uint32_t</span> buflen);
+<span class=c>/* The next results of this machine&#39;s last find of `scope` (op</span>
+<span class=c>» 12h,</span>
+<span class=c> * SPEC §content.feeds): up to 16 results that the find and the</span>
+<span class=c> » find mores</span>
+<span class=c> * after it did not deliver, as content_find delivers them, in</span>
+<span class=c> » the `buflen`</span>
+<span class=c> * bytes (1 to 16,384) at `buf` (RAM). After a find or a find</span>
+<span class=c> » more is done,</span>
+<span class=c> * content_find_has_more(r) is 1 if a find more of that scope</span>
+<span class=c> » has results</span>
+<span class=c> * (else 0). STATUS_NOT_FOUND: no find of that scope with more</span>
+<span class=c> » results. */</span>
+<span class=m>#define</span> CONTENT_FIND_MORE <span class=n>0x12</span>
+<span class=t>uint32_t</span> content_find_more(content_req *r, <span class=t>uint8_t</span> scope, <span class=t>void</span>
+» *buf, <span class=t>uint32_t</span> buflen);
+<span class=m>#define</span> content_find_has_more(r) ((r)-&gt;id[<span class=n>0</span>])
+
+<span class=c>/* Content: replies (SPEC §content.feeds, NETWORK 4.10). */</span>
+<span class=m>#define</span> CONTENT_REPLIES <span class=n>0x17</span>
+<span class=m>#define</span> CONTENT_ARTICLE <span class=n>0x18</span>
+<span class=m>#define</span> CONTENT_WRITE_REPLY <span class=n>0x19</span>
+<span class=c>/* Added to a publish&#39;s kind: an article in reply. */</span>
+<span class=m>#define</span> CONTENT_PUBLISH_REPLY <span class=n>0x100</span>
+<span class=c>/* The replies to the article whose blob ID is `article` (32</span>
+<span class=c>» bytes, not all</span>
+<span class=c> * zero), merged from the host&#39;s relays: up to 16 timeline</span>
+<span class=c> » records in the</span>
+<span class=c> * `buflen` bytes (1 to 16,384) at `buf` (RAM), r-&gt;length the</span>
+<span class=c> » bytes</span>
+<span class=c> * delivered, r-&gt;size the number of replies. After it is done,</span>
+<span class=c> * content_replies_has_more(r) is 1 if there are more:</span>
+<span class=c> » content_submit(r)</span>
+<span class=c> * again, with r-&gt;length (the bytes delivered) and r-&gt;addr set</span>
+<span class=c> » again for</span>
+<span class=c> * the buffer, gives the next page. STATUS_NOT_FOUND for</span>
+<span class=c> * a next page the host does not hold; STATUS_REFUSED if the</span>
+<span class=c> » relays</span>
+<span class=c> * refused, STATUS_FAILED if none answered. */</span>
+<span class=t>uint32_t</span> content_replies(content_req *r, <span class=k>const</span> <span class=t>uint8_t</span>
+» *article, <span class=t>void</span> *buf, <span class=t>uint32_t</span> buflen);
+<span class=m>#define</span> content_replies_has_more(r) ((r)-&gt;offset)
+<span class=c>/* The timeline record of the article entry (of a subscribed</span>
+<span class=c>» feed) whose</span>
+<span class=c> * blob is `blob`, in the `buflen` bytes at `buf` (RAM);</span>
+<span class=c> » STATUS_NOT_FOUND</span>
+<span class=c> * if the host holds none. Answered from the host&#39;s own state.</span>
+<span class=c> » */</span>
+<span class=t>uint32_t</span> content_article(content_req *r, <span class=k>const</span> <span class=t>uint8_t</span> *blob,
+» <span class=t>void</span> *buf, <span class=t>uint32_t</span> buflen);
+<span class=c>/* Asks the host to open its own screen for writing a reply to</span>
+<span class=c>» the article</span>
+<span class=c> * whose blob ID is `article` (the user writes and publishes it</span>
+<span class=c> » there);</span>
+<span class=c> * STATUS_REFUSED if the host has no such screen. */</span>
+<span class=t>uint32_t</span> content_write_reply(content_req *r, <span class=k>const</span> <span class=t>uint8_t</span>
+» *article);
+<span class=c>/* Publishes blob `blob` as an article in reply to another:</span>
+<span class=c>» `buf` holds the</span>
+<span class=c> * title (`len` bytes, at most 120) followed by the 32-byte</span>
+<span class=c> » blob ID of the</span>
+<span class=c> * article replied to, in ROM or RAM. The host asks the user,</span>
+<span class=c> » as for</span>
+<span class=c> * content_publish. */</span>
+<span class=t>uint32_t</span> content_publish_reply(content_req *r, <span class=k>const</span> <span class=t>uint8_t</span>
+» *blob, <span class=k>const</span> <span class=t>void</span> *buf, <span class=t>uint32_t</span> len);
+<span class=c>/* Publishes a profile for the host&#39;s feed with display name</span>
+<span class=c>» `name` (`len`</span>
+<span class=c> * bytes, 1 to 48, no control characters, no leading or</span>
+<span class=c> » trailing space);</span>
+<span class=c> * `listed` lets search find it. The host asks the user; on</span>
+<span class=c> » completion</span>
+<span class=c> * r-&gt;size is the entry&#39;s seq. */</span>
+<span class=t>uint32_t</span> content_set_profile(content_req *r, <span class=k>const</span> <span class=t>void</span> *name,
+» <span class=t>uint32_t</span> len, <span class=t>uint8_t</span> listed);
+<span class=c>/* Sets the local nickname of feed `key` (32 bytes) to `len`</span>
+<span class=c>» bytes at</span>
+<span class=c> * `name`, or removes it if `len` is 0. The host asks the user.</span>
+<span class=c> » */</span>
+<span class=t>uint32_t</span> content_set_nickname(content_req *r, <span class=k>const</span> <span class=t>uint8_t</span>
+» *key, <span class=k>const</span> <span class=t>void</span> *name, <span class=t>uint32_t</span> len);
+
+<span class=c>/* Content: programs and named records (SPEC §content.feeds,</span>
+<span class=c>» §content.records). */</span>
+<span class=m>#define</span> CONTENT_PROGRAMS <span class=n>0x0D</span>
+<span class=m>#define</span> CONTENT_SAVE <span class=n>0x0E</span>
+<span class=m>#define</span> CONTENT_LOAD <span class=n>0x0F</span>
+<span class=m>#define</span> CONTENT_DELETE <span class=n>0x10</span>
+<span class=m>#define</span> CONTENT_RECORDS <span class=n>0x11</span>
+<span class=m>#define</span> CONTENT_SHARED_SAVE <span class=n>0x13</span>
+<span class=m>#define</span> CONTENT_SHARED_LOAD <span class=n>0x14</span>
+<span class=m>#define</span> CONTENT_SHARED_DELETE <span class=n>0x15</span>
+<span class=m>#define</span> CONTENT_SHARED_LIST <span class=n>0x16</span>
+<span class=m>#define</span> SHARED_PATH_MAX <span class=n>64</span>
+<span class=m>#define</span> SHARED_RECORD_SIZE <span class=n>68</span>
+
+<span class=c>/* The current version of each program of the subscribed feeds</span>
+<span class=c>» and of the</span>
+<span class=c> * host&#39;s program feed, from index `first`, as many as fit in</span>
+<span class=c> » `length`</span>
+<span class=c> * bytes: timeline records (L, flags with TIMELINE_LOCAL if the</span>
+<span class=c> » image is in</span>
+<span class=c> * the host&#39;s store and PROGRAM_BUILTIN for the program feed&#39;s,</span>
+<span class=c> » the entry</span>
+<span class=c> * without its signature: the name is the title). By feed key,</span>
+<span class=c> » then name. */</span>
+<span class=t>uint32_t</span> content_programs(content_req *r, <span class=t>uint32_t</span> first,
+» <span class=t>uint32_t</span> length, <span class=t>void</span> *buf);
+<span class=c>/* Named records: data this program keeps on this machine,</span>
+<span class=c>» under its</span>
+<span class=c> * identity (SPEC §content.records). `name` is 1 to 32 bytes up</span>
+<span class=c> » to its 0 (no control</span>
+<span class=c> * characters); a longer one is not cut: the call returns 0 and</span>
+<span class=c> » r-&gt;status</span>
+<span class=c> * is STATUS_BAD_REQUEST, as for any invalid name. A save</span>
+<span class=c> » copies `size` bytes (0 to 65,536, ROM or RAM) at</span>
+<span class=c> * submit and replaces the record; STATUS_NO_ROOM if the</span>
+<span class=c> » program would keep</span>
+<span class=c> * more than 256 records or 1,048,576 bytes. A load delivers up</span>
+<span class=c> » to `length`</span>
+<span class=c> * bytes (1 to 16,384) from `offset` to `buf`: r-&gt;length is the</span>
+<span class=c> » bytes</span>
+<span class=c> * delivered, r-&gt;size the record&#39;s size; STATUS_NOT_FOUND if</span>
+<span class=c> » there is no</span>
+<span class=c> * such record. A delete is done whether or not the record</span>
+<span class=c> » existed. */</span>
+<span class=t>uint32_t</span> record_save(content_req *r, <span class=k>const</span> <span class=t>char</span> *name, <span class=k>const</span>
+» <span class=t>void</span> *data, <span class=t>uint32_t</span> size);
+<span class=t>uint32_t</span> record_load(content_req *r, <span class=k>const</span> <span class=t>char</span> *name, <span class=t>uint32_t</span>
+» offset, <span class=t>uint32_t</span> length, <span class=t>void</span> *buf);
+<span class=t>uint32_t</span> record_delete(content_req *r, <span class=k>const</span> <span class=t>char</span> *name);
+<span class=c>/* The records, from index `first`, as many as fit in `length`</span>
+<span class=c>» bytes: 36</span>
+<span class=c> * bytes each, the name (zero padded to 32) and the size (4),</span>
+<span class=c> » by name. */</span>
+<span class=t>uint32_t</span> record_list(content_req *r, <span class=t>uint32_t</span> first, <span class=t>uint32_t</span>
+» length, <span class=t>void</span> *buf);
+
+<span class=c>/* Shared local records with `/` subdirectories (up to 64-byte</span>
+<span class=c>» paths) and</span>
+<span class=c> * per-top-level-folder consent. `shared_list` returns 68-byte</span>
+<span class=c> » records:</span>
+<span class=c> * 64-byte zero-padded path followed by 4-byte LE size. */</span>
+<span class=t>uint32_t</span> shared_save(content_req *r, <span class=k>const</span> <span class=t>char</span> *path, <span class=k>const</span>
+» <span class=t>void</span> *data, <span class=t>uint32_t</span> size);
+<span class=t>uint32_t</span> shared_load(content_req *r, <span class=k>const</span> <span class=t>char</span> *path, <span class=t>uint32_t</span>
+» offset, <span class=t>uint32_t</span> length, <span class=t>void</span> *buf);
+<span class=t>uint32_t</span> shared_delete(content_req *r, <span class=k>const</span> <span class=t>char</span> *path);
+<span class=t>uint32_t</span> shared_list(content_req *r, <span class=k>const</span> <span class=t>char</span> *prefix,
+» <span class=t>uint32_t</span> first, <span class=t>uint32_t</span> length, <span class=t>void</span> *buf);
+
+<span class=c>/* Device 6, sound (SPEC §sound): 16 voices of a wavetable</span>
+<span class=c>» synthesizer,</span>
+<span class=c> * 48,000 Hz stereo, 800 sample pairs a frame. A program sets</span>
+<span class=c> » the voices</span>
+<span class=c> * with a command list; the commands take effect from the next</span>
+<span class=c> » samples the</span>
+<span class=c> * device renders (at the end of the frame). */</span>
+<span class=m>#define</span> SND_VOICES <span class=n>16</span>
+<span class=m>#define</span> SND_WAVES <span class=n>32</span>
+<span class=m>#define</span> SND_WAVE_LEN <span class=n>64</span>
+<span class=m>#define</span> SND_SAMPLE_SLOTS <span class=n>4</span>
+<span class=m>#define</span> SND_MAX_SAMPLE <span class=n>65536</span>
+<span class=m>#define</span> SND_MAX_LIST <span class=n>4096</span>
+<span class=m>#define</span> SND_DONE <span class=n>0x00</span>
+<span class=m>#define</span> SND_REJECTED <span class=n>0x01</span>
+<span class=m>#define</span> SND_NONE <span class=n>0xFF</span>
+<span class=m>#define</span> SND_CAP_SAMPLES <span class=n>0x01</span>
+
+<span class=m>#define</span> SND_OP_END <span class=n>0x00</span>
+<span class=m>#define</span> SND_OP_VOICE <span class=n>0x01</span>
+<span class=m>#define</span> SND_OP_WAVE <span class=n>0x02</span>
+<span class=m>#define</span> SND_OP_NOISE <span class=n>0x03</span>
+<span class=m>#define</span> SND_OP_SAMPLE <span class=n>0x04</span>
+<span class=m>#define</span> SND_OP_FREQUENCY <span class=n>0x05</span>
+<span class=m>#define</span> SND_OP_VOLUME <span class=n>0x06</span>
+<span class=m>#define</span> SND_OP_PAN <span class=n>0x07</span>
+<span class=m>#define</span> SND_OP_ENVELOPE <span class=n>0x08</span>
+<span class=m>#define</span> SND_OP_KEY_ON <span class=n>0x09</span>
+<span class=m>#define</span> SND_OP_KEY_OFF <span class=n>0x0A</span>
+<span class=m>#define</span> SND_OP_MODULATOR <span class=n>0x0B</span>
+<span class=m>#define</span> SND_OP_FEEDBACK <span class=n>0x0C</span>
+<span class=m>#define</span> SND_OP_RING <span class=n>0x0D</span>
+<span class=m>#define</span> SND_OP_MIX <span class=n>0x0E</span>
+
+<span class=c>/* The phase increment of a wavetable or noise voice for `hz`</span>
+<span class=c>» (SPEC §sound.voices):</span>
+<span class=c> * round(hz * 2^32 / 48,000). A constant expression for a</span>
+<span class=c> » constant `hz`</span>
+<span class=c> * (folded by the compiler: no floating point at run time). */</span>
+<span class=m>#define</span> SND_HZ(hz) ((<span class=t>uint32_t</span>)((<span class=t>double</span>)(hz) * <span class=n>89478.48533333333</span>
+» + <span class=n>0.5</span>))
+<span class=c>/* The increment of a sample voice playing a sample recorded at</span>
+<span class=c>» `rate`</span>
+<span class=c> * samples per second (16.16 positions a sample). */</span>
+<span class=m>#define</span> SND_RATE(rate) ((<span class=t>uint32_t</span>)((<span class=t>double</span>)(rate) * <span class=n>65536.0</span> /
+» <span class=n>48000.0</span> + <span class=n>0.5</span>))
+
+<span class=c>/* Builder, like vec_: appends commands at snd_ptr into a</span>
+<span class=c>» buffer of `cap`</span>
+<span class=c> * bytes; a command that does not fit sets snd_overflow and is</span>
+<span class=c> » not written,</span>
+<span class=c> * nor is any later one. */</span>
+<span class=k>extern</span> <span class=t>uint8_t</span> *snd_ptr, *snd_limit;
+<span class=k>extern</span> <span class=t>uint8_t</span> snd_overflow;
+<span class=t>void</span> snd_begin(<span class=t>uint8_t</span> *buf, <span class=t>uint32_t</span> cap);
+<span class=m>#define</span> snd_length(buf) ((<span class=t>uint32_t</span>)(snd_ptr - (<span class=t>uint8_t</span> *)(buf)))
+<span class=t>void</span> snd_voice(<span class=t>uint8_t</span> v);
+<span class=t>void</span> snd_wave(<span class=t>uint8_t</span> slot);
+<span class=t>void</span> snd_noise(<span class=t>void</span>);
+<span class=t>void</span> snd_sample(<span class=t>uint8_t</span> slot);
+<span class=t>void</span> snd_frequency(<span class=t>uint32_t</span> increment);
+<span class=t>void</span> snd_volume(<span class=t>uint8_t</span> volume);
+<span class=t>void</span> snd_pan(<span class=t>uint8_t</span> left, <span class=t>uint8_t</span> right);
+<span class=c>/* Rates are envelope steps a sample (the level runs 0 to</span>
+<span class=c>» 0xFFFFFF); 0 is</span>
+<span class=c> * at once. Sustain is a level 0-255. */</span>
+<span class=t>void</span> snd_envelope(<span class=t>uint16_t</span> attack, <span class=t>uint16_t</span> decay, <span class=t>uint8_t</span>
+» sustain, <span class=t>uint16_t</span> release);
+<span class=t>void</span> snd_key_on(<span class=t>void</span>);
+<span class=t>void</span> snd_key_off(<span class=t>void</span>);
+<span class=c>/* Voice `m` (or SND_NONE) offsets this voice&#39;s wavetable phase</span>
+<span class=c>» by its</span>
+<span class=c> * output times `depth`. */</span>
+<span class=t>void</span> snd_modulator(<span class=t>uint8_t</span> m, <span class=t>uint8_t</span> depth);
+<span class=t>void</span> snd_feedback(<span class=t>uint8_t</span> depth);
+<span class=c>/* This voice&#39;s output is multiplied by voice `q`&#39;s (or</span>
+<span class=c>» SND_NONE). */</span>
+<span class=t>void</span> snd_ring(<span class=t>uint8_t</span> q);
+<span class=c>/* 1: the voice is heard; 0: muted (it may still modulate). */</span>
+<span class=t>void</span> snd_mix(<span class=t>uint8_t</span> on);
+</pre>
+<p>Next: <a href="src-lib-terse-h-4.html">programs/lib/terse.h (4 of 5)</a>, lines 808 to 1039.</p>
+</article>
+<nav class="pn"><a rel="prev" href="src-lib-terse-h-2.html">← programs/lib/terse.h (2 of 5)</a><a rel="next" href="src-lib-terse-h-4.html">programs/lib/terse.h (4 of 5) →</a></nav>
+</main>
+<footer class="site"><p>Tersenet is free software under the <a href="https://github.com/runvnc/terse/blob/main/LICENSE">Apache License 2.0</a>. <a href="https://github.com/runvnc/terse">Source on GitHub</a>. Public relay: <code>relay.tersenet.org</code>. No cookies, no tracking.</p></footer>
+</body>
+</html>

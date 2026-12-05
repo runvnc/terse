@@ -2,11 +2,13 @@
  *
  * Shows a title bar, some UTF-8 text, palette entries 0-15 written straight
  * into cell memory, and a frame counter; echoes typed text; Esc exits.
- * Build with build.sh (clang, ld.lld, llvm-objcopy and `terse pack`).
+ * Build with `terse build hello.S` (build.sh runs it).
  *
  * Devices are calls: a7 = (slot << 8) | function, arguments in a0-a2,
  * result in a0. Nothing waits on an interrupt: the program asks for the
  * next frame with wait_frame. It uses no stack and needs one RAM page. */
+
+/* terse build: --ram-pages 1 --device 2:0 --optional 10:0 */
 
     .equ WAIT_FRAME,    0x100
     .equ NEXT_EVENT,    0x101

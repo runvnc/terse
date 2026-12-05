@@ -15,6 +15,8 @@
  *
  * Eight calls an iteration, so the loop costs a quarter unit per call. */
 
+/* terse build: --ram-pages 2 --device 2:0 --device 3:0 --device 7:0 */
+
     .equ FRAME,         0x102
     .equ EXIT,          0x106
     .equ TERM_WRITE,    0x200

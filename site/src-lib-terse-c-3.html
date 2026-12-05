@@ -1,0 +1,289 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>programs/lib/terse.c (3 of 3) - the Tersenet manual</title>
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<header class="site"><nav><a href="index.html" class="home">Tersenet</a> <a href="index.html#download">Download</a> <a href="manual.html" aria-current="page">Manual</a> <a href="try.html">Try in browser</a> <a href="https://github.com/runvnc/terse">Source on GitHub</a></nav></header>
+<main>
+<article>
+<h1 id="programs-lib-terse-c-3-of-3">programs/lib/terse.c (3 of 3)</h1>
+<p>Lines 923 to 1172 of the 1172 of <code>programs/lib/terse.c</code>, from the repository. A line wider than the column goes on in the next one, after <code>»</code>.</p>
+<p>In this part, by line: <code>doc_rule</code> (923), <code>doc_anchor</code> (930), <code>page_place_event</code> (940), <code>doc_end</code> (954), <code>doc_figure</code> (961), <code>path_begin</code> (979), <code>path_room</code> (988), <code>path_fill</code> (1000), <code>path_stroke</code> (1007), <code>path_points</code> (1016), <code>path_move</code> (1024), <code>path_line</code> (1030), <code>path_quad</code> (1036), <code>path_cubic</code> (1042), <code>path_close</code> (1048), <code>path_layer</code> (1053), <code>doc_table</code> (1062), <code>doc_cell</code> (1074), <code>doc_table_end</code> (1081), <code>snd_begin</code> (1097), <code>snd_room</code> (1104), <code>snd_op0</code> (1116), <code>snd_op1</code> (1118), <code>snd_op2</code> (1125), <code>snd_voice</code> (1134), <code>snd_wave</code> (1135), <code>snd_noise</code> (1136), <code>snd_sample</code> (1137), <code>snd_volume</code> (1138), <code>snd_pan</code> (1139), <code>snd_key_on</code> (1140), <code>snd_key_off</code> (1141), <code>snd_modulator</code> (1142), <code>snd_feedback</code> (1143), <code>snd_ring</code> (1144), <code>snd_mix</code> (1145), <code>snd_frequency</code> (1147), <code>snd_envelope</code> (1158).</p>
+<pre><span class=t>void</span> doc_rule(<span class=t>void</span>)
+{
+    <span class=t>uint8_t</span> *p = doc_room(<span class=n>1</span>);
+    <span class=k>if</span> (p)
+        p[<span class=n>0</span>] = DOC_OP_RULE;
+}
+
+<span class=t>void</span> doc_anchor(<span class=t>uint16_t</span> id)
+{
+    <span class=t>uint8_t</span> *p = doc_room(<span class=n>3</span>);
+    <span class=k>if</span> (p) {
+        p[<span class=n>0</span>] = DOC_OP_ANCHOR;
+        p[<span class=n>1</span>] = id;
+        p[<span class=n>2</span>] = id &gt;&gt; <span class=n>8</span>;
+    }
+}
+
+<span class=t>uint8_t</span> page_place_event(<span class=k>const</span> terse_event *e, page_place *p)
+{
+    <span class=k>if</span> (e-&gt;type == EV_PAGE_LOCATED) {
+        p-&gt;id = e-&gt;a | (<span class=t>uint16_t</span>)e-&gt;b &lt;&lt; <span class=n>8</span>;
+        p-&gt;height = e-&gt;c;
+        p-&gt;half = <span class=n>1</span>;
+    } <span class=k>else</span> <span class=k>if</span> (e-&gt;type == EV_PAGE_LOCATED_Y &amp;&amp; p-&gt;half) {
+        p-&gt;y = e-&gt;a | (<span class=t>uint32_t</span>)e-&gt;b &lt;&lt; <span class=n>8</span> | (<span class=t>uint32_t</span>)e-&gt;c &lt;&lt;
+        » <span class=n>16</span>;
+        p-&gt;half = <span class=n>0</span>;
+        <span class=k>return</span> <span class=n>1</span>;
+    }
+    <span class=k>return</span> <span class=n>0</span>;
+}
+
+<span class=t>void</span> doc_end(<span class=t>void</span>)
+{
+    <span class=t>uint8_t</span> *p = doc_room(<span class=n>1</span>);
+    <span class=k>if</span> (p)
+        p[<span class=n>0</span>] = DOC_OP_END;
+}
+
+<span class=t>void</span> doc_figure(<span class=t>uint16_t</span> width, <span class=t>uint16_t</span> height, <span class=t>uint8_t</span> align,
+» <span class=k>const</span> <span class=t>void</span> *path, <span class=t>uint16_t</span> n)
+{
+    <span class=t>uint8_t</span> *p = doc_room(DOC_FIGURE_HEAD + n);
+    <span class=k>if</span> (p) {
+        p[<span class=n>0</span>] = DOC_OP_FIGURE;
+        put16(p + <span class=n>1</span>, width);
+        put16(p + <span class=n>3</span>, height);
+        p[<span class=n>5</span>] = align;
+        put16(p + <span class=n>6</span>, n);
+        <span class=k>if</span> (p + DOC_FIGURE_HEAD != path)
+            memmove(p + DOC_FIGURE_HEAD, path, n);
+    }
+}
+
+<span class=c>/* Figure path builder. */</span>
+<span class=t>uint8_t</span> *path_ptr, *path_limit;
+<span class=t>uint8_t</span> path_overflow;
+
+<span class=t>void</span> path_begin(<span class=t>uint8_t</span> *buf, <span class=t>uint32_t</span> cap)
+{
+    path_ptr = buf;
+    path_limit = buf + cap;
+    path_overflow = <span class=n>0</span>;
+}
+
+<span class=c>/* Room for an n-byte command at path_ptr, its opcode written;</span>
+<span class=c>» or 0 (and</span>
+<span class=c> * path_overflow set). */</span>
+<span class=k>static</span> <span class=t>uint8_t</span> *path_room(<span class=t>uint32_t</span> n, <span class=t>uint8_t</span> op)
+{
+    <span class=k>if</span> (path_overflow || (<span class=t>uint32_t</span>)(path_limit - path_ptr) &lt; n)
+    » {
+        path_overflow = <span class=n>1</span>;
+        <span class=k>return</span> <span class=n>0</span>;
+    }
+    <span class=t>uint8_t</span> *p = path_ptr;
+    path_ptr = p + n;
+    p[<span class=n>0</span>] = op;
+    <span class=k>return</span> p + <span class=n>1</span>;
+}
+
+<span class=t>void</span> path_fill(<span class=t>uint8_t</span> r, <span class=t>uint8_t</span> g, <span class=t>uint8_t</span> b, <span class=t>uint8_t</span> a)
+{
+    <span class=t>uint8_t</span> *p = path_room(<span class=n>5</span>, PATH_FILL);
+    <span class=k>if</span> (p)
+        rgba(p, r, g, b, a);
+}
+
+<span class=t>void</span> path_stroke(<span class=t>uint8_t</span> r, <span class=t>uint8_t</span> g, <span class=t>uint8_t</span> b, <span class=t>uint8_t</span> a,
+» <span class=t>uint16_t</span> width)
+{
+    <span class=t>uint8_t</span> *p = path_room(<span class=n>7</span>, PATH_STROKE);
+    <span class=k>if</span> (p) {
+        rgba(p, r, g, b, a);
+        put16(p + <span class=n>4</span>, width);
+    }
+}
+
+<span class=t>void</span> path_points(<span class=t>uint8_t</span> op, <span class=t>uint32_t</span> n, <span class=k>const</span> <span class=t>int16_t</span> *xy)
+{
+    <span class=t>uint8_t</span> *p = path_room(<span class=n>1</span> + <span class=n>4</span> * n, op);
+    <span class=k>if</span> (p)
+        <span class=k>for</span> (n *= <span class=n>2</span>; n; n--, xy++, p += <span class=n>2</span>)
+            put16(p, (<span class=t>uint16_t</span>)*xy);
+}
+
+<span class=t>void</span> path_move(<span class=t>int16_t</span> x, <span class=t>int16_t</span> y)
+{
+    <span class=t>int16_t</span> xy[<span class=n>2</span>] = {x, y};
+    path_points(PATH_MOVE, <span class=n>1</span>, xy);
+}
+
+<span class=t>void</span> path_line(<span class=t>int16_t</span> x, <span class=t>int16_t</span> y)
+{
+    <span class=t>int16_t</span> xy[<span class=n>2</span>] = {x, y};
+    path_points(PATH_LINE, <span class=n>1</span>, xy);
+}
+
+<span class=t>void</span> path_quad(<span class=t>int16_t</span> x1, <span class=t>int16_t</span> y1, <span class=t>int16_t</span> x, <span class=t>int16_t</span> y)
+{
+    <span class=t>int16_t</span> xy[<span class=n>4</span>] = {x1, y1, x, y};
+    path_points(PATH_QUAD, <span class=n>2</span>, xy);
+}
+
+<span class=t>void</span> path_cubic(<span class=t>int16_t</span> x1, <span class=t>int16_t</span> y1, <span class=t>int16_t</span> x2, <span class=t>int16_t</span> y2,
+» <span class=t>int16_t</span> x, <span class=t>int16_t</span> y)
+{
+    <span class=t>int16_t</span> xy[<span class=n>6</span>] = {x1, y1, x2, y2, x, y};
+    path_points(PATH_CUBIC, <span class=n>3</span>, xy);
+}
+
+<span class=t>void</span> path_close(<span class=t>void</span>)
+{
+    path_room(<span class=n>1</span>, PATH_CLOSE);
+}
+
+<span class=t>void</span> path_layer(<span class=t>uint8_t</span> id)
+{
+    <span class=t>uint8_t</span> *p = path_room(<span class=n>2</span>, PATH_LAYER);
+    <span class=k>if</span> (p)
+        p[<span class=n>0</span>] = id;
+}
+
+<span class=c>/* --- Page tables ---------------------------------------------</span>
+<span class=c>» --------- */</span>
+
+<span class=t>void</span> doc_table(<span class=t>uint8_t</span> columns, <span class=t>uint8_t</span> flags, <span class=k>const</span> <span class=t>uint8_t</span>
+» *align)
+{
+    <span class=t>uint8_t</span> *p = doc_room(<span class=n>3</span> + (<span class=t>uint32_t</span>)columns), k;
+    <span class=k>if</span> (p) {
+        p[<span class=n>0</span>] = DOC_OP_TABLE;
+        p[<span class=n>1</span>] = columns;
+        p[<span class=n>2</span>] = flags;
+        <span class=k>for</span> (k = <span class=n>0</span>; k &lt; columns; k++)
+            p[<span class=n>3</span> + k] = align ? align[k] : DOC_START;
+    }
+}
+
+<span class=t>void</span> doc_cell(<span class=t>void</span>)
+{
+    <span class=t>uint8_t</span> *p = doc_room(<span class=n>1</span>);
+    <span class=k>if</span> (p)
+        p[<span class=n>0</span>] = DOC_OP_CELL;
+}
+
+<span class=t>void</span> doc_table_end(<span class=t>void</span>)
+{
+    <span class=t>uint8_t</span> *p = doc_room(<span class=n>1</span>);
+    <span class=k>if</span> (p)
+        p[<span class=n>0</span>] = DOC_OP_END_TABLE;
+}
+
+<span class=c>/* Device 6 command-list builder (SPEC §sound.list). Its state</span>
+<span class=c>» has a section of</span>
+<span class=c> * its own: the compiler would otherwise merge it with the</span>
+<span class=c> » vector</span>
+<span class=c> * builder&#39;s globals, and --gc-sections could not drop it from</span>
+<span class=c> » programs</span>
+<span class=c> * that make no sound (their images would change). */</span>
+<span class=m>#define</span> SND_STATE __attribute__((section(<span class=s>&quot;.bss.snd_builder&quot;</span>)))
+SND_STATE <span class=t>uint8_t</span> *snd_ptr;
+SND_STATE <span class=t>uint8_t</span> *snd_limit;
+SND_STATE <span class=t>uint8_t</span> snd_overflow;
+
+<span class=t>void</span> snd_begin(<span class=t>uint8_t</span> *buf, <span class=t>uint32_t</span> cap)
+{
+    snd_ptr = buf;
+    snd_limit = buf + cap;
+    snd_overflow = <span class=n>0</span>;
+}
+
+<span class=k>static</span> <span class=t>uint8_t</span> *snd_room(<span class=t>uint32_t</span> n, <span class=t>uint8_t</span> op)
+{
+    <span class=k>if</span> (snd_overflow || (<span class=t>uint32_t</span>)(snd_limit - snd_ptr) &lt; n) {
+        snd_overflow = <span class=n>1</span>;
+        <span class=k>return</span> <span class=n>0</span>;
+    }
+    <span class=t>uint8_t</span> *p = snd_ptr;
+    snd_ptr = p + n;
+    p[<span class=n>0</span>] = op;
+    <span class=k>return</span> p + <span class=n>1</span>;
+}
+
+<span class=k>static</span> <span class=t>void</span> snd_op0(<span class=t>uint8_t</span> op) { snd_room(<span class=n>1</span>, op); }
+
+<span class=k>static</span> <span class=t>void</span> snd_op1(<span class=t>uint8_t</span> op, <span class=t>uint8_t</span> a)
+{
+    <span class=t>uint8_t</span> *p = snd_room(<span class=n>2</span>, op);
+    <span class=k>if</span> (p)
+        p[<span class=n>0</span>] = a;
+}
+
+<span class=k>static</span> <span class=t>void</span> snd_op2(<span class=t>uint8_t</span> op, <span class=t>uint8_t</span> a, <span class=t>uint8_t</span> b)
+{
+    <span class=t>uint8_t</span> *p = snd_room(<span class=n>3</span>, op);
+    <span class=k>if</span> (p) {
+        p[<span class=n>0</span>] = a;
+        p[<span class=n>1</span>] = b;
+    }
+}
+
+<span class=t>void</span> snd_voice(<span class=t>uint8_t</span> v) { snd_op1(SND_OP_VOICE, v); }
+<span class=t>void</span> snd_wave(<span class=t>uint8_t</span> slot) { snd_op1(SND_OP_WAVE, slot); }
+<span class=t>void</span> snd_noise(<span class=t>void</span>) { snd_op0(SND_OP_NOISE); }
+<span class=t>void</span> snd_sample(<span class=t>uint8_t</span> slot) { snd_op1(SND_OP_SAMPLE, slot); }
+<span class=t>void</span> snd_volume(<span class=t>uint8_t</span> volume) { snd_op1(SND_OP_VOLUME,
+» volume); }
+<span class=t>void</span> snd_pan(<span class=t>uint8_t</span> left, <span class=t>uint8_t</span> right) { snd_op2(SND_OP_PAN,
+» left, right); }
+<span class=t>void</span> snd_key_on(<span class=t>void</span>) { snd_op0(SND_OP_KEY_ON); }
+<span class=t>void</span> snd_key_off(<span class=t>void</span>) { snd_op0(SND_OP_KEY_OFF); }
+<span class=t>void</span> snd_modulator(<span class=t>uint8_t</span> m, <span class=t>uint8_t</span> depth) {
+» snd_op2(SND_OP_MODULATOR, m, depth); }
+<span class=t>void</span> snd_feedback(<span class=t>uint8_t</span> depth) { snd_op1(SND_OP_FEEDBACK,
+» depth); }
+<span class=t>void</span> snd_ring(<span class=t>uint8_t</span> q) { snd_op1(SND_OP_RING, q); }
+<span class=t>void</span> snd_mix(<span class=t>uint8_t</span> on) { snd_op1(SND_OP_MIX, on); }
+
+<span class=t>void</span> snd_frequency(<span class=t>uint32_t</span> increment)
+{
+    <span class=t>uint8_t</span> *p = snd_room(<span class=n>5</span>, SND_OP_FREQUENCY);
+    <span class=k>if</span> (p) {
+        p[<span class=n>0</span>] = increment;
+        p[<span class=n>1</span>] = increment &gt;&gt; <span class=n>8</span>;
+        p[<span class=n>2</span>] = increment &gt;&gt; <span class=n>16</span>;
+        p[<span class=n>3</span>] = increment &gt;&gt; <span class=n>24</span>;
+    }
+}
+
+<span class=t>void</span> snd_envelope(<span class=t>uint16_t</span> attack, <span class=t>uint16_t</span> decay, <span class=t>uint8_t</span>
+» sustain, <span class=t>uint16_t</span> release)
+{
+    <span class=t>uint8_t</span> *p = snd_room(<span class=n>8</span>, SND_OP_ENVELOPE);
+    <span class=c>/* Bytes written one by one, not with put16: another caller</span>
+<span class=c>    » of that</span>
+<span class=c>     * static helper would change how the vector builders</span>
+<span class=c>     » compile. */</span>
+    <span class=k>if</span> (p) {
+        p[<span class=n>0</span>] = attack;
+        p[<span class=n>1</span>] = attack &gt;&gt; <span class=n>8</span>;
+        p[<span class=n>2</span>] = decay;
+        p[<span class=n>3</span>] = decay &gt;&gt; <span class=n>8</span>;
+        p[<span class=n>4</span>] = sustain;
+        p[<span class=n>5</span>] = release;
+        p[<span class=n>6</span>] = release &gt;&gt; <span class=n>8</span>;
+    }
+}</pre>
+</article>
+<nav class="pn"><a rel="prev" href="src-lib-terse-c-2.html">← programs/lib/terse.c (2 of 3)</a><a rel="next" href="src-hello-s.html">programs/hello/hello.S →</a></nav>
+</main>
+<footer class="site"><p>Tersenet is free software under the <a href="https://github.com/runvnc/terse/blob/main/LICENSE">Apache License 2.0</a>. <a href="https://github.com/runvnc/terse">Source on GitHub</a>. Public relay: <code>relay.tersenet.org</code>. No cookies, no tracking.</p></footer>
+</body>
+</html>

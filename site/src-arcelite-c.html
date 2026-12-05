@@ -1,0 +1,474 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>programs/arcelite/arcelite.c (1 of 6) - the Tersenet manual</title>
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<header class="site"><nav><a href="index.html" class="home">Tersenet</a> <a href="index.html#download">Download</a> <a href="manual.html" aria-current="page">Manual</a> <a href="try.html">Try in browser</a> <a href="https://github.com/runvnc/terse">Source on GitHub</a></nav></header>
+<main>
+<article>
+<h1 id="programs-arcelite-arcelite-c-1-of-6">programs/arcelite/arcelite.c (1 of 6)</h1>
+<p>Lines 1 to 400 of the 1914 of <code>programs/arcelite/arcelite.c</code>, from the repository. A line wider than the column goes on in the next one, after <code>»</code>.</p>
+<p>In this part, by line: <code>snd_end</code> (62), <code>apply_display_style</code> (180), <code>rng</code> (248), <code>iabs32</code> (258), <code>isqrt32</code> (260), <code>mat_ident</code> (272), <code>vec_norm_q14</code> (278), <code>mat_tidy</code> (289), <code>set_toast</code> (298), <code>put_at</code> (306), <code>fmt_u32</code> (313), <code>fmt_tenths</code> (323), <code>sound_init</code> (334), <code>sfx_laser</code> (350), <code>sfx_explosion</code> (376).</p>
+<pre><span class=c>/* arcelite.c: Acorn Archimedes Elite port for Terse32 (RV32IMC</span>
+<span class=c>» + Devices 2, 3, 4, 6, 9).</span>
+<span class=c> *</span>
+<span class=c> * Uses the original 80 Acorn Archimedes Elite 3D ship/station</span>
+<span class=c> » models (B5052480.C) with</span>
+<span class=c> * RISC OS VIDC1 256-colour palettes, RV32IMC assembly 3D math</span>
+<span class=c> » kernel (math3d.S),</span>
+<span class=c> * authentic 8-galaxy procedural universe (universe.c), 3D</span>
+<span class=c> » solid-polygon rendering via</span>
+<span class=c> * Device 9 (--3d-fill --3d-shade), 2D cockpit/radar scanner</span>
+<span class=c> » via Device 3, terminal screens</span>
+<span class=c> * via Device 2, persistent Commander JAMESON saves via Device</span>
+<span class=c> » 4, and SCC audio via Device 6.</span>
+<span class=c> *</span>
+<span class=c> * Credits: Elite by Ian Bell and David Braben; Archimedes</span>
+<span class=c> » Elite by Warren Burch and</span>
+<span class=c> * Clive Gringras (Hybrid, 1991); ship models from Ian Bell&#39;s</span>
+<span class=c> » Elite archive (b5052480).</span>
+<span class=c> * This is an unofficial, free, non-commercial port: nothing</span>
+<span class=c> » here is for sale. */</span>
+
+<span class=c>/* terse build: --ram-pages 16</span>
+<span class=c> * terse build: --device 2:0 --device 3:0 --device 9:0</span>
+<span class=c> * terse build: --optional 4:0 --optional 6:0 */</span>
+
+<span class=m>#include</span> <span class=s>&lt;stdint.h&gt;</span>
+<span class=m>#include</span> <span class=s>&quot;terse.h&quot;</span>
+<span class=m>#include</span> <span class=s>&quot;math3d.h&quot;</span>
+<span class=m>#include</span> <span class=s>&quot;universe.h&quot;</span>
+<span class=m>#include</span> <span class=s>&quot;ships_data.h&quot;</span>
+
+<span class=m>#define</span> U <span class=n>16</span> <span class=c>/* sixteenths per screen unit */</span>
+
+<span class=c>/* Standard USB HID keyboard usages (SPEC §events) */</span>
+<span class=m>#define</span> KEY_A     <span class=n>0x04</span>
+<span class=m>#define</span> KEY_B     <span class=n>0x05</span>
+<span class=m>#define</span> KEY_C     <span class=n>0x06</span>
+<span class=m>#define</span> KEY_E     <span class=n>0x08</span>
+<span class=m>#define</span> KEY_G     <span class=n>0x0A</span>
+<span class=m>#define</span> KEY_H     <span class=n>0x0B</span>
+<span class=m>#define</span> KEY_L     <span class=n>0x0F</span>
+<span class=m>#define</span> KEY_M     <span class=n>0x10</span>
+<span class=m>#define</span> KEY_S     <span class=n>0x16</span>
+<span class=m>#define</span> KEY_T     <span class=n>0x17</span>
+<span class=m>#define</span> KEY_U     <span class=n>0x18</span>
+<span class=m>#define</span> KEY_V     <span class=n>0x19</span>
+<span class=m>#define</span> KEY_W     <span class=n>0x1A</span>
+<span class=m>#define</span> KEY_P     <span class=n>0x13</span>
+<span class=m>#define</span> KEY_X     <span class=n>0x1B</span>
+<span class=m>#define</span> KEY_Z     <span class=n>0x1D</span>
+<span class=m>#define</span> KEY_1     <span class=n>0x1E</span>
+<span class=m>#define</span> KEY_2     <span class=n>0x1F</span>
+<span class=m>#define</span> KEY_3     <span class=n>0x20</span>
+<span class=m>#define</span> KEY_4     <span class=n>0x21</span>
+<span class=m>#define</span> KEY_5     <span class=n>0x22</span>
+<span class=m>#define</span> KEY_6     <span class=n>0x23</span>
+<span class=m>#define</span> KEY_7     <span class=n>0x24</span>
+<span class=m>#define</span> KEY_8     <span class=n>0x25</span>
+<span class=m>#define</span> KEY_COMMA <span class=n>0x36</span>
+<span class=m>#define</span> KEY_DOT   <span class=n>0x37</span>
+<span class=m>#define</span> KEY_SLASH <span class=n>0x38</span>
+<span class=m>#define</span> KEY_F1    <span class=n>0x3A</span>
+<span class=m>#define</span> KEY_F2    <span class=n>0x3B</span>
+<span class=m>#define</span> KEY_F3    <span class=n>0x3C</span>
+<span class=m>#define</span> KEY_F4    <span class=n>0x3D</span>
+<span class=m>#define</span> KEY_F5    <span class=n>0x3E</span>
+<span class=m>#define</span> KEY_F6    <span class=n>0x3F</span>
+<span class=m>#define</span> KEY_F7    <span class=n>0x40</span>
+<span class=m>#define</span> KEY_F8    <span class=n>0x41</span>
+
+<span class=k>static</span> <span class=t>void</span> snd_end(<span class=t>void</span>) { <span class=k>if</span> (snd_ptr &lt; snd_limit) *snd_ptr++
+» = SND_OP_END; }
+
+<span class=c>/* --- Views --- */</span>
+<span class=k>enum</span> {
+    SCR_TITLE = <span class=n>0</span>,
+    SCR_SPACE,
+    SCR_MARKET,
+    SCR_EQUIP,
+    SCR_LOCAL_CHART,
+    SCR_GAL_CHART,
+    SCR_SYSTEM_DATA,
+    SCR_STATUS,
+    SCR_ENCYCLOPEDIA,
+};
+
+<span class=c>/* --- Terminal palette (classic Archimedes Elite colours) ---</span>
+<span class=c>» */</span>
+<span class=k>enum</span> {
+    PAL_BLACK = <span class=n>0</span>,
+    PAL_WHITE = <span class=n>1</span>,
+    PAL_YELLOW = <span class=n>2</span>,
+    PAL_CYAN = <span class=n>3</span>,
+    PAL_GREEN = <span class=n>4</span>,
+    PAL_RED = <span class=n>5</span>,
+    PAL_ORANGE = <span class=n>6</span>,
+    PAL_GREY = <span class=n>7</span>,
+    PAL_BLUE = <span class=n>8</span>,
+};
+
+<span class=c>/* --- Ship classes (authentic Archimedes Elite roster) --- */</span>
+<span class=k>enum</span> {
+    ROLE_STATION = <span class=n>0</span>,
+    ROLE_TRADER,
+    ROLE_PIRATE,
+    ROLE_POLICE,
+    ROLE_HUNTER,
+    ROLE_THARGOID,
+    ROLE_ASTEROID,
+    ROLE_CARGO,
+    ROLE_MISSILE,
+    ROLE_DEBRIS,
+};
+
+<span class=k>typedef</span> <span class=k>struct</span> {
+    <span class=k>const</span> <span class=t>char</span> *name;
+    <span class=t>uint8_t</span>  near_mdl;
+    <span class=t>uint8_t</span>  far_mdl;
+    <span class=t>uint8_t</span>  role;
+    <span class=t>uint8_t</span>  max_hull;
+    <span class=t>uint8_t</span>  max_speed;
+    <span class=t>uint8_t</span>  laser;
+    <span class=t>uint16_t</span> bounty;  <span class=c>/* tenths of credits */</span>
+    <span class=t>uint16_t</span> scale;   <span class=c>/* 256 = 1.0 */</span>
+} ship_class;
+
+<span class=k>static</span> <span class=k>const</span> ship_class SHIP_CLASSES[] = {
+    { <span class=s>&quot;Coriolis&quot;</span>,    MDL_CORIOLIS,     MDL_CORIOLIS,
+    » ROLE_STATION,  <span class=n>255</span>,  <span class=n>0</span>, <span class=n>0</span>,    <span class=n>0</span>,  <span class=n>72</span> },
+    { <span class=s>&quot;Dodo Station&quot;</span>,MDL_DODO,         MDL_DODO,
+    » ROLE_STATION,  <span class=n>255</span>,  <span class=n>0</span>, <span class=n>0</span>,    <span class=n>0</span>,  <span class=n>72</span> },
+    { <span class=s>&quot;Cobra Mk III&quot;</span>,MDL_COBRA,        MDL_FARCOBRA,
+    » ROLE_TRADER,    <span class=n>90</span>, <span class=n>28</span>, <span class=n>3</span>,  <span class=n>175</span>, <span class=n>160</span> },
+    { <span class=s>&quot;Viper&quot;</span>,       MDL_VIPER,        MDL_FARVIPER,
+    » ROLE_POLICE,    <span class=n>80</span>, <span class=n>32</span>, <span class=n>4</span>,    <span class=n>0</span>, <span class=n>160</span> },
+    { <span class=s>&quot;Sidewinder&quot;</span>,  MDL_SIDEWINDER,
+    » MDL_FARSIDEWINDER,ROLE_PIRATE,    <span class=n>45</span>, <span class=n>30</span>, <span class=n>2</span>,   <span class=n>50</span>, <span class=n>160</span> },
+    { <span class=s>&quot;Mamba&quot;</span>,       MDL_MAMBA,        MDL_FARMAMBA,
+    » ROLE_PIRATE,    <span class=n>60</span>, <span class=n>30</span>, <span class=n>3</span>,  <span class=n>150</span>, <span class=n>160</span> },
+    { <span class=s>&quot;Krait&quot;</span>,       MDL_KRAIT,        MDL_KRAIT,
+    » ROLE_PIRATE,    <span class=n>55</span>, <span class=n>28</span>, <span class=n>3</span>,  <span class=n>100</span>, <span class=n>160</span> },
+    { <span class=s>&quot;Adder&quot;</span>,       MDL_ADDER,        MDL_ADDER,
+    » ROLE_TRADER,    <span class=n>50</span>, <span class=n>24</span>, <span class=n>2</span>,   <span class=n>40</span>, <span class=n>160</span> },
+    { <span class=s>&quot;Gecko&quot;</span>,       MDL_GECKO,        MDL_FARGECKO,
+    » ROLE_PIRATE,    <span class=n>55</span>, <span class=n>30</span>, <span class=n>2</span>,   <span class=n>90</span>, <span class=n>160</span> },
+    { <span class=s>&quot;Asp Mk II&quot;</span>,   MDL_ASP,          MDL_FARASP,
+    » ROLE_HUNTER,   <span class=n>110</span>, <span class=n>34</span>, <span class=n>5</span>,  <span class=n>250</span>, <span class=n>160</span> },
+    { <span class=s>&quot;Python&quot;</span>,      MDL_PYTHON,       MDL_FARPYTHON,
+    » ROLE_TRADER,   <span class=n>130</span>, <span class=n>20</span>, <span class=n>4</span>,  <span class=n>200</span>, <span class=n>140</span> },
+    { <span class=s>&quot;Fer-de-Lance&quot;</span>,MDL_FERDELANCE,   MDL_FERDELANCE,
+    » ROLE_HUNTER,   <span class=n>120</span>, <span class=n>32</span>, <span class=n>5</span>,  <span class=n>220</span>, <span class=n>160</span> },
+    { <span class=s>&quot;Bushmaster&quot;</span>,  MDL_BUSHMASTER,   MDL_BUSHMASTER,
+    » ROLE_TRADER,    <span class=n>85</span>, <span class=n>26</span>, <span class=n>3</span>,  <span class=n>120</span>, <span class=n>160</span> },
+    { <span class=s>&quot;Caiman&quot;</span>,      MDL_CAIMAN,       MDL_FARCAIMAN,
+    » ROLE_PIRATE,    <span class=n>70</span>, <span class=n>29</span>, <span class=n>3</span>,  <span class=n>130</span>, <span class=n>160</span> },
+    { <span class=s>&quot;Hognose&quot;</span>,     MDL_HOGNOSE,      MDL_HOGNOSE,
+    » ROLE_TRADER,    <span class=n>75</span>, <span class=n>24</span>, <span class=n>2</span>,  <span class=n>110</span>, <span class=n>160</span> },
+    { <span class=s>&quot;Moccasin&quot;</span>,    MDL_MOCCASIN,     MDL_FARMOCCASIN,
+    » ROLE_PIRATE,    <span class=n>80</span>, <span class=n>31</span>, <span class=n>4</span>,  <span class=n>180</span>, <span class=n>160</span> },
+    { <span class=s>&quot;Urutu&quot;</span>,       MDL_URUTU,        MDL_FARURUTU,
+    » ROLE_HUNTER,    <span class=n>95</span>, <span class=n>33</span>, <span class=n>4</span>,  <span class=n>210</span>, <span class=n>160</span> },
+    { <span class=s>&quot;Racer&quot;</span>,       MDL_RACER,        MDL_FARRACER,
+    » ROLE_TRADER,    <span class=n>40</span>, <span class=n>38</span>, <span class=n>1</span>,   <span class=n>60</span>, <span class=n>160</span> },
+    { <span class=s>&quot;Thargoid&quot;</span>,    MDL_THARGOID,     MDL_THARGOID,
+    » ROLE_THARGOID, <span class=n>160</span>, <span class=n>30</span>, <span class=n>6</span>,  <span class=n>500</span>, <span class=n>150</span> },
+    { <span class=s>&quot;Asteroid&quot;</span>,    MDL_ASTEROID,     MDL_FARASTEROID,
+    » ROLE_ASTEROID,  <span class=n>40</span>,  <span class=n>4</span>, <span class=n>0</span>,   <span class=n>25</span>, <span class=n>160</span> },
+    { <span class=s>&quot;Cargo Pod&quot;</span>,   MDL_CANNISTER,    MDL_FARCANNISTER,
+    » ROLE_CARGO,     <span class=n>15</span>,  <span class=n>4</span>, <span class=n>0</span>,    <span class=n>0</span>, <span class=n>160</span> },
+    { <span class=s>&quot;Missile&quot;</span>,     MDL_MISSILE,      MDL_MISSILE,
+    » ROLE_MISSILE,   <span class=n>10</span>, <span class=n>44</span>, <span class=n>0</span>,    <span class=n>0</span>, <span class=n>160</span> },
+    { <span class=s>&quot;Debris&quot;</span>,      MDL_REDTRIANGLE,  MDL_REDTRIANGLE,
+    » ROLE_DEBRIS,    <span class=n>10</span>, <span class=n>12</span>, <span class=n>0</span>,    <span class=n>0</span>, <span class=n>180</span> },
+};
+<span class=m>#define</span> NUM_SHIP_CLASSES ((<span class=t>int</span>)(<span class=k>sizeof</span>(SHIP_CLASSES) /
+» <span class=k>sizeof</span>(SHIP_CLASSES[<span class=n>0</span>])))
+
+<span class=m>#define</span> MAX_ENTITIES <span class=n>12</span>
+<span class=m>#define</span> NUM_STARS    <span class=n>36</span>
+
+<span class=k>typedef</span> <span class=k>struct</span> {
+    <span class=t>uint8_t</span> active;
+    <span class=t>uint8_t</span> cls;
+    <span class=t>uint8_t</span> mdl_override; <span class=c>/* for coloured debris */</span>
+    <span class=t>uint8_t</span> hostile;
+    <span class=t>int32_t</span> pos[<span class=n>3</span>];       <span class=c>/* world space relative to player (x</span>
+<span class=c>    » right, y up, z forward) */</span>
+    <span class=t>int32_t</span> mat[<span class=n>9</span>];       <span class=c>/* orientation basis (Q14) */</span>
+    <span class=t>int32_t</span> vel[<span class=n>3</span>];       <span class=c>/* velocity (used for debris /</span>
+<span class=c>    » asteroids) */</span>
+    <span class=t>int16_t</span> hull;
+    <span class=t>int16_t</span> speed;
+    <span class=t>int16_t</span> ttl;          <span class=c>/* &gt;0 for debris/missiles */</span>
+    <span class=t>uint8_t</span> fire_cd;
+    <span class=t>int8_t</span>  target_ent;   <span class=c>/* for missiles */</span>
+} entity;
+
+<span class=c>/* --- Global state --- */</span>
+<span class=k>static</span> planet_info galaxy[<span class=n>256</span>];
+<span class=k>static</span> commander_state cmdr;
+<span class=k>static</span> <span class=t>uint16_t</span> mkt_price[NUM_COMMODITIES];
+<span class=k>static</span> <span class=t>uint8_t</span>  mkt_qty[NUM_COMMODITIES];
+
+<span class=k>static</span> entity ents[MAX_ENTITIES];
+<span class=k>static</span> <span class=t>int32_t</span> stars[NUM_STARS][<span class=n>3</span>];
+<span class=k>static</span> <span class=t>int32_t</span> planet_pos[<span class=n>3</span>];
+<span class=k>static</span> <span class=t>int32_t</span> sun_pos[<span class=n>3</span>];
+
+<span class=k>static</span> <span class=t>uint8_t</span>  screen = SCR_TITLE;
+<span class=k>static</span> <span class=t>uint8_t</span>  docked = <span class=n>1</span>;
+<span class=c>/* Edges on by default: faces draw nothing on their own (SPEC</span>
+<span class=c>» §vector3d: the</span>
+<span class=c> * fill is a host&#39;s option, terse-host --3d-fill, on in the web</span>
+<span class=c> » page), so a</span>
+<span class=c> * host without it still shows every ship. W turns them off</span>
+<span class=c> » (faces alone). */</span>
+<span class=k>static</span> <span class=t>uint8_t</span>  wireframe_mode = <span class=n>1</span>; <span class=c>/* W key toggles the edges</span>
+<span class=c>» */</span>
+<span class=k>static</span> <span class=t>uint8_t</span>  phosphor_mode  = <span class=n>0</span>; <span class=c>/* P key toggles glowing</span>
+<span class=c>» hidden-line vector phosphor mode */</span>
+
+<span class=k>static</span> <span class=t>void</span> apply_display_style(<span class=t>void</span>)
+{
+    <span class=k>if</span> (phosphor_mode) {
+        vec_style(VEC_STYLE_PHOSPHOR);
+        vec_persistence(<span class=n>74</span>);
+        v3_style(VEC_STYLE_PHOSPHOR);
+        v3_persistence(<span class=n>80</span>);
+    } <span class=k>else</span> {
+        vec_style(VEC_STYLE_CLEAN);
+        vec_persistence(<span class=n>0</span>);
+        v3_style(VEC_STYLE_CLEAN);
+        v3_persistence(<span class=n>0</span>);
+    }
+}
+<span class=k>static</span> <span class=t>uint8_t</span>  dock_auto = <span class=n>0</span>;      <span class=c>/* C key activates docking</span>
+<span class=c>» computer */</span>
+<span class=k>static</span> <span class=t>uint8_t</span>  ecm_timer = <span class=n>0</span>;
+<span class=k>static</span> <span class=t>uint8_t</span>  laser_flash = <span class=n>0</span>;
+<span class=k>static</span> <span class=t>uint8_t</span>  laser_hit_flash = <span class=n>0</span>;
+<span class=k>static</span> <span class=t>uint8_t</span>  damage_flash = <span class=n>0</span>;
+<span class=k>static</span> <span class=t>int8_t</span>   locked_ent = -<span class=n>1</span>;
+<span class=k>static</span> <span class=t>uint8_t</span>  missile_armed = <span class=n>0</span>;
+
+<span class=c>/* Player flight state */</span>
+<span class=k>static</span> <span class=t>int32_t</span>  pl_speed = <span class=n>0</span>;     <span class=c>/* 0..40 */</span>
+<span class=k>static</span> <span class=t>int32_t</span>  pl_pitch = <span class=n>0</span>;     <span class=c>/* -280..280 Q14/frame */</span>
+<span class=k>static</span> <span class=t>int32_t</span>  pl_roll  = <span class=n>0</span>;     <span class=c>/* -360..360 Q14/frame */</span>
+<span class=k>static</span> <span class=t>int16_t</span>  pl_fshield = <span class=n>100</span>;
+<span class=k>static</span> <span class=t>int16_t</span>  pl_ashield = <span class=n>100</span>;
+<span class=k>static</span> <span class=t>int16_t</span>  pl_energy  = <span class=n>256</span>; <span class=c>/* 4 banks of 64 */</span>
+<span class=k>static</span> <span class=t>int16_t</span>  pl_ltemp   = <span class=n>0</span>;   <span class=c>/* 0..100 */</span>
+<span class=k>static</span> <span class=t>int16_t</span>  pl_ctemp   = <span class=n>15</span>;  <span class=c>/* 0..100 */</span>
+
+<span class=c>/* UI selection state */</span>
+<span class=k>static</span> <span class=t>uint8_t</span>  sel_idx = <span class=n>0</span>;
+<span class=k>static</span> <span class=t>uint8_t</span>  enc_mdl = MDL_COBRA;
+<span class=k>static</span> <span class=t>int32_t</span>  enc_mat[<span class=n>9</span>];
+<span class=k>static</span> <span class=t>uint8_t</span>  chart_cursor_x = <span class=n>0</span>, chart_cursor_y = <span class=n>0</span>;
+<span class=k>static</span> <span class=t>uint32_t</span> frame_no = <span class=n>0</span>;
+<span class=k>static</span> <span class=t>uint32_t</span> rng_state = <span class=n>0x12345678u</span>;
+
+<span class=c>/* Toast message */</span>
+<span class=k>static</span> <span class=t>char</span>     toast[<span class=n>48</span>];
+<span class=k>static</span> <span class=t>uint16_t</span> toast_timer = <span class=n>0</span>;
+
+<span class=c>/* Held keys */</span>
+<span class=k>static</span> <span class=t>uint8_t</span> k_pitch_up, k_pitch_dn, k_roll_l, k_roll_r,
+» k_spd_up, k_spd_dn, k_fire;
+
+<span class=c>/* Display &amp; sound lists */</span>
+<span class=k>static</span> <span class=t>uint8_t</span> v2_buf[<span class=n>32768</span>];
+<span class=k>static</span> <span class=t>uint8_t</span> v3_buf[<span class=n>16384</span>];
+<span class=k>static</span> <span class=t>uint8_t</span> snd_buf[<span class=n>512</span>];
+<span class=k>static</span> <span class=t>uint8_t</span> has_sound = <span class=n>0</span>;
+
+<span class=c>/* Blue Danube waltz sequence (MIDI-ish Hz table for Device 6</span>
+<span class=c>» SCC) */</span>
+<span class=k>static</span> <span class=k>const</span> <span class=t>uint16_t</span> DANUBE_HZ[] = {
+    <span class=n>294</span>, <span class=n>294</span>, <span class=n>370</span>, <span class=n>440</span>, <span class=n>440</span>,   <span class=n>0</span>, <span class=n>587</span>, <span class=n>587</span>,   <span class=n>0</span>, <span class=n>494</span>, <span class=n>494</span>,   <span class=n>0</span>,
+    <span class=n>294</span>, <span class=n>294</span>, <span class=n>370</span>, <span class=n>440</span>, <span class=n>440</span>,   <span class=n>0</span>, <span class=n>587</span>, <span class=n>587</span>,   <span class=n>0</span>, <span class=n>494</span>, <span class=n>494</span>,   <span class=n>0</span>,
+    <span class=n>330</span>, <span class=n>330</span>, <span class=n>392</span>, <span class=n>494</span>, <span class=n>494</span>,   <span class=n>0</span>, <span class=n>659</span>, <span class=n>659</span>,   <span class=n>0</span>, <span class=n>554</span>, <span class=n>554</span>,   <span class=n>0</span>,
+    <span class=n>330</span>, <span class=n>330</span>, <span class=n>392</span>, <span class=n>494</span>, <span class=n>494</span>,   <span class=n>0</span>, <span class=n>587</span>, <span class=n>587</span>,   <span class=n>0</span>, <span class=n>440</span>, <span class=n>440</span>,   <span class=n>0</span>,
+};
+<span class=k>static</span> <span class=t>uint16_t</span> danube_step = <span class=n>0</span>;
+<span class=k>static</span> <span class=t>uint8_t</span>  danube_tick = <span class=n>0</span>;
+<span class=k>static</span> <span class=t>uint8_t</span>  <span class=t>sfx_laser_t</span> = <span class=n>0</span>;
+<span class=k>static</span> <span class=t>uint8_t</span>  <span class=t>sfx_expl_t</span>  = <span class=n>0</span>;
+<span class=k>static</span> <span class=t>uint16_t</span> sfx_laser_hz = <span class=n>1500</span>;
+
+<span class=c>/* --- Helpers --- */</span>
+
+<span class=k>static</span> <span class=t>uint32_t</span> rng(<span class=t>void</span>)
+{
+    <span class=t>uint32_t</span> x = rng_state;
+    x ^= x &lt;&lt; <span class=n>13</span>;
+    x ^= x &gt;&gt; <span class=n>17</span>;
+    x ^= x &lt;&lt; <span class=n>5</span>;
+    rng_state = x;
+    <span class=k>return</span> x;
+}
+
+<span class=k>static</span> <span class=t>int32_t</span> iabs32(<span class=t>int32_t</span> x) { <span class=k>return</span> x &lt; <span class=n>0</span> ? -x : x; }
+
+<span class=k>static</span> <span class=t>uint32_t</span> isqrt32(<span class=t>uint32_t</span> n)
+{
+    <span class=t>uint32_t</span> x = <span class=n>0</span>, bit = <span class=n>1u</span> &lt;&lt; <span class=n>30</span>;
+    <span class=k>while</span> (bit &gt; n) bit &gt;&gt;= <span class=n>2</span>;
+    <span class=k>while</span> (bit != <span class=n>0</span>) {
+        <span class=k>if</span> (n &gt;= x + bit) { n -= x + bit; x = (x &gt;&gt; <span class=n>1</span>) + bit; }
+        <span class=k>else</span> x &gt;&gt;= <span class=n>1</span>;
+        bit &gt;&gt;= <span class=n>2</span>;
+    }
+    <span class=k>return</span> x;
+}
+
+<span class=k>static</span> <span class=t>void</span> mat_ident(<span class=t>int32_t</span> m[<span class=n>9</span>])
+{
+    memset(m, <span class=n>0</span>, <span class=n>36</span>);
+    m[<span class=n>0</span>] = Q14_ONE; m[<span class=n>4</span>] = Q14_ONE; m[<span class=n>8</span>] = Q14_ONE;
+}
+
+<span class=k>static</span> <span class=t>void</span> vec_norm_q14(<span class=t>int32_t</span> v[<span class=n>3</span>])
+{
+    <span class=t>uint32_t</span> l2 = (<span class=t>uint32_t</span>)(v[<span class=n>0</span>] * v[<span class=n>0</span>] + v[<span class=n>1</span>] * v[<span class=n>1</span>] + v[<span class=n>2</span>] *
+    » v[<span class=n>2</span>]);
+    <span class=t>int32_t</span> l = (<span class=t>int32_t</span>)isqrt32(l2);
+    <span class=k>if</span> (l &lt; <span class=n>1</span>) { v[<span class=n>0</span>] = <span class=n>0</span>; v[<span class=n>1</span>] = <span class=n>0</span>; v[<span class=n>2</span>] = Q14_ONE; <span class=k>return</span>; }
+    <span class=t>int32_t</span> inv = (<span class=n>1</span> &lt;&lt; <span class=n>24</span>) / l; <span class=c>/* Q10 reciprocal */</span>
+    v[<span class=n>0</span>] = (v[<span class=n>0</span>] * inv) &gt;&gt; <span class=n>10</span>;
+    v[<span class=n>1</span>] = (v[<span class=n>1</span>] * inv) &gt;&gt; <span class=n>10</span>;
+    v[<span class=n>2</span>] = (v[<span class=n>2</span>] * inv) &gt;&gt; <span class=n>10</span>;
+}
+
+<span class=k>static</span> <span class=t>void</span> mat_tidy(<span class=t>int32_t</span> m[<span class=n>9</span>])
+{
+    <span class=c>/* Orthonormalize rows: fwd = norm(fwd), right = norm(up x</span>
+<span class=c>    » fwd), up = fwd x right */</span>
+    vec_norm_q14(&amp;m[<span class=n>6</span>]);
+    m3_cross(&amp;m[<span class=n>3</span>], &amp;m[<span class=n>6</span>], &amp;m[<span class=n>0</span>]);
+    vec_norm_q14(&amp;m[<span class=n>0</span>]);
+    m3_cross(&amp;m[<span class=n>6</span>], &amp;m[<span class=n>0</span>], &amp;m[<span class=n>3</span>]);
+}
+
+<span class=k>static</span> <span class=t>void</span> set_toast(<span class=k>const</span> <span class=t>char</span> *msg)
+{
+    <span class=t>int</span> i = <span class=n>0</span>;
+    <span class=k>while</span> (msg[i] &amp;&amp; i &lt; <span class=n>47</span>) { toast[i] = msg[i]; i++; }
+    toast[i] = <span class=n>0</span>;
+    toast_timer = <span class=n>150</span>;
+}
+
+<span class=k>static</span> <span class=t>void</span> put_at(<span class=t>uint8_t</span> col, <span class=t>uint8_t</span> row, <span class=t>uint8_t</span> fg,
+» <span class=t>uint8_t</span> bg, <span class=k>const</span> <span class=t>char</span> *s)
+{
+    term_goto(col, row);
+    term_color(fg, bg);
+    term_puts(s);
+}
+
+<span class=k>static</span> <span class=t>void</span> fmt_u32(<span class=t>char</span> *out, <span class=t>uint32_t</span> v)
+{
+    <span class=t>char</span> tmp[<span class=n>16</span>];
+    <span class=t>int</span> n = <span class=n>0</span>;
+    <span class=k>if</span> (v == <span class=n>0</span>) tmp[n++] = <span class=s>&#39;0&#39;</span>;
+    <span class=k>else</span> <span class=k>while</span> (v) { tmp[n++] = (<span class=t>char</span>)(<span class=s>&#39;0&#39;</span> + (v % <span class=n>10</span>)); v /=
+    » <span class=n>10</span>; }
+    <span class=k>for</span> (<span class=t>int</span> i = <span class=n>0</span>; i &lt; n; i++) out[i] = tmp[n - <span class=n>1</span> - i];
+    out[n] = <span class=n>0</span>;
+}
+
+<span class=k>static</span> <span class=t>void</span> fmt_tenths(<span class=t>char</span> *out, <span class=t>uint32_t</span> tenths)
+{
+    fmt_u32(out, tenths / <span class=n>10</span>);
+    <span class=t>int</span> n = <span class=n>0</span>; <span class=k>while</span> (out[n]) n++;
+    out[n++] = <span class=s>&#39;.&#39;</span>;
+    out[n++] = (<span class=t>char</span>)(<span class=s>&#39;0&#39;</span> + (tenths % <span class=n>10</span>));
+    out[n] = <span class=n>0</span>;
+}
+
+<span class=c>/* --- Device 6 SCC Audio --- */</span>
+
+<span class=k>static</span> <span class=t>void</span> sound_init(<span class=t>void</span>)
+{
+    has_sound = (<span class=t>uint8_t</span>)terse_has_device(<span class=n>6</span>);
+    <span class=k>if</span> (!has_sound) <span class=k>return</span>;
+    <span class=c>/* Load 3 crisp retro waveforms: 0=saw/laser,</span>
+<span class=c>    » 1=triangle/waltz, 2=pulse/lead */</span>
+    <span class=t>int8_t</span> w0[<span class=n>64</span>], w1[<span class=n>64</span>], w2[<span class=n>64</span>];
+    <span class=k>for</span> (<span class=t>int</span> i = <span class=n>0</span>; i &lt; <span class=n>64</span>; i++) {
+        w0[i] = (<span class=t>int8_t</span>)((i * <span class=n>4</span>) - <span class=n>128</span>);
+        w1[i] = (<span class=t>int8_t</span>)(i &lt; <span class=n>32</span> ? (i * <span class=n>8</span> - <span class=n>128</span>) : (<span class=n>127</span> - (i -
+        » <span class=n>32</span>) * <span class=n>8</span>));
+        w2[i] = (<span class=t>int8_t</span>)(i &lt; <span class=n>20</span> ? <span class=n>96</span> : -<span class=n>96</span>);
+    }
+    snd_load_wave(<span class=n>0</span>, w0);
+    snd_load_wave(<span class=n>1</span>, w1);
+    snd_load_wave(<span class=n>2</span>, w2);
+}
+
+<span class=k>static</span> <span class=t>void</span> sfx_laser(<span class=t>void</span>)
+{
+    <span class=k>if</span> (!has_sound) <span class=k>return</span>;
+    <span class=t>sfx_laser_t</span> = <span class=n>7</span>;
+    sfx_laser_hz = (cmdr.laser_type == <span class=n>3</span>) ? <span class=n>1850</span> :
+    » (cmdr.laser_type == <span class=n>1</span>) ? <span class=n>1550</span> : <span class=n>1350</span>;
+    snd_begin(snd_buf, <span class=k>sizeof</span>(snd_buf));
+    <span class=c>/* Voice 0: punchy downward-sweeping laser pulse */</span>
+    snd_voice(<span class=n>0</span>);
+    snd_wave(<span class=n>0</span>);
+    snd_frequency((<span class=t>uint32_t</span>)sfx_laser_hz * <span class=n>89478u</span>);
+    snd_volume(<span class=n>165</span>);
+    snd_pan(<span class=n>210</span>, <span class=n>210</span>);
+    snd_envelope(<span class=n>0</span>, <span class=n>4200</span>, <span class=n>15</span>, <span class=n>5000</span>);
+    snd_key_on();
+    <span class=c>/* Voice 4: crisp high-frequency transient bite */</span>
+    snd_voice(<span class=n>4</span>);
+    snd_noise();
+    snd_frequency(SND_HZ(<span class=n>2600</span>));
+    snd_volume(<span class=n>115</span>);
+    snd_pan(<span class=n>200</span>, <span class=n>200</span>);
+    snd_envelope(<span class=n>0</span>, <span class=n>14000</span>, <span class=n>0</span>, <span class=n>14000</span>);
+    snd_key_on();
+    snd_end();
+    snd_submit_list(snd_buf);
+}
+
+<span class=k>static</span> <span class=t>void</span> sfx_explosion(<span class=t>void</span>)
+{
+    <span class=k>if</span> (!has_sound) <span class=k>return</span>;
+    <span class=t>sfx_expl_t</span> = <span class=n>18</span>;
+    snd_begin(snd_buf, <span class=k>sizeof</span>(snd_buf));
+    <span class=c>/* Voice 1: wide noise roar */</span>
+    snd_voice(<span class=n>1</span>);
+    snd_noise();
+    snd_frequency(SND_HZ(<span class=n>620</span>));
+    snd_volume(<span class=n>195</span>);
+    snd_pan(<span class=n>230</span>, <span class=n>230</span>);
+    snd_envelope(<span class=n>0</span>, <span class=n>1100</span>, <span class=n>0</span>, <span class=n>1100</span>);
+    snd_key_on();
+    <span class=c>/* Voice 5: deep sub-bass punch */</span>
+    snd_voice(<span class=n>5</span>);
+    snd_wave(<span class=n>2</span>);
+    snd_frequency(SND_HZ(<span class=n>160</span>));
+    snd_volume(<span class=n>170</span>);
+    snd_pan(<span class=n>220</span>, <span class=n>220</span>);
+    snd_envelope(<span class=n>0</span>, <span class=n>1600</span>, <span class=n>0</span>, <span class=n>1600</span>);
+    snd_key_on();
+    snd_end();
+    snd_submit_list(snd_buf);
+}
+</pre>
+<p>Next: <a href="src-arcelite-c-2.html">programs/arcelite/arcelite.c (2 of 6)</a>, lines 401 to 760.</p>
+</article>
+<nav class="pn"><a rel="prev" href="charges.html">← Charges and limits</a><a rel="next" href="src-arcelite-c-2.html">programs/arcelite/arcelite.c (2 of 6) →</a></nav>
+</main>
+<footer class="site"><p>Tersenet is free software under the <a href="https://github.com/runvnc/terse/blob/main/LICENSE">Apache License 2.0</a>. <a href="https://github.com/runvnc/terse">Source on GitHub</a>. Public relay: <code>relay.tersenet.org</code>. No cookies, no tracking.</p></footer>
+</body>
+</html>

@@ -492,10 +492,11 @@ fn image_is_up_to_date() {
     // table sits before the blob list.
     let hints = img.look_hints();
     assert_eq!(hints, [("look".to_string(), "pencil".to_string())], "the image's look hints: run programs/lowbell/build.sh");
-    let table = terse_core::image::look_hints_table(&hints).len();
-    let code = &img.rom[..img.rom.len() - if listed.is_empty() { 0 } else { 4 + 36 * listed.len() } - table];
+    // Built without its blobs (lowbell.c's `terse build:` line gives the
+    // hint), the image is the same less its blob list.
+    let code = &img.rom[..img.rom.len() - if listed.is_empty() { 0 } else { 4 + 36 * listed.len() }];
     let without = Image::build(NAME, img.ram_pages, &img.devices.clone(), code);
-    common::check_up_to_date(&without, &[&format!("{NAME}/{NAME}.c")], true, NAME, RAM_PAGES, &[(2, 0), (3, 0), (4, 0x80), (6, 0x80)]);
+    common::check_up_to_date(&without, &[&format!("{NAME}/{NAME}.c")], NAME, RAM_PAGES, &[(2, 0), (3, 0), (4, 0x80), (6, 0x80)]);
 }
 
 /// The details come through the content device and are drawn over the

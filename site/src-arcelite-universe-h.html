@@ -1,0 +1,121 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>programs/arcelite/universe.h - the Tersenet manual</title>
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<header class="site"><nav><a href="index.html" class="home">Tersenet</a> <a href="index.html#download">Download</a> <a href="manual.html" aria-current="page">Manual</a> <a href="try.html">Try in browser</a> <a href="https://github.com/runvnc/terse">Source on GitHub</a></nav></header>
+<main>
+<article>
+<h1 id="programs-arcelite-universe-h">programs/arcelite/universe.h</h1>
+<p>The file <code>programs/arcelite/universe.h</code> of the repository, all 92 lines of it. A line wider than the column goes on in the next one, after <code>»</code>.</p>
+<p>In this part, by line: <code>uni_gen_market</code> (76).</p>
+<pre><span class=c>/* universe.h: Authentic 8-galaxy Elite procedural universe,</span>
+<span class=c>» market, equipment, and commander state. */</span>
+<span class=m>#ifndef</span> ARCELITE_UNIVERSE_H
+<span class=m>#define</span> ARCELITE_UNIVERSE_H
+
+<span class=m>#include</span> <span class=s>&lt;stdint.h&gt;</span>
+
+<span class=m>#define</span> NUM_COMMODITIES <span class=n>17</span>
+<span class=m>#define</span> NUM_EQUIP       <span class=n>12</span>
+
+<span class=k>typedef</span> <span class=k>struct</span> {
+    <span class=t>uint16_t</span> w0, w1, w2;
+} gal_seed;
+
+<span class=k>typedef</span> <span class=k>struct</span> {
+    <span class=t>uint8_t</span>  x, y;
+    <span class=t>uint8_t</span>  economy;     <span class=c>/* 0..7 */</span>
+    <span class=t>uint8_t</span>  govtype;     <span class=c>/* 0..7 */</span>
+    <span class=t>uint8_t</span>  techlev;     <span class=c>/* 0..14 */</span>
+    <span class=t>uint8_t</span>  population;  <span class=c>/* tenths of billions */</span>
+    <span class=t>uint16_t</span> productivity;
+    <span class=t>uint16_t</span> radius;
+    <span class=t>uint8_t</span>  fluct;
+    <span class=t>char</span>     name[<span class=n>12</span>];
+} planet_info;
+
+<span class=k>typedef</span> <span class=k>struct</span> {
+    <span class=k>const</span> <span class=t>char</span> *name;
+    <span class=t>uint16_t</span> base_price;
+    <span class=t>int8_t</span>   gradient;
+    <span class=t>uint8_t</span>  base_quant;
+    <span class=t>uint8_t</span>  mask_byte;
+    <span class=t>uint8_t</span>  unit; <span class=c>/* 0=t, 1=kg, 2=g */</span>
+} commodity_def;
+
+<span class=k>typedef</span> <span class=k>struct</span> {
+    <span class=k>const</span> <span class=t>char</span> *name;
+    <span class=t>uint16_t</span> price; <span class=c>/* tenths of credits */</span>
+    <span class=t>uint8_t</span>  min_tech;
+} equip_def;
+
+<span class=k>typedef</span> <span class=k>struct</span> {
+    <span class=t>uint32_t</span> magic;       <span class=c>/* 0x454C4954 &quot;ELIT&quot; */</span>
+    <span class=t>char</span>     name[<span class=n>16</span>];
+    <span class=t>uint8_t</span>  galaxy;      <span class=c>/* 0..7 */</span>
+    <span class=t>uint8_t</span>  planet_idx;  <span class=c>/* 0..255 (Lave = 7 in Gal 0) */</span>
+    <span class=t>uint8_t</span>  target_idx;  <span class=c>/* hyperspace destination */</span>
+    <span class=t>uint8_t</span>  fuel;        <span class=c>/* tenths of LY, max 70 */</span>
+    <span class=t>uint32_t</span> credits;     <span class=c>/* tenths of credits */</span>
+    <span class=t>uint16_t</span> kills;       <span class=c>/* combat score */</span>
+    <span class=t>uint8_t</span>  legal;       <span class=c>/* 0=Clean, 1..49=Offender,</span>
+<span class=c>    » 50+=Fugitive */</span>
+    <span class=t>uint8_t</span>  missiles;    <span class=c>/* 0..4 */</span>
+    <span class=t>uint8_t</span>  cargo_cap;   <span class=c>/* 20 or 35 */</span>
+    <span class=t>uint8_t</span>  cargo[NUM_COMMODITIES];
+    <span class=t>uint8_t</span>  laser_type;  <span class=c>/* 0=Pulse, 1=Beam, 2=Mining,</span>
+<span class=c>    » 3=Military */</span>
+    <span class=t>uint8_t</span>  ecm;
+    <span class=t>uint8_t</span>  scoops;
+    <span class=t>uint8_t</span>  escape_pod;
+    <span class=t>uint8_t</span>  energy_bomb;
+    <span class=t>uint8_t</span>  energy_unit;
+    <span class=t>uint8_t</span>  docking_comp;
+    <span class=t>uint8_t</span>  gal_hyper;
+} commander_state;
+
+<span class=k>extern</span> <span class=k>const</span> commodity_def COMMODITIES[NUM_COMMODITIES];
+<span class=k>extern</span> <span class=k>const</span> equip_def     EQUIPMENT[NUM_EQUIP];
+<span class=k>extern</span> <span class=k>const</span> <span class=t>char</span> *<span class=k>const</span>   ECON_NAMES[<span class=n>8</span>];
+<span class=k>extern</span> <span class=k>const</span> <span class=t>char</span> *<span class=k>const</span>   GOV_NAMES[<span class=n>8</span>];
+
+<span class=c>/* Generate all 256 systems for galaxy g (0..7) into `out` */</span>
+<span class=t>void</span> uni_gen_galaxy(<span class=t>uint8_t</span> g, planet_info out[<span class=n>256</span>]);
+
+<span class=c>/* Distance in tenths of light-years between two systems */</span>
+<span class=t>uint16_t</span> uni_distance(<span class=k>const</span> planet_info *a, <span class=k>const</span> planet_info
+» *b);
+
+<span class=c>/* Compute market prices (tenths of Cr) &amp; quantities for planet</span>
+<span class=c>» p */</span>
+<span class=t>void</span> uni_gen_market(<span class=k>const</span> planet_info *p, <span class=t>uint8_t</span> fluct_seed,
+                    <span class=t>uint16_t</span> prices[NUM_COMMODITIES], <span class=t>uint8_t</span>
+                    » qty[NUM_COMMODITIES]);
+
+<span class=c>/* Current total cargo in tonnes (only unit==0 commodities</span>
+<span class=c>» count toward hold) */</span>
+<span class=t>uint16_t</span> cmdr_cargo_used(<span class=k>const</span> commander_state *c);
+
+<span class=c>/* Combat rating string from kills */</span>
+<span class=k>const</span> <span class=t>char</span> *cmdr_rating(<span class=t>uint16_t</span> kills);
+
+<span class=c>/* Initialize default Commander JAMESON at Lave (Galaxy 1) */</span>
+<span class=t>void</span> cmdr_init_jameson(commander_state *c);
+
+<span class=c>/* Save/Load Commander via Terse Device 4 named records</span>
+<span class=c>» (optional) */</span>
+<span class=t>int</span> cmdr_save_record(<span class=k>const</span> commander_state *c);
+<span class=t>int</span> cmdr_load_record(commander_state *c);
+
+<span class=m>#endif</span></pre>
+</article>
+<nav class="pn"><a rel="prev" href="src-arcelite-universe-c.html">← programs/arcelite/universe.c</a><a rel="next" href="src-arcelite-math3d-s.html">programs/arcelite/math3d.S →</a></nav>
+</main>
+<footer class="site"><p>Tersenet is free software under the <a href="https://github.com/runvnc/terse/blob/main/LICENSE">Apache License 2.0</a>. <a href="https://github.com/runvnc/terse">Source on GitHub</a>. Public relay: <code>relay.tersenet.org</code>. No cookies, no tracking.</p></footer>
+</body>
+</html>

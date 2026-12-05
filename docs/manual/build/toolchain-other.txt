@@ -21,7 +21,7 @@ terse pack --rom hello.bin --title hello --ram-pages 2 \
     --device 2:0 --device 3:0 -o hello.terse
 ```
 
-(In sh, `CFLAGS="..."`.) The `build.sh` of each program in `programs/` is such a script. For Rust:
+(In sh, `CFLAGS="..."`.) `programs/hello-as/build.sh` is such a script, with GNU as. For Rust:
 
 ```sh
 terse build --write-lib lib

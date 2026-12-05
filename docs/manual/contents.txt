@@ -81,7 +81,7 @@ Programs:
 
 A larger program, explained: ArcElite, a port of Archimedes Elite:
 
-- [ArcElite](terse:{arcelite}): what it is, playing, files, credits.
+- [ArcElite](terse:{arcelite}): what it is, playing, credits, its source files.
 - [Building and running ArcElite](terse:{arcelite-build}): in a window and a browser.
 - [The game loop and screens](terse:{arcelite-game}): keys, screens, saves, sound.
 - [Flight, combat and docking](terse:{arcelite-space}): a frame in space, the cockpit.

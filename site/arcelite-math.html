@@ -11,7 +11,7 @@
 <main>
 <article>
 <h1 id="arcelite-the-3d-math-kernel">ArcElite: the 3D math kernel</h1>
-<p>Everything that turns in ArcElite (your view, the ships, the station, the models on the title screen) turns by a few small functions in <code>math3d.S</code>, written in RV32IMC assembly, and declared for C in <code>math3d.h</code>. They are short, run often, and show how C and assembly mix in one program.</p>
+<p>Everything that turns in ArcElite (your view, the ships, the station, the models on the title screen) turns by a few small functions in <a href="src-arcelite-math3d-s.html">math3d.S</a>, written in RV32IMC assembly, and declared for C in <a href="src-arcelite-math3d-h.html">math3d.h</a>. They are short, run often, and show how C and assembly mix in one program.</p>
 <h2 id="fixed-point">Fixed point</h2>
 <p>There is no floating point on Terse32, so the kernel works in Q14: an integer that stands for itself divided by 16,384 (<code>Q14_ONE</code>). An orientation is a 3 by 3 matrix of Q14 numbers, one row per axis of the ship:</p>
 <pre><span class=c>/* 3x3 row-major matrix:</span>
@@ -21,14 +21,14 @@
 <p>A product of two Q14 numbers is Q28, so each one is shifted right by 14 to come back to Q14. A row&#39;s entries are at most 1 in size (16,384), and the positions they multiply are kept well under 32,768 in the game, so the products fit in 32 bits.</p>
 <h2 id="the-functions">The functions</h2>
 <div class="table"><table>
-<thead><tr><th>Function</th><th>Gives</th></tr></thead>
+<thead><tr><th>Function</th><th>Gives</th><th>Source</th></tr></thead>
 <tbody>
-<tr><td><code>m3_vec_mul(m, v, out)</code></td><td>M v: a vector into the space M describes</td></tr>
-<tr><td><code>m3_vec_mul_t(m, v, out)</code></td><td>Mᵀ v: back the other way</td></tr>
-<tr><td><code>m3_dot(a, b)</code></td><td>a · b, in Q14</td></tr>
-<tr><td><code>m3_cross(a, b, out)</code></td><td>a × b, in Q14</td></tr>
-<tr><td><code>m3_rot_step(m, pitch, roll)</code></td><td>a small pitch and roll of M</td></tr>
-<tr><td><code>m3_yaw_step(m, yaw)</code></td><td>a small yaw of M</td></tr>
+<tr><td><code>m3_vec_mul(m, v, out)</code></td><td>M v: a vector into the space M describes</td><td><a href="src-arcelite-math3d-s.html">m3_vec_mul</a></td></tr>
+<tr><td><code>m3_vec_mul_t(m, v, out)</code></td><td>Mᵀ v: back the other way</td><td><a href="src-arcelite-math3d-s.html">m3_vec_mul_t</a></td></tr>
+<tr><td><code>m3_dot(a, b)</code></td><td>a · b, in Q14</td><td><a href="src-arcelite-math3d-s.html">m3_dot</a></td></tr>
+<tr><td><code>m3_cross(a, b, out)</code></td><td>a × b, in Q14</td><td><a href="src-arcelite-math3d-s.html">m3_cross</a></td></tr>
+<tr><td><code>m3_rot_step(m, pitch, roll)</code></td><td>a small pitch and roll of M</td><td><a href="src-arcelite-math3d-s.html">m3_rot_step</a></td></tr>
+<tr><td><code>m3_yaw_step(m, yaw)</code></td><td>a small yaw of M</td><td><a href="src-arcelite-math3d-s.html">m3_yaw_step</a></td></tr>
 </tbody></table></div>
 <p>They follow the standard calling convention of RISC-V (ILP32): the arguments in <code>a0</code> to <code>a2</code>, the result in <code>a0</code>, and only the temporary registers <code>t0</code> to <code>t6</code> (and <code>a3</code>) used, so nothing is saved. <code>m3_vec_mul</code> is nine <code>mul</code>s, six <code>add</code>s and three shifts, with no loop and no branch.</p>
 <h2 id="turning-by-small-steps">Turning by small steps</h2>
@@ -58,7 +58,7 @@
     sw   t1, <span class=n>12</span>(t5)
     sw   t2, <span class=n>24</span>(t5)</pre>
 <p>The angles are in Q14 radians: the game&#39;s pitch of up to 260 is about 0.016 radians, nearly a degree a frame. <code>m3_yaw_step</code> is the same for one pair of rows, right and forward.</p>
-<p>The small errors still add up over thousands of frames, so after turning, the game tidies the matrix (<code>mat_tidy</code> in <code>arcelite.c</code>): it scales the forward row back to length 1, makes the right row the cross product of up and forward, scales it, and makes up the cross product of forward and right. The rows are then square to each other and of length 1 again. The length is a square root of integers (<code>isqrt32</code>, bit by bit) and one division.</p>
+<p>The small errors still add up over thousands of frames, so after turning, the game tidies the matrix (<a href="src-arcelite-c.html">mat_tidy</a> in arcelite.c): it scales the forward row back to length 1, makes the right row the cross product of up and forward, scales it, and makes up the cross product of forward and right. The rows are then square to each other and of length 1 again. The length is a square root of integers (<code>isqrt32</code>, bit by bit) and one division.</p>
 <h2 id="where-it-is-used">Where it is used</h2>
 <ul>
 <li><code>step_space</code> builds the inverse of your pitch and roll as one matrix with <code>m3_rot_step</code>, and applies it with <code>m3_vec_mul</code> to every position and every row of every ship&#39;s matrix (flight, combat and docking).</li>

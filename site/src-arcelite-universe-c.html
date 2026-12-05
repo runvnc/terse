@@ -1,0 +1,261 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>programs/arcelite/universe.c - the Tersenet manual</title>
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<header class="site"><nav><a href="index.html" class="home">Tersenet</a> <a href="index.html#download">Download</a> <a href="manual.html" aria-current="page">Manual</a> <a href="try.html">Try in browser</a> <a href="https://github.com/runvnc/terse">Source on GitHub</a></nav></header>
+<main>
+<article>
+<h1 id="programs-arcelite-universe-c">programs/arcelite/universe.c</h1>
+<p>The file <code>programs/arcelite/universe.c</code> of the repository, all 224 lines of it. A line wider than the column goes on in the next one, after <code>»</code>.</p>
+<p>In this part, by line: <code>tweak_seed</code> (54), <code>twist_word</code> (62), <code>make_planet</code> (70), <code>uni_gen_galaxy</code> (107), <code>isqrt32</code> (119), <code>uni_distance</code> (135), <code>uni_gen_market</code> (143), <code>cmdr_cargo_used</code> (162), <code>cmdr_rating</code> (171), <code>cmdr_init_jameson</code> (184), <code>cmdr_save_record</code> (201), <code>cmdr_load_record</code> (211).</p>
+<pre><span class=c>/* universe.c: Authentic Elite 8-galaxy procedural generator,</span>
+<span class=c>» market, equipment, and saves. */</span>
+<span class=m>#include</span> <span class=s>&lt;stdint.h&gt;</span>
+<span class=m>#include</span> <span class=s>&quot;terse.h&quot;</span>
+<span class=m>#include</span> <span class=s>&quot;universe.h&quot;</span>
+
+<span class=k>static</span> <span class=k>const</span> <span class=t>char</span> DIGRAMS[] =
+    <span class=s>&quot;..LEXEGEZACEBISOUSESARMAINDIREA.ERATENBERALAVETIEDORQUANTEI</span>
+    » SRION<span class=s>&quot;;</span>
+
+<span class=k>const</span> <span class=t>char</span> *<span class=k>const</span> ECON_NAMES[<span class=n>8</span>] = {
+    <span class=s>&quot;Rich Industrial&quot;</span>, <span class=s>&quot;Average Industrial&quot;</span>, <span class=s>&quot;Poor Industrial&quot;</span>,
+    » <span class=s>&quot;Mainly Industrial&quot;</span>,
+    <span class=s>&quot;Mainly Agricultural&quot;</span>, <span class=s>&quot;Rich Agricultural&quot;</span>, <span class=s>&quot;Average</span>
+    » Agricultural<span class=s>&quot;, &quot;</span>Poor Agricultural<span class=s>&quot;</span>
+};
+
+<span class=k>const</span> <span class=t>char</span> *<span class=k>const</span> GOV_NAMES[<span class=n>8</span>] = {
+    <span class=s>&quot;Anarchy&quot;</span>, <span class=s>&quot;Feudal&quot;</span>, <span class=s>&quot;Multi-Government&quot;</span>, <span class=s>&quot;Dictatorship&quot;</span>,
+    <span class=s>&quot;Communist&quot;</span>, <span class=s>&quot;Confederacy&quot;</span>, <span class=s>&quot;Democracy&quot;</span>, <span class=s>&quot;Corporate State&quot;</span>
+};
+
+<span class=k>const</span> commodity_def COMMODITIES[NUM_COMMODITIES] = {
+    { <span class=s>&quot;Food&quot;</span>,         <span class=n>19</span>, -<span class=n>2</span>,  <span class=n>6</span>, <span class=n>0x01</span>, <span class=n>0</span> },
+    { <span class=s>&quot;Textiles&quot;</span>,     <span class=n>20</span>, -<span class=n>1</span>, <span class=n>10</span>, <span class=n>0x03</span>, <span class=n>0</span> },
+    { <span class=s>&quot;Radioactives&quot;</span>, <span class=n>65</span>, -<span class=n>3</span>,  <span class=n>2</span>, <span class=n>0x07</span>, <span class=n>0</span> },
+    { <span class=s>&quot;Slaves&quot;</span>,       <span class=n>40</span>, -<span class=n>5</span>, <span class=n>226</span>, <span class=n>0x1F</span>, <span class=n>0</span> },
+    { <span class=s>&quot;Liquor/Wines&quot;</span>, <span class=n>83</span>, -<span class=n>5</span>, <span class=n>251</span>, <span class=n>0x0F</span>, <span class=n>0</span> },
+    { <span class=s>&quot;Luxuries&quot;</span>,    <span class=n>196</span>,  <span class=n>8</span>, <span class=n>54</span>, <span class=n>0x03</span>, <span class=n>0</span> },
+    { <span class=s>&quot;Narcotics&quot;</span>,   <span class=n>235</span>, <span class=n>29</span>,  <span class=n>8</span>, <span class=n>0x78</span>, <span class=n>0</span> },
+    { <span class=s>&quot;Computers&quot;</span>,   <span class=n>154</span>, <span class=n>14</span>, <span class=n>56</span>, <span class=n>0x03</span>, <span class=n>0</span> },
+    { <span class=s>&quot;Machinery&quot;</span>,   <span class=n>117</span>,  <span class=n>6</span>, <span class=n>40</span>, <span class=n>0x07</span>, <span class=n>0</span> },
+    { <span class=s>&quot;Alloys&quot;</span>,       <span class=n>78</span>,  <span class=n>1</span>, <span class=n>17</span>, <span class=n>0x1F</span>, <span class=n>0</span> },
+    { <span class=s>&quot;Firearms&quot;</span>,    <span class=n>124</span>, <span class=n>13</span>, <span class=n>29</span>, <span class=n>0x07</span>, <span class=n>0</span> },
+    { <span class=s>&quot;Furs&quot;</span>,        <span class=n>176</span>, -<span class=n>9</span>, <span class=n>220</span>, <span class=n>0x3F</span>, <span class=n>0</span> },
+    { <span class=s>&quot;Minerals&quot;</span>,     <span class=n>32</span>, -<span class=n>1</span>, <span class=n>53</span>, <span class=n>0x03</span>, <span class=n>0</span> },
+    { <span class=s>&quot;Gold&quot;</span>,         <span class=n>97</span>, -<span class=n>1</span>, <span class=n>66</span>, <span class=n>0x07</span>, <span class=n>1</span> },
+    { <span class=s>&quot;Platinum&quot;</span>,    <span class=n>171</span>, -<span class=n>2</span>, <span class=n>55</span>, <span class=n>0x1F</span>, <span class=n>1</span> },
+    { <span class=s>&quot;Gem-Stones&quot;</span>,   <span class=n>45</span>, -<span class=n>1</span>, <span class=n>250</span>, <span class=n>0x0F</span>, <span class=n>2</span> },
+    { <span class=s>&quot;Alien Items&quot;</span>,  <span class=n>53</span>, <span class=n>15</span>, <span class=n>192</span>, <span class=n>0x07</span>, <span class=n>0</span> },
+};
+
+<span class=k>const</span> equip_def EQUIPMENT[NUM_EQUIP] = {
+    { <span class=s>&quot;Fuel (Fill Tank)&quot;</span>,     <span class=n>20</span>,  <span class=n>0</span> },
+    { <span class=s>&quot;Missile&quot;</span>,             <span class=n>300</span>,  <span class=n>0</span> },
+    { <span class=s>&quot;Large Cargo Bay&quot;</span>,    <span class=n>4000</span>,  <span class=n>0</span> },
+    { <span class=s>&quot;E.C.M. System&quot;</span>,      <span class=n>6000</span>,  <span class=n>1</span> },
+    { <span class=s>&quot;Beam Laser&quot;</span>,        <span class=n>10000</span>,  <span class=n>3</span> },
+    { <span class=s>&quot;Fuel Scoops&quot;</span>,        <span class=n>5250</span>,  <span class=n>4</span> },
+    { <span class=s>&quot;Escape Pod&quot;</span>,        <span class=n>10000</span>,  <span class=n>5</span> },
+    { <span class=s>&quot;Energy Bomb&quot;</span>,        <span class=n>9000</span>,  <span class=n>6</span> },
+    { <span class=s>&quot;Extra Energy Unit&quot;</span>, <span class=n>15000</span>,  <span class=n>7</span> },
+    { <span class=s>&quot;Docking Computers&quot;</span>, <span class=n>15000</span>,  <span class=n>8</span> },
+    { <span class=s>&quot;Galactic Hyperdrv&quot;</span>, <span class=n>50000</span>,  <span class=n>9</span> },
+    { <span class=s>&quot;Military Laser&quot;</span>,    <span class=n>60000</span>, <span class=n>10</span> },
+};
+
+<span class=k>static</span> <span class=t>void</span> tweak_seed(gal_seed *s)
+{
+    <span class=t>uint16_t</span> tmp = (<span class=t>uint16_t</span>)(s-&gt;w0 + s-&gt;w1 + s-&gt;w2);
+    s-&gt;w0 = s-&gt;w1;
+    s-&gt;w1 = s-&gt;w2;
+    s-&gt;w2 = tmp;
+}
+
+<span class=k>static</span> <span class=t>uint16_t</span> twist_word(<span class=t>uint16_t</span> x)
+{
+    <span class=t>uint8_t</span> hi = (<span class=t>uint8_t</span>)(x &gt;&gt; <span class=n>8</span>), lo = (<span class=t>uint8_t</span>)(x &amp; <span class=n>0xFF</span>);
+    hi = (<span class=t>uint8_t</span>)((hi &lt;&lt; <span class=n>1</span>) | (hi &gt;&gt; <span class=n>7</span>));
+    lo = (<span class=t>uint8_t</span>)((lo &lt;&lt; <span class=n>1</span>) | (lo &gt;&gt; <span class=n>7</span>));
+    <span class=k>return</span> (<span class=t>uint16_t</span>)((hi &lt;&lt; <span class=n>8</span>) | lo);
+}
+
+<span class=k>static</span> <span class=t>void</span> make_planet(gal_seed *s, planet_info *p)
+{
+    <span class=t>uint8_t</span> longname = (<span class=t>uint8_t</span>)(s-&gt;w0 &amp; <span class=n>0x40</span>);
+    p-&gt;x = (<span class=t>uint8_t</span>)(s-&gt;w1 &gt;&gt; <span class=n>8</span>);
+    p-&gt;y = (<span class=t>uint8_t</span>)(s-&gt;w0 &gt;&gt; <span class=n>8</span>);
+    p-&gt;govtype = (<span class=t>uint8_t</span>)((s-&gt;w1 &gt;&gt; <span class=n>3</span>) &amp; <span class=n>7</span>);
+    p-&gt;economy = (<span class=t>uint8_t</span>)((s-&gt;w0 &gt;&gt; <span class=n>8</span>) &amp; <span class=n>7</span>);
+    <span class=k>if</span> (p-&gt;govtype &lt;= <span class=n>1</span>) p-&gt;economy |= <span class=n>2</span>;
+    p-&gt;techlev = (<span class=t>uint8_t</span>)(((s-&gt;w1 &gt;&gt; <span class=n>8</span>) &amp; <span class=n>3</span>) + (p-&gt;economy ^
+    » <span class=n>7</span>));
+    p-&gt;techlev += (<span class=t>uint8_t</span>)(p-&gt;govtype &gt;&gt; <span class=n>1</span>);
+    <span class=k>if</span> (p-&gt;govtype &amp; <span class=n>1</span>) p-&gt;techlev++;
+    p-&gt;population = (<span class=t>uint8_t</span>)(<span class=n>4</span> * p-&gt;techlev + p-&gt;economy +
+    » p-&gt;govtype + <span class=n>1</span>);
+    p-&gt;productivity = (<span class=t>uint16_t</span>)(((p-&gt;economy ^ <span class=n>7</span>) + <span class=n>3</span>) *
+    » (p-&gt;govtype + <span class=n>4</span>) * p-&gt;population * <span class=n>8</span>);
+    p-&gt;radius = (<span class=t>uint16_t</span>)(<span class=n>256</span> * (((s-&gt;w2 &gt;&gt; <span class=n>8</span>) &amp; <span class=n>15</span>) + <span class=n>11</span>) +
+    » p-&gt;x);
+    p-&gt;fluct = (<span class=t>uint8_t</span>)(s-&gt;w2 &amp; <span class=n>0xFF</span>);
+
+    <span class=t>uint8_t</span> pairs[<span class=n>4</span>];
+    <span class=k>for</span> (<span class=t>int</span> i = <span class=n>0</span>; i &lt; <span class=n>4</span>; i++) {
+        pairs[i] = (<span class=t>uint8_t</span>)(<span class=n>2</span> * ((s-&gt;w2 &gt;&gt; <span class=n>8</span>) &amp; <span class=n>31</span>));
+        tweak_seed(s);
+    }
+    <span class=t>int</span> n = <span class=n>0</span>;
+    <span class=t>int</span> count = longname ? <span class=n>4</span> : <span class=n>3</span>;
+    <span class=k>for</span> (<span class=t>int</span> i = <span class=n>0</span>; i &lt; count; i++) {
+        <span class=t>char</span> c1 = DIGRAMS[pairs[i]];
+        <span class=t>char</span> c2 = DIGRAMS[pairs[i] + <span class=n>1</span>];
+        <span class=k>if</span> (c1 != <span class=s>&#39;.&#39;</span> &amp;&amp; n &lt; <span class=n>10</span>) p-&gt;name[n++] = c1;
+        <span class=k>if</span> (c2 != <span class=s>&#39;.&#39;</span> &amp;&amp; n &lt; <span class=n>10</span>) p-&gt;name[n++] = c2;
+    }
+    p-&gt;name[n] = <span class=n>0</span>;
+    <span class=c>/* Lowercase after first char for clean display */</span>
+    <span class=k>for</span> (<span class=t>int</span> i = <span class=n>1</span>; i &lt; n; i++) {
+        <span class=k>if</span> (p-&gt;name[i] &gt;= <span class=s>&#39;A&#39;</span> &amp;&amp; p-&gt;name[i] &lt;= <span class=s>&#39;Z&#39;</span>)
+            p-&gt;name[i] = (<span class=t>char</span>)(p-&gt;name[i] + <span class=n>32</span>);
+    }
+}
+
+<span class=t>void</span> uni_gen_galaxy(<span class=t>uint8_t</span> g, planet_info out[<span class=n>256</span>])
+{
+    gal_seed s = { <span class=n>0x5A4A</span>, <span class=n>0x0248</span>, <span class=n>0xB753</span> };
+    <span class=k>for</span> (<span class=t>uint8_t</span> k = <span class=n>0</span>; k &lt; (g &amp; <span class=n>7</span>); k++) {
+        s.w0 = twist_word(s.w0);
+        s.w1 = twist_word(s.w1);
+        s.w2 = twist_word(s.w2);
+    }
+    <span class=k>for</span> (<span class=t>int</span> i = <span class=n>0</span>; i &lt; <span class=n>256</span>; i++)
+        make_planet(&amp;s, &amp;out[i]);
+}
+
+<span class=k>static</span> <span class=t>uint32_t</span> isqrt32(<span class=t>uint32_t</span> n)
+{
+    <span class=t>uint32_t</span> x = <span class=n>0</span>, bit = <span class=n>1u</span> &lt;&lt; <span class=n>30</span>;
+    <span class=k>while</span> (bit &gt; n) bit &gt;&gt;= <span class=n>2</span>;
+    <span class=k>while</span> (bit != <span class=n>0</span>) {
+        <span class=k>if</span> (n &gt;= x + bit) {
+            n -= x + bit;
+            x = (x &gt;&gt; <span class=n>1</span>) + bit;
+        } <span class=k>else</span> {
+            x &gt;&gt;= <span class=n>1</span>;
+        }
+        bit &gt;&gt;= <span class=n>2</span>;
+    }
+    <span class=k>return</span> x;
+}
+
+<span class=t>uint16_t</span> uni_distance(<span class=k>const</span> planet_info *a, <span class=k>const</span> planet_info
+» *b)
+{
+    <span class=t>int32_t</span> dx = (<span class=t>int32_t</span>)a-&gt;x - (<span class=t>int32_t</span>)b-&gt;x;
+    <span class=t>int32_t</span> dy = ((<span class=t>int32_t</span>)a-&gt;y - (<span class=t>int32_t</span>)b-&gt;y) / <span class=n>2</span>;
+    <span class=t>uint32_t</span> d = isqrt32((<span class=t>uint32_t</span>)(dx * dx + dy * dy));
+    <span class=k>return</span> (<span class=t>uint16_t</span>)(d * <span class=n>4</span>); <span class=c>/* tenths of LY */</span>
+}
+
+<span class=t>void</span> uni_gen_market(<span class=k>const</span> planet_info *p, <span class=t>uint8_t</span> fluct_seed,
+                    <span class=t>uint16_t</span> prices[NUM_COMMODITIES], <span class=t>uint8_t</span>
+                    » qty[NUM_COMMODITIES])
+{
+    <span class=k>for</span> (<span class=t>int</span> i = <span class=n>0</span>; i &lt; NUM_COMMODITIES; i++) {
+        <span class=k>const</span> commodity_def *c = &amp;COMMODITIES[i];
+        <span class=t>int32_t</span> prod = (<span class=t>int32_t</span>)p-&gt;economy * c-&gt;gradient;
+        <span class=t>int32_t</span> changing = (<span class=t>int32_t</span>)(fluct_seed &amp; c-&gt;mask_byte);
+        <span class=t>int32_t</span> q = (<span class=t>int32_t</span>)c-&gt;base_quant + changing - prod;
+        <span class=k>if</span> (q &lt; <span class=n>0</span>) q = <span class=n>0</span>;
+        q &amp;= <span class=n>0x3F</span>;
+        <span class=t>int32_t</span> pr = (<span class=t>int32_t</span>)c-&gt;base_price + changing + prod;
+        <span class=k>if</span> (pr &lt; <span class=n>4</span>) pr = <span class=n>4</span>;
+        prices[i] = (<span class=t>uint16_t</span>)((pr &amp; <span class=n>0xFF</span>) * <span class=n>4</span>); <span class=c>/* tenths of</span>
+<span class=c>        » credits */</span>
+        qty[i] = (<span class=t>uint8_t</span>)q;
+    }
+    <span class=c>/* Alien items only rarely stocked */</span>
+    qty[<span class=n>16</span>] = <span class=n>0</span>;
+}
+
+<span class=t>uint16_t</span> cmdr_cargo_used(<span class=k>const</span> commander_state *c)
+{
+    <span class=t>uint16_t</span> t = <span class=n>0</span>;
+    <span class=k>for</span> (<span class=t>int</span> i = <span class=n>0</span>; i &lt; NUM_COMMODITIES; i++) {
+        <span class=k>if</span> (COMMODITIES[i].unit == <span class=n>0</span>) t += c-&gt;cargo[i];
+    }
+    <span class=k>return</span> t;
+}
+
+<span class=k>const</span> <span class=t>char</span> *cmdr_rating(<span class=t>uint16_t</span> kills)
+{
+    <span class=k>if</span> (kills &gt;= <span class=n>6400</span>) <span class=k>return</span> <span class=s>&quot;E L I T E&quot;</span>;
+    <span class=k>if</span> (kills &gt;= <span class=n>2560</span>) <span class=k>return</span> <span class=s>&quot;Deadly&quot;</span>;
+    <span class=k>if</span> (kills &gt;= <span class=n>512</span>)  <span class=k>return</span> <span class=s>&quot;Dangerous&quot;</span>;
+    <span class=k>if</span> (kills &gt;= <span class=n>128</span>)  <span class=k>return</span> <span class=s>&quot;Competent&quot;</span>;
+    <span class=k>if</span> (kills &gt;= <span class=n>64</span>)   <span class=k>return</span> <span class=s>&quot;Above Average&quot;</span>;
+    <span class=k>if</span> (kills &gt;= <span class=n>32</span>)   <span class=k>return</span> <span class=s>&quot;Average&quot;</span>;
+    <span class=k>if</span> (kills &gt;= <span class=n>16</span>)   <span class=k>return</span> <span class=s>&quot;Poor&quot;</span>;
+    <span class=k>if</span> (kills &gt;= <span class=n>8</span>)    <span class=k>return</span> <span class=s>&quot;Mostly Harmless&quot;</span>;
+    <span class=k>return</span> <span class=s>&quot;Harmless&quot;</span>;
+}
+
+<span class=t>void</span> cmdr_init_jameson(commander_state *c)
+{
+    memset(c, <span class=n>0</span>, <span class=k>sizeof</span>(*c));
+    c-&gt;magic = <span class=n>0x454C4954u</span>;
+    memcpy(c-&gt;name, <span class=s>&quot;JAMESON&quot;</span>, <span class=n>8</span>);
+    c-&gt;galaxy = <span class=n>0</span>;
+    c-&gt;planet_idx = <span class=n>7</span>; <span class=c>/* Lave */</span>
+    c-&gt;target_idx = <span class=n>7</span>;
+    c-&gt;fuel = <span class=n>70</span>;      <span class=c>/* 7.0 LY */</span>
+    c-&gt;credits = <span class=n>1000</span>; <span class=c>/* 100.0 Cr */</span>
+    c-&gt;missiles = <span class=n>3</span>;
+    c-&gt;cargo_cap = <span class=n>20</span>;
+    c-&gt;laser_type = <span class=n>0</span>; <span class=c>/* Pulse laser */</span>
+}
+
+<span class=k>static</span> content_req rec_req;
+
+<span class=t>int</span> cmdr_save_record(<span class=k>const</span> commander_state *c)
+{
+    <span class=k>if</span> (!terse_has_device(<span class=n>4</span>)) <span class=k>return</span> <span class=n>0</span>;
+    <span class=t>uint32_t</span> h = record_save(&amp;rec_req, <span class=s>&quot;arcelite.cmdr&quot;</span>, c,
+    » <span class=k>sizeof</span>(*c));
+    <span class=k>if</span> (!h || h == TERSE_ERR_UNKNOWN) <span class=k>return</span> <span class=n>0</span>;
+    <span class=k>for</span> (<span class=t>int</span> i = <span class=n>0</span>; i &lt; <span class=n>60</span> &amp;&amp; rec_req.status == STATUS_PENDING;
+    » i++)
+        terse_wait_frame();
+    <span class=k>return</span> rec_req.status == STATUS_DONE;
+}
+
+<span class=t>int</span> cmdr_load_record(commander_state *c)
+{
+    <span class=k>if</span> (!terse_has_device(<span class=n>4</span>)) <span class=k>return</span> <span class=n>0</span>;
+    commander_state tmp;
+    <span class=t>uint32_t</span> h = record_load(&amp;rec_req, <span class=s>&quot;arcelite.cmdr&quot;</span>, <span class=n>0</span>,
+    » <span class=k>sizeof</span>(tmp), &amp;tmp);
+    <span class=k>if</span> (!h || h == TERSE_ERR_UNKNOWN) <span class=k>return</span> <span class=n>0</span>;
+    <span class=k>for</span> (<span class=t>int</span> i = <span class=n>0</span>; i &lt; <span class=n>60</span> &amp;&amp; rec_req.status == STATUS_PENDING;
+    » i++)
+        terse_wait_frame();
+    <span class=k>if</span> (rec_req.status == STATUS_DONE &amp;&amp; tmp.magic ==
+    » <span class=n>0x454C4954u</span>) {
+        *c = tmp;
+        <span class=k>return</span> <span class=n>1</span>;
+    }
+    <span class=k>return</span> <span class=n>0</span>;
+}</pre>
+</article>
+<nav class="pn"><a rel="prev" href="src-arcelite-c-6.html">← programs/arcelite/arcelite.c (6 of 6)</a><a rel="next" href="src-arcelite-universe-h.html">programs/arcelite/universe.h →</a></nav>
+</main>
+<footer class="site"><p>Tersenet is free software under the <a href="https://github.com/runvnc/terse/blob/main/LICENSE">Apache License 2.0</a>. <a href="https://github.com/runvnc/terse">Source on GitHub</a>. Public relay: <code>relay.tersenet.org</code>. No cookies, no tracking.</p></footer>
+</body>
+</html>

@@ -5,6 +5,8 @@
  * buffer built in RAM and shows the start of the ID the host returns. Esc
  * exits. */
 
+/* terse build: --ram-pages 1 --device 2:0 --device 4:0 --optional 10:0 */
+
 #include <stdint.h>
 #include "terse.h"
 #include "message_id.h"

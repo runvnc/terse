@@ -29,6 +29,8 @@
  * hearts, the one character outside basic text, are "<3" on a host
  * without it. */
 
+/* terse build: --ram-pages 1 --device 2:0 --device 3:0 --optional 4:0 --optional 10:0 */
+
 #include <stdint.h>
 #include "terse.h"
 

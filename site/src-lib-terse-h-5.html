@@ -1,0 +1,171 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>programs/lib/terse.h (5 of 5) - the Tersenet manual</title>
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<header class="site"><nav><a href="index.html" class="home">Tersenet</a> <a href="index.html#download">Download</a> <a href="manual.html" aria-current="page">Manual</a> <a href="try.html">Try in browser</a> <a href="https://github.com/runvnc/terse">Source on GitHub</a></nav></header>
+<main>
+<article>
+<h1 id="programs-lib-terse-h-5-of-5">programs/lib/terse.h (5 of 5)</h1>
+<p>Lines 1040 to 1137 of the 1137 of <code>programs/lib/terse.h</code>, from the repository. A line wider than the column goes on in the next one, after <code>»</code>.</p>
+<p>In this part, by line: <code>mach_snapshot</code> (1048), <code>mach_restore</code> (1052), <code>mach_snapshot_info</code> (1064), <code>mach_snapshot_delete</code> (1068), <code>mach_face</code> (1075), <code>mach_unface</code> (1079), <code>mach_stack</code> (1096), <code>mach_experimental</code> (1109).</p>
+<pre><span class=c>/* Snapshots (SPEC §machines.snapshots): slots 0-15 of the</span>
+<span class=c>» host&#39;s snapshots for this</span>
+<span class=c> * shell; 16-23 are the host&#39;s automatic slots (slot 15 + h:</span>
+<span class=c> » machine h,</span>
+<span class=c> * saved when a device it used was slow, PERFORMANCE.md R15),</span>
+<span class=c> » which</span>
+<span class=c> * mach_restore, mach_snapshot_info and mach_snapshot_delete</span>
+<span class=c> » also take. mach_snapshot keeps machine h (running or paused)</span>
+<span class=c> » in a slot at</span>
+<span class=c> * the end of this frame; EV_SNAPSHOT_DONE tells how it went. 1</span>
+<span class=c> » if</span>
+<span class=c> * accepted. */</span>
+<span class=m>#define</span> MACH_SNAPSHOT_SLOTS <span class=n>16</span>
+<span class=m>#define</span> MACH_AUTO_SLOT(h) (<span class=n>15</span> + (h))
+<span class=k>static</span> <span class=k>inline</span> <span class=t>uint32_t</span> mach_snapshot(<span class=t>uint32_t</span> h, <span class=t>uint32_t</span> slot)
+» { <span class=k>return</span> terse_call(CALL_MACH_SNAPSHOT, h, slot, <span class=n>0</span>); }
+<span class=c>/* A new machine from the slot&#39;s snapshot, as it was (running,</span>
+<span class=c>» hidden): its</span>
+<span class=c> * handle, 0 if none is free. Loading until the host has the</span>
+<span class=c> » image; failed</span>
+<span class=c> * (MACH_FAIL_SNAPSHOT) if the slot holds no snapshot it can</span>
+<span class=c> » restore. */</span>
+<span class=k>static</span> <span class=k>inline</span> <span class=t>uint32_t</span> mach_restore(<span class=t>uint32_t</span> slot) { <span class=k>return</span>
+» terse_call(CALL_MACH_RESTORE, slot, <span class=n>0</span>, <span class=n>0</span>); }
+<span class=c>/* The 122-byte record of mach_snapshot_info. */</span>
+<span class=k>typedef</span> <span class=k>struct</span> __attribute__((packed)) {
+    <span class=t>uint8_t</span> present;
+    <span class=t>uint8_t</span> image[<span class=n>32</span>];   <span class=c>/* the image&#39;s blob ID */</span>
+    <span class=t>uint8_t</span> key[<span class=n>32</span>];     <span class=c>/* its identity: publisher (all zero:</span>
+<span class=c>    » a built-in) */</span>
+    <span class=t>uint8_t</span> name_len;    <span class=c>/* and name; 0: no identity */</span>
+    <span class=t>uint8_t</span> name[<span class=n>48</span>];
+    <span class=t>uint32_t</span> frames;     <span class=c>/* frames it had run */</span>
+    <span class=t>uint32_t</span> time;       <span class=c>/* Unix time it was taken */</span>
+} mach_snapshot_record;
+<span class=c>/* The slot&#39;s record: 1 if it holds a snapshot, else 0 (present</span>
+<span class=c>» 0). */</span>
+<span class=k>static</span> <span class=k>inline</span> <span class=t>uint32_t</span> mach_snapshot_info(<span class=t>uint32_t</span> slot,
+» mach_snapshot_record *r)
+{
+    <span class=k>return</span> terse_call(CALL_MACH_SNAPSHOT_INFO, slot,
+    » (<span class=t>uint32_t</span>)r, <span class=n>0</span>);
+}
+<span class=k>static</span> <span class=k>inline</span> <span class=t>uint32_t</span> mach_snapshot_delete(<span class=t>uint32_t</span> slot) {
+» <span class=k>return</span> terse_call(CALL_MACH_SNAPSHOT_DELETE, slot, <span class=n>0</span>, <span class=n>0</span>); }
+
+<span class=c>/* Facing a panel (SPEC §machines.calls): over `frames` (0-600)</span>
+<span class=c>» the host moves its</span>
+<span class=c> * view of the whole 3D scene until machine h&#39;s panel (a Screen</span>
+<span class=c> » in the</span>
+<span class=c> * list submitted now) lies flat in the rectangle, shown there</span>
+<span class=c> » as by</span>
+<span class=c> * mach_place; 1, or 0 if h has no panel or the arguments are</span>
+<span class=c> » bad.</span>
+<span class=c> * mach_unface moves back to the scene as listed. */</span>
+<span class=k>static</span> <span class=k>inline</span> <span class=t>uint32_t</span> mach_face(<span class=t>uint32_t</span> h, <span class=t>uint32_t</span> frames,
+» <span class=t>uint32_t</span> x, <span class=t>uint32_t</span> y, <span class=t>uint32_t</span> w, <span class=t>uint32_t</span> ht)
+{
+    <span class=k>return</span> terse_call6(CALL_MACH_FACE, h, frames, x, y, w, ht);
+}
+<span class=k>static</span> <span class=k>inline</span> <span class=t>uint32_t</span> mach_unface(<span class=t>uint32_t</span> frames) { <span class=k>return</span>
+» terse_call(CALL_MACH_UNFACE, frames, <span class=n>0</span>, <span class=n>0</span>); }
+
+<span class=c>/* Stacking (SPEC §machines.calls `stack`): machine h&#39;s flat</span>
+<span class=c>» picture goes over</span>
+<span class=c> * every other (the top of the stacking order; handle order</span>
+<span class=c> » until a shell</span>
+<span class=c> * stacks), and its frame becomes the rectangle (clamped as by</span>
+<span class=c> » mach_place;</span>
+<span class=c> * 0 x 0: none): there the shell&#39;s screen covers the pictures</span>
+<span class=c> » below h, and</span>
+<span class=c> * the pointer goes to the shell, so a window manager&#39;s title</span>
+<span class=c> » bars and</span>
+<span class=c> * borders stay over the windows below. 1, or 0 for a handle</span>
+<span class=c> » not in use.</span>
+<span class=c> * h = 0 sets the shell&#39;s own frame: its screen shows there</span>
+<span class=c> » over every</span>
+<span class=c> * picture (a menu, a dialog); the order does not change. h = 9</span>
+<span class=c> » to 16</span>
+<span class=c> * (MACH_SHELL_WINDOW(1) to (8)) is one of the shell&#39;s own</span>
+<span class=c> » windows: it</span>
+<span class=c> * goes to the top of the stacking order with that frame (0 x</span>
+<span class=c> » 0: not</span>
+<span class=c> * shown), where the shell&#39;s screen covers the pictures below</span>
+<span class=c> » it and is</span>
+<span class=c> * covered by those above, so a window manager stacks windows</span>
+<span class=c> » of its own</span>
+<span class=c> * among its machines&#39;; 1. */</span>
+<span class=m>#define</span> MACH_SHELL_WINDOWS <span class=n>8</span>
+<span class=m>#define</span> MACH_SHELL_WINDOW(n) (MACH_MAX + (n))
+<span class=k>static</span> <span class=k>inline</span> <span class=t>uint32_t</span> mach_stack(<span class=t>uint32_t</span> h, <span class=t>uint32_t</span> x,
+» <span class=t>uint32_t</span> y, <span class=t>uint32_t</span> w, <span class=t>uint32_t</span> ht)
+{
+    <span class=k>return</span> terse_call5(CALL_MACH_STACK, h, x, y, w, ht);
+}
+
+<span class=c>/* Machine h&#39;s experimental device number n (0, 1, ... in</span>
+<span class=c>» header order;</span>
+<span class=c> * spec/experimental.md) into 32 bytes at `out`, as its image&#39;s</span>
+<span class=c> » table has it:</span>
+<span class=c> * the slot, the name&#39;s length, the name, zeros.</span>
+<span class=c> » MACH_XP_LISTED: its image</span>
+<span class=c> * lists the device and it was not granted it (it runs as on</span>
+<span class=c> » any host);</span>
+<span class=c> * MACH_XP_GRANTED: it has the device, outside Tersenet&#39;s</span>
+<span class=c> » conformance; 0</span>
+<span class=c> * past the last, or for a handle with no machine (loading,</span>
+<span class=c> » failed, none). */</span>
+<span class=m>#define</span> MACH_XP_LISTED <span class=n>1</span>
+<span class=m>#define</span> MACH_XP_GRANTED <span class=n>2</span>
+<span class=k>static</span> <span class=k>inline</span> <span class=t>uint32_t</span> mach_experimental(<span class=t>uint32_t</span> h, <span class=t>uint32_t</span>
+» n, <span class=t>uint8_t</span> *out)
+{
+    <span class=k>return</span> terse_call(CALL_MACH_EXPERIMENTAL, h, n,
+    » (<span class=t>uint32_t</span>)out);
+}
+
+<span class=c>/* --- Page tables (SPEC §page.document, §page.layout)</span>
+<span class=c>» -------------------------------------</span>
+<span class=c> * A table is a block of cells laid out by the host: doc_table</span>
+<span class=c> » starts it</span>
+<span class=c> * (1-8 columns, DOC_TABLE_HEADER makes the first row a header,</span>
+<span class=c> » `align`</span>
+<span class=c> * gives each column&#39;s DOC_START, DOC_CENTRE or DOC_END, or 0</span>
+<span class=c> » for all</span>
+<span class=c> * start), doc_cell starts each next cell in row order (the</span>
+<span class=c> » text, font,</span>
+<span class=c> * size, colour and anchor commands after it go into that</span>
+<span class=c> » cell), and</span>
+<span class=c> * doc_table_end ends it. A table holds at most 1,024 cells, a</span>
+<span class=c> » document</span>
+<span class=c> * 4,096. Like every doc_* command these write whole or set</span>
+<span class=c> » doc_overflow. */</span>
+<span class=m>#define</span> DOC_OP_TABLE <span class=n>0x09</span>
+<span class=m>#define</span> DOC_OP_CELL <span class=n>0x0A</span>
+<span class=m>#define</span> DOC_OP_END_TABLE <span class=n>0x0B</span>
+<span class=m>#define</span> DOC_TABLE_HEADER <span class=n>0x01</span>
+<span class=m>#define</span> DOC_TABLE_COLUMNS <span class=n>8</span>
+<span class=t>void</span> doc_table(<span class=t>uint8_t</span> columns, <span class=t>uint8_t</span> flags, <span class=k>const</span> <span class=t>uint8_t</span>
+» *align);
+<span class=t>void</span> doc_cell(<span class=t>void</span>);
+<span class=t>void</span> doc_table_end(<span class=t>void</span>);
+
+<span class=c>/* The C library the compiler may call. */</span>
+<span class=t>void</span> *memcpy(<span class=t>void</span> *d, <span class=k>const</span> <span class=t>void</span> *s, <span class=t>size_t</span> n);
+<span class=t>void</span> *memset(<span class=t>void</span> *d, <span class=t>int</span> c, <span class=t>size_t</span> n);
+<span class=t>void</span> *memmove(<span class=t>void</span> *d, <span class=k>const</span> <span class=t>void</span> *s, <span class=t>size_t</span> n);
+<span class=t>int</span> memcmp(<span class=k>const</span> <span class=t>void</span> *a, <span class=k>const</span> <span class=t>void</span> *b, <span class=t>size_t</span> n);
+
+<span class=m>#endif</span></pre>
+</article>
+<nav class="pn"><a rel="prev" href="src-lib-terse-h-4.html">← programs/lib/terse.h (4 of 5)</a><a rel="next" href="src-lib-terse-c.html">programs/lib/terse.c (1 of 3) →</a></nav>
+</main>
+<footer class="site"><p>Tersenet is free software under the <a href="https://github.com/runvnc/terse/blob/main/LICENSE">Apache License 2.0</a>. <a href="https://github.com/runvnc/terse">Source on GitHub</a>. Public relay: <code>relay.tersenet.org</code>. No cookies, no tracking.</p></footer>
+</body>
+</html>

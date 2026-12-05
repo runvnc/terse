@@ -95,6 +95,8 @@
  * the warning): its launcher line says so. The slots are read every 15
  * frames and when a machine is halted. */
 
+/* terse build: --ram-pages 3 --device 2:0 --device 3:0 --device 4:0 --device 7:0 --device 8:0 --device 9:0 --optional 10:0 */
+
 #include <stdint.h>
 #include "terse.h"
 #include "manual_id.h"

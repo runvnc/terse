@@ -119,7 +119,7 @@ fn three() -> String {
 
 #[test]
 fn desktop_image_is_up_to_date() {
-    common::check_up_to_date_with_hints(DESKTOP, &["desktop/desktop.c"], true, "desktop", 20, &[(2, 0), (3, 0), (4, 0), (8, 0), (9, 0), (10, 0x80)], &[("screen", "1024x768")]);
+    common::check_up_to_date_with_hints(DESKTOP, &["desktop/desktop.c"], "desktop", 20, &[(2, 0), (3, 0), (4, 0), (8, 0), (9, 0), (10, 0x80)], &[("screen", "1024x768")]);
 }
 
 #[test]

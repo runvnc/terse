@@ -1,0 +1,335 @@
+# programs/lib/terse.h (2 of 5)
+
+Lines 322 to 566 of the 1137 of `programs/lib/terse.h`, from the repository.
+A line wider than the column goes on in the next one, after `»`.
+
+In this part, by line: `term_goto` (326), `term_color` (327), `term_cmd` (328), `term_get_cursor` (330), `term_get_colours` (337), `term_size` (344), `term_palette_set` (354), `term_cells_write` (373), `term_cells_read` (377), `vec_submit` (439), `vec_clear` (441), `vec_style` (448), `vec_persistence` (449), `vec_fill` (450), `v3_submit` (523), `v3_clear` (525), `v3_style` (527), `v3_persistence` (528).
+
+```c
+/* Put character for each of `len` bytes (SPEC §terminal.put).
+» A write call takes
+ * its whole buffer, at most TERM_WRITE_MAX bytes, whatever the
+ » budget (2
+ * units a byte); this splits a longer text into such calls. */
+void term_write(const void *p, uint32_t len);
+static inline void term_goto(uint8_t col, uint8_t row) {
+» terse_call(CALL_TERM_SET_CURSOR, col, row, 0); }
+static inline void term_color(uint8_t fg, uint8_t bg) {
+» terse_call(CALL_TERM_SET_COLOURS, fg, bg, 0); }
+static inline void term_cmd(uint8_t c) {
+» terse_call(CALL_TERM_COMMAND, c, 0, 0); }
+/* The cursor's column and row (get_cursor). */
+static inline void term_get_cursor(uint8_t *col, uint8_t *row)
+{
+    uint32_t r;
+    *col = terse_call2(CALL_TERM_GET_CURSOR, 0, 0, &r);
+    *row = r;
+}
+/* The current foreground and background indexes (get_colours).
+» */
+static inline void term_get_colours(uint8_t *fg, uint8_t *bg)
+{
+    uint32_t b;
+    *fg = terse_call2(CALL_TERM_GET_COLOURS, 0, 0, &b);
+    *bg = b;
+}
+/* The grid's size (size): always 80 columns and 30 rows. */
+static inline void term_size(uint8_t *cols, uint8_t *rows)
+{
+    uint32_t r;
+    *cols = terse_call2(CALL_TERM_SIZE, 0, 0, &r);
+    *rows = r;
+}
+/* Sets `count` palette entries (at most 256) from entry
+» `first` (0-255)
+ * on, wrapping from 255 to 0, from 3 x count bytes of red,
+ » green, blue at
+ * `rgb` (ROM or RAM): the count, or TERSE_ERR_BUFFER if
+ » `first` or `count`
+ * is out of range or the bytes are not wholly in ROM or RAM
+ » (SPEC §terminal.calls). */
+static inline uint32_t term_palette_set(uint32_t first, const
+» void *rgb, uint32_t count)
+{
+    return terse_call(CALL_TERM_PALETTE_SET, first,
+    » (uint32_t)rgb, count);
+}
+void term_putc(uint8_t byte);
+void term_puts(const char *s);
+/* Sets the foreground only. */
+void term_fg(uint8_t fg);
+/* Writes the printable ASCII bytes (20h-7Eh) at `p`, at most
+» `max`,
+ * stopping at any other byte; returns how many it wrote. */
+uint32_t term_put_ascii(uint32_t max, const uint8_t *p);
+/* Writes one code point as UTF-8 (1 to 4 bytes); a surrogate
+» or a value
+ * above 10FFFFh is written as FFFDh. The terminal shows FFFDh
+ » for a code
+ * point above FFFFh too (SPEC §terminal.put), in one cell. */
+void term_put_cp(uint32_t cp);
+/* Writes `n` cells of `ch` (narrow) with colours fg/bg from
+» (col, row); the
+ * cursor does not move. */
+void term_fill(uint8_t col, uint8_t row, uint8_t n, uint16_t
+» ch, uint8_t fg, uint8_t bg);
+/* Cells in the 4-byte format of SPEC §terminal.cells, from
+» cell index `index`. */
+static inline void term_cells_write(uint32_t index, const void
+» *cells, uint32_t count)
+{
+    terse_call(CALL_TERM_CELLS_WRITE, index, (uint32_t)cells,
+    » count);
+}
+static inline void term_cells_read(uint32_t index, void *cells,
+» uint32_t count)
+{
+    terse_call(CALL_TERM_CELLS_READ, index, (uint32_t)cells,
+    » count);
+}
+/* Whether a code point takes two cells (SPEC §terminal.cells,
+» Unicode 16.0 W/F). */
+uint8_t term_is_wide(uint32_t cp);
+
+/* Device 3, 2D vector display (SPEC §vector). */
+#define VEC_DONE 0x00
+#define VEC_REJECTED 0x01
+#define VEC_MAX_LIST 16384
+#define VEC_UNIT 16
+#define VEC_SCREEN_W 10240
+#define VEC_SCREEN_H 7680
+
+#define VEC_OP_END 0x00
+#define VEC_OP_COLOUR 0x01
+#define VEC_OP_WIDTH 0x02
+#define VEC_OP_ORIGIN 0x03
+#define VEC_OP_MOVE 0x04
+#define VEC_OP_LINE 0x05
+#define VEC_OP_CIRCLE 0x06
+#define VEC_OP_DISC 0x07
+#define VEC_OP_RECT 0x08
+#define VEC_OP_TRIANGLE 0x09
+
+/* Builder, like the document builder: appends commands at
+» vec_ptr into a
+ * buffer of `cap` bytes the caller owns, never past vec_limit;
+ » a command
+ * that does not fit sets vec_overflow and is not written, nor
+ » is any later
+ * one, so the list holds a clean prefix (end it with vec_end
+ » before
+ * submitting: lower vec_limit by 1 to keep room for it, then
+ » raise it). The
+ * caller may move vec_ptr back within the buffer to rewrite
+ » the list. */
+extern uint8_t *vec_ptr, *vec_limit;
+extern uint8_t vec_overflow;
+void vec_begin(uint8_t *buf, uint32_t cap);
+#define vec_length(buf) ((uint32_t)(vec_ptr - (uint8_t *)(buf)))
+void vec_colour(uint8_t r, uint8_t g, uint8_t b, uint8_t a);
+void vec_width(uint8_t w);
+void vec_origin(int16_t x, int16_t y);
+void vec_move(int16_t x, int16_t y);
+void vec_line(int16_t x, int16_t y);
+void vec_circle(uint16_t r);
+void vec_disc(uint16_t r);
+void vec_rect(int16_t x, int16_t y);
+void vec_tri(int16_t x1, int16_t y1, int16_t x2, int16_t y2);
+void vec_end(void);
+
+/* The ink cap (SPEC §vector.ink-cap): what one list may draw,
+» in square
+ * screen units. A shape that would take a list's total above
+ » it is not
+ * drawn, nor anything after it. These count ink as the spec
+ » does, so a
+ * program can stay under the cap (coordinates resolved, in
+ » sixteenths;
+ * w the width in effect, 1-255): a line's or circle outline's,
+ » a filled
+ * shape's box (x0, y0)-(x1, y1), and a whole list's
+ » (`outlined`: in the
+ * phosphor style or with fill off, where filled shapes are
+ » outlines). */
+#define VEC_INK_CAP 230400u
+uint32_t vec_line_ink(int32_t x0, int32_t y0, int32_t x1,
+» int32_t y1, uint32_t w);
+uint32_t vec_circle_ink(int32_t x, int32_t y, uint32_t r,
+» uint32_t w);
+uint32_t vec_fill_ink(int32_t x0, int32_t y0, int32_t x1,
+» int32_t y1);
+uint32_t vec_list_ink(const uint8_t *list, uint32_t len, int
+» outlined);
+
+/* Submits `len` bytes at `list` (which must be in RAM);
+» returns VEC_DONE or
+ * VEC_REJECTED. Costs 1 unit per 4 bytes. */
+static inline uint8_t vec_submit(const void *list, uint32_t
+» len) { return terse_call(CALL_VEC_SUBMIT, (uint32_t)list,
+» len, 0); }
+#define vec_submit_list(buf) vec_submit((buf), vec_length(buf))
+static inline void vec_clear(void) { terse_call(CALL_VEC_CLEAR,
+» 0, 0, 0); }
+/* Display style (SPEC §vector.phosphor), persistence 0-255,
+» and fill (SPEC §vector.calls):
+ * each returns VEC_DONE, or VEC_REJECTED for a value out of
+ » range. */
+#define VEC_STYLE_CLEAN 0
+#define VEC_STYLE_PHOSPHOR 1
+#define VEC_FILL_ON 0
+#define VEC_FILL_OFF 1
+static inline uint8_t vec_style(uint32_t s) { return
+» terse_call(CALL_VEC_STYLE, s, 0, 0); }
+static inline uint8_t vec_persistence(uint32_t p) { return
+» terse_call(CALL_VEC_PERSISTENCE, p, 0, 0); }
+static inline uint8_t vec_fill(uint32_t f) { return
+» terse_call(CALL_VEC_FILL, f, 0, 0); }
+
+/* Device 9, 3D vector display (SPEC §vector3d). Coordinates
+» are sixteenths of a
+ * screen unit: x right, y down, z away from the viewer, 0 at
+ » the glass.
+ * Transforms apply to later coordinates, the last given first.
+ » A rotation
+ * angle is in 1/65,536 of a turn: a positive angle about x
+ » turns y towards
+ * z, about y z towards x, about z x towards y (clockwise on
+ » the screen). */
+#define V3_MAX_LIST 16384
+#define V3_UNIT 16
+#define V3_TURN 65536u
+#define V3_AXIS_X 0
+#define V3_AXIS_Y 1
+#define V3_AXIS_Z 2
+#define V3_SCALE_ONE 256
+
+#define V3_OP_END 0x00
+#define V3_OP_COLOUR 0x01
+#define V3_OP_WIDTH 0x02
+#define V3_OP_MOVE 0x03
+#define V3_OP_LINE 0x04
+#define V3_OP_POINT 0x05
+#define V3_OP_CIRCLE 0x06
+#define V3_OP_PUSH 0x07
+#define V3_OP_POP 0x08
+#define V3_OP_TRANSLATE 0x09
+#define V3_OP_ROTATE 0x0A
+#define V3_OP_SCALE 0x0B
+#define V3_OP_FACE 0x0C
+#define V3_OP_SCREEN 0x0D
+#define V3_OP_SURFACE 0x0E
+#define V3_MAX_SURFACES 4
+
+/* Builder, as the device 3 builder: appends at v3_ptr, never
+» past
+ * v3_limit (the end of the `cap` bytes given to v3_begin); a
+ » command that
+ * does not fit sets v3_overflow and is not written, nor is any
+ » later one. */
+extern uint8_t *v3_ptr, *v3_limit;
+extern uint8_t v3_overflow;
+void v3_begin(uint8_t *buf, uint32_t cap);
+#define v3_length(buf) ((uint32_t)(v3_ptr - (uint8_t *)(buf)))
+void v3_colour(uint8_t r, uint8_t g, uint8_t b, uint8_t a);
+void v3_width(uint16_t w);
+void v3_move(int16_t x, int16_t y, int16_t z);
+void v3_line(int16_t x, int16_t y, int16_t z);
+void v3_point(void);
+void v3_circle(uint16_t r);
+void v3_push(void);
+void v3_pop(void);
+void v3_translate(int16_t x, int16_t y, int16_t z);
+void v3_rotate(uint8_t axis, uint16_t angle);
+void v3_scale(uint16_t s);
+void v3_end(void);
+/* A face: a flat polygon that gives no light but hides what is
+» behind it
+ * (lines, points, circles), as the eye sees it. Each corner is
+ » an x, y, z
+ * triple (transformed like Move's point; the current point
+ » stays). A
+ * 4-corner face is the triangles a-b-c and a-c-d. */
+void v3_face3(const int16_t *a, const int16_t *b, const int16_t
+» *c);
+void v3_face4(const int16_t *a, const int16_t *b, const int16_t
+» *c, const int16_t *d);
+/* Only in the shell's list: machine `handle`'s screen as a
+» flat 4:3 panel
+ * `width` sixteenths wide, centred on the transform's origin
+ » in its xy
+ * plane, facing -z (as the glass faces the viewer). Opaque: it
+ » hides lines
+ * behind it. The current point stays. */
+void v3_screen(uint8_t handle, uint16_t width);
+/* The rectangle x, y, w, h (screen units) of this machine's
+» own 2D layers
+ * (terminal, page, 2D shapes) as a flat panel `width`
+ » sixteenths wide and
+ * as high as the rectangle's shape, centred on the transform's
+ » origin in
+ * its xy plane, facing -z. Opaque: it hides lines behind it;
+ » the
+ * rectangle is then not drawn on the glass, and a pointer over
+ » the panel
+ * arrives as a pointer inside the rectangle. At most 4 take
+ » effect in a
+ * list. The current point stays. */
+void v3_surface(uint16_t x, uint16_t y, uint16_t w, uint16_t h,
+» uint16_t width);
+
+/* Submits `len` bytes at `list` (in RAM); returns VEC_DONE or
+» VEC_REJECTED.
+ * Costs 1 unit per 4 bytes. */
+static inline uint8_t v3_submit(const void *list, uint32_t len)
+» { return terse_call(CALL_V3_SUBMIT, (uint32_t)list, len, 0); }
+#define v3_submit_list(buf) v3_submit((buf), v3_length(buf))
+static inline void v3_clear(void) { terse_call(CALL_V3_CLEAR,
+» 0, 0, 0); }
+/* The display style and persistence, shared with device 3. */
+static inline uint8_t v3_style(uint32_t s) { return
+» terse_call(CALL_V3_STYLE, s, 0, 0); }
+static inline uint8_t v3_persistence(uint32_t p) { return
+» terse_call(CALL_V3_PERSISTENCE, p, 0, 0); }
+
+/* Device 4, content (SPEC §content). */
+#define CONTENT_GET 0x01
+#define CONTENT_PUT 0x02
+#define CONTENT_SUBSCRIPTIONS 0x03
+#define CONTENT_TIMELINE 0x04
+#define CONTENT_SUBSCRIBE 0x05
+#define CONTENT_UNSUBSCRIBE 0x06
+#define CONTENT_PUBLISH 0x07
+#define CONTENT_IDENTITY 0x08
+
+#define STATUS_PENDING 0x00
+#define STATUS_DONE 0x01
+#define STATUS_NOT_FOUND 0x02
+#define STATUS_FAILED 0x03
+#define STATUS_BAD_REQUEST 0x04
+#define STATUS_REFUSED 0x05
+#define STATUS_NO_ROOM 0x06
+
+/* The 52-byte request block; it must lie in RAM. */
+typedef struct {
+    uint8_t op;
+    volatile uint8_t status;
+    uint8_t reserved[2];
+    uint8_t id[32];
+    uint32_t offset;
+    volatile uint32_t length;
+    uint32_t addr; /* a guest address */
+    volatile uint32_t size;
+} content_req;
+
+#define TIMELINE_LOCAL 0x01
+/* Programs record flag: a program of the host's program feed,
+» a built-in
+ * that mach_start_named starts by the all-zero key (SPEC
+ » §content.feeds). */
+#define PROGRAM_BUILTIN 0x02
+
+uint32_t get24(const uint8_t *p);
+
+```
+
+Next: [programs/lib/terse.h (3 of 5)](terse:6a9654440b9bc3f870abfd16bde260830dc92211728ce684079d65c6245f6a89), lines 567 to 807.

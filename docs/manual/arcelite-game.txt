@@ -1,21 +1,21 @@
 # ArcElite: the game loop and screens
 
-`arcelite.c` is the game: about 1,900 lines of C, one frame of the machine at a time. This page is its outline, its keys, its screens, saving and sound; [the next page](terse:{arcelite-space}) is flight and combat.
+[arcelite.c](terse:{src-arcelite-c}) is the game: about 1,900 lines of C, one frame of the machine at a time. This page is its outline, its keys, its screens, saving and sound; [the next page](terse:{arcelite-space}) is flight and combat. A function named as a link opens the page of the file that holds it.
 
 ## The loop
 
-`main` sets the terminal's palette of nine colours and hides its cursor, sets the clean style, loads the sound's waveforms, makes Commander JAMESON, generates his galaxy and Lave's market, and loops forever. Each time round it takes every waiting event, runs the frame of the current screen, and ends with `terse_wait_frame`:
+[main](terse:{src-arcelite-c:main}) sets the terminal's palette of nine colours and hides its cursor, sets the clean style, loads the sound's waveforms, makes Commander JAMESON, generates his galaxy and Lave's market, and loops forever. Each time round it takes every waiting event, runs the frame of the current screen, and ends with `terse_wait_frame`:
 
 - A key down calls `handle_key(usage, 1)`, a key up `handle_key(usage, 0)`.
 - In space, a pointer event sets the trigger from its primary button.
-- `tick_sfx` moves the sounds playing on by one frame.
-- The current screen draws itself. In space, `step_space` first moves everything by one frame, then `render_space_frame` draws it.
+- [tick_sfx](terse:{src-arcelite-c:tick_sfx}) moves the sounds playing on by one frame.
+- The current screen draws itself. In space, [step_space](terse:{src-arcelite-c:step_space}) first moves everything by one frame, then [render_space_frame](terse:{src-arcelite-c:render_space_frame}) draws it.
 
 Every screen draws a whole new picture every frame: a 2D list for device 3, a 3D list for device 9 (or `v3_clear`, on the screens with no model), and the terminal cleared. Nothing is kept between frames but the game's state.
 
 ## Keys
 
-`handle_key` is the only place keys are read. Keys held down for flight are kept as flags, set on the key down and cleared on the key up, and read by `step_space` every frame:
+[handle_key](terse:{src-arcelite-c:handle_key}) is the only place keys are read. Keys held down for flight are kept as flags, set on the key down and cleared on the key up, and read by `step_space` every frame:
 
 ```c programs/arcelite/arcelite.c /Continuous flight controls/ /if (!down) return;/
     if (key == KEY_S || key == KEY_UP)    k_pitch_up = down;
@@ -37,40 +37,40 @@ A key can mean two things on two screens: S pitches in space but sells in the ma
 
 | Screen | Drawn by | What it shows |
 |---|---|---|
-| Title | `render_title` | the name, a turning Cobra, the keys |
-| Space | `render_space_frame` | the view ahead, the cockpit |
-| Market | `render_market` | 17 goods, price, stock, hold |
-| Equip | `render_equip` | 12 items for sale |
-| Short range chart | `render_local_chart` | the systems near you |
-| Galactic chart | `render_gal_chart` | all 256 systems |
-| System data | `render_system_data` | the destination's economy and government |
-| Status | `render_status` | the commander, rating and equipment |
-| Encyclopedia | `render_encyclopedia` | each of the 80 models, turning |
+| Title | [render_title](terse:{src-arcelite-c:render_title}) | the name, a turning Cobra, the keys |
+| Space | [render_space_frame](terse:{src-arcelite-c:render_space_frame}) | the view ahead, the cockpit |
+| Market | [render_market](terse:{src-arcelite-c:render_market}) | 17 goods, price, stock, hold |
+| Equip | [render_equip](terse:{src-arcelite-c:render_equip}) | 12 items for sale |
+| Short range chart | [render_local_chart](terse:{src-arcelite-c:render_local_chart}) | the systems near you |
+| Galactic chart | [render_gal_chart](terse:{src-arcelite-c:render_gal_chart}) | all 256 systems |
+| System data | [render_system_data](terse:{src-arcelite-c:render_system_data}) | the destination's economy and government |
+| Status | [render_status](terse:{src-arcelite-c:render_status}) | the commander, rating and equipment |
+| Encyclopedia | [render_encyclopedia](terse:{src-arcelite-c:render_encyclopedia}) | each of the 80 models, turning |
 
-The screens that are not space draw their words with `vec_text`, a font of the game's own: each character is a string of strokes, four digits each (two points on a 5 by 7 grid), drawn as 2D vector lines at any size. The terminal is used for nothing but its cleared black background. A message such as DOCKING COMPLETE is a "toast": `set_toast` keeps it, and the space, market, equipment and status screens show it for 150 frames (the title screen does not).
+The screens that are not space draw their words with [vec_text](terse:{src-arcelite-c:vec_text}), a font of the game's own: each character is a string of strokes ([arc_glyph_strokes](terse:{src-arcelite-c:arc_glyph_strokes})), four digits each (two points on a 5 by 7 grid), drawn as 2D vector lines at any size. The terminal is used for nothing but its cleared black background. A message such as DOCKING COMPLETE is a "toast": [set_toast](terse:{src-arcelite-c:set_toast}) keeps it, and the space, market, equipment and status screens show it for 150 frames (the title screen does not).
 
-The title and the encyclopedia turn a model a little every frame with `m3_rot_step` and draw it with the same function the space view uses, `emit_model_3d`.
+The title and the encyclopedia turn a model a little every frame with [m3_rot_step](terse:{src-arcelite-math3d-s:m3_rot_step}) and draw it with the same function the space view uses, [emit_model_3d](terse:{src-arcelite-c:emit_model_3d}).
 
 ## Docked
 
-`dock_at_station` is where a flight ends: it marks the ship docked, restores shields and energy, makes the station's market (from the system and the frame number, so prices move a little between visits) and shows it. Only docked can you buy and sell, or fit equipment; `buy_equipment` checks the station's tech level, the price and what is already fitted. Fuel costs 0.2 credits a tenth of a light year. Leaving, with 1, calls `enter_system_space(1)`, which puts you just outside the station.
+[dock_at_station](terse:{src-arcelite-c:dock_at_station}) is where a flight ends: it marks the ship docked, restores shields and energy, makes the station's market (from the system and the frame number, so prices move a little between visits) and shows it. Only docked can you buy and sell, or fit equipment; [buy_equipment](terse:{src-arcelite-c:buy_equipment}) checks the station's tech level, the price and what is already fitted. Fuel costs 0.2 credits a tenth of a light year. Leaving, with 1, calls `enter_system_space(1)`, which puts you just outside the station.
 
 ## The commander and saving
 
-The commander is one struct, `commander_state` in `universe.h`: name, galaxy, the system you are at and the one you aim for, fuel, credits (in tenths), kills, legal status, missiles, the hold and what is in it, and each piece of equipment. It begins with a magic number, `ELIT`.
+The commander is one struct, `commander_state` in [universe.h](terse:{src-arcelite-universe-h}): name, galaxy, the system you are at and the one you aim for, fuel, credits (in tenths), kills, legal status, missiles, the hold and what is in it, and each piece of equipment. It begins with a magic number, `ELIT`.
 
-Saving writes the whole struct as one named record, `arcelite.cmdr`, with the library's `record_save` ([Content: named records](terse:{content-records})); loading reads it back with `record_load` and takes it only if the magic number is there. Both are in `universe.c`. They are the only calls that wait: each submits the request and then waits frame by frame, at most 60 frames, until the request is done, so the game stops for that moment. Without device 4 both give up at once, and the screen says SAVE UNAVAILABLE.
+Saving writes the whole struct as one named record, `arcelite.cmdr`, with the library's `record_save` ([Content: named records](terse:{content-records})); loading reads it back with `record_load` and takes it only if the magic number is there. Both are in universe.c: [cmdr_save_record](terse:{src-arcelite-universe-c:cmdr_save_record}) and [cmdr_load_record](terse:{src-arcelite-universe-c:cmdr_load_record}). They are the only calls that wait: each submits the request and then waits frame by frame, at most 60 frames, until the request is done, so the game stops for that moment. Without device 4 both give up at once, and the screen says SAVE UNAVAILABLE.
 
 ## Sound
 
-Sound is device 6, a synthesizer of 16 voices, and optional: `sound_init` asks `terse_has_device(6)` once and every sound function returns at once without it. It loads three waveforms of 64 samples, made in a loop: a sawtooth, a triangle and a pulse.
+Sound is device 6, a synthesizer of 16 voices, and optional: [sound_init](terse:{src-arcelite-c:sound_init}) asks `terse_has_device(6)` once and every sound function returns at once without it. It loads three waveforms of 64 samples, made in a loop: a sawtooth, a triangle and a pulse.
 
 Each sound is a short list of commands built with `snd_begin`, then voice, waveform or noise, frequency, volume, pan, envelope and key on, then submitted:
 
-- The laser: voice 0 on the sawtooth and voice 4 on noise, struck together; `tick_sfx` lowers voice 0's pitch every frame for 7 frames, so it sweeps down.
-- An explosion: noise on voice 1 and a low pulse on voice 5, both falling for 18 frames.
-- Beeps (a missile armed, cargo scooped, a hit taken): voice 2, at a pitch for each event.
-- The docking computer plays the Blue Danube on voice 3, the triangle, one note every 15 frames from a table of frequencies, while it flies.
+- The laser ([sfx_laser](terse:{src-arcelite-c:sfx_laser})): voice 0 on the sawtooth and voice 4 on noise, struck together; `tick_sfx` lowers voice 0's pitch every frame for 7 frames, so it sweeps down.
+- An explosion ([sfx_explosion](terse:{src-arcelite-c:sfx_explosion})): noise on voice 1 and a low pulse on voice 5, both falling for 18 frames.
+- Beeps ([sfx_beep](terse:{src-arcelite-c:sfx_beep}): a missile armed, cargo scooped, a hit taken): voice 2, at a pitch for each event.
+- The docking computer plays the Blue Danube ([tick_blue_danube](terse:{src-arcelite-c:tick_blue_danube})) on voice 3, the triangle, one note every 15 frames from a table of frequencies, while it flies.
 
 A frequency is given in Hz times 89,478, the step the synthesizer's phase takes each sample (the `SND_HZ` macro of `terse.h` computes the same).
 
