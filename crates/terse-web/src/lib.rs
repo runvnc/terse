@@ -65,6 +65,8 @@ pub(crate) struct State {
     pub(crate) driver: Option<bus::content::ContentDriver>,
     /// What `tw_script` wrote.
     script_out: Vec<u8>,
+    /// The next `tw_start_image` starts its image as the shell.
+    as_shell: bool,
 }
 
 impl Default for State {
@@ -89,6 +91,7 @@ impl Default for State {
             tz_offset_secs: 0,
             driver: None,
             script_out: Vec::new(),
+            as_shell: false,
         }
     }
 }
@@ -232,7 +235,8 @@ pub unsafe extern "C" fn tw_start_image(
             s.loader = Some(Loader::for_image(bundled, id, &name));
             return 2;
         }
-        match Host::start(bundled, Start::Image(id)) {
+        let start = if s.as_shell { Start::ShellImage(id) } else { Start::Image(id) };
+        match Host::start(bundled, start) {
             Ok(h) => {
                 s.host = Some(h);
                 1
@@ -557,6 +561,14 @@ pub extern "C" fn tw_take_copied() -> usize {
 #[unsafe(no_mangle)]
 pub extern "C" fn tw_copied() -> *const u8 {
     with(|s| s.copied.as_ptr())
+}
+
+/// Whether the next [`tw_start_image`] starts its image as the shell, with
+/// the bundle's built-in programs (1), or alone (0, the default).
+#[cfg(feature = "single")]
+#[unsafe(no_mangle)]
+pub extern "C" fn tw_as_shell(on: u32) {
+    with(|s| s.as_shell = on != 0);
 }
 
 /// A reproducible run (STATE.md 6.1) from now on: no random bytes; the

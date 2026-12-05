@@ -222,6 +222,7 @@ pub mod core {
         Shell,
         Title(String),
         Image([u8; 32]),
+        ShellImage([u8; 32]),
     }
 
     #[derive(Default)]
@@ -273,7 +274,7 @@ pub mod core {
 
     /// Starts the system: `kind` 0 the bundle's shell, 1 the program
     /// titled `arg` alone, 2 the image `arg` (also given to the content
-    /// driver) alone; `reproducible`: time 0, no random bytes. 1 started,
+    /// driver) alone, 3 the image `arg` as the shell; `reproducible`: time 0, no random bytes. 1 started,
     /// 2 being got from the relay ([`twc_poll`] again), 0 with the reason.
     #[unsafe(no_mangle)]
     pub unsafe extern "C" fn twc_start(bundle: *const u8, bundle_len: usize, kind: u32, arg: *const u8, arg_len: usize, reproducible: u32) -> u32 {
@@ -282,16 +283,16 @@ pub mod core {
         let asked = match kind {
             0 => Ok(Asked::Shell),
             1 => Ok(Asked::Title(String::from_utf8_lossy(arg).into_owned())),
-            _ => {
+            k => {
                 let mut b = Bundled::empty();
-                b.put_image(arg).map(Asked::Image)
+                b.put_image(arg).map(if k == 3 { Asked::ShellImage } else { Asked::Image })
             }
         };
         with(|c| {
             c.reproducible = reproducible != 0;
             match (bundled, asked) {
                 (Ok(mut b), Ok(a)) => {
-                    if let (Asked::Image(_), false) = (&a, arg.is_empty()) {
+                    if let (Asked::Image(_) | Asked::ShellImage(_), false) = (&a, arg.is_empty()) {
                         let _ = b.put_image(arg);
                     }
                     c.bundled = Some(b);
@@ -312,6 +313,7 @@ pub mod core {
             Asked::Shell => Start::Shell,
             Asked::Title(t) => Start::Alone(t),
             Asked::Image(id) => Start::Image(*id),
+            Asked::ShellImage(id) => Start::ShellImage(*id),
         };
         let Some(bus) = c.bus.take() else {
             c.error = "no drivers".into();
@@ -342,7 +344,7 @@ pub mod core {
         if crate::bus::host::bundled_image(bundled, start)?.is_none() {
             let bus = slot.as_mut().unwrap();
             let what = match start {
-                Start::Image(id) => [&[0][..], id].concat(),
+                Start::Image(id) | Start::ShellImage(id) => [&[0][..], id].concat(),
                 Start::Alone(t) => t.as_bytes().to_vec(),
                 Start::Shell => Vec::new(),
             };

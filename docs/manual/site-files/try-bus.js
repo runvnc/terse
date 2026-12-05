@@ -143,7 +143,8 @@
     }));
     const core = new Worker("bus-worker.js" + V);
     workers.push(core);
-    const kind = start.image ? 2 : title ? 1 : 0;
+    // ?shell=1: a file as the shell, with the bundle's programs (try.js too).
+    const kind = start.image ? (params.get("shell") === "1" ? 3 : 2) : title ? 1 : 0;
     const arg = start.image ? start.image : enc.encode(title);
     const started = waitFor(core, "started", (m) => { if (m.t === "loading") status(`Getting ${start.name || title} from the relay…`); });
     core.postMessage({

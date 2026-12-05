@@ -289,6 +289,10 @@ pub enum Start<'a> {
     /// ([`Bundled::put_image`]). It has no publisher (as terse-host runs
     /// an image file): its named records are its image's.
     Image([u8; 32]),
+    /// An image the page was given, as the shell, with the bundle's
+    /// built-in programs (try.html?shell=1#run=<file>.terse, for trying
+    /// another shell).
+    ShellImage([u8; 32]),
 }
 
 pub struct Host {
@@ -482,6 +486,12 @@ impl Host {
                 let image = load_image(content.get(&id).ok_or("the image is not in the page")?).map_err(|e| e.message)?;
                 let screen = image.screen_hint().unwrap_or((terse_core::SCREEN_WIDTH, terse_core::SCREEN_HEIGHT));
                 let system = System::new_with_screen(&image, false, Vec::new(), screen);
+                (system, None, hints_text(&image), look_code(&image), screen)
+            }
+            Start::ShellImage(id) => {
+                let image = load_image(content.get(&id).ok_or("the image is not in the page")?).map_err(|e| e.message)?;
+                let screen = image.screen_hint().unwrap_or((terse_core::SCREEN_WIDTH, terse_core::SCREEN_HEIGHT));
+                let system = System::new_with_screen(&image, true, builtins, screen);
                 (system, None, hints_text(&image), look_code(&image), screen)
             }
         };

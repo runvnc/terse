@@ -1,8 +1,9 @@
 # Terse device bus — v1 (draft)
 
-Status: draft, written with the core host in `crates/terse-bus` (the
-protocol, the core and its compositor) and the drivers in
-`crates/terse-devices`. Nothing in `SPEC.md` depends on this document: it
+Status: draft, written with the core host in `crates/terse-bus` (the core
+and its compositor), the drivers in `crates/terse-devices`, the messages,
+the reference drivers' call tables and the driver's side in
+`crates/terse-proto` (shared with the browser's bus, section 16). Nothing in `SPEC.md` depends on this document: it
 describes one way of building a machine host, not the machine. A host that
 compiles its devices in, as `terse run` and `terse-host` do, is just as
 conforming. In this repository both are one machine: terse-core's
@@ -232,9 +233,16 @@ OPEN:
 | … | 1 + … | The driver's slots the machine has: a count (u8), then (slot, version) pairs. These are the devices the image requires and the optional ones granted (SPEC §image); a device the machine was not granted is not listed, so the driver treats it as absent. To an experimental driver: one pair, the slot this machine calls the device on (240–255) and the version its image lists (section 15.1) |
 | … | 1 + … | The program's identity (SPEC §machines.calls), if it was started as one: `0`, or `1`, the publisher (32 bytes) and the name (u16 length and bytes) |
 | … | `R` | The ROM, so that a driver can read ROM without asking |
+| … | 4 | Optional (draft): the machine's screen in units, width and height (u16 each), when its image hints one other than 640 × 480 (SPEC §image.hints) and the core grants it: the terminal's grid fills it (8 × 16 units a cell) and device 9 projects onto it. A driver that does not read it serves 640 × 480; a core that does not grant larger screens never sends it |
 
 The reply is `83h`, then `01h` if the driver took the instance or `00h` if
-not, 2 reserved bytes and a reason (a string). The core refuses to start a
+not, 2 reserved bytes and a reason (a string). Optionally (draft), after
+the reason: call tables of the driver's own **for this instance**, where
+they differ from its HELLO's (a terminal whose grid is not 80 × 30: its
+`size`, and the bounds of `cells_read` and `cells_write`): a count (u8),
+then for each a slot (u8), `m` (u8) and `m` × 64 bytes (section 5). The
+core then checks and charges that machine's calls by those tables. A core
+that ignores them is right only for 640 × 480 machines. The core refuses to start a
 machine (SPEC §machines.frames: `start` fails with "needs a device") that a driver will
 not take, or whose image requires a device no driver serves, or a version a
 driver does not implement. An optional device no driver serves (in the
@@ -2126,3 +2134,169 @@ the order of the image's header, a u32 length and the driver's section.
 Nothing for a device not granted. This is the one place the core needs
 an experimental device's slot in the state, and it needs nothing else
 of it.
+
+## 16. In the browser
+
+Status: draft, written with `crates/terse-web/src/bus` (the core and the
+reference drivers, from the same Rust as the native ones: terse-core's
+devices, `crates/terse-proto`'s messages, call tables and driver loop)
+and the try page's scripts (`docs/manual/site-files`: `try-bus.js` on
+the page, `bus-worker.js` in the workers, `driver-example.js`).
+
+The try page (tersenet.org/try.html) runs its machines on the bus when
+the browser lets it: the page is **cross-origin isolated** (the site's
+`_headers`: `Cross-Origin-Opener-Policy: same-origin`,
+`Cross-Origin-Embedder-Policy: require-corp`), so it has
+`SharedArrayBuffer`; and the browser has `Atomics.waitAsync` and
+`OffscreenCanvas`. Otherwise it runs its single module, every device
+compiled in, as before. `?bus=0` asks for the single module, `?bus=1`
+for the bus (if the browser can); the panel under the machine ("Relay,
+look and saved data") says which path it took.
+
+### 16.1 The workers
+
+| Worker | Module | What it does |
+|---|---|---|
+| The core | `terse-bus-core.wasm` | terse-core's `System` of machines on the bus: the CPU, ROM and RAM, the budget, the frame loop, the System and Machines devices, the event queue, the page's input; after each frame what the page shows, and PRESENT to the drivers of each machine shown |
+| A driver | `terse-bus-terminal.wasm`, `-vector`, `-page`, `-content`, `-sound` | one reference device (or group: 2 and 10, 3 and 9), for every machine, as `terse-dev-*` keeps it; the content driver also keeps the page's store (IndexedDB) and the relay (a WebSocket) |
+| A painter | none | plays a drawing driver's drawing commands on OffscreenCanvases and posts the page the layers, so that the driver answers the core while its last picture is drawn (a native driver draws on a thread of its own) |
+
+The page starts them, gives each driver a channel (16.2) and the core
+every channel, and the core speaks HELLO to each. The page then sends
+the core, once a frame (1/60 s, never catching up: a frame the core is
+still busy for is skipped), the input gathered since the last and the
+view's scale; the core answers with what the page shows. The drivers
+send the page their layers themselves, through their painters.
+
+### 16.2 The channel
+
+One `SharedArrayBuffer` between the core and each driver: 64 bytes of
+words (Int32), then the core's packet area and the driver's (4 MiB
+each).
+
+| Word | Written by | Meaning |
+|---|---|---|
+| 0 | core | The sequence of the core's packets: increased (and `Atomics.notify`) once a packet is in the core's area |
+| 1 | core | That packet's length |
+| 2 | driver | The sequence of the last packet the driver has taken (copied out); the core writes its next packet only then |
+| 4 | driver | The sequence of the driver's packets (a reply, or READ) |
+| 5 | driver | That packet's length |
+| 8 | core | 1 while the core runs a frame and composes it, else 0 |
+
+A packet is one or more messages exactly as section 1 frames them;
+everything after HELLO is the socket transport's (section 3): a call's
+read buffer comes inline, a driver reads other guest memory with READ
+and DATA, its writes come back in its reply. As on shared memory (4.2)
+messages that need no reply (END, CLOSE, BATCH, SET) wait and go in front
+of the core's next request; after each system frame the core sends what
+waits, so that drivers do their ends of frames (the page lays out) while
+the page draws.
+
+The core waits for a reply with `Atomics.wait` (a worker may block). A
+driver waits for the core's next packet with `Atomics.waitAsync`, so that
+its worker goes on with its other work (the content driver's WebSocket),
+and while word 8 is 1 it waits spinning instead: a frame's messages come
+in a burst, and a worker woken from `waitAsync` answers a task later. A
+driver that READs blocks with `Atomics.wait` for DATA, which the core
+sends at once.
+
+### 16.3 Pictures
+
+A visual driver declares its layers at HELLO as in section 7, and every
+PRESENT is late (HELLO's bits 1 and 3): the driver replies at once,
+naming no file and no damage (its layers are not files the core reads),
+and draws the picture asked for afterwards, when its worker is idle; the
+newest PRESENT of an instance replaces one not drawn yet. Its layers are
+pictures of the size PRESENT asked for (the core asks each machine for
+the size it is shown at: the shell's screen, a window, a panel), posted
+to the page as `ImageBitmap`s:
+
+    { t: "layer", inst, slot, id, z, number, bmp, texts }
+
+(`texts`: the text it shows, for the page's tests). The reference drivers
+draw with the commands of `crates/terse-web/src/draw.rs` (the page's
+single module draws the same commands), in the browser's fonts.
+
+The core's answer to a frame says, for each machine shown, its picture's
+size, its layers bottom to top (slot, id) and its Surfaces if it has any
+in effect (the sources, the surfaces, the 3D lines over them), then how
+the screens are put together (`BusHost::compose`). The page keeps a
+canvas a layer and stacks a machine's canvases in z order in an element
+of its own over opaque black, positioned and scaled where the machine
+is shown (the shell's screen, a window), and the browser composites
+them. What spans machines or reshapes a picture is put together on a 2D
+canvas over them: a frame of the shell's (its screen again over the
+windows below it), the shell's 3D scene (each machine's picture on its
+panel, as affine pieces, and the shell's 3D lines), a machine's own
+Surfaces. A 2D canvas is enough for these (the browser draws it on the
+GPU); nothing needed WebGL.
+
+The phosphor style's afterglow is the vector driver's: it fades its own
+layers. The page's paper looks (try-paper.js) are the single module's
+only.
+
+### 16.4 What differs from terse-bus
+
+- **The page's input and clock.** The core gathers the page's keys,
+  pointer, wheel and paste as the single module does (`host::Input`), and
+  gives each machine the page's local time and fresh random bytes.
+- **Services.** `image.fetch` and `program.fetch` (section 9) may answer
+  `4`, waiting: the relay is asked, and the core asks again in its next
+  frame (the content driver cannot block its worker on the relay). A
+  program the page starts alone that the bundle does not carry
+  (try.html#lowbell) is asked with the service `web.start` (a title, or
+  `00h` and an image ID): `1` and the image once it and every blob it lists
+  are in the page, `4` while they are got, `3` and why after 30 seconds.
+- **`core.look`** (u8 3D fill, u8 afterglow), the page's options, to the
+  vector driver.
+- **Screens other than 640 × 480** (the desktop's 1024 × 768): OPEN's
+  screen and OPEN's own tables (section 1.2).
+- **No shared memory, no snapshots, no recording.** The page's single
+  module has neither of the last two.
+
+The state hashes are the same as with the single module and as `terse run`
+and `terse-bus`: `crates/terse-web/tests/bus.rs` runs the bus's core and
+drivers on threads (the conformance image, ArcElite's flight, the desktop
+with programs: frame for frame against the single module and the
+repository's expected hashes); `crates/terse-web/tests/wasm.rs`
+(`hashes_are_the_same_on_both_paths`) runs the same scripts in headless
+Chrome on both of the page's paths (`?repro=1`, `root.terseScript`).
+
+### 16.5 Writing a browser driver
+
+A browser driver is a Web Worker script (or a WebAssembly module in one):
+`driver-example.js` is the terminal (device 2, the same device as
+`native/driver-example/terminal.c`) in about 350 lines of JavaScript,
+drawing its two layers. `try.html?driver=<url>` runs the page's machines
+with it in place of the reference driver of the slots it serves (more
+than one `driver=` may be given). The URL is of the site, or of another
+site that allows it (CORS, and `Cross-Origin-Resource-Policy` for a
+cross-origin isolated page): the page fetches it and starts it from a
+`blob:` URL.
+
+1. **Start.** The page posts `{ role: "driver", sab, reproducible }`; the
+   driver keeps the channel (16.2) and answers `{ t: "ready", slots,
+   name }`: the slots it serves (the core asks it for those at HELLO).
+2. **Messages.** Wait for word 0 to change; copy the packet out of the
+   core's area; set word 2 to word 0's value and notify; handle each
+   message (section 1's framing). To reply, write the reply into the
+   driver's area, its length into word 5, increase word 4 and notify.
+3. **HELLO, OPEN, CLOSE, CALL, BATCH, BEGIN, END, STATE**: section 13's
+   minimal driver, with transport `0`. The call table is section 5's,
+   one 64-byte entry a function; the core checks every call by it,
+   charges by it, and batches the deferred ones.
+4. **Pictures.** Declare layers at HELLO (an ID and a z each, section 7)
+   and HELLO reply byte 3's bit 0; answer PRESENT at once with no layers
+   (`D0h`, 0, the picture's number); then draw each layer on an
+   `OffscreenCanvas` of the size asked (`width`, `height` at PRESENT's
+   offsets 4 and 6), take its `transferToImageBitmap()` and post
+   `{ t: "layer", inst, slot, id, z, number, bmp, texts }` to the page
+   with the bitmap transferred. Draw when the core has nothing more to
+   say (word 0 unchanged, word 8 0), not before replying.
+5. **Errors.** Post `{ t: "error", text }`; the page stops the machine
+   and says why.
+
+A device in Rust uses `terse_proto::serve::Server` and the `Device`
+trait (`crates/terse-proto`) as the reference drivers do: one cargo
+feature of `crates/terse-web` a module (`scripts/build-web`), its worker
+`bus-worker.js`.

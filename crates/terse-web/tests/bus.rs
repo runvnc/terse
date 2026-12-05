@@ -112,19 +112,40 @@ fn arcelite_flight_hashes() {
     assert_eq!(bus, want, "the browser's bus");
 }
 
-/// The desktop (a 1024 × 768 shell) with the programs the bundle carries:
-/// the Reader opened from its launcher and typed into, the same hashes
-/// on the bus and in the single module, the shell's and each machine's.
+/// The desktop (a 1024 × 768 shell: the terminal's grid and the 3D
+/// display follow its screen), keys and clicks: the same hashes on the bus
+/// and in the single module.
 #[test]
 fn desktop_on_the_bus_is_the_single_module() {
     let desktop = std::fs::read(root().join("programs/desktop/desktop.terse")).unwrap();
     let reader = std::fs::read(root().join("programs/soft-reader/soft-reader.terse")).unwrap();
     let bundle = terse_web::bundle::encode(&[(terse_web::bundle::SHELL, desktop.as_slice()), (terse_web::bundle::PROGRAM, reader.as_slice())]);
-    let s = Script::parse("5 press f12\n10 press up\n12 press enter\n60 text hello\n90 press down\n120 click 220 734\n122 click 300 300\n").unwrap();
+    let s = Script::parse("5 press tab\n10 click 220 470\n60 text hello\n90 press right\n").unwrap();
     let bus = on_bus(&bundle, None, Start::Shell, &s, 240, 20);
     let one = single(&bundle, None, Start::Shell, &s, 240, 20);
     assert_eq!(bus.0, one.0, "the shell's hashes");
+}
+
+/// The tiles shell (programs/shell) with the two readers: two machines
+/// started from its launcher and typed into, then its layouts (the 3D
+/// gallery: panels), the shell's and each machine's hashes the same on the
+/// bus and in the single module.
+#[test]
+fn a_shell_and_its_machines_on_the_bus() {
+    let shell = std::fs::read(root().join("programs/shell/shell.terse")).unwrap();
+    let reader = std::fs::read(root().join("programs/reader/reader.terse")).unwrap();
+    let soft = std::fs::read(root().join("programs/soft-reader/soft-reader.terse")).unwrap();
+    let bundle = terse_web::bundle::encode(&[
+        (terse_web::bundle::SHELL, shell.as_slice()),
+        (terse_web::bundle::PROGRAM, reader.as_slice()),
+        (terse_web::bundle::PROGRAM, soft.as_slice()),
+    ]);
+    let s = Script::parse("5 press up\n6 press enter\n100 home\n110 press up\n111 press enter\n200 text hello\n220 home\n230 press l\n290 press l\n350 press l\n").unwrap();
+    let bus = on_bus(&bundle, None, Start::Shell, &s, 420, 60);
+    let one = single(&bundle, None, Start::Shell, &s, 420, 60);
+    assert_eq!(bus.0, one.0, "the shell's hashes");
     assert_eq!(bus.1, one.1, "the machines' hashes");
+    assert!(bus.1.len() >= 2 && bus.1.iter().all(|m| m.1.is_some()), "two machines: {:?}", bus.1);
 }
 
 /// Where a run on the bus first differs from the single module's

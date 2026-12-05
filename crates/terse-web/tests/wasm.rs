@@ -145,7 +145,7 @@ fn site_has_the_try_page() {
     let js = String::from_utf8(read("try.js")).unwrap();
     assert!(js.contains("\"terse-web.wasm\"") && js.contains("\"try-content.bin\""));
     // (The paper looks' drawing is in try-paper.js, loaded only when a look is chosen.)
-    assert!(page.len() + js.len() < 70_000, "the page is small");
+    assert!(page.len() + js.len() < 75_000, "the page is small");
     // ArcElite is a file of the site (on no feed): the image the repository builds.
     assert_eq!(read("arcelite.terse"), std::fs::read(root().join("programs/arcelite/arcelite.terse")).unwrap());
     assert!(page.contains("data-src=\"arcelite.terse\"") && page.contains("runvnc@gmail.com"));
@@ -558,16 +558,23 @@ fn hashes_are_the_same_on_both_paths() {
     }
     let tmp = site();
     std::fs::copy(root().join("programs/conform/conform.terse"), tmp.path().join("conform.terse")).unwrap();
+    // The tiles shell (programs/shell), run as the shell (?shell=1) with the
+    // page's programs: two started from its launcher, typed into, then its
+    // layouts, the 3D gallery among them (panels: SPEC §machines.screens).
+    std::fs::copy(root().join("programs/shell/shell.terse"), tmp.path().join("shell.terse")).unwrap();
+    let shell_events = tmp.path().join("shell.events");
+    std::fs::write(&shell_events, "5 press up\n6 press enter\n100 home\n110 press up\n111 press enter\n200 text hello\n220 home\n230 press l\n290 press l\n350 press l\n").unwrap();
     let desktop_events = tmp.path().join("desktop.events");
-    // Two programs from the front panel (the Reader, the Simple reader), typing, a click on the desktop.
-    std::fs::write(&desktop_events, "5 click 618 737\n100 click 384 737\n200 text hello\n230 click 300 300\n260 press down\n").unwrap();
+    // The desktop (1024 x 768): a key, a click, a key.
+    std::fs::write(&desktop_events, "5 press tab\n30 click 300 300\n60 press right\n").unwrap();
     let port = serve(tmp.path().to_path_buf());
     let url = |q: &str, hash: &str| format!("http://127.0.0.1:{port}/try.html?repro=1&relay=ws://127.0.0.1:9&{q}#{hash}");
     let expected = |p: &str| std::fs::read_to_string(root().join(p)).unwrap().lines().map(str::to_string).collect::<Vec<_>>();
     let conform = root().join("programs/conform/conform.events");
     let flight = root().join("programs/arcelite/sessions/flight.txt");
     let (conform, flight, desktop) = (conform.to_str().unwrap(), flight.to_str().unwrap(), desktop_events.to_str().unwrap());
-    let mut desktops = Vec::new();
+    let shell = shell_events.to_str().unwrap();
+    let (mut desktops, mut shells) = (Vec::new(), Vec::new());
     for bus in ["0", "1"] {
         let q = format!("bus={bus}");
         let text = browse(&chrome, &url(&q, "run=conform.terse"), "0", &["print-path", "script", conform, "200", "10"]);
@@ -575,12 +582,15 @@ fn hashes_are_the_same_on_both_paths() {
         assert_eq!(hashes(&text), expected("programs/conform/expected-hashes.txt"), "conform, ?bus={bus}");
         let text = browse(&chrome, &url(&q, "run=arcelite.terse"), "0", &["script", flight, "240", "30"]);
         assert_eq!(hashes(&text), expected("programs/arcelite/expected/flight-hashes.txt"), "ArcElite's flight, ?bus={bus}");
-        let text = browse(&chrome, &url(&q, "desktop"), "0", &["script", desktop, "400", "50"]);
+        let text = browse(&chrome, &url(&q, "desktop"), "0", &["script", desktop, "120", "20"]);
+        desktops.push(hashes(&text));
+        let text = browse(&chrome, &url(&format!("{q}&shell=1"), "run=shell.terse"), "0", &["script", shell, "420", "60"]);
         let h = hashes(&text);
-        assert!(h.iter().filter(|l| l.split(' ').nth(1).is_some_and(|x| x.len() == 64)).count() >= 10, "the shell's and two machines' hashes:\n{text}");
-        desktops.push(h);
+        assert!(h.len() >= 9 && h.iter().filter(|l| l.split(' ').nth(1).is_some_and(|x| x.len() == 64)).count() >= 9, "the shell's and two machines' hashes:\n{text}");
+        shells.push(h);
     }
     assert_eq!(desktops[0], desktops[1], "the desktop's hashes on the two paths");
+    assert_eq!(shells[0], shells[1], "the tiles shell's and its machines' hashes on the two paths");
     let text = browse(&chrome, &url("bus=1&driver=driver-example.js", "run=conform.terse"), "0", &["script", conform, "200", "10"]);
     assert_eq!(hashes(&text), expected("programs/conform/expected-hashes.txt"), "conform with the example browser driver");
 }

@@ -103,6 +103,7 @@ pub fn bundled_image(bundled: &Bundled, start: &Start) -> Result<Option<(Vec<u8>
         Start::Shell => Some((bundled.shell.clone().ok_or("the bundle has no shell")?, true)),
         Start::Alone(title) => bundled.content.find_builtin(title.as_bytes(), &bundled.builtins).filter(|id| bundled.builtins.contains(id)).and_then(|id| bundled.content.get(&id)).map(|b| (b.to_vec(), false)),
         Start::Image(id) => bundled.content.get(id).map(|b| (b.to_vec(), false)),
+        Start::ShellImage(id) => bundled.content.get(id).map(|b| (b.to_vec(), true)),
     })
 }
 
@@ -195,7 +196,7 @@ impl BusHost {
             Some(x) => x,
             None => {
                 let what = match start {
-                    Start::Image(id) => [&[0][..], id].concat(),
+                    Start::Image(id) | Start::ShellImage(id) => [&[0][..], id].concat(),
                     Start::Alone(t) => t.as_bytes().to_vec(),
                     Start::Shell => unreachable!(),
                 };
@@ -210,7 +211,7 @@ impl BusHost {
         };
         let parsed = load_image(&image).map_err(|e| e.message)?;
         let identity = match start {
-            Start::Image(_) => None,
+            Start::Image(_) | Start::ShellImage(_) => None,
             _ => Some(ProgramId { publisher: [0; 32], name: parsed.title.clone() }),
         };
         let argument = matches!(start, Start::Alone("reader")).then_some(bundled.index).flatten();

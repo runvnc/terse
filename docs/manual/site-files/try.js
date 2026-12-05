@@ -397,6 +397,8 @@
       const b = put(bundle);
       let ok;
       if (start.image) {
+        // ?shell=1: the file as the shell, with the bundle's programs (for trying a shell).
+        if (new URLSearchParams(location.search).get("shell") === "1" && wasm.tw_as_shell) wasm.tw_as_shell(1);
         const i = put(start.image), n = put(enc.encode(start.name));
         ok = wasm.tw_start_image(b[0], b[1], i[0], i[1], n[0], n[1]);
         free(i); free(n);
@@ -427,7 +429,8 @@
     }
 
     // ---- Hydrate IndexedDB (records, blobs, identity, subs, entries, nicks) -
-    const db = await openDB();
+    // A reproducible run keeps nothing of the browser: no store, no key, no relay.
+    const db = reproducible ? null : await openDB();
     let savedRelay = root.dataset.relay || DEFAULT_RELAY;
     const relayParam = new URLSearchParams(location.search).get("relay");
     if (db && wasm.tw_hydrate_record) {
@@ -462,9 +465,9 @@
         }
       }
     }
-    if (wasm.tw_set_consent_interactive) wasm.tw_set_consent_interactive(1);
+    if (wasm.tw_set_consent_interactive) wasm.tw_set_consent_interactive(reproducible ? 0 : 1);
     let feedKeyHex = "";
-    if (wasm.tw_ensure_identity && !offline) {
+    if (wasm.tw_ensure_identity && !offline && !reproducible) {
       const pkPtr = wasm.tw_ensure_identity();
       feedKeyHex = toHex(bytes().slice(pkPtr, pkPtr + 32));
     }
@@ -578,7 +581,7 @@
         setNetUI("off", "Offline");
       }
     }
-    connectRelay(offline ? "" : wsUrl);
+    connectRelay(offline || reproducible ? "" : wsUrl);
 
     // Not in the bundle (tw_start gave 2): from the relay first (NETWORK.md 4.4).
     while (wasm.tw_loading && wasm.tw_loading()) {
