@@ -323,6 +323,9 @@ pub struct CallEntry {
     pub charge_lo: u32,
     pub charge_hi: u32,
     pub charge_extra: u32,
+    /// The least version of the device that has the function (DEVICES.md
+    /// 5): a machine of an earlier version does not have it.
+    pub since: u8,
 }
 
 impl CallEntry {
@@ -352,7 +355,14 @@ impl CallEntry {
             charge_lo: 0,
             charge_hi: 0,
             charge_extra: 0,
+            since: 0,
         }
+    }
+
+    /// A function the device has from `version` on.
+    pub const fn since(mut self, version: u8) -> Self {
+        self.since = version;
+        self
     }
 
     /// Sets `a1` too.
@@ -443,7 +453,7 @@ impl CallEntry {
         for v in [self.buf_scale, self.buf_min, self.buf_max] {
             out.extend_from_slice(&v.to_le_bytes());
         }
-        out.extend_from_slice(&[self.access, self.check_arg, 0, 0]);
+        out.extend_from_slice(&[self.access, self.check_arg, self.since, 0]);
         for v in [self.check_max, self.len_bad, self.place_bad] {
             out.extend_from_slice(&v.to_le_bytes());
         }
@@ -474,6 +484,7 @@ impl CallEntry {
             buf_max: u(12),
             access: b[16],
             check_arg: b[17],
+            since: b[18],
             check_max: u(20),
             len_bad: u(24),
             place_bad: u(28),

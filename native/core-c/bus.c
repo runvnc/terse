@@ -35,7 +35,7 @@ const char *self_exe(void)
 
 typedef struct Entry {
     int valid;
-    uint8_t flags, baddr, blen, access, carg, rule, rarg, cflags, charg;
+    uint8_t flags, baddr, blen, access, carg, rule, rarg, cflags, charg, since;
     uint32_t scale, least, greatest, cmax, rlen, rplace, val, val2, cconst, clow, chigh, cadd;
     uint16_t cperbyte;
 } Entry;
@@ -278,7 +278,7 @@ static void parse_entry(Entry *e, const uint8_t *p)
     e->valid = 1;
     e->flags = p[1]; e->baddr = p[2]; e->blen = p[3];
     e->scale = rd32(p + 4); e->least = rd32(p + 8); e->greatest = rd32(p + 12);
-    e->access = p[16]; e->carg = p[17]; e->cmax = rd32(p + 20);
+    e->access = p[16]; e->carg = p[17]; e->since = p[18]; e->cmax = rd32(p + 20);
     e->rlen = rd32(p + 24); e->rplace = rd32(p + 28);
     e->rule = p[32]; e->rarg = p[33]; e->val = rd32(p + 36); e->val2 = rd32(p + 40);
     e->cconst = rd32(p + 44); e->cflags = p[48]; e->charg = p[49]; e->cperbyte = rd16(p + 50);
@@ -444,14 +444,15 @@ int bus_setup(M *m, char *err, size_t el)
         }
     for (int i = 0; i < ndrv; i++)
         for (int j = 0; j < drv[i].nslots; j++) drv_of[drv[i].slots[j]] = &drv[i];
-    /* Grants, SPEC §image: what the drivers serve, in the version listed. */
+    /* Grants, SPEC §image: what the drivers serve, in the version listed (a
+       driver of a later version serves the earlier ones too). */
     for (int i = 0; i < m->ndev; i++) {
         int s = m->dslot[i], ok = 0;
         Driver *d = drv_of[s];
         if (s == 1) continue;
         if (s == 8) continue;          /* the shell's; absent on a machine run alone */
         if (d && !(m->dopt[i] && bus_withheld[s]))
-            for (int j = 0; j < d->nslots; j++) ok |= d->slots[j] == s && d->vers[j] == m->dver[i];
+            for (int j = 0; j < d->nslots; j++) ok |= d->slots[j] == s && d->vers[j] >= m->dver[i];
         if (s == 10 && !m->has[2] && !(listed[2] && drv_of[2])) ok = 0;
         if (!ok && !m->dopt[i]) { snprintf(err, el, "needs a device: slot %d version %d", s, m->dver[i]); return 0; }
         m->granted[i] = ok;
@@ -494,7 +495,8 @@ uint32_t bus_call(M *m, int slot, int fn, int64_t *charge)
     uint32_t *a = m->x + 10, addr = 0, r = 0;
     uint64_t len = 0;
     *charge = 4;
-    if (!e) return 0xFFFFFFFF;
+    /* a function of a later version than the machine's is unknown to it */
+    if (!e || e->since > m->ver[slot]) return 0xFFFFFFFF;
     int deferred = e->flags & 2;
     *charge = deferred ? 4 : 64;
     if (e->flags & 4) {

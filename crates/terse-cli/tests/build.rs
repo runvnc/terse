@@ -118,7 +118,7 @@ fn programs_build_as_their_build_sh_does() {
     let dir = tempfile::tempdir().unwrap();
     let conform: &[&str] = &["crt0.S", "conform.c", "cpu.S"];
     let programs: [(&str, &str, &[&str], &[&str]); 22] = [
-        ("arcelite", "arcelite", &["arcelite.c", "universe.c", "math3d.S"], &[]),
+        ("arcelite", "arcelite", &["arcelite.c", "universe.c"], &[]),
         ("conform", "conform", conform, &[]),
         // The command line's options replace the source's.
         ("conform", "conform-program", conform, &["--cflag", "-DPROGRAM", "--title", "conform-program", "--device", "2:0", "--device", "3:0"]),

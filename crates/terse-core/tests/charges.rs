@@ -27,6 +27,37 @@ fn call_loop(setup: &str, args: &str, n: u32) -> String {
     format!("{setup}1:\n{args}    li a7, {n}\n    ecall\n    j 1b\n")
 }
 
+/// Three kept lists of 16,384 bytes of `fill` (slots 0 to 2), and at
+/// 0x104000 a list of as many bytes: Calls of the three, then `fill`.
+fn v3_kept(fill: u8) -> String {
+    let mut s = fill_ram(16384, fill);
+    for slot in 0..3 {
+        s += &format!("    li a0, {slot}\n    li a1, 0x100000\n    lui a2, 4\n    li a7, 0x904\n    ecall\n");
+    }
+    s += &format!(
+        "    li t0, 0x104000\n    li t1, 0x108000\n    li t2, {fill}\n0:  sb t2, 0(t0)\n    addi t0, t0, 1\n    bltu t0, t1, 0b\n\
+         \x20   li t0, 0x104000\n    li t1, 0x01180018\n    sw t1, 0(t0)\n    li t1, 0x0218\n    sh t1, 4(t0)\n"
+    );
+    s
+}
+
+/// The measure of the list at 0x104000 into one record.
+fn v3_measure() -> String {
+    "    li a0, 0x104000\n    lui a1, 4\n    li a2, 0x10C000\n    li a3, 1\n".to_string()
+}
+
+/// Slot 0: 256 Bodies (5 bytes of 14h each: radius 5,140, mask 14h);
+/// slot 1: 256 Nears (7 bytes of 16h: r 16161616h, mask 16h); the list at
+/// 0x104000 calls both.
+fn v3_queries() -> String {
+    let mut s = fill_ram(1280, 0x14);
+    s += "    li a0, 0\n    li a1, 0x100000\n    li a2, 1280\n    li a7, 0x904\n    ecall\n";
+    s += &fill_ram(1792, 0x16);
+    s += "    li a0, 1\n    li a1, 0x100000\n    li a2, 1792\n    li a7, 0x904\n    ecall\n";
+    s += "    li t0, 0x104000\n    li t1, 0x01180018\n    sw t1, 0(t0)\n";
+    s
+}
+
 struct Case {
     name: &'static str,
     src: String,
@@ -102,6 +133,16 @@ fn cases() -> Vec<Case> {
             1,
         ),
         c("vector style", call_loop("", "    li a0, 1\n", 0x302), 1),
+        // Device 9 version 1 (spec/vector3d.md §vector3d.v1.charges): runs
+        // of 32,768 commands, kept lists called three times and the rest
+        // of a 16,384-byte list, measured into one record; and 256 queries
+        // of 256 bodies.
+        c("v3 measure 32768 Frames", call_loop(&v3_kept(0x13), &v3_measure(), 0x905), 8),
+        c("v3 measure 32768 Marks", call_loop(&v3_kept(0x12), &v3_measure(), 0x905), 8),
+        c("v3 measure 32768 Scales", call_loop(&v3_kept(0x0B), &v3_measure(), 0x905), 8),
+        c("v3 measure 32768 Matrices", call_loop(&v3_kept(0x0F), &v3_measure(), 0x905), 8),
+        c("v3 measure 256 Nears x 256", call_loop(&v3_queries(), "    li a0, 0x104000\n    li a1, 4\n    li a2, 0x10C000\n    li a3, 1\n", 0x905), 8),
+        c("v3 keep 16384", call_loop(&fill_ram(16384, 5), "    li a0, 0\n    li a1, 0x100000\n    lui a2, 4\n", 0x904), 8),
         // The sound device (SPEC §sound): a list of key-ons, interpreted at
         // once (2 per byte); a wavetable and a whole sample slot, copied.
         // These machines also render 800 pairs at the end of each frame.
@@ -164,6 +205,9 @@ fn machine(case: &Case) -> Machine {
     let mut devices = vec![common::TERMINAL, common::VECTOR, common::CONTENT];
     if case.name.starts_with("sound") {
         devices.push(terse_core::DeviceReq::new(terse_core::sound::SLOT, 0));
+    }
+    if case.name.starts_with("v3 ") {
+        devices.push(terse_core::DeviceReq::new(terse_core::vector3::SLOT, 1));
     }
     Machine::new(&common::program(&rom, case.ram_pages, &devices))
 }

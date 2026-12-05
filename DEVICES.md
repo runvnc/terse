@@ -178,6 +178,13 @@ The driver answers HELLO (`81h`):
   OPEN lists 9. STATE for that machine asks for slot 3's section
   (section 1.7). In general, the drivers' documentation (section 2's
   table) names each group; 3 and 9 are the only one in v0.
+- **A driver gives its slot's version and every earlier one.** A
+  device's later version includes the earlier ones (SPEC §image), so a
+  core gives a machine whose image lists version u a driver that answers
+  with version v ≥ u; OPEN tells the driver each machine's version, and
+  the call table says from which version each function exists (section
+  5, offset 18). `terse-dev-vector` answers for slot 9 with version 1 and
+  serves machines of versions 0 and 1.
 - **Full text (slot 10) goes with the terminal.** Device 10 (SPEC
   §terminal.text) is a capability: no calls, no layers, no state. When a
   machine's image lists it, the core asks the terminal's driver (slot 2)
@@ -917,7 +924,8 @@ deferred. The System device's calls and device 8's are the machine's own
 | 12 | 4 | Buffer: greatest length in bytes |
 | 16 | 1 | Buffer access: bit 0 the device reads it; bit 1 the device writes it; bit 2 it may lie in ROM (only for one not written) |
 | 17 | 1 | A checked argument (0–5), or `FFh` |
-| 18 | 2 | Reserved |
+| 18 | 1 | The least version of the device that has the function (0 for every function of version 0) |
+| 19 | 1 | Reserved |
 | 20 | 4 | The checked argument's greatest value |
 | 24 | 4 | Result if the length is out of range |
 | 28 | 4 | Result if the buffer is not where it must be, or the checked argument is too large |
@@ -934,7 +942,8 @@ deferred. The System device's calls and device 8's are the machine's own
 | 56 | 4 | Charge rule: high |
 | 60 | 4 | Charge rule: units added when low ≤ the argument ≤ high |
 
-The core reads only the fields an entry uses: the buffer fields
+For a machine whose image lists a version below offset 18's, the
+function is not in the table: an unknown call. The core reads only the fields an entry uses: the buffer fields
 (offsets 2–16) only if flag bit 2 is set, the checked argument's
 greatest value only if offset 17 is not `FFh`, the result and charge
 rules only if flag bit 1 is set, the charge rule's range only if offset 49
@@ -989,9 +998,16 @@ RAM only; both failures give 1; deferred: 0, 1 per 4 bytes), `clear`
 (0), `style` (0 if `a0` ≤ 1 else 1), `persistence` (0 if `a0` ≤ 255 else
 1), `fill` (0 if `a0` ≤ 1 else 1); all deferred, charge 0 but `submit`'s.
 
-3D vector display (slot 9, the same driver): `submit` (as slot 3's),
-`clear` (0), `style` and `persistence` (as slot 3's, and they set slot 3's
-style: SPEC §vector3d.calls); all deferred.
+3D vector display (slot 9, the same driver, version 1): `submit` (as
+slot 3's), `clear` (0), `style` and `persistence` (as slot 3's, and they
+set slot 3's style: SPEC §vector3d.calls); all deferred. From version 1
+(offset 18), answered (spec/vector3d.md §vector3d.v1.calls): `keep` (`a1`,
+`a2` × 1, 1 … 16,384, read, RAM only; both failures give 1; the slot and
+the kept lists' total are the driver's to refuse), `measure` and
+`submit_measure` (`a2`, `a3` × 32, 0 … 8,192, written, RAM; `a1` ≤ 16,384;
+both failures give `FFFF_FFFEh`: the driver reads the list at `a0` and
+refuses with `FFFF_FFFEh` one of length 0 or not wholly in RAM). The
+driver's charge is the device's (§vector3d.v1.charges), on top of the 64.
 
 Content (slot 4): `submit` (`a0`, fixed 52 bytes, read and written, RAM
 only; the place result is 0); answered.
@@ -1041,12 +1057,13 @@ result depends on the device's state cannot be batched: it is answered.
 
 Deferred, so batchable: terminal `write`, `command`, `set_cursor`,
 `set_colours`, `cells_write`, `palette_set`, `size`; every call of the
-vector displays; every call of the sound device; page `submit`, `clear`,
+vector displays but version 1's three; every call of the sound device; page `submit`, `clear`,
 `region`, `scroll`, `background`, `layer`.
 Answered: terminal `get_cursor`, `get_colours` and `cells_read` (they read
 the device), content `submit` (the handle is the device's), page `locate`
 (it is refused when there is no document or after 8 in a frame: device
-state). These are SPEC §charges's classes exactly.
+state), device 9's `keep`, `measure` and `submit_measure` (version 1: they
+depend on the kept lists, and `measure` writes RAM). These are SPEC §charges's classes exactly.
 
 `write` takes its whole buffer, at most 4,096 bytes, and costs 2 per byte
 however many scrolls it causes (SPEC §terminal.calls), so its entry says "`a0` = `a1`;
@@ -1355,7 +1372,7 @@ reference drivers and core:
 | Name | Published by | Subscribed by | Value |
 |---|---|---|---|
 | `vector.outlines` | vector display | page | 1 if figures and filled shapes are drawn as outlines (fill mode 1, or the phosphor style: SPEC §page.layout), else 0 |
-| `vector3.list` | vector display | core | device 9's list (SPEC §vector3d), which device 8 (`face`), the shell's scene and the pointer over panels (SPEC §machines.calls, §machines.screens and §machines.input) look at |
+| `vector3.list` | vector display | core | device 9's list as it is drawn (SPEC §vector3d; a list of version 1 as version 0 commands of any length, spec/vector3d.md §vector3d.v1.drawing), which device 8 (`face`), the shell's scene and the pointer over panels (SPEC §machines.calls, §machines.screens and §machines.input) look at |
 | `vector.list` | vector display | core | device 3's state as `STATE.md` 1.7's section: style (u8), persistence (u8), fill mode (u8: 1 outlines), the list's length (u32) and the list; the core counts the system ink from it and draws the phosphor style's beam (section 7.1) |
 | `core.light` | core | terminal, page, vector display | 1: the machine is shown in the phosphor style and its layers are light (section 7.1); 0 or empty: the clean style |
 | `vector.tube` | a vector display that draws its own tube (not the reference's) | core | optional (section 7.1). 1: in the phosphor style its layers are light and the core adds the layers' light as it is, without its own tube; 0 or empty: the core draws the tube |

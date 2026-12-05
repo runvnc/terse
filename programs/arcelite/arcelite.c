@@ -1,27 +1,33 @@
 /* arcelite.c: Acorn Archimedes Elite port for Terse32 (RV32IMC + Devices 2, 3, 4, 6, 9).
  *
  * Uses the original 80 Acorn Archimedes Elite 3D ship/station models (B5052480.C) with
- * RISC OS VIDC1 256-colour palettes, RV32IMC assembly 3D math kernel (math3d.S),
- * authentic 8-galaxy procedural universe (universe.c), 3D solid-polygon rendering via
- * Device 9 (--3d-fill --3d-shade), 2D cockpit/radar scanner via Device 3, terminal screens
- * via Device 2, persistent Commander JAMESON saves via Device 4, and SCC audio via Device 6.
+ * RISC OS VIDC1 256-colour palettes, authentic 8-galaxy procedural universe (universe.c),
+ * 3D solid-polygon rendering via Device 9 (--3d-fill --3d-shade), 2D cockpit/radar
+ * scanner via Device 3, terminal screens via Device 2, persistent Commander JAMESON saves
+ * via Device 4, and SCC audio via Device 6.
+ *
+ * The 3D maths is Device 9's (version 1, spec/vector3d.md §vector3d.v1): ships turn
+ * and fly by Place, Rotate and Frame in a list that is measured, not shown; the cockpit
+ * view is a View whose Marks, Bodies, Rays and Nears say where everything is, what the
+ * laser hits, what a missile locks on, when the ship docks or scoops. Ship models are
+ * kept in the device once and called. The game keeps world positions and orientations
+ * and does no matrix or projection arithmetic of its own.
  *
  * Credits: Elite by Ian Bell and David Braben; Archimedes Elite by Warren Burch and
  * Clive Gringras (Hybrid, 1991); ship models from Ian Bell's Elite archive (b5052480).
  * This is an unofficial, free, non-commercial port: nothing here is for sale. */
 
 /* terse build: --ram-pages 16
- * terse build: --device 2:0 --device 3:0 --device 9:0
+ * terse build: --device 2:0 --device 3:0 --device 9:1
  * terse build: --optional 4:0 --optional 6:0 */
 
 #include <stdint.h>
 #include "terse.h"
-#include "math3d.h"
 #include "universe.h"
 #include "ships_data.h"
 
 #define U 16 /* sixteenths per screen unit */
-
+#define W 8  /* sixteenths per unit of the original game's space */
 /* Standard USB HID keyboard usages (SPEC §events) */
 #define KEY_A     0x04
 #define KEY_B     0x05
@@ -148,15 +154,32 @@ typedef struct {
     uint8_t cls;
     uint8_t mdl_override; /* for coloured debris */
     uint8_t hostile;
-    int32_t pos[3];       /* world space relative to player (x right, y up, z forward) */
-    int32_t mat[9];       /* orientation basis (Q14) */
-    int32_t vel[3];       /* velocity (used for debris / asteroids) */
+    int32_t pos[3];       /* world, sixteenths: x right, y down, z ahead at launch */
+    int16_t mat[9];       /* orientation, body to world (Q14 rows) */
+    int32_t vel[3];       /* drift per frame (debris) */
     int16_t hull;
     int16_t speed;
     int16_t ttl;          /* >0 for debris/missiles */
+    int16_t pitch, roll, yaw; /* this frame's turn, 1/65,536 of a turn */
     uint8_t fire_cd;
     int8_t  target_ent;   /* for missiles */
 } entity;
+
+/* Result ids. The cockpit list: entity i at i, then the planet, the sun and
+ * the queries. The flight list: entity i's new axes, new position and where
+ * the player (a missile's target) lies from it; the player; the stars. */
+enum { R_PLANET = MAX_ENTITIES, R_SUN, R_LASER, R_LOCK, R_SCOOP, R_MAX };
+enum { F_AXES = 0, F_NEXT = 16, F_REL = 32, F_PLAYER = 48, F_PLAYER_NEXT, F_STAR, F_MAX = F_STAR + NUM_STARS };
+/* Body masks: what each query looks for. */
+enum { M_SHIP = 1, M_STATION = 2, M_CARGO = 4 };
+
+/* Camera space is shown with the player at (320, 160, -420): the original's view. */
+#define OX (320 * U)
+#define OY (160 * U)
+#define OZ (-420 * U)
+
+static const int16_t IDENT[9] = { V3_ONE, 0, 0, 0, V3_ONE, 0, 0, 0, V3_ONE };
+static const int32_t ORIGIN[3];
 
 /* --- Global state --- */
 static planet_info galaxy[256];
@@ -165,9 +188,13 @@ static uint16_t mkt_price[NUM_COMMODITIES];
 static uint8_t  mkt_qty[NUM_COMMODITIES];
 
 static entity ents[MAX_ENTITIES];
-static int32_t stars[NUM_STARS][3];
-static int32_t planet_pos[3];
+static int16_t stars[NUM_STARS][3]; /* camera space */
+static int32_t planet_pos[3];       /* sky: seen turning, never nearer */
 static int32_t sun_pos[3];
+static int32_t pl_pos[3];
+static int16_t pl_mat[9];
+static v3_rec  cam[R_MAX];          /* the cockpit list's results */
+static v3_rec  fly[F_MAX];          /* the flight list's results */
 
 static uint8_t  screen = SCR_TITLE;
 static uint8_t  docked = 1;
@@ -201,8 +228,8 @@ static uint8_t  missile_armed = 0;
 
 /* Player flight state */
 static int32_t  pl_speed = 0;     /* 0..40 */
-static int32_t  pl_pitch = 0;     /* -280..280 Q14/frame */
-static int32_t  pl_roll  = 0;     /* -360..360 Q14/frame */
+static int32_t  pl_pitch = 0;     /* -165..165 of 65,536 of a turn per frame */
+static int32_t  pl_roll  = 0;     /* -216..216 */
 static int16_t  pl_fshield = 100;
 static int16_t  pl_ashield = 100;
 static int16_t  pl_energy  = 256; /* 4 banks of 64 */
@@ -212,8 +239,6 @@ static int16_t  pl_ctemp   = 15;  /* 0..100 */
 /* UI selection state */
 static uint8_t  sel_idx = 0;
 static uint8_t  enc_mdl = MDL_COBRA;
-static int32_t  enc_mat[9];
-static uint8_t  chart_cursor_x = 0, chart_cursor_y = 0;
 static uint32_t frame_no = 0;
 static uint32_t rng_state = 0x12345678u;
 
@@ -256,43 +281,13 @@ static uint32_t rng(void)
 }
 
 static int32_t iabs32(int32_t x) { return x < 0 ? -x : x; }
+static int32_t rnd(int32_t lo, int32_t span) { return lo + (int32_t)(rng() % (uint32_t)span); }
 
-static uint32_t isqrt32(uint32_t n)
+/* A point in the player's frame (sixteenths), in the world. */
+static void ahead(int32_t out[3], int32_t x, int32_t y, int32_t z)
 {
-    uint32_t x = 0, bit = 1u << 30;
-    while (bit > n) bit >>= 2;
-    while (bit != 0) {
-        if (n >= x + bit) { n -= x + bit; x = (x >> 1) + bit; }
-        else x >>= 1;
-        bit >>= 2;
-    }
-    return x;
-}
-
-static void mat_ident(int32_t m[9])
-{
-    memset(m, 0, 36);
-    m[0] = Q14_ONE; m[4] = Q14_ONE; m[8] = Q14_ONE;
-}
-
-static void vec_norm_q14(int32_t v[3])
-{
-    uint32_t l2 = (uint32_t)(v[0] * v[0] + v[1] * v[1] + v[2] * v[2]);
-    int32_t l = (int32_t)isqrt32(l2);
-    if (l < 1) { v[0] = 0; v[1] = 0; v[2] = Q14_ONE; return; }
-    int32_t inv = (1 << 24) / l; /* Q10 reciprocal */
-    v[0] = (v[0] * inv) >> 10;
-    v[1] = (v[1] * inv) >> 10;
-    v[2] = (v[2] * inv) >> 10;
-}
-
-static void mat_tidy(int32_t m[9])
-{
-    /* Orthonormalize rows: fwd = norm(fwd), right = norm(up x fwd), up = fwd x right */
-    vec_norm_q14(&m[6]);
-    m3_cross(&m[3], &m[6], &m[0]);
-    vec_norm_q14(&m[0]);
-    m3_cross(&m[6], &m[0], &m[3]);
+    for (int k = 0; k < 3; k++)
+        out[k] = pl_pos[k] + ((pl_mat[3 * k] * x + pl_mat[3 * k + 1] * y + pl_mat[3 * k + 2] * z) >> 14);
 }
 
 static void set_toast(const char *msg)
@@ -301,13 +296,6 @@ static void set_toast(const char *msg)
     while (msg[i] && i < 47) { toast[i] = msg[i]; i++; }
     toast[i] = 0;
     toast_timer = 150;
-}
-
-static void put_at(uint8_t col, uint8_t row, uint8_t fg, uint8_t bg, const char *s)
-{
-    term_goto(col, row);
-    term_color(fg, bg);
-    term_puts(s);
 }
 
 static void fmt_u32(char *out, uint32_t v)
@@ -468,18 +456,19 @@ static void tick_blue_danube(void)
 
 /* --- Universe & Entities --- */
 
-static int spawn_entity(uint8_t cls, int32_t x, int32_t y, int32_t z, uint8_t hostile)
+static int spawn_entity(uint8_t cls, const int32_t pos[3], uint8_t hostile)
 {
     for (int i = 0; i < MAX_ENTITIES; i++) {
         if (!ents[i].active) {
             entity *e = &ents[i];
             memset(e, 0, sizeof(*e));
+            memset(&cam[i], 0, sizeof(cam[i]));
             e->active = 1;
             e->cls = cls;
             e->mdl_override = 0xFF;
             e->hostile = hostile;
-            e->pos[0] = x; e->pos[1] = y; e->pos[2] = z;
-            mat_ident(e->mat);
+            memcpy(e->pos, pos, sizeof(e->pos));
+            memcpy(e->mat, IDENT, sizeof(e->mat));
             e->hull = SHIP_CLASSES[cls].max_hull;
             e->speed = SHIP_CLASSES[cls].max_speed / 2;
             e->target_ent = -1;
@@ -489,35 +478,50 @@ static int spawn_entity(uint8_t cls, int32_t x, int32_t y, int32_t z, uint8_t ho
     return -1;
 }
 
+static int spawn_at(uint8_t cls, int32_t x, int32_t y, int32_t z, uint8_t hostile)
+{
+    int32_t p[3];
+    ahead(p, x * W, y * W, z * W);
+    return spawn_entity(cls, p, hostile);
+}
+
 static void spawn_explosion(const int32_t pos[3])
 {
     static const uint8_t dmdls[4] = { MDL_REDTRIANGLE, MDL_YELLOWTRIANGLE, MDL_WHITETRIANGLE, MDL_GREYTRIANGLE };
     for (int k = 0; k < 4; k++) {
-        int idx = spawn_entity(22, pos[0], pos[1], pos[2], 0);
+        int idx = spawn_entity(22, pos, 0);
         if (idx >= 0) {
             ents[idx].mdl_override = dmdls[k];
-            ents[idx].vel[0] = (int32_t)(rng() % 33) - 16;
-            ents[idx].vel[1] = (int32_t)(rng() % 33) - 16;
-            ents[idx].vel[2] = (int32_t)(rng() % 33) - 16;
+            for (int j = 0; j < 3; j++) ents[idx].vel[j] = rnd(-16, 33) * W;
             ents[idx].ttl = 38 + (int16_t)(rng() % 20);
         }
     }
     sfx_explosion();
 }
 
-static void init_stars(void)
+static void new_star(int16_t s[3], int16_t z)
 {
-    for (int i = 0; i < NUM_STARS; i++) {
-        stars[i][0] = (int32_t)(rng() % 1400) - 700;
-        stars[i][1] = (int32_t)(rng() % 900) - 450;
-        stars[i][2] = 120 + (int32_t)(rng() % 1400);
-    }
+    s[0] = (int16_t)(rnd(-700, 1400) * W);
+    s[1] = (int16_t)(rnd(-450, 900) * W);
+    s[2] = z;
+}
+
+/* Where the original's flatter sky projection (x' = 320 + 480 x / z,
+ * y' = 160 - 480 y / z, y up) put a planet, as a camera-space point. */
+static void sky(int32_t out[3], int32_t x, int32_t y, int32_t z)
+{
+    out[0] = x * W;
+    out[1] = 1280 - y * W - z * 4 / 3;
+    out[2] = (2 * z - 1080) * W;
 }
 
 static void enter_system_space(uint8_t from_dock)
 {
     memset(ents, 0, sizeof(ents));
-    init_stars();
+    memset(cam, 0, sizeof(cam));
+    for (int i = 0; i < NUM_STARS; i++) new_star(stars[i], (int16_t)(rnd(120, 1400) * W));
+    memset(pl_pos, 0, sizeof(pl_pos));
+    memcpy(pl_mat, IDENT, sizeof(pl_mat));
     pl_speed = from_dock ? 18 : 22;
     pl_pitch = 0; pl_roll = 0;
     pl_fshield = 100; pl_ashield = 100; pl_energy = 256;
@@ -531,28 +535,24 @@ static void enter_system_space(uint8_t from_dock)
     /* Station: Dodo on high-tech worlds, Coriolis otherwise */
     uint8_t st_cls = (p->techlev >= 10) ? 1 : 0;
     if (from_dock) {
-        /* Launch right out of the station, with station ahead-right so player sees it cleanly */
-        spawn_entity(st_cls, 320, 120, 1650, 0);
-        planet_pos[0] = -2400; planet_pos[1] = 400; planet_pos[2] = 6500;
+        spawn_at(st_cls, 320, -120, 1650, 0);
+        sky(planet_pos, -2400, 400, 6500);
     } else {
-        /* Arrived from hyperspace */
-        spawn_entity(st_cls, 260, 140, 2100, 0);
-        planet_pos[0] = -1800; planet_pos[1] = 200; planet_pos[2] = 5200;
+        spawn_at(st_cls, 260, -140, 2100, 0);
+        sky(planet_pos, -1800, 200, 5200);
     }
-    sun_pos[0] = 3600; sun_pos[1] = 1800; sun_pos[2] = 7800;
+    sky(sun_pos, 3600, 1800, 7800);
 
     /* Spawn local Archimedes ships based on government danger */
     int n_pirates = (p->govtype <= 2) ? 3 : (p->govtype <= 4) ? 2 : 1;
     static const uint8_t pirate_pool[] = { 4, 5, 6, 8, 13, 15 };
     static const uint8_t trader_pool[] = { 2, 7, 10, 12, 14, 17 };
-    for (int i = 0; i < n_pirates; i++) {
-        uint8_t c = pirate_pool[rng() % (sizeof(pirate_pool))];
-        spawn_entity(c, (int32_t)(rng() % 700) - 350, (int32_t)(rng() % 300) - 60, 1100 + i * 320, 1);
-    }
+    for (int i = 0; i < n_pirates; i++)
+        spawn_at(pirate_pool[rng() % sizeof(pirate_pool)], rnd(-350, 700), rnd(-240, 300), 1100 + i * 320, 1);
     /* Friendly trader + Viper patrol + Asteroid */
-    spawn_entity(trader_pool[rng() % sizeof(trader_pool)], -240, 90, 1250, 0);
-    spawn_entity(3, 140, -20, 1050, 0); /* Viper */
-    spawn_entity(19, -320, -40, 1450, 0); /* Asteroid */
+    spawn_at(trader_pool[rng() % sizeof(trader_pool)], -240, -90, 1250, 0);
+    spawn_at(3, 140, 20, 1050, 0);   /* Viper */
+    spawn_at(19, -320, 40, 1450, 0); /* Asteroid */
 
     screen = SCR_SPACE;
     set_toast(from_dock ? "LAUNCHED FROM STATION" : "HYPERSPACE COMPLETE");
@@ -571,17 +571,88 @@ static void dock_at_station(void)
     set_toast("DOCKING COMPLETE");
 }
 
+static void destroy(int i, int kills, const char *msg)
+{
+    entity *e = &ents[i];
+    uint16_t b = SHIP_CLASSES[e->cls].bounty;
+    uint8_t role = SHIP_CLASSES[e->cls].role;
+    e->active = 0;
+    if (locked_ent == i) locked_ent = -1;
+    spawn_explosion(e->pos);
+    if (role == ROLE_ASTEROID) {
+        spawn_entity(20, e->pos, 0); /* Cargo pod */
+    } else if (b > 0) {
+        cmdr.credits += b;
+        cmdr.kills += (role == ROLE_THARGOID) ? 8 : kills;
+        set_toast(msg);
+    }
+}
+
+/* --- Flight: the display turns and moves everything (a list measured, not shown) --- */
+
+static void fly_world(void)
+{
+    int16_t step = (int16_t)(((pl_speed + 1) >> 1) * W);
+    v3_begin(v3_buf, sizeof(v3_buf));
+    /* The player and every ship turn about their own axes and fly along their nose. */
+    v3_push(); v3_place(pl_pos, pl_mat);
+    v3_rotate(V3_AXIS_Z, (uint16_t)pl_roll); v3_rotate(V3_AXIS_X, (uint16_t)pl_pitch);
+    v3_frame(F_PLAYER); v3_mark(F_PLAYER_NEXT, 0, 0, step);
+    v3_pop();
+    for (int i = 0; i < MAX_ENTITIES; i++) {
+        entity *e = &ents[i];
+        if (!e->active) continue;
+        uint8_t role = SHIP_CLASSES[e->cls].role;
+        int16_t go = (role >= ROLE_TRADER && role <= ROLE_THARGOID) ? (int16_t)(((e->speed + 1) >> 1) * W) : 0;
+        v3_push(); v3_place(e->pos, e->mat);
+        v3_rotate(V3_AXIS_X, (uint16_t)e->pitch); v3_rotate(V3_AXIS_Z, (uint16_t)e->roll); v3_rotate(V3_AXIS_Y, (uint16_t)e->yaw);
+        v3_frame(F_AXES + i); v3_mark(F_NEXT + i, 0, 0, go);
+        v3_pop();
+    }
+    /* Stars live in camera space: turned against the player and streamed past. */
+    v3_push(); v3_translate(0, 0, -step);
+    v3_rotate(V3_AXIS_X, (uint16_t)-pl_pitch); v3_rotate(V3_AXIS_Z, (uint16_t)-pl_roll);
+    for (int k = 0; k < NUM_STARS; k++) v3_mark(F_STAR + k, stars[k][0], stars[k][1], stars[k][2]);
+    v3_pop();
+    /* Where the player lies seen from each hostile ship; where a missile's target lies. */
+    for (int i = 0; i < MAX_ENTITIES; i++) {
+        entity *e = &ents[i];
+        uint8_t role = SHIP_CLASSES[e->cls].role;
+        if (e->active && role == ROLE_MISSILE && e->target_ent >= 0 && ents[e->target_ent].active) {
+            v3_view(0, 0, 0, e->pos, IDENT); v3_place(ents[e->target_ent].pos, IDENT);
+        } else if (e->active && e->hostile && role >= ROLE_TRADER && role <= ROLE_THARGOID) {
+            v3_view(0, 0, 0, e->pos, e->mat); v3_place(pl_pos, IDENT);
+        } else continue;
+        v3_mark(F_REL + i, 0, 0, 0);
+    }
+    v3_end();
+    v3_measure(v3_buf, v3_length(v3_buf), fly, F_MAX);
+
+    memcpy(pl_mat, fly[F_PLAYER].f.m, sizeof(pl_mat));
+    memcpy(pl_pos, fly[F_PLAYER_NEXT].p.q, sizeof(pl_pos));
+    for (int k = 0; k < NUM_STARS; k++) {
+        const int32_t *q = fly[F_STAR + k].p.q;
+        if (q[2] < 40 * W) new_star(stars[k], 1450 * W);
+        else for (int j = 0; j < 3; j++) stars[k][j] = (int16_t)q[j];
+    }
+    for (int i = 0; i < MAX_ENTITIES; i++) {
+        if (!ents[i].active) continue;
+        memcpy(ents[i].mat, fly[F_AXES + i].f.m, sizeof(ents[i].mat));
+        memcpy(ents[i].pos, fly[F_NEXT + i].p.q, sizeof(ents[i].pos));
+    }
+}
+
 /* --- Simulation Step (Space) --- */
 
 static void step_space(void)
 {
     /* Controls */
-    if (k_pitch_up)      { pl_pitch += 28; if (pl_pitch > 260) pl_pitch = 260; }
-    else if (k_pitch_dn) { pl_pitch -= 28; if (pl_pitch < -260) pl_pitch = -260; }
+    if (k_pitch_up)      { pl_pitch += 18; if (pl_pitch > 165) pl_pitch = 165; }
+    else if (k_pitch_dn) { pl_pitch -= 18; if (pl_pitch < -165) pl_pitch = -165; }
     else                 { pl_pitch = (pl_pitch * 7) / 8; }
 
-    if (k_roll_l)        { pl_roll -= 36; if (pl_roll < -340) pl_roll = -340; }
-    else if (k_roll_r)   { pl_roll += 36; if (pl_roll > 340) pl_roll = 340; }
+    if (k_roll_l)        { pl_roll -= 23; if (pl_roll < -216) pl_roll = -216; }
+    else if (k_roll_r)   { pl_roll += 23; if (pl_roll > 216) pl_roll = 216; }
     else                 { pl_roll = (pl_roll * 7) / 8; }
 
     if (k_spd_up && pl_speed < 40) pl_speed++;
@@ -591,56 +662,32 @@ static void step_space(void)
     terse_pad pad;
     terse_pad_read(0, &pad);
     if (pad.connected) {
-        if (pad.lx < -20 || pad.lx > 20) pl_roll = (int32_t)pad.lx * 3;
-        if (pad.ly < -20 || pad.ly > 20) pl_pitch = -(int32_t)pad.ly * 2;
+        if (pad.lx < -20 || pad.lx > 20) pl_roll = (int32_t)pad.lx * 2;
+        if (pad.ly < -20 || pad.ly > 20) pl_pitch = -(int32_t)pad.ly * 4 / 3;
         if (pad.buttons & PAD_A) k_fire = 1;
     }
 
-    /* Docking computer autopilot */
+    /* The station where the cockpit sees it (its Body record: camera space,
+     * y down), and the original's docking boxes around the slot. */
+    const int32_t *st = cam[0].p.q;
+    int station = ents[0].active && SHIP_CLASSES[ents[0].cls].role == ROLE_STATION && (cam[0].flags & V3_VALID);
+
+    /* Docking computer autopilot: roll and pitch towards the station */
     if (dock_auto) {
         tick_blue_danube();
-        if (ents[0].active && SHIP_CLASSES[ents[0].cls].role == ROLE_STATION) {
-            entity *st = &ents[0];
+        if (station) {
             pl_speed = 24;
-            /* Steer smoothly toward station */
-            pl_roll  = (st->pos[0] > 40) ? 140 : (st->pos[0] < -40) ? -140 : 0;
-            pl_pitch = (st->pos[1] > 40) ? 120 : (st->pos[1] < -40) ? -120 : 0;
-            if (st->pos[2] < 360 && iabs32(st->pos[0]) < 240 && iabs32(st->pos[1]) < 240) {
-                dock_at_station();
-                return;
-            }
+            /* Twice the nominal 89: the original's flooring Q14 multiplies
+             * slid the station across by about as much again each frame,
+             * so this docks when the original did (about frame 120). */
+            pl_roll  = (st[0] > 40 * W) ? 178 : (st[0] < -40 * W) ? -178 : 0;
+            pl_pitch = (st[1] < -40 * W) ? 76 : (st[1] > 40 * W) ? -76 : 0;
+            if (st[2] < 360 * W && iabs32(st[0]) < 240 * W && iabs32(st[1]) < 240 * W) { dock_at_station(); return; }
         } else {
             dock_auto = 0;
         }
     }
-
-    /* Build inverse player rotation step (rotate world opposite to player pitch/roll) */
-    int32_t inv_m[9];
-    mat_ident(inv_m);
-    m3_rot_step(inv_m, -pl_pitch, -pl_roll);
-
-    /* Move & rotate stars (tuned to real Archimedes Elite ~25 fps pacing at 60 fps) */
-    int32_t move_step = (pl_speed + 1) >> 1;
-    for (int i = 0; i < NUM_STARS; i++) {
-        int32_t tmp[3];
-        m3_vec_mul(inv_m, stars[i], tmp);
-        tmp[2] -= move_step;
-        if (tmp[2] < 40) {
-            tmp[0] = (int32_t)(rng() % 1400) - 700;
-            tmp[1] = (int32_t)(rng() % 900) - 450;
-            tmp[2] = 1450;
-        }
-        stars[i][0] = tmp[0]; stars[i][1] = tmp[1]; stars[i][2] = tmp[2];
-    }
-
-    /* Rotate planet & sun */
-    {
-        int32_t t[3];
-        m3_vec_mul(inv_m, planet_pos, t);
-        planet_pos[0] = t[0]; planet_pos[1] = t[1]; planet_pos[2] = t[2];
-        m3_vec_mul(inv_m, sun_pos, t);
-        sun_pos[0] = t[0]; sun_pos[1] = t[1]; sun_pos[2] = t[2];
-    }
+    if (station && st[2] > 0 && st[2] < 320 * W && iabs32(st[0]) < 190 * W && iabs32(st[1]) < 190 * W) { dock_at_station(); return; }
 
     /* Cool laser & recharge shields/energy */
     if (pl_ltemp > 0 && (frame_no & 1) == 0) pl_ltemp--;
@@ -656,164 +703,95 @@ static void step_space(void)
         if (pl_ashield < 100 && pl_energy > 40) { pl_ashield++; pl_energy--; }
     }
 
-    /* Firing laser */
+    /* Firing laser: the cockpit list's ray says what is under the crosshair */
     if (k_fire && laser_flash == 0 && pl_ltemp < 92) {
         laser_flash = (cmdr.laser_type == 1 || cmdr.laser_type == 3) ? 4 : 7;
         pl_ltemp += (cmdr.laser_type == 3) ? 6 : 8;
         sfx_laser();
-
         int dmg = (cmdr.laser_type == 3) ? 28 : (cmdr.laser_type == 1) ? 18 : 12;
-        /* Ray hit check against entities near center crosshair */
-        for (int i = 0; i < MAX_ENTITIES; i++) {
-            entity *e = &ents[i];
-            if (!e->active || SHIP_CLASSES[e->cls].role == ROLE_DEBRIS) continue;
-            if (e->pos[2] < 80 || e->pos[2] > 2800) continue;
-            int32_t hit_r = (int32_t)arc_models[SHIP_CLASSES[e->cls].near_mdl].radius * SHIP_CLASSES[e->cls].scale / 256 + 45;
-            if (iabs32(e->pos[0]) < hit_r && iabs32(e->pos[1]) < hit_r) {
-                laser_hit_flash = 5;
-                if (SHIP_CLASSES[e->cls].role == ROLE_STATION) {
-                    set_toast("STATION HOSTILE! VIPERS LAUNCHED!");
-                    cmdr.legal = 60;
-                    spawn_entity(3, e->pos[0] - 120, e->pos[1], e->pos[2] - 200, 1);
-                    break;
-                }
+        if (cam[R_LASER].flags & V3_HIT) {
+            entity *e = &ents[cam[R_LASER].other];
+            laser_hit_flash = 5;
+            if (SHIP_CLASSES[e->cls].role == ROLE_STATION) {
+                set_toast("STATION HOSTILE! VIPERS LAUNCHED!");
+                cmdr.legal = 60;
+                spawn_entity(3, e->pos, 1);
+            } else {
                 e->hostile = 1;
                 e->hull -= dmg;
-                if (e->hull <= 0) {
-                    int32_t dpos[3] = { e->pos[0], e->pos[1], e->pos[2] };
-                    uint16_t b = SHIP_CLASSES[e->cls].bounty;
-                    uint8_t role = SHIP_CLASSES[e->cls].role;
-                    e->active = 0;
-                    if (locked_ent == i) locked_ent = -1;
-                    spawn_explosion(dpos);
-                    if (role == ROLE_ASTEROID) {
-                        spawn_entity(20, dpos[0], dpos[1], dpos[2], 0); /* Cargo pod */
-                    } else if (b > 0) {
-                        cmdr.credits += b;
-                        cmdr.kills += (role == ROLE_THARGOID) ? 8 : 2;
-                        set_toast("RIGHT ON, COMMANDER!");
-                    }
-                }
-                break;
+                if (e->hull <= 0) destroy(cam[R_LASER].other, 2, "RIGHT ON, COMMANDER!");
             }
         }
     }
 
-    /* Update entities */
+    /* Fuel scoop collection for cargo pods */
+    if ((cam[R_SCOOP].flags & V3_HIT) && cmdr.scoops && ents[cam[R_SCOOP].other].active) {
+        if (cmdr_cargo_used(&cmdr) < cmdr.cargo_cap) {
+            cmdr.cargo[rng() % 13]++;
+            set_toast("CARGO SCOOPED!");
+            sfx_beep(880);
+        }
+        ents[cam[R_SCOOP].other].active = 0;
+    }
+
+    /* Each kind turns its own way this frame */
+    for (int i = 0; i < MAX_ENTITIES; i++) {
+        entity *e = &ents[i];
+        switch (SHIP_CLASSES[e->cls].role) {
+        case ROLE_STATION:  e->pitch = 0;   e->roll = 48;  e->yaw = 0; break; /* slow spin about the docking axis */
+        case ROLE_DEBRIS:   e->pitch = 140; e->roll = 185; e->yaw = 0; break;
+        case ROLE_ASTEROID:
+        case ROLE_CARGO:    e->pitch = 31;  e->roll = 41;  e->yaw = 0; break;
+        case ROLE_MISSILE:  break;
+        default: if (!e->hostile) { e->pitch = 9; e->roll = 15; e->yaw = 20; } /* gentle patrol orbit */
+        }
+    }
+
+    fly_world();
+
     for (int i = 0; i < MAX_ENTITIES; i++) {
         entity *e = &ents[i];
         if (!e->active) continue;
         const ship_class *sc = &SHIP_CLASSES[e->cls];
-
-        /* Apply inverse player rotation to entity position and orientation */
-        int32_t np[3];
-        m3_vec_mul(inv_m, e->pos, np);
-        e->pos[0] = np[0]; e->pos[1] = np[1]; e->pos[2] = np[2] - move_step;
-
-        /* Rotate entity basis rows by inv_m */
-        for (int r = 0; r < 3; r++) {
-            int32_t nr[3];
-            m3_vec_mul(inv_m, &e->mat[r * 3], nr);
-            e->mat[r * 3] = nr[0]; e->mat[r * 3 + 1] = nr[1]; e->mat[r * 3 + 2] = nr[2];
-        }
-
-        if (sc->role == ROLE_STATION) {
-            /* Classic Coriolis / Dodo slow spin about its docking axis */
-            m3_rot_step(e->mat, 0, 75);
-            mat_tidy(e->mat);
-            /* Manual docking check */
-            if (e->pos[2] > 0 && e->pos[2] < 320 && iabs32(e->pos[0]) < 190 && iabs32(e->pos[1]) < 190) {
-                dock_at_station();
-                return;
-            }
-            continue;
-        }
+        const v3_rec *rel = &fly[F_REL + i];
 
         if (sc->role == ROLE_DEBRIS) {
-            e->pos[0] += e->vel[0]; e->pos[1] += e->vel[1]; e->pos[2] += e->vel[2];
-            m3_rot_step(e->mat, 220, 290);
-            mat_tidy(e->mat);
+            for (int k = 0; k < 3; k++) e->pos[k] += e->vel[k];
             if (--e->ttl <= 0) e->active = 0;
-            continue;
-        }
-
-        if (sc->role == ROLE_ASTEROID || sc->role == ROLE_CARGO) {
-            m3_rot_step(e->mat, 48, 64);
-            mat_tidy(e->mat);
-            /* Fuel scoop collection for cargo pods */
-            if (sc->role == ROLE_CARGO && cmdr.scoops && e->pos[2] > 0 && e->pos[2] < 180
-                && iabs32(e->pos[0]) < 130 && e->pos[1] < 0 && e->pos[1] > -150) {
-                if (cmdr_cargo_used(&cmdr) < cmdr.cargo_cap) {
-                    uint8_t item = (uint8_t)(rng() % 13);
-                    cmdr.cargo[item]++;
-                    set_toast("CARGO SCOOPED!");
-                    sfx_beep(880);
-                }
-                e->active = 0;
-            }
             continue;
         }
 
         if (sc->role == ROLE_MISSILE) {
-            if (e->target_ent >= 0 && ents[e->target_ent].active) {
-                entity *tgt = &ents[e->target_ent];
-                int32_t dx = tgt->pos[0] - e->pos[0];
-                int32_t dy = tgt->pos[1] - e->pos[1];
-                int32_t dz = tgt->pos[2] - e->pos[2];
-                int32_t d = (int32_t)isqrt32((uint32_t)(dx*dx + dy*dy + dz*dz));
-                if (d < 130) {
-                    int32_t dpos[3] = { tgt->pos[0], tgt->pos[1], tgt->pos[2] };
-                    uint16_t b = SHIP_CLASSES[tgt->cls].bounty;
-                    tgt->active = 0;
+            if (rel->flags & V3_VALID) {
+                if (rel->p.dist < 130 * W) {
                     e->active = 0;
-                    if (locked_ent == e->target_ent) locked_ent = -1;
-                    spawn_explosion(dpos);
-                    cmdr.credits += b;
-                    cmdr.kills += 3;
-                    set_toast("MISSILE HIT! RIGHT ON!");
+                    destroy(e->target_ent, 3, "MISSILE HIT! RIGHT ON!");
                     continue;
                 }
-                if (d > 1) {
-                    e->pos[0] += dx * 42 / d;
-                    e->pos[1] += dy * 42 / d;
-                    e->pos[2] += dz * 42 / d;
-                }
+                for (int k = 0; k < 3; k++) e->pos[k] += rel->p.q[k] * (42 * W) / (int32_t)rel->p.dist;
             }
             if (--e->ttl <= 0) e->active = 0;
             continue;
         }
 
-        /* Ship AI: move along own forward vector & steer (Archimedes Elite pacing) */
-        int32_t es = (e->speed + 1) >> 1;
-        e->pos[0] += (e->mat[6] * es) >> 14;
-        e->pos[1] += (e->mat[7] * es) >> 14;
-        e->pos[2] += (e->mat[8] * es) >> 14;
-
-        if (e->hostile) {
-            /* Turn toward player (at origin) when far, peel off when close; deadzone avoids jitter */
-            int32_t dist2 = (e->pos[0] >> 4) * (e->pos[0] >> 4) + (e->pos[1] >> 4) * (e->pos[1] >> 4) + (e->pos[2] >> 4) * (e->pos[2] >> 4);
-            int32_t to_p[3] = { -e->pos[0], -e->pos[1], -e->pos[2] };
-            int32_t local_to_p[3];
-            m3_vec_mul(e->mat, to_p, local_to_p);
-            int32_t steer = (dist2 < 1200) ? -1 : 1;
-            int32_t dp = (local_to_p[1] > 60 ? 55 : local_to_p[1] < -60 ? -55 : 0) * steer;
-            int32_t dy = (local_to_p[0] > 60 ? 55 : local_to_p[0] < -60 ? -55 : 0) * steer;
-            m3_rot_step(e->mat, dp, 30);
-            m3_yaw_step(e->mat, dy);
+        if (e->hostile && (rel->flags & V3_VALID)) {
+            /* Turn toward the player when far, peel off when close; deadzone avoids jitter */
+            const int32_t *to_p = rel->p.q;
+            int32_t d = (int32_t)(rel->p.dist / W);
+            int32_t steer = (d < 554) ? -1 : 1;
+            e->pitch = (int16_t)((to_p[1] < -60 * W ? 35 : to_p[1] > 60 * W ? -35 : 0) * steer);
+            e->yaw   = (int16_t)((to_p[0] > 60 * W ? 35 : to_p[0] < -60 * W ? -35 : 0) * steer);
+            e->roll  = 19;
 
             /* Enemy laser fire */
             if (e->fire_cd > 0) e->fire_cd--;
-            else if (dist2 > 800 && dist2 < 12000 && local_to_p[2] > 0 && iabs32(local_to_p[0]) < 260) {
+            else if (d > 452 && d < 1752 && to_p[2] > 0 && iabs32(to_p[0]) < 260 * W) {
                 e->fire_cd = 45 + (uint8_t)(rng() % 35);
                 damage_flash = 6;
                 int dmg = sc->laser * 3;
-                if (e->pos[2] >= 0) {
-                    if (pl_fshield >= dmg) pl_fshield -= dmg;
-                    else { pl_energy -= (dmg - pl_fshield) * 2; pl_fshield = 0; }
-                } else {
-                    if (pl_ashield >= dmg) pl_ashield -= dmg;
-                    else { pl_energy -= (dmg - pl_ashield) * 2; pl_ashield = 0; }
-                }
+                int16_t *shield = (cam[i].p.q[2] >= 0) ? &pl_fshield : &pl_ashield;
+                if (*shield >= dmg) *shield -= dmg;
+                else { pl_energy -= (dmg - *shield) * 2; *shield = 0; }
                 sfx_beep(220);
                 if (pl_energy <= 0) {
                     set_toast("SHIP DESTROYED - ESCAPE POD TO LAVE");
@@ -823,123 +801,116 @@ static void step_space(void)
                     return;
                 }
             }
-        } else {
-            /* Gentle patrol orbit */
-            m3_yaw_step(e->mat, 32);
-            m3_rot_step(e->mat, 14, 24);
         }
-
-        mat_tidy(e->mat);
 
         /* Keep ships within radar bounds */
-        if (iabs32(e->pos[0]) > 4200 || iabs32(e->pos[1]) > 4200 || iabs32(e->pos[2]) > 4200) {
-            e->pos[0] = (int32_t)(rng() % 1400) - 700;
-            e->pos[1] = (int32_t)(rng() % 700) - 350;
-            e->pos[2] = 1600 + (int32_t)(rng() % 800);
+        const int32_t *q = cam[i].p.q;
+        if ((cam[i].flags & V3_VALID) && (iabs32(q[0]) > 4200 * W || iabs32(q[1]) > 4200 * W || iabs32(q[2]) > 4200 * W)) {
+            ahead(e->pos, rnd(-700, 1400) * W, rnd(-350, 700) * W, rnd(1600, 800) * W);
+            cam[i].flags = 0;
         }
     }
 
-    /* Missile lock check when armed */
-    if (missile_armed && locked_ent < 0) {
-        for (int i = 0; i < MAX_ENTITIES; i++) {
-            entity *e = &ents[i];
-            if (!e->active || SHIP_CLASSES[e->cls].role == ROLE_STATION || SHIP_CLASSES[e->cls].role == ROLE_DEBRIS) continue;
-            if (e->pos[2] > 180 && e->pos[2] < 2400 && iabs32(e->pos[0]) < 160 && iabs32(e->pos[1]) < 160) {
-                locked_ent = (int8_t)i;
-                sfx_beep(1100);
-                set_toast("MISSILE LOCKED!");
-                break;
-            }
-        }
+    /* Missile lock: the cockpit list's lock ray */
+    if (missile_armed && locked_ent < 0 && (cam[R_LOCK].flags & V3_HIT)) {
+        locked_ent = (int8_t)cam[R_LOCK].other;
+        sfx_beep(1100);
+        set_toast("MISSILE LOCKED!");
     }
 }
 
-/* --- 3D Ship Model Emitter (Device 9: v3_colour + v3_face3) --- */
+/* --- Ship models: kept in the device once, called by number --- */
 
-static int16_t clamp16(int32_t v)
+static void keep_models(void)
 {
-    if (v > 32700) return 32700;
-    if (v < -32700) return -32700;
-    return (int16_t)v;
-}
-
-static void emit_model_3d(uint8_t mdl_idx, const int32_t mat[9], const int32_t pos[3],
-                          int32_t scale256, int32_t view_cy, int32_t max_y, uint16_t *faces_left)
-{
-    if (mdl_idx >= ARC_MODEL_COUNT || *faces_left == 0) return;
-    const arc_model *m = &arc_models[mdl_idx];
-    if (pos[2] < 200 || pos[2] > 4200) return;
-
-    int16_t tv[96][3];
-    uint8_t vc = m->v_cnt;
-    if (vc > 96) vc = 96;
-
-    for (uint8_t i = 0; i < vc; i++) {
-        /* Preserve 5 extra fractional bits before Q14 rotation, then project directly
-         * into 1/16 screen units (U=16) so vertices glide smoothly without 1px jitter. */
-        int32_t lv[3] = {
-            ((int32_t)arc_verts[m->v_off + i][0] * scale256) >> 3,
-            ((int32_t)arc_verts[m->v_off + i][1] * scale256) >> 3,
-            ((int32_t)arc_verts[m->v_off + i][2] * scale256) >> 3,
-        };
-        int32_t wv[3];
-        m3_vec_mul(mat, lv, wv);
-        int32_t tx = (320 * U) + pos[0] * (U / 2) + (wv[0] >> 2);
-        int32_t ty = (view_cy * U) - pos[1] * (U / 2) - (wv[1] >> 2);
-        int32_t tz = (pos[2] * (U / 2)) + (wv[2] >> 2) - (420 * U);
-        if (ty > max_y * U) ty = max_y * U;
-        tv[i][0] = clamp16(tx);
-        tv[i][1] = clamp16(ty);
-        tv[i][2] = clamp16(tz);
-    }
-
-    uint8_t last_col = 0xFF;
-    for (uint8_t i = 0; i < m->t_cnt && *faces_left > 0; i++) {
-        uint8_t a = arc_tris[m->t_off + i][0];
-        uint8_t b = arc_tris[m->t_off + i][1];
-        uint8_t c = arc_tris[m->t_off + i][2];
-        uint8_t col = arc_tris[m->t_off + i][3];
-        if (a >= vc || b >= vc || c >= vc) continue;
-
-        if (tv[a][2] < -13000 || tv[b][2] < -13000 || tv[c][2] < -13000) continue;
-        if (tv[a][1] >= max_y * U && tv[b][1] >= max_y * U && tv[c][1] >= max_y * U) continue;
-
-        /* Backface culling using B5052480.C anticlockwise winding (scaled by >>4 to prevent 32-bit overflow) */
-        int32_t e1x = (tv[b][0] - tv[a][0]) >> 4, e1y = (tv[b][1] - tv[a][1]) >> 4, e1z = (tv[b][2] - tv[a][2]) >> 4;
-        int32_t e2x = (tv[c][0] - tv[a][0]) >> 4, e2y = (tv[c][1] - tv[a][1]) >> 4, e2z = (tv[c][2] - tv[a][2]) >> 4;
-        int32_t nx = (e1y * e2z - e1z * e2y) >> 4;
-        int32_t ny = (e1z * e2x - e1x * e2z) >> 4;
-        int32_t nz = (e1x * e2y - e1y * e2x) >> 4;
-        int32_t ex = ((320 * U) - tv[a][0]) >> 4;
-        int32_t ey = ((240 * U) - tv[a][1]) >> 4;
-        int32_t ez = ((-960 * U) - tv[a][2]) >> 4;
-        if (nx * ex + ny * ey + nz * ez <= 0) continue;
-
-        if (col != last_col) {
-            uint8_t cr = vidc_rgb[col][0], cg = vidc_rgb[col][1], cb = vidc_rgb[col][2];
-            if (phosphor_mode) {
-                /* Gentle lift only for very dark hull tones to match reef's crisp glow */
-                if (cr < 70 && cg < 70 && cb < 70) { cr += 55; cg += 65; cb += 75; }
-                else {
-                    cr = (uint8_t)(cr > 230 ? 255 : cr + 25);
-                    cg = (uint8_t)(cg > 230 ? 255 : cg + 25);
-                    cb = (uint8_t)(cb > 230 ? 255 : cb + 25);
+    static uint8_t buf[4096];
+    for (int k = 0; k < ARC_MODEL_COUNT; k++) {
+        const arc_model *m = &arc_models[k];
+        int last = -1;
+        v3_begin(buf, sizeof(buf));
+        v3_width(14);
+        for (int i = 0; i < m->t_cnt; i++) {
+            const uint8_t *t = arc_tris[m->t_off + i];
+            if (t[3] != last) {
+                uint8_t cr = vidc_rgb[t[3]][0], cg = vidc_rgb[t[3]][1], cb = vidc_rgb[t[3]][2];
+                if (phosphor_mode) {
+                    /* Gentle lift only for very dark hull tones to match reef's crisp glow */
+                    if (cr < 70 && cg < 70 && cb < 70) { cr += 55; cg += 65; cb += 75; }
+                    else {
+                        cr = (uint8_t)(cr > 230 ? 255 : cr + 25);
+                        cg = (uint8_t)(cg > 230 ? 255 : cg + 25);
+                        cb = (uint8_t)(cb > 230 ? 255 : cb + 25);
+                    }
                 }
+                v3_colour(cr, cg, cb, 255);
+                last = t[3];
             }
-            v3_colour(cr, cg, cb, 255);
-            last_col = col;
+            int16_t c[3][3];
+            for (int j = 0; j < 3; j++) {
+                const int16_t *v = arc_verts[m->v_off + t[j]];
+                c[j][0] = v[0]; c[j][1] = (int16_t)-v[1]; c[j][2] = v[2]; /* the models' y is up */
+            }
+            v3_facet3((wireframe_mode || phosphor_mode) ? arc_emasks[m->t_off + i] : 0, c[0], c[1], c[2]);
         }
-        v3_face3(tv[a], tv[b], tv[c]);
-        (*faces_left)--;
-
-        if (wireframe_mode || phosphor_mode) {
-            uint8_t em = arc_emasks[m->t_off + i];
-            v3_width(14);
-            if (em & 1) { v3_move(tv[a][0], tv[a][1], tv[a][2]); v3_line(tv[b][0], tv[b][1], tv[b][2]); }
-            if (em & 2) { v3_move(tv[b][0], tv[b][1], tv[b][2]); v3_line(tv[c][0], tv[c][1], tv[c][2]); }
-            if (em & 4) { v3_move(tv[c][0], tv[c][1], tv[c][2]); v3_line(tv[a][0], tv[a][1], tv[a][2]); }
-        }
+        v3_end();
+        v3_keep((uint8_t)k, buf, v3_length(buf));
     }
+}
+
+/* --- The cockpit view (Device 9), measured as it is shown --- */
+
+static void draw_space_3d(void)
+{
+    v3_begin(v3_buf, sizeof(v3_buf));
+    v3_clip(0, 0, 640, 316); /* the space view, above the console */
+
+    v3_colour(210, 224, 245, 255);
+    v3_width(18);
+    v3_translate(OX, OY, OZ);
+    for (int k = 0; k < NUM_STARS; k++) { v3_move(stars[k][0], stars[k][1], stars[k][2]); v3_point(); }
+
+    /* Planet and sun turn with the view but come no nearer */
+    v3_view(OX, OY, OZ, ORIGIN, pl_mat);
+    v3_push(); v3_place(planet_pos, IDENT); v3_mark(R_PLANET, 0, 0, 0); v3_pop();
+    v3_place(sun_pos, IDENT); v3_mark(R_SUN, 0, 0, 0);
+
+    v3_view(OX, OY, OZ, pl_pos, pl_mat);
+    for (int i = 0; i < MAX_ENTITIES; i++) {
+        entity *e = &ents[i];
+        if (!e->active) continue;
+        const ship_class *sc = &SHIP_CLASSES[e->cls];
+        int32_t z = cam[i].p.q[2]; /* last frame's depth picks the detail */
+        v3_push(); v3_place(e->pos, e->mat);
+        if (sc->role == ROLE_DEBRIS) v3_mark((uint8_t)i, 0, 0, 0);
+        else v3_body((uint8_t)i, (uint16_t)(arc_models[sc->near_mdl].radius * sc->scale / 256 * W),
+                     sc->role == ROLE_STATION ? M_STATION : sc->role == ROLE_CARGO ? M_CARGO | M_SHIP : M_SHIP);
+        if (!(cam[i].flags & V3_VALID) || (z > 200 * W && z < 4200 * W)) {
+            v3_scale((uint16_t)(sc->scale * W));
+            v3_call(e->mdl_override != 0xFF ? e->mdl_override : z > 1400 * W ? sc->far_mdl : sc->near_mdl);
+        }
+        v3_pop();
+    }
+    /* From the cockpit: what the laser would hit, what a missile would lock
+     * on, what the scoop takes in */
+    v3_place(pl_pos, pl_mat);
+    v3_ray(R_LASER, 2800 * W, 45 * W, M_SHIP | M_STATION);
+    v3_ray(R_LOCK, 2400 * W, 160 * W, M_SHIP);
+    v3_translate(0, 75 * W, 90 * W); v3_near(R_SCOOP, 110 * W, M_CARGO);
+    v3_end();
+    v3_submit_measure(v3_buf, v3_length(v3_buf), cam, R_MAX);
+}
+
+/* A model turning in front of the viewer (title, encyclopedia). */
+static void show_model(uint8_t mdl, int16_t y, int16_t z, uint16_t scale)
+{
+    v3_begin(v3_buf, sizeof(v3_buf));
+    v3_translate(OX, y, z);
+    v3_rotate(V3_AXIS_X, (uint16_t)(frame_no * 38));
+    v3_rotate(V3_AXIS_Z, (uint16_t)(frame_no * 54));
+    v3_scale(scale);
+    v3_call(mdl);
+    v3_end();
+    v3_submit_list(v3_buf);
 }
 
 /* --- 5x7 Vector Stroke Font (Device 3) --- */
@@ -1056,38 +1027,32 @@ static void draw_bar(int16_t x, int16_t y, int16_t w, int16_t h, int32_t val, in
     }
 }
 
+/* A disc at a marked point, sized by its depth (planet, sun). */
+static void sky_disc(const v3_rec *r, int32_t k, int32_t lo, int32_t hi, int32_t margin, uint8_t cr, uint8_t cg, uint8_t cb)
+{
+    if (!(r->flags & V3_FRONT)) return;
+    int32_t sx = r->p.sx / U, sy = r->p.sy / U, sr = k / r->p.depth;
+    if (sr < lo) sr = lo; if (sr > hi) sr = hi;
+    if (sx > -margin && sx < 640 + margin && sy > -margin && sy < 310) {
+        vec_colour(cr, cg, cb, 255);
+        vec_move((int16_t)r->p.sx, (int16_t)r->p.sy);
+        vec_disc((uint16_t)(sr * U));
+    }
+}
+
 static void render_space_frame(void)
 {
+    /* The 3D first: the 2D overlays show what its marks found. */
+    draw_space_3d();
+
     /* --- 2D Cockpit & Space Overlays (Device 3) --- */
     vec_begin(v2_buf, sizeof(v2_buf));
 
-    /* Project Planet & Sun discs into upper space viewport (y = 0..318) */
-    if (planet_pos[2] > 300) {
-        int32_t sx = 320 + (planet_pos[0] * 480) / planet_pos[2];
-        int32_t sy = 160 - (planet_pos[1] * 480) / planet_pos[2];
-        int32_t sr = (420 * 480) / planet_pos[2];
-        if (sr < 8) sr = 8; if (sr > 84) sr = 84;
-        if (sx > -90 && sx < 730 && sy > -90 && sy < 310) {
-            const planet_info *p = &galaxy[cmdr.planet_idx];
-            uint8_t pr = (uint8_t)(60 + ((p->economy * 27) & 127));
-            uint8_t pg = (uint8_t)(95 + ((p->govtype * 23) & 127));
-            uint8_t pb = (uint8_t)(130 + ((p->techlev * 19) & 110));
-            vec_colour(pr, pg, pb, 255);
-            vec_move((int16_t)(sx * U), (int16_t)(sy * U));
-            vec_disc((uint16_t)(sr * U));
-        }
-    }
-    if (sun_pos[2] > 300) {
-        int32_t sx = 320 + (sun_pos[0] * 480) / sun_pos[2];
-        int32_t sy = 160 - (sun_pos[1] * 480) / sun_pos[2];
-        int32_t sr = (260 * 480) / sun_pos[2];
-        if (sr < 6) sr = 6; if (sr > 52) sr = 52;
-        if (sx > -60 && sx < 700 && sy > -60 && sy < 310) {
-            vec_colour(255, 232, 110, 255);
-            vec_move((int16_t)(sx * U), (int16_t)(sy * U));
-            vec_disc((uint16_t)(sr * U));
-        }
-    }
+    /* Planet & Sun discs in the upper space viewport (y = 0..318) */
+    const planet_info *p = &galaxy[cmdr.planet_idx];
+    sky_disc(&cam[R_PLANET], 3225600, 8, 84, 90, (uint8_t)(60 + ((p->economy * 27) & 127)),
+             (uint8_t)(95 + ((p->govtype * 23) & 127)), (uint8_t)(130 + ((p->techlev * 19) & 110)));
+    sky_disc(&cam[R_SUN], 1996800, 6, 52, 60, 255, 232, 110);
 
     /* Crosshair in center of space view (320, 160) */
     vec_colour(laser_hit_flash ? 255 : 180, laser_hit_flash ? 80 : 240, laser_hit_flash ? 40 : 180, 255);
@@ -1171,13 +1136,14 @@ static void render_space_frame(void)
     vec_move(208 * U, 360 * U); vec_line(432 * U, 360 * U);
     vec_line(432 * U, 456 * U); vec_line(208 * U, 456 * U); vec_line(208 * U, 360 * U);
 
-    /* Scanner blips with vertical lollipop stalks */
+    /* Scanner blips with vertical lollipop stalks, where the cockpit list marked each ship */
     for (int i = 0; i < MAX_ENTITIES; i++) {
         entity *e = &ents[i];
-        if (!e->active || SHIP_CLASSES[e->cls].role == ROLE_DEBRIS) continue;
-        int32_t sx = 320 + (e->pos[0] * 104) / 3600;
-        int32_t sz = 408 - (e->pos[2] * 42) / 3600;
-        int32_t sy = sz - (e->pos[1] * 26) / 3600;
+        if (!e->active || SHIP_CLASSES[e->cls].role == ROLE_DEBRIS || !(cam[i].flags & V3_VALID)) continue;
+        const int32_t *q = cam[i].p.q;
+        int32_t sx = 320 + (q[0] * 104) / (3600 * W);
+        int32_t sz = 408 - (q[2] * 42) / (3600 * W);
+        int32_t sy = sz + (q[1] * 26) / (3600 * W);
         if (sx < 212) sx = 212; if (sx > 428) sx = 428;
         if (sz < 364) sz = 364; if (sz > 452) sz = 452;
         if (sy < 356) sy = 356; if (sy > 456) sy = 456;
@@ -1200,13 +1166,12 @@ static void render_space_frame(void)
     vec_colour(70, 165, 220, 255);
     vec_width(18);
     vec_move(456 * U, 350 * U); vec_circle(18 * U);
-    if (ents[0].active) {
-        int32_t dx = ents[0].pos[0], dy = ents[0].pos[1], dz = ents[0].pos[2];
-        int32_t d = (int32_t)isqrt32((uint32_t)(dx*dx + dy*dy + dz*dz));
-        if (d < 1) d = 1;
-        int16_t cx = (int16_t)(456 + dx * 14 / d);
-        int16_t cy = (int16_t)(350 - dy * 14 / d);
-        if (dz >= 0) {
+    if (ents[0].active && cam[0].p.dist > 0) {
+        const int32_t *q = cam[0].p.q;
+        int32_t d = (int32_t)cam[0].p.dist;
+        int16_t cx = (int16_t)(456 + q[0] * 14 / d);
+        int16_t cy = (int16_t)(350 + q[1] * 14 / d);
+        if (q[2] >= 0) {
             vec_colour(80, 255, 120, 255);
             vec_move(cx * U, cy * U); vec_disc(3 * U);
         } else {
@@ -1259,45 +1224,6 @@ static void render_space_frame(void)
     vec_end();
     vec_submit_list(v2_buf);
 
-    /* --- 3D Space View (Device 9: stars + solid Archimedes ships) --- */
-    v3_begin(v3_buf, sizeof(v3_buf));
-
-    /* 3D Stars */
-    v3_colour(210, 224, 245, 255);
-    v3_width(18);
-    for (int i = 0; i < NUM_STARS; i++) {
-        int32_t sx = (320 + stars[i][0] / 2) * U;
-        int32_t sy = (160 - stars[i][1] / 2) * U;
-        int32_t sz = (stars[i][2] / 2 - 420) * U;
-        if (sz > -14000 && sy < 314 * U) {
-            v3_move(clamp16(sx), clamp16(sy), clamp16(sz));
-            v3_point();
-        }
-    }
-
-    /* Sort active entities far-to-near and emit solid 3D Archimedes triangles */
-    int order[MAX_ENTITIES], n_act = 0;
-    for (int i = 0; i < MAX_ENTITIES; i++) if (ents[i].active) order[n_act++] = i;
-    for (int i = 0; i < n_act; i++) {
-        for (int j = i + 1; j < n_act; j++) {
-            if (ents[order[j]].pos[2] > ents[order[i]].pos[2]) {
-                int tmp = order[i]; order[i] = order[j]; order[j] = tmp;
-            }
-        }
-    }
-
-    uint16_t faces_left = 248; /* keep under v0 FACE_CAP = 256 */
-    for (int i = 0; i < n_act; i++) {
-        entity *e = &ents[order[i]];
-        const ship_class *sc = &SHIP_CLASSES[e->cls];
-        uint8_t mdl = (e->mdl_override != 0xFF) ? e->mdl_override
-                    : (e->pos[2] > 1400) ? sc->far_mdl : sc->near_mdl;
-        emit_model_3d(mdl, e->mat, e->pos, sc->scale, 160, 316, &faces_left);
-    }
-
-    v3_end();
-    v3_submit_list(v3_buf);
-
     /* Clear terminal so pure vector HUD shines through cleanly */
     term_color(PAL_WHITE, PAL_BLACK);
     term_cmd(TERM_CLEAR);
@@ -1307,9 +1233,6 @@ static void render_space_frame(void)
 
 static void render_title(void)
 {
-    m3_rot_step(enc_mat, 60, 85);
-    mat_tidy(enc_mat);
-
     vec_begin(v2_buf, sizeof(v2_buf));
     vec_colour(64, 110, 175, 255);
     vec_width(24);
@@ -1327,15 +1250,11 @@ static void render_title(void)
     vec_text_center(386, 3, 18, 225, 235, 245, "8 : SHIP ENCYCLOPEDIA (ALL 80 MODELS)");
     vec_text_center(410, 3, 18, 100, 232, 245, "P : TOGGLE PHOSPHOR VECTOR / SOLID 3D");
     vec_text_center(434, 2, 16, 145, 162, 186, "L : LOAD SAVED COMMANDER JAMESON");
+    if (toast_timer > 0) { toast_timer--; vec_text_center(306, 2, 18, 255, 224, 96, toast); }
     vec_end();
     vec_submit_list(v2_buf);
 
-    v3_begin(v3_buf, sizeof(v3_buf));
-    int32_t pos[3] = { 0, 10, 420 };
-    uint16_t fl = 240;
-    emit_model_3d(MDL_COBRA, enc_mat, pos, 540, 225, 440, &fl);
-    v3_end();
-    v3_submit_list(v3_buf);
+    show_model(MDL_COBRA, 225 * U - 10 * W, 420 * W + OZ, 540 * W);
 
     term_color(PAL_WHITE, PAL_BLACK);
     term_cmd(TERM_CLEAR);
@@ -1343,9 +1262,6 @@ static void render_title(void)
 
 static void render_encyclopedia(void)
 {
-    m3_rot_step(enc_mat, 55, 78);
-    mat_tidy(enc_mat);
-
     const arc_model *m = &arc_models[enc_mdl];
     char buf[32];
 
@@ -1366,15 +1282,10 @@ static void render_encyclopedia(void)
     vec_end();
     vec_submit_list(v2_buf);
 
-    v3_begin(v3_buf, sizeof(v3_buf));
     int32_t scale = (m->radius > 0) ? (56000 / (int32_t)m->radius) : 320;
     if (scale > 900) scale = 900;
     if (scale < 64) scale = 64;
-    int32_t pos[3] = { 0, 0, 460 };
-    uint16_t fl = 248;
-    emit_model_3d(enc_mdl, enc_mat, pos, scale, 225, 385, &fl);
-    v3_end();
-    v3_submit_list(v3_buf);
+    show_model(enc_mdl, 225 * U, 460 * W + OZ, (uint16_t)(scale * W));
 
     term_color(PAL_WHITE, PAL_BLACK);
     term_cmd(TERM_CLEAR);
@@ -1730,10 +1641,11 @@ static void handle_key(uint16_t key, uint8_t down)
 
     if (!down) return;
 
-    if (key == KEY_W) { wireframe_mode ^= 1; set_toast(wireframe_mode ? "EDGES ON" : "EDGES OFF (FACES NEED HOST FILL)"); return; }
+    if (key == KEY_W) { wireframe_mode ^= 1; keep_models(); set_toast(wireframe_mode ? "EDGES ON" : "EDGES OFF (FACES NEED HOST FILL)"); return; }
     if (key == KEY_P) {
         phosphor_mode ^= 1;
         apply_display_style();
+        keep_models();
         set_toast(phosphor_mode ? "PHOSPHOR VECTOR MODE" : "SOLID 3D MODE");
         return;
     }
@@ -1779,7 +1691,7 @@ static void handle_key(uint16_t key, uint8_t down)
             missile_armed = 0; locked_ent = -1;
             set_toast("MISSILE UNARMED");
         } else if (key == KEY_M && locked_ent >= 0 && cmdr.missiles > 0) {
-            int idx = spawn_entity(21, 0, -40, 120, 0);
+            int idx = spawn_at(21, 0, 40, 120, 0);
             if (idx >= 0) {
                 ents[idx].target_ent = locked_ent;
                 ents[idx].ttl = 180;
@@ -1795,9 +1707,28 @@ static void handle_key(uint16_t key, uint8_t down)
             sfx_beep(1400);
             set_toast("E.C.M. ACTIVATED");
         } else if (key == KEY_C) {
+            if (!cmdr.docking_comp) { set_toast("NO DOCKING COMPUTER FITTED"); return; }
             dock_auto ^= 1;
             danube_step = 0; danube_tick = 0;
             set_toast(dock_auto ? "DOCKING COMPUTER ENGAGED" : "MANUAL FLIGHT");
+        } else if (key == KEY_TAB && cmdr.energy_bomb) {
+            /* Every ship in the vicinity but the station goes up */
+            cmdr.energy_bomb = 0;
+            damage_flash = 8;
+            sfx_beep(180);
+            for (int i = 0; i < MAX_ENTITIES; i++) {
+                uint8_t role = SHIP_CLASSES[ents[i].cls].role;
+                if (ents[i].active && role != ROLE_STATION && role != ROLE_DEBRIS) destroy(i, 1, "ENERGY BOMB DETONATED");
+            }
+            set_toast("ENERGY BOMB DETONATED");
+        } else if (key == KEY_ESCAPE && cmdr.escape_pod) {
+            /* The pod reaches the station; the cargo and the pod are lost,
+             * the record is cleared */
+            cmdr.escape_pod = 0;
+            for (int k = 0; k < NUM_COMMODITIES; k++) cmdr.cargo[k] = 0;
+            cmdr.legal = 0;
+            dock_at_station();
+            set_toast("ESCAPE POD: SAFE AT THE STATION");
         } else if (key == KEY_H) {
             uint16_t d = uni_distance(&galaxy[cmdr.planet_idx], &galaxy[cmdr.target_idx]);
             if (cmdr.target_idx == cmdr.planet_idx) { set_toast("SELECT DESTINATION ON CHART (4)"); }
@@ -1885,7 +1816,7 @@ void main(void)
     cmdr_init_jameson(&cmdr);
     uni_gen_galaxy(cmdr.galaxy, galaxy);
     uni_gen_market(&galaxy[cmdr.planet_idx], galaxy[cmdr.planet_idx].fluct, mkt_price, mkt_qty);
-    mat_ident(enc_mat);
+    keep_models();
 
     for (;;) {
         terse_event ev;

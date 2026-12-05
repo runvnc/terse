@@ -181,7 +181,9 @@ fn parse_look_hints(rom: &[u8]) -> Option<Vec<(String, String)>> {
 }
 
 /// Device slots and versions this implementation provides (SPEC §image).
-pub const SUPPORTED_DEVICES: [DeviceReq; 9] = [
+/// Each version of a device includes the ones before it (SPEC §image): a
+/// host that provides a version lists every earlier one here too.
+pub const SUPPORTED_DEVICES: [DeviceReq; 10] = [
     DeviceReq::new(1, 0),
     DeviceReq::new(2, 0),
     DeviceReq::new(3, 0),
@@ -190,6 +192,7 @@ pub const SUPPORTED_DEVICES: [DeviceReq; 9] = [
     DeviceReq::new(7, 0),
     DeviceReq::new(8, 0),
     DeviceReq::new(9, 0),
+    DeviceReq::new(9, 1),
     // Full text, a capability (SPEC §terminal.text).
     DeviceReq::new(crate::text::FULL_TEXT, 0),
 ];
@@ -238,13 +241,19 @@ impl DeviceReq {
 pub struct Grants(pub Vec<bool>);
 
 /// The device slots a machine has: device 1, the image's required devices
-/// and the optional ones it was granted.
+/// and the optional ones it was granted, each in the version the image
+/// lists.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub struct DeviceSet([bool; 256]);
+pub struct DeviceSet([bool; 256], [u8; 256]);
 
 impl DeviceSet {
     pub fn has(&self, slot: u8) -> bool {
         self.0[slot as usize]
+    }
+
+    /// The version of a device the machine has (0 for one it lacks).
+    pub fn version(&self, slot: u8) -> u8 {
+        self.1[slot as usize]
     }
 }
 
@@ -558,14 +567,16 @@ impl Image {
     /// The devices a machine of this image with `grants` has.
     pub fn device_set(&self, grants: &Grants) -> DeviceSet {
         let mut set = [false; 256];
+        let mut versions = [0; 256];
         set[1] = true;
         let mut g = grants.0.iter();
         for d in &self.devices {
             if !d.optional || g.next().copied().unwrap_or(false) {
                 set[d.slot as usize] = true;
+                versions[d.slot as usize] = d.version;
             }
         }
-        DeviceSet(set)
+        DeviceSet(set, versions)
     }
 
     pub fn title_lossy(&self) -> String {
