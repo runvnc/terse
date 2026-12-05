@@ -402,14 +402,20 @@ fn site_is_self_contained() {
             continue;
         }
         // Scripts: only the front page's, inline, and the try page's: its
-        // copy button's, inline, and the one that runs the machine.
+        // copy button's, inline, and the ones that run the machine (the
+        // single module's try.js, the device bus's try-bus.js and the
+        // layers' painter try-draw.js).
         let scripts = lower.matches("<script").count();
         if name == HOME_PAGE {
             assert_eq!(scripts, 1, "{name}: the copy button's script");
             assert!(lower.contains("<script>"), "{name}: inline");
         } else if name == TRY_PAGE {
-            assert_eq!(scripts, 2, "{name}: the copy button's script and try.js");
-            assert!(lower.contains("<script>") && lower.contains("<script src=\"try.js\" defer></script>"), "{name}");
+            assert_eq!(scripts, 4, "{name}: the copy button's script, try-draw.js, try-bus.js and try.js");
+            assert!(lower.contains("<script>"), "{name}: inline");
+            for js in ["try-draw.js", "try-bus.js", "try.js"] {
+                assert!(lower.contains(&format!("<script src=\"{js}\" defer></script>")), "{name}: {js}");
+                assert!(exists(js), "{name}: {js}");
+            }
             assert!(exists("try.js") && exists("terse-web.wasm") && exists("try-content.bin"), "{name}: its files");
         } else {
             assert_eq!(scripts, 0, "{name} has a script");
