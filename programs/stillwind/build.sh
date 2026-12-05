@@ -12,17 +12,12 @@
 # it; to play from the file, put them in the store the host uses (or on a
 # relay the host asks), with the image:
 #   terse put stillwind.terse blobs/*.scene --store <store> --relay none
-# Set TERSE to a built `terse` binary to skip cargo, or CARGO if cargo is
-# not on PATH; PYTHON the Python 3 to run story.py with (default python3).
+# TERSE names the terse to run (default: terse on PATH); PYTHON the Python 3 to run story.py with (default python3).
 set -eu
 here=$(cd "$(dirname "$0")" && pwd)
 out=$(cd "${1:-$here}" && pwd)
 name=$(basename "$here")
-if [ -n "${TERSE:-}" ]; then
-    terse() { "$TERSE" "$@"; }
-else
-    terse() { "${CARGO:-cargo}" run -q --manifest-path "$here/../../Cargo.toml" -p terse-cli --bin terse -- "$@"; }
-fi
+terse() { "${TERSE:-terse}" "$@"; }
 
 "${PYTHON:-python3}" "$here/actor.py" -o "$here/scenes/actor.paths"
 "${PYTHON:-python3}" "$here/story.py" "$here/story" -o "$here/story_data.h"

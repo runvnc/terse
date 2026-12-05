@@ -13,7 +13,7 @@
 <h1 id="building-and-running-arcelite">Building and running ArcElite</h1>
 <p>ArcElite is built with <code>terse build</code>, like any C program here: it needs clang for RISC-V and ld.lld (see &quot;Building a program&quot; for installing them). In <code>programs/arcelite</code>:</p>
 <pre class="sh"><span class=k>terse</span> build arcelite.c universe.c math3d.S</pre>
-<p>It writes <code>arcelite.terse</code> beside the sources. <a href="src-arcelite-build-sh.html">build.sh</a> runs the same command from anywhere (<code>programs/arcelite/build.sh</code>, or with a directory to write the image there instead); it runs the <code>terse</code> that <code>TERSE</code> names, else the workspace&#39;s with cargo. Then run it in a window:</p>
+<p>It writes <code>arcelite.terse</code> beside the sources. <a href="src-arcelite-build-sh.html">build.sh</a> runs the same command from anywhere (<code>programs/arcelite/build.sh</code>, or with a directory to write the image there instead); it runs <code>terse</code> from your PATH, or the one <code>TERSE</code> names. Then run it in a window:</p>
 <pre class="sh"><span class=k>terse-host</span> programs/arcelite/arcelite.terse</pre>
 <p>The ships are drawn as their edges, over faces. Faces themselves draw nothing (they only hide what is behind them, see <a href="device-vector3.html">the 3D vector display</a>); <code>terse-host --3d-fill</code> fills and shades them too, as the browser&#39;s try page does unless its 3D Fill box is cleared. W turns the edges off, leaving the faces alone (invisible without the fill).</p>
 <h2 id="what-the-command-does">What the command does</h2>

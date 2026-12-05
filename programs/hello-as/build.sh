@@ -3,7 +3,7 @@
 # llvm-objcopy and the workspace's `terse pack`.
 #   ./build.sh [<out dir>]     default: this directory
 # Each .S file is assembled on its own; the linker joins the objects.
-# Set TERSE to a built `terse` binary to skip cargo. AS, LLD and OBJCOPY
+# TERSE names the terse to run (default: terse on PATH). AS, LLD and OBJCOPY
 # name the tools (defaults: riscv64-linux-gnu-as, ld.lld, llvm-objcopy).
 # The riscv64 assembler makes 32-bit code with the -march/-mabi flags below.
 set -eu
@@ -12,11 +12,7 @@ lib="$here/../lib"
 out=$(cd "${1:-$here}" && pwd)
 tmp=$(mktemp -d)
 trap 'rm -rf "$tmp"' EXIT
-if [ -n "${TERSE:-}" ]; then
-    terse() { "$TERSE" "$@"; }
-else
-    terse() { "${CARGO:-$here/../../scripts/cargo}" run -q --manifest-path "$here/../../Cargo.toml" -p terse-cli --bin terse -- "$@"; }
-fi
+terse() { "${TERSE:-terse}" "$@"; }
 
 cd "$tmp"
 asflags="-march=rv32imc -mabi=ilp32 -I $here"

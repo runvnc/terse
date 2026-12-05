@@ -81,8 +81,8 @@ Programs:
 
 A larger program, explained: ArcElite, a port of Archimedes Elite:
 
-- [ArcElite](terse:b6f942dccb83ced80bad170851f2946b33208a742f521aaaaa05668f0dc64460): what it is, playing, credits, its source files.
-- [Building and running ArcElite](terse:290d1eac5ef1ec148afe68c3bc722b689abf0c6f303f88d5939020c0f5e42118): in a window and a browser.
+- [ArcElite](terse:23342b7b1abc7693052b4c30abc00ed4e9a07519906913d45126506741fa0cf3): what it is, playing, credits, its source files.
+- [Building and running ArcElite](terse:509763e9d01cb440f547a840db77fb6fec79dc729989c0f4d08c87a26b9e04cf): in a window and a browser.
 - [The game loop and screens](terse:2c0ff79f37e16cc3906e180a7d82c6eb0aa2eaf76bb5f396b2f67933756b9e8b): keys, screens, saves, sound.
 - [Flight, combat and docking](terse:881571ccd6525bfac71cbc1b9ae80e1f5cf05ed75d3428ef4e6054b575bdfb9b): a frame in space, the cockpit.
 - [The galaxies](terse:fb09ea098ce97a05e92f16f7d0e04767207135b1856da2eac1e91cd5f97e77d2): systems from three seed words, the market.

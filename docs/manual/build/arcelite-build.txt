@@ -6,7 +6,7 @@ ArcElite is built with `terse build`, like any C program here: it needs clang fo
 terse build arcelite.c universe.c math3d.S
 ```
 
-It writes `arcelite.terse` beside the sources. [build.sh](terse:3ecedf70ca175b097bfc1c718c93fe22a72290454742b49acc8bf7c5f881819c) runs the same command from anywhere (`programs/arcelite/build.sh`, or with a directory to write the image there instead); it runs the `terse` that `TERSE` names, else the workspace's with cargo. Then run it in a window:
+It writes `arcelite.terse` beside the sources. [build.sh](terse:485eb0f860a637a7dd83ac6965511950c029a57b67021bc4ecb5f016ee8915d8) runs the same command from anywhere (`programs/arcelite/build.sh`, or with a directory to write the image there instead); it runs `terse` from your PATH, or the one `TERSE` names. Then run it in a window:
 
 ```sh
 terse-host programs/arcelite/arcelite.terse

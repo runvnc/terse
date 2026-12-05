@@ -44,7 +44,7 @@ To dock, fly into the station's slot, or press C and let the docking computer ta
 | [math3d.S](terse:0c3049f6053f5ed70dce178e84604f13bb7d68cd8d09bd2bebccb1b3c22fe5fb), [math3d.h](terse:43edfd3ddaf12d5ee5086f2235295ea5750b7ec1c834f4f44bca41f79061f697) | The 3D arithmetic, in RV32IMC assembly |
 | [ships_data.h](terse:a75ba7b4c2879f629f0be40c0548b1d463dad81e77c20cab392b74738773f0e6) | The 80 ship models, as C tables |
 | [gen_ships.py](terse:d97de14736002e552857e2982588382f69557a7883705fa53e7d94684e6065bb) | Makes `ships_data.h` from the original model source |
-| [build.sh](terse:3ecedf70ca175b097bfc1c718c93fe22a72290454742b49acc8bf7c5f881819c) | Builds `arcelite.terse` |
+| [build.sh](terse:485eb0f860a637a7dd83ac6965511950c029a57b67021bc4ecb5f016ee8915d8) | Builds `arcelite.terse` |
 
 Each file is a page of this manual too, or several pages for a long one: they are made from the files themselves whenever the manual is built, so they are always the source the image is built from. A page lists the functions it holds, by line, and ends with a link to the next page of the file. `arcelite.c` begins with [its state and sound](terse:b864586fcb5708c41bd703d98ae6a76958d0fb7b101effe35b16673b6b4a3767), then [flight](terse:7f41c9c4d85cde73c3fa96806ac43cb1795d30d7bdc22aa4c7ee8bcbb11fc0ef), [drawing the models and the font](terse:549a7667e4f55b85d150314a93f357c624032f357a535bc1899100edca0c093d), [the space view](terse:aea6b1ce638a326a7e9ea33b17a26e4223a06e52a8d4b0102238b3a5f22bd790), [the other screens](terse:a84148a4d6c6bdf863215d2d98a192ed34090accbcba28f1c6c0a2791ff35e4e), and [the keys and main](terse:d64e8896ea75b3cf0506c35cd567c3d424d542465c7a3ea2fa0c91f1239d1b17). The pages below link each function they explain to the page that holds it.
 
@@ -52,7 +52,7 @@ It uses five devices: the terminal (device 2), only cleared, with its palette se
 
 ## The pages
 
-- [Building and running ArcElite](terse:290d1eac5ef1ec148afe68c3bc722b689abf0c6f303f88d5939020c0f5e42118): `terse build`, running it in a window and in a browser.
+- [Building and running ArcElite](terse:509763e9d01cb440f547a840db77fb6fec79dc729989c0f4d08c87a26b9e04cf): `terse build`, running it in a window and in a browser.
 - [ArcElite: the game loop and screens](terse:2c0ff79f37e16cc3906e180a7d82c6eb0aa2eaf76bb5f396b2f67933756b9e8b): `main`, the keys, the screens, saving and sound.
 - [ArcElite: flight, combat and docking](terse:881571ccd6525bfac71cbc1b9ae80e1f5cf05ed75d3428ef4e6054b575bdfb9b): one frame in space, the ships, the cockpit and the scanner, drawing the models.
 - [ArcElite: the galaxies](terse:fb09ea098ce97a05e92f16f7d0e04767207135b1856da2eac1e91cd5f97e77d2): the eight galaxies from three seed words, and the market.

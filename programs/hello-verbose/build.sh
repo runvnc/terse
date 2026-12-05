@@ -4,7 +4,7 @@
 # workspace's `terse pack`.
 #   ./build.sh [<out dir>]     default: this directory
 # KEEP=<dir> also keeps the translated files there, to read what as sees.
-# Set TERSE to a built `terse` binary to skip cargo. AS, LLD and OBJCOPY
+# TERSE names the terse to run (default: terse on PATH). AS, LLD and OBJCOPY
 # name the tools (defaults: riscv64-linux-gnu-as, ld.lld, llvm-objcopy).
 set -eu
 here=$(cd "$(dirname "$0")" && pwd)
@@ -25,11 +25,7 @@ mabi="ilp32"
 out=$(cd "${1:-$here}" && pwd)
 tmp=$(mktemp -d)
 trap 'rm -rf "$tmp"' EXIT
-if [ -n "${TERSE:-}" ]; then
-    terse() { "$TERSE" "$@"; }
-else
-    terse() { "${CARGO:-$here/../../scripts/cargo}" run -q --manifest-path "$here/../../Cargo.toml" -p terse-cli --bin terse -- "$@"; }
-fi
+terse() { "${TERSE:-terse}" "$@"; }
 
 cd "$tmp"
 inputs=""

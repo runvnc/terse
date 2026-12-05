@@ -4,18 +4,13 @@
 # story.py compiles the story (story/*.story) into story_data.h, then
 # `terse build` compiles <name>.c with it.
 #   ./build.sh [<out dir>]     default: this directory
-# Set TERSE to a built `terse` binary to skip cargo, or CARGO if cargo is
-# not on PATH; CLANG and LLD name the tools; PYTHON the Python 3 to run
+# TERSE names the terse to run (default: terse on PATH); CLANG and LLD name the tools; PYTHON the Python 3 to run
 # story.py with (default python3). STORY names another story directory.
 set -eu
 here=$(cd "$(dirname "$0")" && pwd)
 out=$(cd "${1:-$here}" && pwd)
 name=$(basename "$here")
-if [ -n "${TERSE:-}" ]; then
-    terse() { "$TERSE" "$@"; }
-else
-    terse() { "${CARGO:-cargo}" run -q --manifest-path "$here/../../Cargo.toml" -p terse-cli --bin terse -- "$@"; }
-fi
+terse() { "${TERSE:-terse}" "$@"; }
 
 "${PYTHON:-python3}" "$here/story.py" "${STORY:-$here/story}" -o "$here/story_data.h"
 # Its title, RAM, devices and look are on the `terse build:` line of
