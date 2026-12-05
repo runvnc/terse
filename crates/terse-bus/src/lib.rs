@@ -13,6 +13,7 @@
 //! - `inproc`: the devices compiled in, with the content service and page
 //!   layout of a host, for comparison;
 //! - `compose`: layers composed into a picture;
+//! - `gpu`: the same on the GPU (feature `gpu`), the CPU kept as fallback;
 //! - `record`: the bus's own recordings;
 //! - `driver`: the driver's side, for drivers written in Rust.
 
@@ -20,6 +21,7 @@ pub mod bus;
 pub mod compose;
 pub mod host;
 pub mod driver;
+pub mod gpu;
 pub mod inproc;
 pub mod monitor;
 pub mod proto;

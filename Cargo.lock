@@ -2998,6 +2998,7 @@ dependencies = [
  "getrandom 0.4.3",
  "libc",
  "png",
+ "pollster",
  "softbuffer",
  "tempfile",
  "terse-core",
@@ -3005,6 +3006,7 @@ dependencies = [
  "terse-net",
  "terse-perflog",
  "terse-relay",
+ "wgpu",
  "windows-sys 0.61.2",
  "winit",
 ]

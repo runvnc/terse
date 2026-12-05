@@ -563,32 +563,97 @@ fn buffer_len(e: &CallEntry, args: &[u32; 6]) -> u32 {
 
 /// A layer's pixels in a file of the session directory (DEVICES.md 7):
 /// premultiplied, alpha in the top byte.
+///
+/// Files are pooled (DEVICES.md 7, "Layer files are reused"): a file
+/// dropped goes back to the process's pool, mapped, and the next
+/// [`LayerFile::create`] of a size it holds takes it instead of creating,
+/// sizing and faulting in a new one, which at start-up and on a change of
+/// layout was most of a driver's PRESENT. A file from the pool holds old
+/// pixels: the driver's first damage covers the whole picture, which it
+/// draws (clears) in full, as for a new file.
 pub struct LayerFile {
     pub path: PathBuf,
-    pub map: Mapping,
+    map: Option<Mapping>,
     pub size: (u32, u32),
+}
+
+/// The pool is closed: files dropped are removed.
+static CLOSED: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+
+/// Files kept for reuse, at most this many bytes (per driver process).
+const POOL_BYTES: usize = 96 << 20;
+
+/// A layer file's capacity: its bytes rounded up to 256 KiB, so that
+/// pictures of nearly the same size share files.
+fn capacity(size: (u32, u32)) -> usize {
+    let n = (size.0 as usize * size.1 as usize * 4).max(4);
+    n.div_ceil(256 << 10) * (256 << 10)
+}
+
+thread_local! {
+    static POOL: std::cell::RefCell<Vec<(PathBuf, Mapping)>> = const { std::cell::RefCell::new(Vec::new()) };
 }
 
 impl LayerFile {
     pub fn create(dir: &Path, instance: u32, slot: u8, id: u8, size: (u32, u32)) -> Result<Self, String> {
+        let need = (size.0 as usize * size.1 as usize * 4).max(4);
+        // The smallest pooled file that holds it and is not more than twice
+        // its size (a big file kept for a small picture wastes memory).
+        let reused = POOL.with(|p| {
+            let mut p = p.borrow_mut();
+            let best = p.iter().enumerate().filter(|(_, (path, m))| m.len() >= need && m.len() <= 2 * need.max(256 << 10) && path.parent() == Some(dir)).min_by_key(|(_, (_, m))| m.len()).map(|(i, _)| i);
+            best.map(|i| p.swap_remove(i))
+        });
+        if let Some((path, map)) = reused {
+            return Ok(LayerFile { path, map: Some(map), size });
+        }
         let mut seed = [0u8; 4];
         let _ = getrandom::fill(&mut seed);
         let path = dir.join(format!("layer-{instance}-{slot}-{id}-{}x{}-{:08x}", size.0, size.1, u32::from_le_bytes(seed)));
-        let map = Mapping::create(&path, (size.0 * size.1 * 4).max(4) as usize)?;
-        Ok(LayerFile { path, map, size })
+        let map = Mapping::create(&path, capacity(size))?;
+        Ok(LayerFile { path, map: Some(map), size })
     }
 
     pub fn pixels(&mut self) -> &mut [u32] {
         let n = (self.size.0 * self.size.1) as usize;
-        let b = self.map.bytes_mut();
+        let b = self.map.as_mut().expect("a layer file's mapping").bytes_mut();
         // SAFETY: the mapping is page aligned and n * 4 bytes long at least.
         unsafe { std::slice::from_raw_parts_mut(b.as_mut_ptr() as *mut u32, n) }
+    }
+
+    /// The pool's files are removed (at SHUTDOWN, or before exiting).
+    pub fn clear_pool() {
+        CLOSED.store(true, std::sync::atomic::Ordering::Relaxed);
+        for (path, map) in POOL.with(|p| std::mem::take(&mut *p.borrow_mut())) {
+            drop(map);
+            let _ = std::fs::remove_file(&path);
+        }
     }
 }
 
 impl Drop for LayerFile {
     fn drop(&mut self) {
-        let _ = std::fs::remove_file(&self.path);
+        let path = std::mem::take(&mut self.path);
+        let Some(map) = self.map.take() else { return };
+        if CLOSED.load(std::sync::atomic::Ordering::Relaxed) {
+            drop(map);
+            let _ = std::fs::remove_file(&path);
+            return;
+        }
+        let refused = POOL.with(|p| {
+            let mut p = p.borrow_mut();
+            let held: usize = p.iter().map(|(_, m)| m.len()).sum();
+            if held + map.len() <= POOL_BYTES {
+                p.push((path.clone(), map));
+                None
+            } else {
+                Some(map)
+            }
+        });
+        if let Some(map) = refused {
+            drop(map);
+            let _ = std::fs::remove_file(&path);
+        }
     }
 }
 
@@ -604,11 +669,43 @@ pub fn run(device: &mut dyn Device, name: &str) -> std::process::ExitCode {
     if version(name) {
         return std::process::ExitCode::SUCCESS;
     }
-    match serve(device) {
+    let served = serve(device);
+    LayerFile::clear_pool();
+    match served {
         Ok(()) => std::process::ExitCode::SUCCESS,
         Err(e) => {
             eprintln!("{name}: {e}");
             std::process::ExitCode::from(1)
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// A layer file dropped is kept, mapped, and given again for a picture
+    /// it holds (not more than twice its size), in the same directory; the
+    /// rest are new files.
+    #[test]
+    fn layer_files_are_reused() {
+        let dir = tempfile::tempdir().unwrap();
+        let other = tempfile::tempdir().unwrap();
+        let a = LayerFile::create(dir.path(), 1, 2, 0, (640, 480)).unwrap();
+        let path = a.path.clone();
+        drop(a);
+        assert!(path.exists(), "kept in the pool");
+        // Another directory (another session) never gets it.
+        let b = LayerFile::create(other.path(), 1, 2, 0, (640, 480)).unwrap();
+        assert_ne!(b.path, path);
+        // Much smaller: a new file; a little smaller: the pooled one.
+        let c = LayerFile::create(dir.path(), 2, 2, 0, (200, 100)).unwrap();
+        assert_ne!(c.path, path);
+        let mut d = LayerFile::create(dir.path(), 3, 7, 0, (600, 450)).unwrap();
+        assert_eq!(d.path, path);
+        assert_eq!(d.pixels().len(), 600 * 450);
+        drop((b, c, d));
+        LayerFile::clear_pool();
+        assert!(!path.exists(), "removed when the pool closes");
     }
 }

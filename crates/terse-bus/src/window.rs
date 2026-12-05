@@ -50,6 +50,54 @@ pub struct Options {
     /// before these frames, as when the window system configures it (a
     /// script of size changes, for testing R15).
     pub resizes: Vec<(u64, (u32, u32))>,
+    /// `--compose`: the GPU if there is one (the default), or the CPU.
+    pub compose: crate::ComposeOn,
+}
+
+/// The window's surface when composing on the GPU (DEVICES.md 7.1, "On the
+/// GPU"): the compositor's quads drawn straight into it.
+#[cfg(feature = "gpu")]
+struct GpuSurface {
+    surface: wgpu::Surface<'static>,
+    config: wgpu::SurfaceConfiguration,
+    /// The format drawn in (the surface's, without sRGB).
+    view_format: wgpu::TextureFormat,
+}
+
+/// A wgpu surface for `window` and a GPU to compose on that can draw to it.
+#[cfg(feature = "gpu")]
+fn gpu_surface(event_loop: &ActiveEventLoop, window: &Arc<Window>, size: (u32, u32)) -> Result<(GpuSurface, terse_bus::gpu::Gpu), String> {
+    let instance = wgpu::Instance::new(wgpu::InstanceDescriptor::new_with_display_handle_from_env(Box::new(event_loop.owned_display_handle())));
+    let surface = instance.create_surface(window.clone()).map_err(|e| e.to_string())?;
+    let (adapter, device, queue) = pollster::block_on(terse_bus::gpu::device(&instance, Some(&surface), false))?;
+    let caps = surface.get_capabilities(&adapter);
+    if caps.formats.is_empty() {
+        return Err("the surface offers no format".into());
+    }
+    // Values are blended as stored, as on the CPU: a format without sRGB
+    // (or a view of one without it).
+    let format = caps.formats.iter().copied().find(|f| !f.is_srgb() && matches!(f, wgpu::TextureFormat::Bgra8Unorm | wgpu::TextureFormat::Rgba8Unorm)).unwrap_or(caps.formats[0]);
+    let view_format = format.remove_srgb_suffix();
+    if !matches!(view_format, wgpu::TextureFormat::Bgra8Unorm | wgpu::TextureFormat::Rgba8Unorm) {
+        return Err(format!("the surface's format {format:?} is not 8-bit RGBA"));
+    }
+    // As terse-host: never wait for the display inside a present.
+    let present_mode = if caps.present_modes.contains(&wgpu::PresentMode::Mailbox) { wgpu::PresentMode::Mailbox } else { wgpu::PresentMode::AutoVsync };
+    eprintln!("terse-bus: present mode {present_mode:?} (of {:?})", caps.present_modes);
+    let config = wgpu::SurfaceConfiguration {
+        usage: wgpu::TextureUsages::RENDER_ATTACHMENT,
+        format,
+        width: size.0.max(1),
+        height: size.1.max(1),
+        present_mode,
+        desired_maximum_frame_latency: 2,
+        alpha_mode: caps.alpha_modes[0],
+        view_formats: if view_format != format { vec![view_format] } else { vec![] },
+        color_space: wgpu::SurfaceColorSpace::Auto,
+    };
+    surface.configure(&device, &config);
+    let gpu = terse_bus::gpu::Gpu::new(&adapter, device, queue, view_format);
+    Ok((GpuSurface { surface, config, view_format }, gpu))
 }
 
 /// One frame's timings (ms).
@@ -75,6 +123,8 @@ struct App {
     opts: Options,
     window: Option<Arc<Window>>,
     surface: Option<softbuffer::Surface<Arc<Window>, Arc<Window>>>,
+    #[cfg(feature = "gpu")]
+    gpu: Option<GpuSurface>,
     viewport: (u32, u32),
     pending: Vec<Event>,
     pointer: Option<(u16, u16)>,
@@ -213,6 +263,21 @@ impl App {
         let drivers: Vec<f64> = self.present_ms().iter().zip(&presents_before).map(|(a, b)| a - b).collect();
         self.bs.presenting();
         let start = Instant::now();
+        #[cfg(feature = "gpu")]
+        if let Some(g) = &mut self.gpu {
+            self.buffer_wait = 0.0;
+            if let Some(texture) = acquire(g) {
+                self.buffer_wait = start.elapsed().as_secs_f64() * 1000.0;
+                let view = texture.texture.create_view(&wgpu::TextureViewDescriptor { format: Some(g.view_format), ..Default::default() });
+                self.comp.draw_gpu(&view, (g.config.width, g.config.height));
+                if let Some(w) = &self.window {
+                    w.pre_present_notify();
+                }
+                if let Some(gpu) = self.comp.gpu() {
+                    gpu.queue.present(texture);
+                }
+            }
+        }
         if let Some(surface) = &mut self.surface {
             let mut buffer = surface.buffer_mut().map_err(|e| e.to_string())?;
             self.buffer_wait = start.elapsed().as_secs_f64() * 1000.0;
@@ -304,6 +369,18 @@ impl App {
     /// A held frame period: no machine runs and nothing is drawn; the last
     /// picture is shown scaled to the surface (nearest pixel).
     fn hold(&mut self) -> Result<(), String> {
+        #[cfg(feature = "gpu")]
+        if let Some(g) = &mut self.gpu {
+            // The last frame drawn again, scaled to the surface.
+            if let Some(texture) = acquire(g) {
+                let view = texture.texture.create_view(&wgpu::TextureViewDescriptor { format: Some(g.view_format), ..Default::default() });
+                self.comp.draw_gpu(&view, (g.config.width, g.config.height));
+                if let Some(gpu) = self.comp.gpu() {
+                    gpu.queue.present(texture);
+                }
+            }
+            return Ok(());
+        }
         let Some(surface) = &mut self.surface else { return Ok(()) };
         let mut buffer = surface.buffer_mut().map_err(|e| e.to_string())?;
         let frame = self.comp.frame();
@@ -324,6 +401,14 @@ impl App {
             self.hold.resized(self.ticks);
         }
         self.viewport = size_now;
+        #[cfg(feature = "gpu")]
+        if let Some(g) = &mut self.gpu
+            && let Some(gpu) = self.comp.gpu()
+        {
+            g.config.width = size_now.0;
+            g.config.height = size_now.1;
+            g.surface.configure(&gpu.device, &g.config);
+        }
         if let Some(s) = &mut self.surface {
             let _ = s.resize(NonZeroU32::new(self.viewport.0).unwrap(), NonZeroU32::new(self.viewport.1).unwrap());
         }
@@ -545,6 +630,35 @@ impl ApplicationHandler for App {
                 return;
             }
         };
+        #[cfg(feature = "gpu")]
+        if self.opts.compose != crate::ComposeOn::Cpu {
+            let size = window.inner_size();
+            match gpu_surface(event_loop, &window, (size.width, size.height)) {
+                Ok((g, gpu)) => {
+                    eprintln!("terse-bus: composing on the GPU: {}", gpu.name());
+                    self.comp.use_gpu(gpu);
+                    self.comp.offscreen = false;
+                    self.gpu = Some(g);
+                    self.window = Some(window);
+                    self.resize(size);
+                    self.next = Instant::now();
+                    event_loop.set_control_flow(ControlFlow::WaitUntil(self.next));
+                    return;
+                }
+                Err(e) if self.opts.compose == crate::ComposeOn::Gpu => {
+                    self.error = Some(format!("--compose gpu: {e}"));
+                    event_loop.exit();
+                    return;
+                }
+                Err(e) => eprintln!("terse-bus: {e}; composing on the CPU"),
+            }
+        }
+        #[cfg(not(feature = "gpu"))]
+        if self.opts.compose == crate::ComposeOn::Gpu {
+            self.error = Some("this terse-bus was built without composing on the GPU (feature \"gpu\")".into());
+            event_loop.exit();
+            return;
+        }
         let surface = softbuffer::Context::new(window.clone()).and_then(|c| softbuffer::Surface::new(&c, window.clone()));
         match surface {
             Ok(s) => self.surface = Some(s),
@@ -634,6 +748,16 @@ impl ApplicationHandler for App {
     }
 }
 
+/// The surface's next texture; after a lost or outdated surface it is
+/// configured again and the frame is not shown.
+#[cfg(feature = "gpu")]
+fn acquire(g: &mut GpuSurface) -> Option<wgpu::SurfaceTexture> {
+    match g.surface.get_current_texture() {
+        wgpu::CurrentSurfaceTexture::Success(t) | wgpu::CurrentSurfaceTexture::Suboptimal(t) => Some(t),
+        _ => None,
+    }
+}
+
 /// Runs the system in a window until it stops (a single machine), the
 /// window is closed, a signal comes, or the selftest's frames are done.
 pub fn run(bs: BusSystem, script: Script, native: (u32, u32), opts: Options) -> Result<ExitCode, String> {
@@ -653,6 +777,8 @@ pub fn run(bs: BusSystem, script: Script, native: (u32, u32), opts: Options) -> 
         opts,
         window: None,
         surface: None,
+        #[cfg(feature = "gpu")]
+        gpu: None,
         viewport,
         pending: Vec::new(),
         pointer: None,

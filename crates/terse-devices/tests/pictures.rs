@@ -273,6 +273,61 @@ fn the_bus_draws_the_phosphor_style_as_the_host_does() {
     assert!(backgrounds > (w as usize) * 10, "the clean style's backgrounds are dark in the phosphor style ({backgrounds} pixels)");
 }
 
+/// Composing on the GPU gives the CPU's picture (DEVICES.md 7.1, "On the
+/// GPU"): the layers as textures stacked by the GPU with the same
+/// premultiplied blending, the pictures the core makes on the CPU (panels,
+/// scenes, the phosphor tube) drawn as they are. A shell with four
+/// machines as tiles, as panels, and forced into the phosphor style; holo,
+/// sparks and the reader started one after another (pictures of new sizes
+/// as each starts). Every pixel within 1 of the CPU's (rounding).
+#[test]
+fn the_gpu_composes_as_the_cpu_does() {
+    terse_testkit::slow!();
+    if !can_draw() {
+        return;
+    }
+    let tmp = tempdir();
+    let p = |n: &str| Path::new(env!("CARGO_MANIFEST_DIR")).join("../../programs").join(n).canonicalize().unwrap().display().to_string();
+    let four = tmp.path().join("four.events");
+    std::fs::write(&four, FOUR).unwrap();
+    let four = four.display().to_string();
+    let three = tmp.path().join("three.events");
+    std::fs::write(&three, "2 press down\n2 press enter\n20 home\n21 press up\n22 press up\n23 press enter\n40 home\n41 press up\n42 press up\n43 press up\n44 press enter\n").unwrap();
+    let three = three.display().to_string();
+    let shell_tiles: Vec<String> = ["--shell", "tiles", "--events", &four, "--frames", "120"].map(String::from).to_vec();
+    let cases: Vec<(&str, Vec<String>)> = vec![
+        ("tiles", shell_tiles.clone()),
+        ("panels", ["--shell", "tiles", "--events", &four, "--frames", "260"].map(String::from).to_vec()),
+        ("tiles-phosphor", [shell_tiles.clone(), vec!["--force-phosphor".into()]].concat()),
+        (
+            "started",
+            ["--shell", "--events", &three, "--frames", "70", "--builtin", &p("holo/holo.terse"), "--builtin", &p("sparks/sparks.terse")].map(String::from).to_vec(),
+        ),
+    ];
+    for (name, args) in cases {
+        let mut shots = Vec::new();
+        for on in ["cpu", "gpu"] {
+            let png = tmp.path().join(format!("{name}-{on}.png"));
+            let mut a = args.clone();
+            a.extend(["--size".into(), "800x600".into(), "--relay".into(), "none".into(), "--compose".into(), on.into()]);
+            a.extend(["--screenshot".into(), png.display().to_string()]);
+            a.extend(dirs(&tmp.path().join(format!("{name}-{on}"))));
+            let out = Command::new(terse_bus()).args(&a).output().unwrap();
+            let err = String::from_utf8_lossy(&out.stderr);
+            if on == "gpu" && !out.status.success() && err.contains("graphics adapter") {
+                return terse_testkit::skip!("gpu", "no GPU to compose on: {}", err.trim());
+            }
+            assert!(out.status.success(), "terse-bus {a:?}: {err}");
+            shots.push(png);
+        }
+        let ((w, h, a), (_, _, b)) = (png_rgb(&shots[0]), png_rgb(&shots[1]));
+        let worst = a.iter().zip(&b).map(|(x, y)| (*x as i32 - *y as i32).unsigned_abs()).max().unwrap_or(0);
+        let same = a.chunks(3).zip(b.chunks(3)).filter(|(x, y)| x == y).count();
+        eprintln!("{name}: {:.3} % of the pixels the same, the worst off by {worst}", same as f64 * 100.0 / (w * h) as f64);
+        assert!(worst <= 1, "{name}: the GPU's picture is off the CPU's by {worst}");
+    }
+}
+
 /// From the launcher at start: reader, sparks, fetch and hello, each started
 /// from the launcher after the home key; then L: the grid; L at 200: the
 /// gallery (panels).

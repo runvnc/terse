@@ -11,7 +11,10 @@ name = "terse-bus"
 path = "src/main.rs"
 
 [features]
-default = ["window"]
+default = ["window", "gpu"]
+# Composes on the GPU (wgpu) when asked (--compose gpu), the CPU kept as
+# the fallback (DEVICES.md 7.1, "On the GPU").
+gpu = ["dep:wgpu", "dep:pollster"]
 # Presents the composed picture in a window (softbuffer); never needed for
 # --screenshot or --bench.
 window = ["dep:winit", "dep:softbuffer", "dep:arboard", "terse-host/input", "terse-host/audio"]
@@ -24,6 +27,8 @@ terse-host.workspace = true
 blake3 = { version = "1.8", default-features = false }
 getrandom = "0.4"
 png = "0.18"
+wgpu = { version = "30", optional = true }
+pollster = { version = "0.4", optional = true }
 winit = { version = "0.30", optional = true }
 softbuffer = { version = "0.4", optional = true }
 arboard = { version = "3.7", default-features = false, features = ["wayland-data-control"], optional = true }

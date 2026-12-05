@@ -26,7 +26,7 @@ const USAGE: &str = "usage:
             [--driver <slot>[,<slot>...]=<command line>]... [--driver <device name>=<command line>]...
             [--transport shm|socket] [--no-batch] [--in-process]
             [--screenshot <out.png>] [--size <W>x<H>] [--eye <dx>,<dy>] [--panels perspective|flat]
-            [--present-every-frame] [--window] [--selftest] [--resize F:WxH,...] [--parallax off|pointer] [--threads N]
+            [--present-every-frame] [--compose cpu|gpu|auto] [--window] [--selftest] [--resize F:WxH,...] [--parallax off|pointer] [--threads N]
             [--bench] [--realtime] [--frame-times <file>] [--pin] [--spin-us N] [--spin fixed|adaptive]
             [--driver-timeout S] [--start-timeout S] [--record <file>] [--replay <file>]
             [--store <dir>] [--config <dir>] [--data <dir>] [--relay ws://...] [--consent allow|deny|ask]
@@ -51,14 +51,19 @@ Inputs are those of `terse run`: the --events script, time 0, no random bytes, c
 the next frame. --hash, --hash-all, --hash-every, --dump, --save-state and --load-state as in `terse
 run` (snapshot files are the same). --screenshot composes the picture after the last frame (--size,
 default the terminal's native size; --eye, the eye for 3D lists); --present-every-frame composes
-every frame (as a window does) and --bench then times it too. --window shows the picture in a window
+every frame (as a window does) and --bench then times it too. --compose says where the picture is
+composed: cpu (headless, the default), gpu (the layers as textures, stacked by the GPU; an error if
+there is no GPU or the build has no feature gpu), auto (the GPU if there is one, else the CPU;
+the window's default). --window shows the picture in a window
 (F12 is the home key, Ctrl+V or Shift+Insert pastes; with --parallax pointer the eye follows the
 pointer). A machine in the phosphor style is drawn as terse-host draws it: --look, --font-strokes, --tube, --vignette,
 --no-trails, --force-phosphor and --no-shed as terse-host's (in a window the look is shed when frames
 run long, unless --no-shed); a --screenshot draws the last 600 frames to build up the afterglow; --selftest runs --frames frames (default 300) in the window with the scripted input only and
 prints the emulation, bus, composition and present-interval timings; --resize gives the window's surface each size before
 frame period F, as the window system's configure would (a script of size changes, for testing the rule's excuse for resizing). --realtime runs at 60 frames a
-second. --frame-times writes each frame's emulation time (ms). --bench prints the frame times
+second. --frame-times writes each frame's emulation time (ms); with --present-every-frame each line
+goes on with the composition time and its parts (the machines' properties, the drivers' PRESENT,
+the layers composed, the frame put together; ms). --bench prints the frame times
 (emulation including the bus) and per-driver latencies. --pin puts the core on CPU 1 and the drivers
 on CPUs 2, 3, ... --spin-us (default 100) is the core's spin for a reply; drivers spin adaptively
 (TERSE_BUS_SPIN=fixed and TERSE_BUS_SPIN_US for theirs). --driver-timeout (default 30 s): a driver
@@ -132,6 +137,8 @@ struct Opts {
     perf_rule: Option<bool>,
     /// How the phosphor style is drawn.
     looks: Looks,
+    /// `--compose`: where the picture is composed.
+    compose: ComposeOn,
     /// `--look`, `--font-strokes`, `--tube`, `--vignette`, applied after `<config>/look`.
     look_args: Vec<(String, Option<String>)>,
     /// `--resize`: window sizes asked for before frames (with --selftest).
@@ -182,6 +189,7 @@ fn parse(args: Vec<String>) -> Result<Opts, String> {
         perf_log: None,
         perf_rule: None,
         looks: Looks::default(),
+        compose: ComposeOn::Default,
         look_args: Vec::new(),
         resizes: Vec::new(),
     };
@@ -307,6 +315,14 @@ fn parse(args: Vec<String>) -> Result<Opts, String> {
             "--no-shed" => o.looks.look.no_shed = true,
             "--no-trails" => o.looks.no_trails = true,
             "--force-phosphor" => o.looks.force_phosphor = true,
+            "--compose" => {
+                o.compose = match value()?.as_str() {
+                    "cpu" => ComposeOn::Cpu,
+                    "gpu" => ComposeOn::Gpu,
+                    "auto" => ComposeOn::Auto,
+                    v => return Err(format!("bad --compose {v} (cpu, gpu or auto)")),
+                }
+            }
             "--help" | "-h" => return Err(USAGE.into()),
             s if s.starts_with('-') => return Err(format!("unknown option {s}\n{USAGE}")),
             _ if o.image.is_none() => o.image = Some(a),
@@ -630,6 +646,7 @@ fn run(args: Vec<String>) -> Result<ExitCode, String> {
             startup,
             looks: opts.looks,
             resizes: opts.resizes.clone(),
+            compose: opts.compose,
         };
         return window::run(bs, script, native, w);
     }
@@ -638,6 +655,40 @@ fn run(args: Vec<String>) -> Result<ExitCode, String> {
         return Err("this terse-bus was built without the window (feature \"window\")".into());
     }
     headless(&opts, &mut bs, &script, replay.as_deref(), native, startup)
+}
+
+/// Where the picture is composed (`--compose`).
+#[derive(Clone, Copy, PartialEq, Debug)]
+pub enum ComposeOn {
+    /// Not said: the CPU headless, the GPU if there is one in a window.
+    Default,
+    Cpu,
+    Gpu,
+    Auto,
+}
+
+/// The GPU to compose on headless, as `--compose` says (default: none).
+#[cfg(feature = "gpu")]
+fn headless_gpu(on: ComposeOn) -> Result<Option<terse_bus::gpu::Gpu>, String> {
+    match on {
+        ComposeOn::Default | ComposeOn::Cpu => Ok(None),
+        ComposeOn::Gpu => terse_bus::gpu::Gpu::headless(false).map(Some).map_err(|e| format!("--compose gpu: {e}")),
+        ComposeOn::Auto => match terse_bus::gpu::Gpu::headless(false) {
+            Ok(g) => Ok(Some(g)),
+            Err(e) => {
+                eprintln!("terse-bus: {e}; composing on the CPU");
+                Ok(None)
+            }
+        },
+    }
+}
+
+#[cfg(not(feature = "gpu"))]
+fn headless_gpu(on: ComposeOn) -> Result<Option<terse_bus::gpu::Gpu>, String> {
+    match on {
+        ComposeOn::Gpu => Err("this terse-bus was built without composing on the GPU (feature \"gpu\")".into()),
+        _ => Ok(None),
+    }
 }
 
 /// The frames whose phosphor light a `--screenshot` draws (terse-host's
@@ -652,6 +703,12 @@ fn headless(opts: &Opts, bs: &mut BusSystem, script: &Script, replay: Option<&[F
     if let Some(c) = &mut comp {
         c.set_eye(opts.eye);
         c.looks = opts.looks;
+        if let Some(gpu) = headless_gpu(opts.compose)? {
+            if opts.bench {
+                eprintln!("terse-bus: composing on the GPU: {}", gpu.name());
+            }
+            c.use_gpu(gpu);
+        }
         if opts.panels_flat {
             c.panel_mode = terse_host::soft::panel::PanelMode::Flat;
         }
@@ -660,6 +717,7 @@ fn headless(opts: &Opts, bs: &mut BusSystem, script: &Script, replay: Option<&[F
     let picture = opts.size.unwrap_or(native);
     let mut times = Vec::new();
     let mut present_times = Vec::new();
+    let mut compose_parts: Vec<String> = Vec::new();
     let mut recording = opts.record.as_ref().map(|_| record::header(bs.system.shell().image_id(), bs.system.shell().grants(), bs.system.shell().has_experimental()));
     if (opts.record.is_some() || replay.is_some()) && bs.system.is_system() {
         return Err("--record and --replay are for a single machine".into());
@@ -718,7 +776,11 @@ fn headless(opts: &Opts, bs: &mut BusSystem, script: &Script, replay: Option<&[F
             let prompt = bs.prompt()?;
             c.draw(&mut bs.system, picture, prompt.as_ref().map(|(p, n, t)| (p, *n, t.clone())))?;
             if opts.present_every {
-                present_times.push(t.elapsed().as_secs_f64() * 1000.0);
+                let ms = t.elapsed().as_secs_f64() * 1000.0;
+                present_times.push(ms);
+                let p = c.profile;
+                let f = |ns: u64| ns as f64 / 1e6;
+                compose_parts.push(format!(" {ms:.4} {:.4} {:.4} {:.4} {:.4}", f(p.show_ns), f(p.present_ns), f(p.layers_ns), f(p.frame_ns)));
             }
         }
         // The host's own work after the frame (hashes) comes first: it
@@ -778,7 +840,7 @@ fn headless(opts: &Opts, bs: &mut BusSystem, script: &Script, replay: Option<&[F
         eprintln!("terse-bus: fault: {f}");
     }
     if let Some(path) = &opts.frame_times {
-        let text: String = times.iter().map(|t| format!("{t:.4}\n")).collect();
+        let text: String = times.iter().enumerate().map(|(i, t)| format!("{t:.4}{}\n", compose_parts.get(i).map_or("", |s| s))).collect();
         std::fs::write(path, text).map_err(|e| format!("{}: {e}", path.display()))?;
     }
     if opts.bench {
@@ -806,7 +868,8 @@ fn headless(opts: &Opts, bs: &mut BusSystem, script: &Script, replay: Option<&[F
         let prompt = bs.prompt()?;
         // The beams of what is shown now, the afterglow not moved on.
         c.refresh();
-        let frame = c.draw(&mut bs.system, picture, prompt.as_ref().map(|(p, n, t)| (p, *n, t.clone())))?;
+        c.draw(&mut bs.system, picture, prompt.as_ref().map(|(p, n, t)| (p, *n, t.clone())))?;
+        let frame = c.picture()?;
         write_png(path, &frame.to_rgba(), picture)?;
     }
     if let Some(path) = &opts.save_state {

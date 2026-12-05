@@ -43,6 +43,7 @@ use terse_host::soft::screen::SoftScreen;
 use terse_net::Prompt;
 
 use crate::bus::{BusDevices, LayerUpdate};
+use crate::gpu::Gpu;
 use crate::proto::property;
 use crate::transport::Mapping;
 
@@ -260,7 +261,7 @@ pub struct Screen {
     /// The 3D display's layer is drawn over a scene's panels rather than
     /// among the others.
     scene: bool,
-    place: Option<((u32, u32), (f32, f32, f32, f32), u32, bool, bool)>,
+    place: Option<Place>,
     pub image: Pixels,
     damage: Damage,
     /// The 3D layer changed since the scene was last put together.
@@ -276,6 +277,73 @@ pub struct Screen {
     plated: Option<IRect>,
     /// The last render's PRESENT and composing times (ns).
     spent: (u64, u64),
+    /// A new size may settle before the drivers draw at it (set by the
+    /// compositor: a flat picture in the clean style).
+    defer: bool,
+    /// The picture the drivers draw now, and the one asked for (which they
+    /// draw once it has held `SETTLE` draws, or is far from the last).
+    drawn: Option<Drawn>,
+    wanted: Option<Drawn>,
+    /// Draws the wanted picture has held.
+    held: u32,
+    /// The image scaled into the rectangle shown, while the drivers still
+    /// draw the last size (CPU).
+    scaled: Option<Pixels>,
+    /// Where it is shown in the frame.
+    target: IRect,
+    /// Its layers are composed on the GPU (set by the compositor); the CPU
+    /// image is then not made.
+    gpu: bool,
+    /// The layers' textures, uploaded where they changed.
+    #[cfg(feature = "gpu")]
+    tex: HashMap<(u8, u8), crate::gpu::Tex>,
+}
+
+/// What a screen's placement in the frame decides: the viewport, the
+/// picture's size, where the picture is (the tube's only), the screen in
+/// it, the cell, whether a scene's, light, on the GPU.
+type Place = ((u32, u32), (usize, usize), Option<IRect>, (f32, f32, f32, f32), u32, bool, bool, bool);
+
+/// The picture the drivers are asked to draw (PRESENT): its area in the
+/// frame, the screen in it and the cell.
+#[derive(Clone, Copy, PartialEq, Debug)]
+struct Drawn {
+    area: IRect,
+    local: (f32, f32, f32, f32),
+    cell: u32,
+}
+
+impl Drawn {
+    /// The same picture for the drivers, wherever it is in the frame.
+    fn same_picture(&self, o: &Drawn) -> bool {
+        (self.area.width(), self.area.height()) == (o.area.width(), o.area.height()) && self.local == o.local && self.cell == o.cell
+    }
+}
+
+/// Draws a new size must hold before the drivers draw at it (DEVICES.md 7,
+/// "A change of size"): 100 ms.
+const SETTLE: u32 = 6;
+
+/// How many pictures may be drawn new (a new machine, or a new size) in one
+/// draw: one, so that a change of layout is never every driver drawing
+/// every machine whole in the same frame.
+pub struct Budget {
+    left: u32,
+    /// Every picture at the size it is shown at, none left to settle.
+    settle: bool,
+}
+
+impl Budget {
+    fn take(&mut self) -> bool {
+        if self.settle {
+            return true;
+        }
+        if self.left == 0 {
+            return false;
+        }
+        self.left -= 1;
+        true
+    }
 }
 
 /// The layer of device 9 (SPEC §vector3d).
@@ -298,6 +366,15 @@ impl Screen {
             extents: HashMap::new(),
             plated: None,
             spent: (0, 0),
+            defer: false,
+            drawn: None,
+            wanted: None,
+            held: 0,
+            scaled: None,
+            target: IRect::EMPTY,
+            gpu: false,
+            #[cfg(feature = "gpu")]
+            tex: HashMap::new(),
         }
     }
 
@@ -309,7 +386,7 @@ impl Screen {
     pub fn image(&self) -> &Pixels {
         match &self.tube {
             Some(t) if self.phosphor() => &t.screen.image,
-            _ => &self.image,
+            _ => self.scaled.as_ref().unwrap_or(&self.image),
         }
     }
 
@@ -319,7 +396,7 @@ impl Screen {
     }
 
     pub fn area(&self) -> IRect {
-        self.image().area
+        if self.gpu { self.target } else { self.image().area }
     }
 
     fn take_damage(&mut self, into: &mut Damage) {
@@ -331,7 +408,18 @@ impl Screen {
     /// picture of its area's size, then the layers composed where they
     /// changed (or, in the phosphor style, the tube drawn from the lists and
     /// the layers' light); a plate is drawn without its drivers.
-    fn render(&mut self, devices: &mut BusDevices, native: (u32, u32), viewport: (u32, u32), pool: &Pool, eye: Eye, looks: &Looks) -> Result<(), String> {
+    #[allow(clippy::too_many_arguments)]
+    fn render(
+        &mut self,
+        devices: &mut BusDevices,
+        native: (u32, u32),
+        viewport: (u32, u32),
+        pool: &Pool,
+        eye: Eye,
+        looks: &Looks,
+        budget: &mut Budget,
+        gpu: Option<&Gpu>,
+    ) -> Result<(), String> {
         let rect = self.screen_rect(native, viewport);
         let full = IRect::of_size(viewport);
         let area = match self.rect {
@@ -342,6 +430,10 @@ impl Screen {
             // SPEC §machines.ink: nothing of the machine's screen is drawn.
             self.tube = None;
             self.extents.clear();
+            self.target = area;
+            self.drawn = None;
+            self.wanted = None;
+            self.scaled = None;
             if self.plated != Some(area) {
                 self.image = Pixels::new(area);
                 self.image.data.fill(plate_colour());
@@ -354,20 +446,14 @@ impl Screen {
         }
         self.plated = None;
         let light = self.show.phosphor;
-        let place = (viewport, rect, self.cell, self.scene, light);
-        let mut all = false;
-        if self.place != Some(place) {
-            if self.image.area != area {
-                self.image = Pixels::new(area);
-            }
-            self.damage = Damage::new(viewport);
-            self.place = Some(place);
-            all = true;
-        }
         if area.is_empty() {
+            self.place = None;
+            self.drawn = None;
+            self.scaled = None;
+            self.target = area;
+            self.image = Pixels::new(area);
             return Ok(());
         }
-        let picture = (area.width() as u32, area.height() as u32);
         // In the phosphor style the screen's top left is a whole pixel, as
         // in terse-host's tube.
         let local = if light {
@@ -375,11 +461,80 @@ impl Screen {
         } else {
             (rect.0 - area.x0 as f32, rect.1 - area.y0 as f32, rect.2, rect.3)
         };
+        let want = Drawn { area, local, cell: self.cell };
+        // A new size settles before the drivers draw at it (DEVICES.md 7,
+        // "A change of size"): meanwhile they draw at the size they had and
+        // the picture is scaled into the new rectangle.
+        if self.wanted.as_ref().is_some_and(|w| w.same_picture(&want)) {
+            self.held = self.held.saturating_add(1);
+        } else {
+            self.held = 0;
+        }
+        self.wanted = Some(want);
+        let drawn = match self.drawn {
+            Some(d) if d.same_picture(&want) => want,
+            Some(d) if self.defer && !light && !self.scene => {
+                let big = !(0.5..=2.0).contains(&(want.area.width() as f32 / d.area.width().max(1) as f32))
+                    || !(0.5..=2.0).contains(&(want.area.height() as f32 / d.area.height().max(1) as f32));
+                if (budget.settle || big || self.held >= SETTLE) && budget.take() { want } else { d }
+            }
+            Some(_) => want,
+            None => {
+                budget.take();
+                want
+            }
+        };
+        // Where the drivers' picture goes in the frame: where it was drawn
+        // for, moved with the rectangle when only the rectangle moved.
+        let drawn = if drawn.same_picture(&want) { want } else { drawn };
+        self.drawn = Some(drawn);
+        let deferred = !drawn.same_picture(&want);
+        // A picture that only moved is not drawn again (the tube's is: it
+        // is drawn where it is in the frame).
+        let size = (drawn.area.width(), drawn.area.height());
+        let place = (viewport, size, light.then_some(drawn.area), drawn.local, drawn.cell, self.scene, light, self.gpu);
+        let mut all = false;
+        if self.place != Some(place) {
+            if self.image.area != drawn.area {
+                self.image = Pixels::new(drawn.area);
+            }
+            self.damage = Damage::new(viewport);
+            self.place = Some(place);
+            all = true;
+        } else if self.image.area != drawn.area {
+            self.damage.add(self.image.area);
+            self.image.area = drawn.area;
+            self.damage.add(drawn.area);
+        }
+        let picture = (drawn.area.width() as u32, drawn.area.height() as u32);
         let t = std::time::Instant::now();
-        let updates = devices.present(picture, local, self.cell)?;
+        let updates = devices.present(picture, drawn.local, drawn.cell)?;
         let presented = std::time::Instant::now();
         self.spent = ((presented - t).as_nanos() as u64, 0);
-        let r = self.compose_layers(&updates, picture, area, rect, local, all, native, viewport, pool, eye, looks);
+        let r = self.compose_layers(&updates, picture, drawn.area, rect, drawn.local, all, native, viewport, pool, eye, looks, gpu);
+        // Scaled into the rectangle it is shown in now (on the GPU the
+        // layers are scaled as they are drawn).
+        self.target = want.area;
+        if deferred && !self.gpu {
+            let fresh = self.scaled.as_ref().is_none_or(|s| s.area != want.area);
+            if fresh || !self.damage.is_empty() {
+                let s = self.scaled.get_or_insert_with(|| Pixels::new(want.area));
+                if s.area != want.area {
+                    *s = Pixels::new(want.area);
+                }
+                let src = (drawn.area.width() as usize, drawn.area.height() as usize);
+                let dst = (want.area.width() as usize, want.area.height() as usize);
+                terse_host::hold::scale_nearest(&self.image.data, src, &mut s.data, dst);
+                self.damage = Damage::new(viewport);
+                self.damage.add(want.area);
+            }
+        } else {
+            self.scaled = None;
+        }
+        if deferred && self.gpu && !self.damage.is_empty() {
+            self.damage = Damage::new(viewport);
+            self.damage.add(want.area);
+        }
         self.spent.1 = presented.elapsed().as_nanos() as u64;
         r
     }
@@ -399,6 +554,7 @@ impl Screen {
         pool: &Pool,
         eye: Eye,
         looks: &Looks,
+        gpu: Option<&Gpu>,
     ) -> Result<(), String> {
         let light = self.show.phosphor;
         let damage = self.take_updates(updates, picture)?;
@@ -473,30 +629,63 @@ impl Screen {
         }
         self.tube = None;
         self.extents.clear();
-        let damage: Vec<IRect> = damage.into_iter().filter(|(k, _)| !(self.scene && *k == LAYER3)).map(|(_, r)| r).collect();
-        let mut dirty: Vec<IRect> = if all { vec![IRect::of_size(picture)] } else { damage };
+        let damage_by_key: Vec<((u8, u8), IRect)> = damage.into_iter().filter(|(k, _)| !(self.scene && *k == LAYER3)).collect();
+        let mut dirty: Vec<IRect> = if all { vec![IRect::of_size(picture)] } else { damage_by_key.iter().map(|(_, r)| *r).collect() };
         dirty.retain(|r| !r.is_empty());
         if dirty.is_empty() {
             return Ok(());
         }
+        #[cfg(feature = "gpu")]
+        if self.gpu
+            && let Some(gpu) = gpu
+        {
+            // On the GPU: the layers' changed pixels sent to their
+            // textures; the compositor stacks them when it draws the frame.
+            let keys: Vec<(u8, u8)> = self.order.iter().filter(|k| self.layers.contains_key(k)).copied().collect();
+            self.tex.retain(|k, _| keys.contains(k));
+            for k in &keys {
+                let l = &self.layers[k];
+                let fresh = self.tex.get(k).is_none_or(|t| t.size != picture);
+                if fresh {
+                    self.tex.insert(*k, gpu.texture(picture));
+                }
+                let t = &self.tex[k];
+                if fresh || all {
+                    gpu.upload(t, l.pixels(), picture.0 as usize, IRect::of_size(picture));
+                } else {
+                    for (_, r) in damage_by_key.iter().filter(|(dk, _)| dk == k) {
+                        gpu.upload(t, l.pixels(), picture.0 as usize, *r);
+                    }
+                }
+            }
+            for r in &dirty {
+                self.damage.add(IRect::new(r.x0 + area.x0, r.y0 + area.y0, r.x1 + area.x0, r.y1 + area.y0));
+            }
+            return Ok(());
+        }
+        let _ = gpu;
         let stack: Vec<&Layer> = self.order.iter().filter(|k| !(self.scene && **k == LAYER3)).filter_map(|k| self.layers.get(k)).collect();
         let stack: Vec<&[u32]> = stack.iter().map(|l| l.pixels()).collect();
         let w = picture.0 as usize;
-        for r in &dirty {
-            for y in r.y0..r.y1 {
-                let row = y as usize * w;
-                let out = &mut self.image.data[row..row + w];
-                for x in r.x0 as usize..r.x1 as usize {
-                    let mut c = 0;
-                    for l in &stack {
-                        let p = l[row + x];
-                        if p >> 24 != 0 {
-                            c = over(p, c);
+        // Each layer's damage, overlapping rectangles joined, composed a
+        // band of rows per thread.
+        for r in &disjoint(dirty) {
+            let bands = tile_rows(&mut self.image.data[r.y0 as usize * w..r.y1 as usize * w], w, *r);
+            pool.each(bands, |(y0, band)| {
+                for (k, out) in band.chunks_exact_mut(w).enumerate() {
+                    let row = (y0 as usize + k) * w;
+                    for x in r.x0 as usize..r.x1 as usize {
+                        let mut c = 0;
+                        for l in &stack {
+                            let p = l[row + x];
+                            if p >> 24 != 0 {
+                                c = over(p, c);
+                            }
                         }
+                        out[x] = c;
                     }
-                    out[x] = c;
                 }
-            }
+            });
             self.damage.add(IRect::new(r.x0 + area.x0, r.y0 + area.y0, r.x1 + area.x0, r.y1 + area.y0));
         }
         Ok(())
@@ -567,14 +756,21 @@ impl Screen {
         let mut out = Vec::new();
         for u in updates {
             let key = (u.slot, u.id);
-            if let Some(p) = &u.path
-                && self.layers.get(&key).is_none_or(|l| &l.path != p)
-            {
-                let map = Mapping::open(p, false)?;
-                if map.len() < (picture.0 * picture.1 * 4) as usize {
-                    return Err(format!("slot {}: layer file {} is too small", u.slot, p.display()));
+            if let Some(p) = &u.path {
+                // A new buffer (DEVICES.md 7): mapped, unless it is the file
+                // already mapped (from the driver's pool), which is then
+                // only of a new size.
+                let need = (picture.0 * picture.1 * 4) as usize;
+                match self.layers.get_mut(&key) {
+                    Some(l) if &l.path == p && l.map.len() >= need => l.size = picture,
+                    _ => {
+                        let map = Mapping::open(p, false)?;
+                        if map.len() < need {
+                            return Err(format!("slot {}: layer file {} is too small", u.slot, p.display()));
+                        }
+                        self.layers.insert(key, Layer { map, path: p.clone(), size: picture });
+                    }
                 }
-                self.layers.insert(key, Layer { map, path: p.clone(), size: picture });
                 self.extents.remove(&key);
             }
             let in3d = self.scene && key == LAYER3;
@@ -703,6 +899,29 @@ pub struct Compositor {
     pub shares: Shares,
     /// Where the last draw's time went (measurements, `--selftest`).
     pub profile: Profile,
+    /// The next draw draws every picture at the size it is shown at, none
+    /// left to settle (a screenshot's last picture).
+    settle: bool,
+    /// Composing on the GPU (`--compose gpu`): the layers are textures, the
+    /// frame is stacked there; the CPU's frame is made only when asked.
+    gpu: Option<Gpu>,
+    /// The pictures made on the CPU, as textures (scenes, tubes, plates,
+    /// the prompt).
+    #[cfg(feature = "gpu")]
+    images: HashMap<ImageKey, crate::gpu::Tex>,
+    /// Headless on the GPU: each draw is drawn offscreen and waited for.
+    pub offscreen: bool,
+}
+
+/// A picture the core made on the CPU, as a texture.
+#[cfg(feature = "gpu")]
+#[derive(Clone, Copy, PartialEq, Eq, Hash, Debug)]
+enum ImageKey {
+    Shell,
+    ShellScene,
+    Child(u32),
+    ChildScene(u32),
+    Overlay,
 }
 
 /// Where a draw's time went, in nanoseconds: the machines' properties and
@@ -787,7 +1006,28 @@ impl Compositor {
             refresh: false,
             shares: Shares::default(),
             profile: Profile::default(),
+            settle: false,
+            gpu: None,
+            #[cfg(feature = "gpu")]
+            images: HashMap::new(),
+            offscreen: true,
         }
+    }
+
+    /// Composes on `gpu` from now on (DEVICES.md 7.1, "On the GPU").
+    pub fn use_gpu(&mut self, gpu: Gpu) {
+        self.gpu = Some(gpu);
+        self.damage.add_all();
+    }
+
+    /// Whether it composes on the GPU.
+    pub fn on_gpu(&self) -> bool {
+        self.gpu.is_some()
+    }
+
+    /// The GPU it composes on.
+    pub fn gpu(&self) -> Option<&Gpu> {
+        self.gpu.as_ref()
     }
 
     pub fn set_eye(&mut self, eye: Eye) {
@@ -817,11 +1057,30 @@ impl Compositor {
     /// `refresh_beams`).
     pub fn refresh(&mut self) {
         self.refresh = true;
+        self.settle = true;
     }
 
-    /// The frame drawn last.
+    /// The next draw draws every picture at the size it is shown at (none
+    /// left to settle).
+    pub fn settle(&mut self) {
+        self.settle = true;
+    }
+
+    /// The frame drawn last (on the CPU; on the GPU see [`Self::picture`]).
     pub fn frame(&self) -> &Pixels {
         &self.frame
+    }
+
+    /// The frame drawn last, read back from the GPU if it composes there.
+    pub fn picture(&mut self) -> Result<&Pixels, String> {
+        #[cfg(feature = "gpu")]
+        if let Some(gpu) = &self.gpu {
+            let data = gpu.read_frame()?;
+            if data.len() == self.frame.data.len() {
+                self.frame.data = data;
+            }
+        }
+        Ok(&self.frame)
     }
 
     /// The rectangles of the frame drawn last that changed.
@@ -917,6 +1176,10 @@ impl Compositor {
         d.set_property(property::VIEW, &view)?;
         self.shell.show = self.show(0, d, st, lines, None, excluded)?;
         self.shell.scene = layers.is_some();
+        let on_gpu = self.gpu.is_some();
+        let plain = |s: &Screen| !s.show.plate && !s.show.phosphor && !s.scene;
+        self.shell.defer = true;
+        self.shell.gpu = on_gpu && plain(&self.shell);
         // SPEC §machines.screens: frames and pictures in the stacking order.
         self.stack = system
             .stacked()
@@ -946,6 +1209,8 @@ impl Compositor {
             c.screen.cell = cell_width_for(rect);
             c.screen.scene = own.is_some();
             c.screen.show = show;
+            c.screen.defer = true;
+            c.screen.gpu = on_gpu && plain(&c.screen);
             if SceneImage::update(&mut c.scene, own) {
                 self.damage.add(c.screen.area());
             }
@@ -977,6 +1242,8 @@ impl Compositor {
             c.screen.cell = cw;
             c.screen.scene = own.is_some();
             c.screen.show = show;
+            c.screen.defer = false;
+            c.screen.gpu = false;
             if SceneImage::update(&mut c.scene, own)
                 && let Some(panel) = &mut c.panel
             {
@@ -1036,7 +1303,11 @@ impl Compositor {
         }
         let (eye, mode, native, looks) = (self.eye, self.panel_mode, self.native, self.looks);
         let none = HashMap::new();
-        self.shell.render(system.shell_mut().devices_mut(), native, viewport, &self.pool, eye, &looks)?;
+        // One picture drawn new per draw (a new machine, or a new size that
+        // settled), every one when told to settle.
+        let mut budget = Budget { left: 1, settle: std::mem::take(&mut self.settle) };
+        let gpu = self.gpu.as_ref();
+        self.shell.render(system.shell_mut().devices_mut(), native, viewport, &self.pool, eye, &looks, &mut budget, gpu)?;
         let mut spent = self.shell.spent;
         let mut shell_damage = Damage::new(viewport);
         self.shell.take_damage(&mut shell_damage);
@@ -1055,7 +1326,7 @@ impl Compositor {
             let Some(panel) = &mut c.panel else { continue };
             let s = &mut c.screen;
             let size = (s.rect.unwrap().2 as u32, s.rect.unwrap().3 as u32);
-            s.render(m.devices_mut(), native, size, &self.pool, eye, &looks)?;
+            s.render(m.devices_mut(), native, size, &self.pool, eye, &looks, &mut budget, gpu)?;
             spent = (spent.0 + s.spent.0, spent.1 + s.spent.1);
             let mut d = Damage::new(size);
             s.take_damage(&mut d);
@@ -1098,7 +1369,7 @@ impl Compositor {
         for c in order.iter_mut() {
             let Some(m) = by_serial.get_mut(&c.serial) else { continue };
             let s = &mut c.screen;
-            s.render(m.devices_mut(), native, viewport, &self.pool, eye, &looks)?;
+            s.render(m.devices_mut(), native, viewport, &self.pool, eye, &looks, &mut budget, gpu)?;
             spent = (spent.0 + s.spent.0, spent.1 + s.spent.1);
             match &mut c.scene {
                 None => s.take_damage(&mut self.damage),
@@ -1141,6 +1412,17 @@ impl Compositor {
             self.damage.add(overlay);
         }
         self.last_damage = self.damage.rects();
+        #[cfg(feature = "gpu")]
+        if self.gpu.is_some() {
+            self.damage.clear();
+            self.upload_images();
+            if self.offscreen {
+                let quads = self.quads();
+                self.gpu.as_ref().unwrap().draw_offscreen(viewport, &quads)?;
+            }
+            self.profile.frame_ns = framed.elapsed().as_nanos() as u64;
+            return Ok(&self.frame);
+        }
         if self.damage.is_empty() {
             self.profile.frame_ns = framed.elapsed().as_nanos() as u64;
             return Ok(&self.frame);
@@ -1195,6 +1477,146 @@ impl Compositor {
         self.damage.clear();
         self.profile.frame_ns = framed.elapsed().as_nanos() as u64;
         Ok(&self.frame)
+    }
+}
+
+#[cfg(feature = "gpu")]
+impl Compositor {
+    /// The flat children in the stacking order (handle, child).
+    fn stacked_children(&self) -> Vec<(u8, &Child)> {
+        self.stack.iter().filter_map(|&(h, _)| self.children.values().find(|c| c.handle == h && c.panel.is_none()).map(|c| (h, c))).collect()
+    }
+
+    /// The pictures made on the CPU, each with its key: those the frame
+    /// shows (as `quads` lists them).
+    fn cpu_images(&self) -> Vec<(ImageKey, &Pixels)> {
+        let mut out = Vec::new();
+        match &self.shell_scene {
+            Some(scene) => out.push((ImageKey::ShellScene, &scene.image)),
+            None if !self.shell.gpu => out.push((ImageKey::Shell, self.shell.image())),
+            None => {}
+        }
+        if !self.shell.gpu && self.shell_scene.is_some() && self.stack.iter().any(|(_, f)| !f.is_empty()) {
+            out.push((ImageKey::Shell, self.shell.image()));
+        }
+        for (_, c) in self.stacked_children() {
+            match &c.scene {
+                Some(scene) => out.push((ImageKey::ChildScene(c.serial), &scene.image)),
+                None if !c.screen.gpu => out.push((ImageKey::Child(c.serial), c.screen.image())),
+                None => {}
+            }
+        }
+        if let Some(o) = &self.overlay
+            && !self.overlay_rect.is_empty()
+        {
+            out.push((ImageKey::Overlay, &o.screen.image));
+        }
+        out
+    }
+
+    /// The pictures made on the CPU sent to their textures where the frame
+    /// changed (whole when new or of a new size).
+    fn upload_images(&mut self) {
+        let Some(gpu) = &self.gpu else { return };
+        let damage = self.last_damage.clone();
+        let mut images = std::mem::take(&mut self.images);
+        let wanted = self.cpu_images();
+        images.retain(|k, _| wanted.iter().any(|(w, _)| w == k));
+        for (key, px) in wanted {
+            let size = (px.area.width() as u32, px.area.height() as u32);
+            if size.0 == 0 || size.1 == 0 {
+                continue;
+            }
+            let fresh = images.get(&key).is_none_or(|t| t.size != size);
+            if fresh {
+                images.insert(key, gpu.texture(size));
+            }
+            let t = &images[&key];
+            let (x0, y0) = (px.area.x0, px.area.y0);
+            if fresh {
+                gpu.upload(t, &px.data, px.stride(), IRect::of_size(size));
+            } else {
+                for r in &damage {
+                    let r = r.intersect(&px.area);
+                    if !r.is_empty() {
+                        gpu.upload(t, &px.data, px.stride(), IRect::new(r.x0 - x0, r.y0 - y0, r.x1 - x0, r.y1 - y0));
+                    }
+                }
+            }
+        }
+        self.images = images;
+    }
+
+    /// A picture made on the CPU, opaque, in `dest`, cut to `clip`.
+    fn image_quad<'a>(&'a self, key: ImageKey, dest: IRect, clip: IRect, out: &mut Vec<crate::gpu::Quad<'a>>) {
+        if let Some(t) = self.images.get(&key) {
+            out.push(crate::gpu::Quad { tex: Some(t), mode: crate::gpu::Mode::Opaque, dest, clip });
+        }
+    }
+
+    /// A machine's layers as quads: black, then each layer over it, at the
+    /// size the drivers drew them, placed (scaled while a new size
+    /// settles) where it is shown; cut to `clip`.
+    fn screen_quads<'a>(&'a self, s: &'a Screen, clip: IRect, out: &mut Vec<crate::gpu::Quad<'a>>) {
+        use crate::gpu::{Mode, Quad};
+        let dest = s.target;
+        if dest.is_empty() {
+            return;
+        }
+        out.push(Quad { tex: None, mode: Mode::Black, dest, clip });
+        let size = (dest.width() as u32, dest.height() as u32);
+        for k in &s.order {
+            if let Some(t) = s.tex.get(k) {
+                let mode = if t.size == size { Mode::Over } else { Mode::OverScaled };
+                out.push(Quad { tex: Some(t), mode, dest, clip });
+            }
+        }
+    }
+
+    /// The frame as quads, bottom to top, as the CPU puts it together: the
+    /// shell's picture (or its scene), then in the stacking order each
+    /// machine's frame (the shell's picture within it) and picture, then
+    /// the prompt.
+    fn quads(&self) -> Vec<crate::gpu::Quad<'_>> {
+        use crate::gpu::Quad;
+        let whole = self.frame.area;
+        let mut list: Vec<Quad<'_>> = Vec::new();
+        match &self.shell_scene {
+            Some(scene) => self.image_quad(ImageKey::ShellScene, scene.image.area, whole, &mut list),
+            None if self.shell.gpu => self.screen_quads(&self.shell, whole, &mut list),
+            None => self.image_quad(ImageKey::Shell, self.shell.image().area, whole, &mut list),
+        }
+        for &(h, frame) in &self.stack {
+            if !frame.is_empty() {
+                if self.shell.gpu {
+                    self.screen_quads(&self.shell, frame, &mut list);
+                } else {
+                    self.image_quad(ImageKey::Shell, self.shell.image().area, frame, &mut list);
+                }
+            }
+            if let Some(c) = self.children.values().find(|c| c.handle == h && c.panel.is_none()) {
+                match &c.scene {
+                    Some(scene) => self.image_quad(ImageKey::ChildScene(c.serial), scene.image.area, whole, &mut list),
+                    None if c.screen.gpu => self.screen_quads(&c.screen, whole, &mut list),
+                    None => self.image_quad(ImageKey::Child(c.serial), c.screen.image().area, whole, &mut list),
+                }
+            }
+        }
+        if let Some(o) = &self.overlay
+            && !self.overlay_rect.is_empty()
+        {
+            self.image_quad(ImageKey::Overlay, o.screen.image.area, self.overlay_rect, &mut list);
+        }
+        list
+    }
+
+    /// Draws the last frame into `view` (a window's surface, `size`
+    /// pixels; the frame is scaled to it if the sizes differ).
+    pub fn draw_gpu(&self, view: &wgpu::TextureView, size: (u32, u32)) {
+        let viewport = (self.frame.area.width() as u32, self.frame.area.height() as u32);
+        if let Some(gpu) = &self.gpu {
+            gpu.draw(view, viewport, &self.quads(), size);
+        }
     }
 }
 
