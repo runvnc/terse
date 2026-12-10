@@ -257,6 +257,60 @@ static uint16_t toast_timer = 0;
 /* Held keys */
 static uint8_t k_pitch_up, k_pitch_dn, k_roll_l, k_roll_r, k_spd_up, k_spd_dn, k_fire;
 
+#ifdef ARC_MOUSE
+/* Mouse flight (arcelite_mouse.c): the laser and the missile lock aim at
+ * the pointer; past a ring around the sight the ship turns towards it. */
+#define AIM_RING 70   /* screen units: inside it the ship holds its course */
+#define AIM_FULL 130  /* further than the ring: full turn rate */
+static int16_t m_x = 320, m_y = 160; /* the pointer, screen units, kept in the space view */
+static uint8_t m_buttons, m_seen, m_click; /* m_click: a press not yet fired */
+static int32_t pl_yaw = 0;           /* -165..165, as pl_pitch */
+static uint16_t aim_yaw, aim_pitch;  /* from the reference eye through the pointer */
+
+static uint32_t isqrt32(uint32_t v)
+{
+    uint32_t r = 0, b = 1u << 30;
+    while (b > v) b >>= 2;
+    while (b) {
+        if (v >= r + b) { v -= r + b; r = (r >> 1) + b; } else r >>= 1;
+        b >>= 2;
+    }
+    return r;
+}
+
+/* atan(y / x) in 1/65,536 of a turn, for x > 0 and |y| <= x (within 0.25 degree). */
+static int32_t atan_turn(int32_t y, int32_t x)
+{
+    int32_t t = y * 16384 / x, at = t < 0 ? -t : t;
+    return t * (8192 + 2847 * (16384 - at) / 16384) / 16384;
+}
+
+/* The pointer as aim and as stick. The aim is the direction from the
+ * reference eye (camera space (0, 80, -540) screen units) through the
+ * pointer on the glass, so the laser hits what is drawn under it. */
+static void mouse_steer(void)
+{
+    int32_t ex = m_x - 320, ey = m_y - 240;
+    int32_t h = (int32_t)isqrt32((uint32_t)(ex * ex + 960 * 960));
+    aim_yaw = (uint16_t)atan_turn(ex, 960);
+    aim_pitch = (uint16_t)atan_turn(-ey, h);
+
+    int32_t dx = m_x - 320, dy = m_y - 160;
+    int32_t d = (int32_t)isqrt32((uint32_t)(dx * dx + dy * dy));
+    int32_t ty = 0, tp = 0;
+    if (m_seen && d > AIM_RING) {
+        int32_t k = (d - AIM_RING) * 165 / AIM_FULL;
+        if (k > 165) k = 165;
+        ty = dx * k / d;
+        tp = -dy * k / d;
+    }
+    if (ty == 0) pl_yaw = (pl_yaw * 7) / 8;
+    else pl_yaw += (ty > pl_yaw) ? (ty - pl_yaw > 24 ? 24 : ty - pl_yaw) : (ty - pl_yaw < -24 ? -24 : ty - pl_yaw);
+    if (tp != 0 && !k_pitch_up && !k_pitch_dn)
+        pl_pitch += (tp > pl_pitch) ? (tp - pl_pitch > 18 ? 18 : tp - pl_pitch) : (tp - pl_pitch < -18 ? -18 : tp - pl_pitch);
+}
+#endif
+
 /* Display & sound lists */
 static uint8_t v2_buf[32768];
 static uint8_t v3_buf[16384];
@@ -532,6 +586,9 @@ static void enter_system_space(uint8_t from_dock)
     memcpy(pl_mat, IDENT, sizeof(pl_mat));
     pl_speed = from_dock ? 18 : 22;
     pl_pitch = 0; pl_roll = 0;
+#ifdef ARC_MOUSE
+    pl_yaw = 0;
+#endif
     pl_fshield = 100; pl_ashield = 100; pl_energy = 256;
     pl_ltemp = 0; pl_ctemp = 15;
     docked = 0;
@@ -571,6 +628,9 @@ static void dock_at_station(void)
     docked = 1;
     dock_auto = 0;
     pl_speed = 0; pl_pitch = 0; pl_roll = 0;
+#ifdef ARC_MOUSE
+    pl_yaw = 0;
+#endif
     pl_fshield = 100; pl_ashield = 100; pl_energy = 256; pl_ltemp = 0;
     uni_gen_market(&galaxy[cmdr.planet_idx], (uint8_t)(galaxy[cmdr.planet_idx].fluct ^ (frame_no & 0x3F)), mkt_price, mkt_qty);
     screen = SCR_MARKET;
@@ -607,6 +667,9 @@ static void fly_world(void)
     v3_place(pl_pos, pl_mat);
     v3_rotate(V3_AXIS_Z, (uint16_t)pl_roll);
     v3_rotate(V3_AXIS_X, (uint16_t)pl_pitch);
+#ifdef ARC_MOUSE
+    v3_rotate(V3_AXIS_Y, (uint16_t)pl_yaw);
+#endif
     v3_frame(F_PLAYER);
     v3_mark(F_PLAYER_NEXT, 0, 0, step);
     v3_pop();
@@ -630,6 +693,9 @@ static void fly_world(void)
     /* Stars live in camera space: turned against the player and
      * streamed past. */
     v3_push(); v3_translate(0, 0, -step);
+#ifdef ARC_MOUSE
+    v3_rotate(V3_AXIS_Y, (uint16_t)-pl_yaw);
+#endif
     v3_rotate(V3_AXIS_X, (uint16_t)-pl_pitch);
     v3_rotate(V3_AXIS_Z, (uint16_t)-pl_roll);
     for (int k = 0; k < NUM_STARS; k++)
@@ -694,6 +760,9 @@ static void step_space(void)
         if (pad.ly < -20 || pad.ly > 20) pl_pitch = -(int32_t)pad.ly * 4 / 3;
         if (pad.buttons & PAD_A) k_fire = 1;
     }
+#ifdef ARC_MOUSE
+    mouse_steer();
+#endif
 
     /* The station where the cockpit sees it (its Body record: camera space,
      * y down), and the original's docking boxes around the slot. */
@@ -710,6 +779,9 @@ static void step_space(void)
              * so this docks when the original did (about frame 120). */
             pl_roll  = (st[0] > 40 * W) ? 178 : (st[0] < -40 * W) ? -178 : 0;
             pl_pitch = (st[1] < -40 * W) ? 76 : (st[1] > 40 * W) ? -76 : 0;
+#ifdef ARC_MOUSE
+            pl_yaw = 0;
+#endif
             if (st[2] < 360 * W && iabs32(st[0]) < 240 * W && iabs32(st[1]) < 240 * W) { dock_at_station(); return; }
         } else {
             dock_auto = 0;
@@ -732,7 +804,14 @@ static void step_space(void)
     }
 
     /* Firing laser: the cockpit list's ray says what is under the crosshair */
+#ifdef ARC_MOUSE
+    /* A click fires once even when its release came in the same frame */
+    int fire = k_fire || m_click;
+    if (laser_flash == 0) m_click = 0;
+    if (fire && laser_flash == 0 && pl_ltemp < 92) {
+#else
     if (k_fire && laser_flash == 0 && pl_ltemp < 92) {
+#endif
         laser_flash = (cmdr.laser_type == 1 || cmdr.laser_type == 3) ? 4 : 7;
         pl_ltemp += (cmdr.laser_type == 3) ? 6 : 8;
         sfx_laser();
@@ -945,8 +1024,18 @@ static void draw_space_3d(void)
     /* From the cockpit: what the laser would hit, what a missile
      * would lock on, what the scoop takes in */
     v3_place(pl_pos, pl_mat);
+#ifdef ARC_MOUSE
+    v3_push();
+    v3_translate(0, 80 * U, -540 * U);
+    v3_rotate(V3_AXIS_Y, aim_yaw);
+    v3_rotate(V3_AXIS_X, aim_pitch);
+    v3_ray(R_LASER, 2800 * W + 540 * U, 45 * W, M_SHIP | M_STATION);
+    v3_ray(R_LOCK, 2400 * W + 540 * U, 160 * W, M_SHIP);
+    v3_pop();
+#else
     v3_ray(R_LASER, 2800 * W, 45 * W, M_SHIP | M_STATION);
     v3_ray(R_LOCK, 2400 * W, 160 * W, M_SHIP);
+#endif
     v3_translate(0, 75 * W, 90 * W);
     v3_near(R_SCOOP, 110 * W, M_CARGO);
     v3_end();
@@ -1110,10 +1199,26 @@ static void render_space_frame(void)
     /* Crosshair in center of space view (320, 160) */
     vec_colour(laser_hit_flash ? 255 : 180, laser_hit_flash ? 80 : 240, laser_hit_flash ? 40 : 180, 255);
     vec_width(18);
+#ifdef ARC_MOUSE
+    /* The sight at the pointer; a faint ring: outside it the ship turns */
+    const int16_t AX = m_x, AY = m_y;
+    vec_move((AX - 16) * U, AY * U); vec_line((AX - 6) * U, AY * U);
+    vec_move((AX + 6) * U, AY * U); vec_line((AX + 16) * U, AY * U);
+    vec_move(AX * U, (AY - 14) * U); vec_line(AX * U, (AY - 6) * U);
+    vec_move(AX * U, (AY + 6) * U); vec_line(AX * U, (AY + 14) * U);
+    if (missile_armed && (cam[R_LOCK].flags & V3_HIT)) { vec_move(AX * U, AY * U); vec_circle(22 * U); }
+    vec_colour(70, 100, 140, 255);
+    vec_width(12);
+    vec_move(320 * U, 160 * U);
+    vec_circle(AIM_RING * U);
+    vec_move(318 * U, 160 * U); vec_line(322 * U, 160 * U);
+#else
+    const int16_t AX = 320, AY = 160;
     vec_move(304 * U, 160 * U); vec_line(314 * U, 160 * U);
     vec_move(326 * U, 160 * U); vec_line(336 * U, 160 * U);
     vec_move(320 * U, 146 * U); vec_line(320 * U, 154 * U);
     vec_move(320 * U, 166 * U); vec_line(320 * U, 174 * U);
+#endif
 
     /* Twin laser beams when firing */
     if (laser_flash > 0) {
@@ -1121,8 +1226,8 @@ static void render_space_frame(void)
         else if (cmdr.laser_type == 1) vec_colour(255, 110,  70, 255);
         else                           vec_colour(255, 230,  90, 255);
         vec_width(36);
-        vec_move(110 * U, 316 * U); vec_line(320 * U, 160 * U);
-        vec_move(530 * U, 316 * U); vec_line(320 * U, 160 * U);
+        vec_move(110 * U, 316 * U); vec_line(AX * U, AY * U);
+        vec_move(530 * U, 316 * U); vec_line(AX * U, AY * U);
     }
 
     /* Damage flash border */
@@ -1876,7 +1981,33 @@ void main(void)
         while (terse_event_pop(&ev)) {
             if (ev.type == EV_KEY_DOWN) handle_key(ev.a, 1);
             else if (ev.type == EV_KEY_UP) handle_key(ev.a, 0);
+#ifdef ARC_MOUSE
+            else if (ev.type == EV_POINTER) {
+                uint8_t b = (uint8_t)EV_POINTER_BUTTONS(ev), pressed = (uint8_t)(b & ~m_buttons);
+                int16_t y = (int16_t)EV_POINTER_Y(ev);
+                m_x = (int16_t)EV_POINTER_X(ev);
+                m_y = y < 8 ? 8 : y > 308 ? 308 : y;
+                m_seen = 1;
+                m_buttons = b;
+                if (screen == SCR_SPACE) {
+                    k_fire = (b & 1) ? 1 : 0;
+                    if (pressed & 1) m_click = 1;
+                    /* Secondary: arm a missile, then fire it once locked */
+                    if (pressed & 2) handle_key(locked_ent >= 0 ? KEY_M : KEY_T, 1);
+                    /* Middle: E.C.M. */
+                    if (pressed & 4) handle_key(KEY_E, 1);
+                } else if (pressed & 1) {
+                    if (screen == SCR_TITLE) handle_key(KEY_SPACE, 1);
+                }
+            } else if (ev.type == EV_WHEEL && screen == SCR_SPACE) {
+                /* Wheel up: faster; down: slower */
+                pl_speed -= EV_WHEEL_Y(ev) * 3;
+                if (pl_speed < 0) pl_speed = 0;
+                if (pl_speed > 40) pl_speed = 40;
+            }
+#else
             else if (ev.type == EV_POINTER && screen == SCR_SPACE) k_fire = (ev.c & 1) ? 1 : 0;
+#endif
         }
 
         frame_no++;
