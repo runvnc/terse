@@ -11,8 +11,8 @@
 <main>
 <article>
 <h1 id="programs-arcelite-arcelite-c-1-of-7">programs/arcelite/arcelite.c (1 of 7)</h1>
-<p>Lines 1 to 396 of the 1898 of <code>programs/arcelite/arcelite.c</code>, from the repository. A line wider than the column goes on in the next one, after <code>»</code>.</p>
-<p>In this part, by line: <code>snd_end</code> (68), <code>apply_display_style</code> (215), <code>rng</code> (281), <code>iabs32</code> (291), <code>rnd</code> (292), <code>ahead</code> (295), <code>set_toast</code> (301), <code>fmt_u32</code> (309), <code>fmt_tenths</code> (319), <code>sound_init</code> (330), <code>sfx_laser</code> (346), <code>sfx_explosion</code> (372).</p>
+<p>Lines 1 to 362 of the 2029 of <code>programs/arcelite/arcelite.c</code>, from the repository. A line wider than the column goes on in the next one, after <code>»</code>.</p>
+<p>In this part, by line: <code>snd_end</code> (68), <code>apply_display_style</code> (215), <code>isqrt32</code> (270), <code>atan_turn</code> (282), <code>mouse_steer</code> (291), <code>rng</code> (335), <code>iabs32</code> (345), <code>rnd</code> (346), <code>ahead</code> (349), <code>set_toast</code> (355).</p>
 <pre><span class=c>/* arcelite.c: Acorn Archimedes Elite port for Terse32 (RV32IMC</span>
 <span class=c>» + Devices 2, 3, 4, 6, 9).</span>
 <span class=c> *</span>
@@ -328,6 +328,77 @@
 <span class=k>static</span> <span class=t>uint8_t</span> k_pitch_up, k_pitch_dn, k_roll_l, k_roll_r,
 » k_spd_up, k_spd_dn, k_fire;
 
+<span class=m>#ifdef</span> ARC_MOUSE
+<span class=c>/* Mouse flight (arcelite_mouse.c): the laser and the missile</span>
+<span class=c>» lock aim at</span>
+<span class=c> * the pointer; past a ring around the sight the ship turns</span>
+<span class=c> » towards it. */</span>
+<span class=m>#define</span> AIM_RING <span class=n>70</span>   <span class=c>/* screen units: inside it the ship holds</span>
+<span class=c>» its course */</span>
+<span class=m>#define</span> AIM_FULL <span class=n>130</span>  <span class=c>/* further than the ring: full turn rate</span>
+<span class=c>» */</span>
+<span class=k>static</span> <span class=t>int16_t</span> m_x = <span class=n>320</span>, m_y = <span class=n>160</span>; <span class=c>/* the pointer, screen</span>
+<span class=c>» units, kept in the space view */</span>
+<span class=k>static</span> <span class=t>uint8_t</span> m_buttons, m_seen, m_click; <span class=c>/* m_click: a press</span>
+<span class=c>» not yet fired */</span>
+<span class=k>static</span> <span class=t>int32_t</span> pl_yaw = <span class=n>0</span>;           <span class=c>/* -165..165, as pl_pitch</span>
+<span class=c>» */</span>
+<span class=k>static</span> <span class=t>uint16_t</span> aim_yaw, aim_pitch;  <span class=c>/* from the reference eye</span>
+<span class=c>» through the pointer */</span>
+
+<span class=k>static</span> <span class=t>uint32_t</span> isqrt32(<span class=t>uint32_t</span> v)
+{
+    <span class=t>uint32_t</span> r = <span class=n>0</span>, b = <span class=n>1u</span> &lt;&lt; <span class=n>30</span>;
+    <span class=k>while</span> (b &gt; v) b &gt;&gt;= <span class=n>2</span>;
+    <span class=k>while</span> (b) {
+        <span class=k>if</span> (v &gt;= r + b) { v -= r + b; r = (r &gt;&gt; <span class=n>1</span>) + b; } <span class=k>else</span>
+        » r &gt;&gt;= <span class=n>1</span>;
+        b &gt;&gt;= <span class=n>2</span>;
+    }
+    <span class=k>return</span> r;
+}
+
+<span class=c>/* atan(y / x) in 1/65,536 of a turn, for x &gt; 0 and |y| &lt;= x</span>
+<span class=c>» (within 0.25 degree). */</span>
+<span class=k>static</span> <span class=t>int32_t</span> atan_turn(<span class=t>int32_t</span> y, <span class=t>int32_t</span> x)
+{
+    <span class=t>int32_t</span> t = y * <span class=n>16384</span> / x, at = t &lt; <span class=n>0</span> ? -t : t;
+    <span class=k>return</span> t * (<span class=n>8192</span> + <span class=n>2847</span> * (<span class=n>16384</span> - at) / <span class=n>16384</span>) / <span class=n>16384</span>;
+}
+
+<span class=c>/* The pointer as aim and as stick. The aim is the direction</span>
+<span class=c>» from the</span>
+<span class=c> * reference eye (camera space (0, 80, -540) screen units)</span>
+<span class=c> » through the</span>
+<span class=c> * pointer on the glass, so the laser hits what is drawn under</span>
+<span class=c> » it. */</span>
+<span class=k>static</span> <span class=t>void</span> mouse_steer(<span class=t>void</span>)
+{
+    <span class=t>int32_t</span> ex = m_x - <span class=n>320</span>, ey = m_y - <span class=n>240</span>;
+    <span class=t>int32_t</span> h = (<span class=t>int32_t</span>)isqrt32((<span class=t>uint32_t</span>)(ex * ex + <span class=n>960</span> *
+    » <span class=n>960</span>));
+    aim_yaw = (<span class=t>uint16_t</span>)atan_turn(ex, <span class=n>960</span>);
+    aim_pitch = (<span class=t>uint16_t</span>)atan_turn(-ey, h);
+
+    <span class=t>int32_t</span> dx = m_x - <span class=n>320</span>, dy = m_y - <span class=n>160</span>;
+    <span class=t>int32_t</span> d = (<span class=t>int32_t</span>)isqrt32((<span class=t>uint32_t</span>)(dx * dx + dy * dy));
+    <span class=t>int32_t</span> ty = <span class=n>0</span>, tp = <span class=n>0</span>;
+    <span class=k>if</span> (m_seen &amp;&amp; d &gt; AIM_RING) {
+        <span class=t>int32_t</span> k = (d - AIM_RING) * <span class=n>165</span> / AIM_FULL;
+        <span class=k>if</span> (k &gt; <span class=n>165</span>) k = <span class=n>165</span>;
+        ty = dx * k / d;
+        tp = -dy * k / d;
+    }
+    <span class=k>if</span> (ty == <span class=n>0</span>) pl_yaw = (pl_yaw * <span class=n>7</span>) / <span class=n>8</span>;
+    <span class=k>else</span> pl_yaw += (ty &gt; pl_yaw) ? (ty - pl_yaw &gt; <span class=n>24</span> ? <span class=n>24</span> : ty
+    » - pl_yaw) : (ty - pl_yaw &lt; -<span class=n>24</span> ? -<span class=n>24</span> : ty - pl_yaw);
+    <span class=k>if</span> (tp != <span class=n>0</span> &amp;&amp; !k_pitch_up &amp;&amp; !k_pitch_dn)
+        pl_pitch += (tp &gt; pl_pitch) ? (tp - pl_pitch &gt; <span class=n>18</span> ? <span class=n>18</span>
+        » : tp - pl_pitch) : (tp - pl_pitch &lt; -<span class=n>18</span> ? -<span class=n>18</span> : tp -
+        » pl_pitch);
+}
+<span class=m>#endif</span>
+
 <span class=c>/* Display &amp; sound lists */</span>
 <span class=k>static</span> <span class=t>uint8_t</span> v2_buf[<span class=n>32768</span>];
 <span class=k>static</span> <span class=t>uint8_t</span> v3_buf[<span class=n>16384</span>];
@@ -380,100 +451,8 @@
     toast[i] = <span class=n>0</span>;
     toast_timer = <span class=n>150</span>;
 }
-
-<span class=k>static</span> <span class=t>void</span> fmt_u32(<span class=t>char</span> *out, <span class=t>uint32_t</span> v)
-{
-    <span class=t>char</span> tmp[<span class=n>16</span>];
-    <span class=t>int</span> n = <span class=n>0</span>;
-    <span class=k>if</span> (v == <span class=n>0</span>) tmp[n++] = <span class=s>&#39;0&#39;</span>;
-    <span class=k>else</span> <span class=k>while</span> (v) { tmp[n++] = (<span class=t>char</span>)(<span class=s>&#39;0&#39;</span> + (v % <span class=n>10</span>)); v /=
-    » <span class=n>10</span>; }
-    <span class=k>for</span> (<span class=t>int</span> i = <span class=n>0</span>; i &lt; n; i++) out[i] = tmp[n - <span class=n>1</span> - i];
-    out[n] = <span class=n>0</span>;
-}
-
-<span class=k>static</span> <span class=t>void</span> fmt_tenths(<span class=t>char</span> *out, <span class=t>uint32_t</span> tenths)
-{
-    fmt_u32(out, tenths / <span class=n>10</span>);
-    <span class=t>int</span> n = <span class=n>0</span>; <span class=k>while</span> (out[n]) n++;
-    out[n++] = <span class=s>&#39;.&#39;</span>;
-    out[n++] = (<span class=t>char</span>)(<span class=s>&#39;0&#39;</span> + (tenths % <span class=n>10</span>));
-    out[n] = <span class=n>0</span>;
-}
-
-<span class=c>/* --- Device 6 SCC Audio --- */</span>
-
-<span class=k>static</span> <span class=t>void</span> sound_init(<span class=t>void</span>)
-{
-    has_sound = (<span class=t>uint8_t</span>)terse_has_device(<span class=n>6</span>);
-    <span class=k>if</span> (!has_sound) <span class=k>return</span>;
-    <span class=c>/* Load 3 crisp retro waveforms: 0=saw/laser,</span>
-<span class=c>    » 1=triangle/waltz, 2=pulse/lead */</span>
-    <span class=t>int8_t</span> w0[<span class=n>64</span>], w1[<span class=n>64</span>], w2[<span class=n>64</span>];
-    <span class=k>for</span> (<span class=t>int</span> i = <span class=n>0</span>; i &lt; <span class=n>64</span>; i++) {
-        w0[i] = (<span class=t>int8_t</span>)((i * <span class=n>4</span>) - <span class=n>128</span>);
-        w1[i] = (<span class=t>int8_t</span>)(i &lt; <span class=n>32</span> ? (i * <span class=n>8</span> - <span class=n>128</span>) : (<span class=n>127</span> - (i -
-        » <span class=n>32</span>) * <span class=n>8</span>));
-        w2[i] = (<span class=t>int8_t</span>)(i &lt; <span class=n>20</span> ? <span class=n>96</span> : -<span class=n>96</span>);
-    }
-    snd_load_wave(<span class=n>0</span>, w0);
-    snd_load_wave(<span class=n>1</span>, w1);
-    snd_load_wave(<span class=n>2</span>, w2);
-}
-
-<span class=k>static</span> <span class=t>void</span> sfx_laser(<span class=t>void</span>)
-{
-    <span class=k>if</span> (!has_sound) <span class=k>return</span>;
-    <span class=t>sfx_laser_t</span> = <span class=n>7</span>;
-    sfx_laser_hz = (cmdr.laser_type == <span class=n>3</span>) ? <span class=n>1850</span> :
-    » (cmdr.laser_type == <span class=n>1</span>) ? <span class=n>1550</span> : <span class=n>1350</span>;
-    snd_begin(snd_buf, <span class=k>sizeof</span>(snd_buf));
-    <span class=c>/* Voice 0: punchy downward-sweeping laser pulse */</span>
-    snd_voice(<span class=n>0</span>);
-    snd_wave(<span class=n>0</span>);
-    snd_frequency((<span class=t>uint32_t</span>)sfx_laser_hz * <span class=n>89478u</span>);
-    snd_volume(<span class=n>165</span>);
-    snd_pan(<span class=n>210</span>, <span class=n>210</span>);
-    snd_envelope(<span class=n>0</span>, <span class=n>4200</span>, <span class=n>15</span>, <span class=n>5000</span>);
-    snd_key_on();
-    <span class=c>/* Voice 4: crisp high-frequency transient bite */</span>
-    snd_voice(<span class=n>4</span>);
-    snd_noise();
-    snd_frequency(SND_HZ(<span class=n>2600</span>));
-    snd_volume(<span class=n>115</span>);
-    snd_pan(<span class=n>200</span>, <span class=n>200</span>);
-    snd_envelope(<span class=n>0</span>, <span class=n>14000</span>, <span class=n>0</span>, <span class=n>14000</span>);
-    snd_key_on();
-    snd_end();
-    snd_submit_list(snd_buf);
-}
-
-<span class=k>static</span> <span class=t>void</span> sfx_explosion(<span class=t>void</span>)
-{
-    <span class=k>if</span> (!has_sound) <span class=k>return</span>;
-    <span class=t>sfx_expl_t</span> = <span class=n>18</span>;
-    snd_begin(snd_buf, <span class=k>sizeof</span>(snd_buf));
-    <span class=c>/* Voice 1: wide noise roar */</span>
-    snd_voice(<span class=n>1</span>);
-    snd_noise();
-    snd_frequency(SND_HZ(<span class=n>620</span>));
-    snd_volume(<span class=n>195</span>);
-    snd_pan(<span class=n>230</span>, <span class=n>230</span>);
-    snd_envelope(<span class=n>0</span>, <span class=n>1100</span>, <span class=n>0</span>, <span class=n>1100</span>);
-    snd_key_on();
-    <span class=c>/* Voice 5: deep sub-bass punch */</span>
-    snd_voice(<span class=n>5</span>);
-    snd_wave(<span class=n>2</span>);
-    snd_frequency(SND_HZ(<span class=n>160</span>));
-    snd_volume(<span class=n>170</span>);
-    snd_pan(<span class=n>220</span>, <span class=n>220</span>);
-    snd_envelope(<span class=n>0</span>, <span class=n>1600</span>, <span class=n>0</span>, <span class=n>1600</span>);
-    snd_key_on();
-    snd_end();
-    snd_submit_list(snd_buf);
-}
 </pre>
-<p>Next: <a href="src-arcelite-c-2.html">programs/arcelite/arcelite.c (2 of 7)</a>, lines 397 to 674.</p>
+<p>Next: <a href="src-arcelite-c-2.html">programs/arcelite/arcelite.c (2 of 7)</a>, lines 363 to 740.</p>
 </article>
 <nav class="pn"><a rel="prev" href="charges.html">← Charges and limits</a><a rel="next" href="src-arcelite-c-2.html">programs/arcelite/arcelite.c (2 of 7) →</a></nav>
 </main>

@@ -11,8 +11,8 @@
 <main>
 <article>
 <h1 id="programs-arcelite-arcelite-c-7-of-7">programs/arcelite/arcelite.c (7 of 7)</h1>
-<p>Lines 1851 to 1898 of the 1898 of <code>programs/arcelite/arcelite.c</code>, from the repository. A line wider than the column goes on in the next one, after <code>»</code>.</p>
-<p>In this part, by line: <code>main</code> (1851).</p>
+<p>Lines 1956 to 2029 of the 2029 of <code>programs/arcelite/arcelite.c</code>, from the repository. A line wider than the column goes on in the next one, after <code>»</code>.</p>
+<p>In this part, by line: <code>main</code> (1956).</p>
 <pre><span class=t>void</span> main(<span class=t>void</span>)
 {
     <span class=k>static</span> <span class=k>const</span> <span class=t>uint8_t</span> pal[<span class=n>9</span>][<span class=n>3</span>] = {
@@ -42,8 +42,39 @@
         <span class=k>while</span> (terse_event_pop(&amp;ev)) {
             <span class=k>if</span> (ev.type == EV_KEY_DOWN) handle_key(ev.a, <span class=n>1</span>);
             <span class=k>else</span> <span class=k>if</span> (ev.type == EV_KEY_UP) handle_key(ev.a, <span class=n>0</span>);
+<span class=m>#ifdef</span> ARC_MOUSE
+            <span class=k>else</span> <span class=k>if</span> (ev.type == EV_POINTER) {
+                <span class=t>uint8_t</span> b = (<span class=t>uint8_t</span>)EV_POINTER_BUTTONS(ev),
+                » pressed = (<span class=t>uint8_t</span>)(b &amp; ~m_buttons);
+                <span class=t>int16_t</span> y = (<span class=t>int16_t</span>)EV_POINTER_Y(ev);
+                m_x = (<span class=t>int16_t</span>)EV_POINTER_X(ev);
+                m_y = y &lt; <span class=n>8</span> ? <span class=n>8</span> : y &gt; <span class=n>308</span> ? <span class=n>308</span> : y;
+                m_seen = <span class=n>1</span>;
+                m_buttons = b;
+                <span class=k>if</span> (screen == SCR_SPACE) {
+                    k_fire = (b &amp; <span class=n>1</span>) ? <span class=n>1</span> : <span class=n>0</span>;
+                    <span class=k>if</span> (pressed &amp; <span class=n>1</span>) m_click = <span class=n>1</span>;
+                    <span class=c>/* Secondary: arm a missile, then fire it</span>
+<span class=c>                    » once locked */</span>
+                    <span class=k>if</span> (pressed &amp; <span class=n>2</span>) handle_key(locked_ent &gt;= <span class=n>0</span>
+                    » ? KEY_M : KEY_T, <span class=n>1</span>);
+                    <span class=c>/* Middle: E.C.M. */</span>
+                    <span class=k>if</span> (pressed &amp; <span class=n>4</span>) handle_key(KEY_E, <span class=n>1</span>);
+                } <span class=k>else</span> <span class=k>if</span> (pressed &amp; <span class=n>1</span>) {
+                    <span class=k>if</span> (screen == SCR_TITLE)
+                    » handle_key(KEY_SPACE, <span class=n>1</span>);
+                }
+            } <span class=k>else</span> <span class=k>if</span> (ev.type == EV_WHEEL &amp;&amp; screen ==
+            » SCR_SPACE) {
+                <span class=c>/* Wheel up: faster; down: slower */</span>
+                pl_speed -= EV_WHEEL_Y(ev) * <span class=n>3</span>;
+                <span class=k>if</span> (pl_speed &lt; <span class=n>0</span>) pl_speed = <span class=n>0</span>;
+                <span class=k>if</span> (pl_speed &gt; <span class=n>40</span>) pl_speed = <span class=n>40</span>;
+            }
+<span class=m>#else</span>
             <span class=k>else</span> <span class=k>if</span> (ev.type == EV_POINTER &amp;&amp; screen ==
             » SCR_SPACE) k_fire = (ev.c &amp; <span class=n>1</span>) ? <span class=n>1</span> : <span class=n>0</span>;
+<span class=m>#endif</span>
         }
 
         frame_no++;

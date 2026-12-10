@@ -55,11 +55,11 @@
 <p>The commander is one struct, <code>commander_state</code> in <a href="src-arcelite-universe-h.html">universe.h</a>: name, galaxy, the system you are at and the one you aim for, fuel, credits (in tenths), kills, legal status, missiles, the hold and what is in it, and each piece of equipment. It begins with a magic number, <code>ELIT</code>.</p>
 <p>Saving writes the whole struct as one named record, <code>arcelite.cmdr</code>, with the library&#39;s <code>record_save</code> (<a href="content-records.html">Content: named records</a>); loading reads it back with <code>record_load</code> and takes it only if the magic number is there. Both are in universe.c: <a href="src-arcelite-universe-c.html">cmdr_save_record</a> and <a href="src-arcelite-universe-c.html">cmdr_load_record</a>. They are the only calls that wait: each submits the request and then waits frame by frame, at most 60 frames, until the request is done, so the game stops for that moment. Without device 4 both give up at once, and the screen says SAVE UNAVAILABLE.</p>
 <h2 id="sound">Sound</h2>
-<p>Sound is device 6, a synthesizer of 16 voices, and optional: <a href="src-arcelite-c.html">sound_init</a> asks <code>terse_has_device(6)</code> once and every sound function returns at once without it. It loads three waveforms of 64 samples, made in a loop: a sawtooth, a triangle and a pulse.</p>
+<p>Sound is device 6, a synthesizer of 16 voices, and optional: <a href="src-arcelite-c-2.html">sound_init</a> asks <code>terse_has_device(6)</code> once and every sound function returns at once without it. It loads three waveforms of 64 samples, made in a loop: a sawtooth, a triangle and a pulse.</p>
 <p>Each sound is a short list of commands built with <code>snd_begin</code>, then voice, waveform or noise, frequency, volume, pan, envelope and key on, then submitted:</p>
 <ul>
-<li>The laser (<a href="src-arcelite-c.html">sfx_laser</a>): voice 0 on the sawtooth and voice 4 on noise, struck together; <code>tick_sfx</code> lowers voice 0&#39;s pitch every frame for 7 frames, so it sweeps down.</li>
-<li>An explosion (<a href="src-arcelite-c.html">sfx_explosion</a>): noise on voice 1 and a low pulse on voice 5, both falling for 18 frames.</li>
+<li>The laser (<a href="src-arcelite-c-2.html">sfx_laser</a>): voice 0 on the sawtooth and voice 4 on noise, struck together; <code>tick_sfx</code> lowers voice 0&#39;s pitch every frame for 7 frames, so it sweeps down.</li>
+<li>An explosion (<a href="src-arcelite-c-2.html">sfx_explosion</a>): noise on voice 1 and a low pulse on voice 5, both falling for 18 frames.</li>
 <li>Beeps (<a href="src-arcelite-c-2.html">sfx_beep</a>: a missile armed, cargo scooped, a hit taken): voice 2, at a pitch for each event.</li>
 <li>The docking computer plays the Blue Danube (<a href="src-arcelite-c-2.html">tick_blue_danube</a>) on voice 3, the triangle, one note every 15 frames from a table of frequencies, while it flies.</li>
 </ul>

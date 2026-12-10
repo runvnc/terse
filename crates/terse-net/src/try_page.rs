@@ -15,8 +15,12 @@ pub const CONTENT: &str = "try-content.bin";
 
 /// The programs the page runs from files of the site (its ArcElite section,
 /// `try.html#run=<file>`): (file, image). They are on no feed and never
-/// published: not in programs/published, only here.
-pub const STATIC_PROGRAMS: [(&str, &[u8]); 1] = [("arcelite.terse", include_bytes!("../../../programs/arcelite/arcelite.terse"))];
+/// published: not in programs/published, only here. The section shows the
+/// mouse version and links to the original.
+pub const STATIC_PROGRAMS: [(&str, &[u8]); 2] = [
+    ("arcelite-mouse.terse", include_bytes!("../../../programs/arcelite/arcelite-mouse.terse")),
+    ("arcelite.terse", include_bytes!("../../../programs/arcelite/arcelite.terse")),
+];
 
 /// The bundle of `built` (the manual as the site shows it), uncompressed.
 pub fn bundle(built: &[Built]) -> Vec<u8> {

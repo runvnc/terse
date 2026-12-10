@@ -11,8 +11,8 @@
 <main>
 <article>
 <h1 id="programs-arcelite-arcelite-c-4-of-7">programs/arcelite/arcelite.c (4 of 7)</h1>
-<p>Lines 971 to 1286 of the 1898 of <code>programs/arcelite/arcelite.c</code>, from the repository. A line wider than the column goes on in the next one, after <code>»</code>.</p>
-<p>In this part, by line: <code>arc_glyph_strokes</code> (971), <code>vec_text</code> (1029), <code>vec_text_center</code> (1057), <code>draw_bar</code> (1069), <code>sky_disc</code> (1084), <code>render_space_frame</code> (1096).</p>
+<p>Lines 1060 to 1375 of the 2029 of <code>programs/arcelite/arcelite.c</code>, from the repository. A line wider than the column goes on in the next one, after <code>»</code>.</p>
+<p>In this part, by line: <code>arc_glyph_strokes</code> (1060), <code>vec_text</code> (1118), <code>vec_text_center</code> (1146), <code>draw_bar</code> (1158), <code>sky_disc</code> (1173), <code>render_space_frame</code> (1185).</p>
 <pre><span class=k>static</span> <span class=k>const</span> <span class=t>char</span> *arc_glyph_strokes(<span class=t>char</span> ch)
 {
     <span class=k>if</span> (ch &gt;= <span class=s>&#39;a&#39;</span> &amp;&amp; ch &lt;= <span class=s>&#39;z&#39;</span>) ch = (<span class=t>char</span>)(ch - <span class=s>&#39;a&#39;</span> + <span class=s>&#39;A&#39;</span>);
@@ -180,10 +180,32 @@
     vec_colour(laser_hit_flash ? <span class=n>255</span> : <span class=n>180</span>, laser_hit_flash ?
     » <span class=n>80</span> : <span class=n>240</span>, laser_hit_flash ? <span class=n>40</span> : <span class=n>180</span>, <span class=n>255</span>);
     vec_width(<span class=n>18</span>);
+<span class=m>#ifdef</span> ARC_MOUSE
+    <span class=c>/* The sight at the pointer; a faint ring: outside it the</span>
+<span class=c>    » ship turns */</span>
+    <span class=k>const</span> <span class=t>int16_t</span> AX = m_x, AY = m_y;
+    vec_move((AX - <span class=n>16</span>) * U, AY * U); vec_line((AX - <span class=n>6</span>) * U, AY
+    » * U);
+    vec_move((AX + <span class=n>6</span>) * U, AY * U); vec_line((AX + <span class=n>16</span>) * U, AY
+    » * U);
+    vec_move(AX * U, (AY - <span class=n>14</span>) * U); vec_line(AX * U, (AY - <span class=n>6</span>)
+    » * U);
+    vec_move(AX * U, (AY + <span class=n>6</span>) * U); vec_line(AX * U, (AY + <span class=n>14</span>)
+    » * U);
+    <span class=k>if</span> (missile_armed &amp;&amp; (cam[R_LOCK].flags &amp; V3_HIT)) {
+    » vec_move(AX * U, AY * U); vec_circle(<span class=n>22</span> * U); }
+    vec_colour(<span class=n>70</span>, <span class=n>100</span>, <span class=n>140</span>, <span class=n>255</span>);
+    vec_width(<span class=n>12</span>);
+    vec_move(<span class=n>320</span> * U, <span class=n>160</span> * U);
+    vec_circle(AIM_RING * U);
+    vec_move(<span class=n>318</span> * U, <span class=n>160</span> * U); vec_line(<span class=n>322</span> * U, <span class=n>160</span> * U);
+<span class=m>#else</span>
+    <span class=k>const</span> <span class=t>int16_t</span> AX = <span class=n>320</span>, AY = <span class=n>160</span>;
     vec_move(<span class=n>304</span> * U, <span class=n>160</span> * U); vec_line(<span class=n>314</span> * U, <span class=n>160</span> * U);
     vec_move(<span class=n>326</span> * U, <span class=n>160</span> * U); vec_line(<span class=n>336</span> * U, <span class=n>160</span> * U);
     vec_move(<span class=n>320</span> * U, <span class=n>146</span> * U); vec_line(<span class=n>320</span> * U, <span class=n>154</span> * U);
     vec_move(<span class=n>320</span> * U, <span class=n>166</span> * U); vec_line(<span class=n>320</span> * U, <span class=n>174</span> * U);
+<span class=m>#endif</span>
 
     <span class=c>/* Twin laser beams when firing */</span>
     <span class=k>if</span> (laser_flash &gt; <span class=n>0</span>) {
@@ -194,8 +216,8 @@
         <span class=k>else</span>                           vec_colour(<span class=n>255</span>, <span class=n>230</span>,
         » <span class=n>90</span>, <span class=n>255</span>);
         vec_width(<span class=n>36</span>);
-        vec_move(<span class=n>110</span> * U, <span class=n>316</span> * U); vec_line(<span class=n>320</span> * U, <span class=n>160</span> * U);
-        vec_move(<span class=n>530</span> * U, <span class=n>316</span> * U); vec_line(<span class=n>320</span> * U, <span class=n>160</span> * U);
+        vec_move(<span class=n>110</span> * U, <span class=n>316</span> * U); vec_line(AX * U, AY * U);
+        vec_move(<span class=n>530</span> * U, <span class=n>316</span> * U); vec_line(AX * U, AY * U);
     }
 
     <span class=c>/* Damage flash border */</span>
@@ -363,30 +385,8 @@
     <span class=k>for</span> (<span class=t>int</span> i = <span class=n>0</span>; i &lt; MAX_ENTITIES; i++) <span class=k>if</span> (ents[i].active
     » &amp;&amp; ents[i].hostile) any_hostile = <span class=n>1</span>;
     <span class=k>if</span> (any_hostile) vec_text(<span class=n>16</span>, <span class=n>450</span>, <span class=n>3</span>, <span class=n>18</span>, <span class=n>255</span>, <span class=n>75</span>, <span class=n>65</span>,
-    » <span class=s>&quot;COND: RED&quot;</span>);
-    <span class=k>else</span>             vec_text(<span class=n>16</span>, <span class=n>450</span>, <span class=n>3</span>, <span class=n>18</span>, <span class=n>85</span>, <span class=n>235</span>, <span class=n>120</span>,
-    » <span class=s>&quot;COND: GREEN&quot;</span>);
-
-    <span class=k>if</span> (dock_auto)       vec_text_center(<span class=n>465</span>, <span class=n>2</span>, <span class=n>16</span>, <span class=n>100</span>, <span class=n>232</span>,
-    » <span class=n>245</span>, <span class=s>&quot;DOCKING COMPUTER ACTIVE&quot;</span>);
-    <span class=k>else</span> <span class=k>if</span> (ecm_timer)  vec_text_center(<span class=n>465</span>, <span class=n>2</span>, <span class=n>16</span>, <span class=n>255</span>, <span class=n>224</span>,
-    » <span class=n>96</span>, <span class=s>&quot;E.C.M. ACTIVE&quot;</span>);
-    <span class=k>else</span>                 vec_text_center(<span class=n>465</span>, <span class=n>2</span>, <span class=n>16</span>, <span class=n>145</span>, <span class=n>162</span>,
-    » <span class=n>186</span>, <span class=s>&quot;S/X:PITCH  ,/.:ROLL  SPC:SPD  A:FIRE  T/M:MSL&quot;</span>);
-
-    vec_end();
-    vec_submit_list(v2_buf);
-
-    <span class=c>/* Clear terminal so pure vector HUD shines through cleanly</span>
-<span class=c>    » */</span>
-    term_color(PAL_WHITE, PAL_BLACK);
-    term_cmd(TERM_CLEAR);
-}
-
-<span class=c>/* --- Non-Space Screens (Title, Market, Equip, Charts, System</span>
-<span class=c>» Data, Status, Encyclopedia) --- */</span>
-</pre>
-<p>Next: <a href="src-arcelite-c-5.html">programs/arcelite/arcelite.c (5 of 7)</a>, lines 1287 to 1585.</p>
+    » <span class=s>&quot;COND: RED&quot;</span>);</pre>
+<p>Next: <a href="src-arcelite-c-5.html">programs/arcelite/arcelite.c (5 of 7)</a>, lines 1376 to 1690.</p>
 </article>
 <nav class="pn"><a rel="prev" href="src-arcelite-c-3.html">← programs/arcelite/arcelite.c (3 of 7)</a><a rel="next" href="src-arcelite-c-5.html">programs/arcelite/arcelite.c (5 of 7) →</a></nav>
 </main>

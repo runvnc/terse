@@ -29,7 +29,7 @@ OUT = ROOT / "docs" / "manual" / "site-files"
 SHOTS = {
     "reader": (["programs/soft-reader/soft-reader.terse"], ["programs/soft-reader/soft-reader.terse"], "800x600", 60),
     "desktop": (["--shell", "desktop"], ["programs/desktop/desktop.terse"], "1024x768", 90),
-    "arcelite": (["programs/arcelite/arcelite.terse", "--3d-fill"], ["programs/arcelite/arcelite.terse"], "800x600", 90),
+    "arcelite": (["programs/arcelite/arcelite-mouse.terse", "--3d-fill"], ["programs/arcelite/arcelite-mouse.terse"], "800x600", 90),
 }
 
 

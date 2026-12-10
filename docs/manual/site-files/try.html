@@ -88,15 +88,16 @@ main.try { max-width: min(1200px, 100vw); padding-left: max(8px, 1vw); padding-r
 <div class="terse-demo" data-start="desktop" data-shot="try-shot-desktop.webp"></div>
 
 <h2>ArcElite</h2>
-<p>An unofficial port of Acorn Archimedes Elite (1991) to Terse32, run from a file of this site. Space launches and speeds up, Z slows; S and X pitch, comma and full stop roll, A fires; 1 to 8 change screens (on 7, S saves). Sound starts with your first key.</p>
-<div class="terse-demo" data-src="arcelite.terse" data-offline data-shot="try-shot-arcelite.webp"></div>
+<p>An unofficial port of Acorn Archimedes Elite (1991) to Terse32, run from a file of this site, flown with the mouse. Click or press Space to launch. The sight follows the pointer and the left button fires at what is under it; move the pointer outside the ring around the centre and the ship turns towards it. The wheel changes speed; the right button arms a missile and, once it locks on, fires it; the middle button is the E.C.M. The keys still work: comma and full stop roll, 1 to 8 change screens (on 7, S saves). Sound starts with your first key or click.</p>
+<div class="terse-demo" data-src="arcelite-mouse.terse" data-offline data-shot="try-shot-arcelite.webp"></div>
+<p>Or play <a href="try.html" data-go="run=arcelite.terse">the original keyboard version</a>: Space launches and speeds up, Z slows; S and X pitch, comma and full stop roll, A fires.</p>
 <p>In the manual: <a href="arcelite.html">its source, explained</a>, and <a href="arcelite-build.html">building it</a>.</p>
 <p><b>Unofficial port.</b> If you are a license holder and wish to remove this, please email runvnc@gmail.com and I will take it down.</p>
 <p><small>Elite by Ian Bell and David Braben. Archimedes Elite by Warren Burch and Clive Gringras (Hybrid, 1991). Ship models from Ian Bell's Elite archive (b5052480). This port is free and non-commercial.</small></p>
 
 <h2>More to try</h2>
 <p>In the Reader's place: <a href="try.html" data-go="desktop">the desktop</a>, or a program alone:
-<a href="try.html" data-go="reader">Simple reader</a> &#183; <a href="try.html" data-go="stillwind">Stillwind</a> &#183; <a href="try.html" data-go="run=arcelite.terse">ArcElite</a> &#183; <a href="try.html" data-go="sparks">Sparks</a> &#183; <a href="try.html" data-go="sheet">Sheet</a> &#183; <a href="try.html" data-go="sketch">Sketch</a> &#183; <a href="try.html" data-go="lowbell">Low Bell</a></p>
+<a href="try.html" data-go="reader">Simple reader</a> &#183; <a href="try.html" data-go="stillwind">Stillwind</a> &#183; <a href="try.html" data-go="run=arcelite-mouse.terse">ArcElite</a> &#183; <a href="try.html" data-go="sparks">Sparks</a> &#183; <a href="try.html" data-go="sheet">Sheet</a> &#183; <a href="try.html" data-go="sketch">Sketch</a> &#183; <a href="try.html" data-go="lowbell">Low Bell</a></p>
 <p>Your own program: <b>Run a .terse file…</b> under the Reader (or drop it on its screen) runs it there, checked like any image, with the same budget and questions, sent nowhere.</p>
 <p>All of it is the real machine: terse-core compiled to WebAssembly, running each program at 60 frames a second within its fixed budget, connected to relays over <code>wss://</code>.</p>
 

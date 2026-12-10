@@ -11,8 +11,8 @@
 <main>
 <article>
 <h1 id="programs-arcelite-arcelite-c-3-of-7">programs/arcelite/arcelite.c (3 of 7)</h1>
-<p>Lines 675 to 970 of the 1898 of <code>programs/arcelite/arcelite.c</code>, from the repository. A line wider than the column goes on in the next one, after <code>»</code>.</p>
-<p>In this part, by line: <code>step_space</code> (675), <code>keep_models</code> (852), <code>draw_space_3d</code> (896), <code>show_model</code> (957).</p>
+<p>Lines 741 to 1059 of the 2029 of <code>programs/arcelite/arcelite.c</code>, from the repository. A line wider than the column goes on in the next one, after <code>»</code>.</p>
+<p>In this part, by line: <code>step_space</code> (741), <code>keep_models</code> (931), <code>draw_space_3d</code> (975), <code>show_model</code> (1046).</p>
 <pre><span class=k>static</span> <span class=t>void</span> step_space(<span class=t>void</span>)
 {
     <span class=c>/* Controls */</span>
@@ -41,6 +41,9 @@
         » -(<span class=t>int32_t</span>)pad.ly * <span class=n>4</span> / <span class=n>3</span>;
         <span class=k>if</span> (pad.buttons &amp; PAD_A) k_fire = <span class=n>1</span>;
     }
+<span class=m>#ifdef</span> ARC_MOUSE
+    mouse_steer();
+<span class=m>#endif</span>
 
     <span class=c>/* The station where the cockpit sees it (its Body record:</span>
 <span class=c>    » camera space,</span>
@@ -67,6 +70,9 @@
             » W) ? -<span class=n>178</span> : <span class=n>0</span>;
             pl_pitch = (st[<span class=n>1</span>] &lt; -<span class=n>40</span> * W) ? <span class=n>76</span> : (st[<span class=n>1</span>] &gt; <span class=n>40</span> *
             » W) ? -<span class=n>76</span> : <span class=n>0</span>;
+<span class=m>#ifdef</span> ARC_MOUSE
+            pl_yaw = <span class=n>0</span>;
+<span class=m>#endif</span>
             <span class=k>if</span> (st[<span class=n>2</span>] &lt; <span class=n>360</span> * W &amp;&amp; iabs32(st[<span class=n>0</span>]) &lt; <span class=n>240</span> * W &amp;&amp;
             » iabs32(st[<span class=n>1</span>]) &lt; <span class=n>240</span> * W) { dock_at_station();
             » <span class=k>return</span>; }
@@ -97,7 +103,15 @@
 
     <span class=c>/* Firing laser: the cockpit list&#39;s ray says what is under</span>
 <span class=c>    » the crosshair */</span>
+<span class=m>#ifdef</span> ARC_MOUSE
+    <span class=c>/* A click fires once even when its release came in the</span>
+<span class=c>    » same frame */</span>
+    <span class=t>int</span> fire = k_fire || m_click;
+    <span class=k>if</span> (laser_flash == <span class=n>0</span>) m_click = <span class=n>0</span>;
+    <span class=k>if</span> (fire &amp;&amp; laser_flash == <span class=n>0</span> &amp;&amp; pl_ltemp &lt; <span class=n>92</span>) {
+<span class=m>#else</span>
     <span class=k>if</span> (k_fire &amp;&amp; laser_flash == <span class=n>0</span> &amp;&amp; pl_ltemp &lt; <span class=n>92</span>) {
+<span class=m>#endif</span>
         laser_flash = (cmdr.laser_type == <span class=n>1</span> || cmdr.laser_type
         » == <span class=n>3</span>) ? <span class=n>4</span> : <span class=n>7</span>;
         pl_ltemp += (cmdr.laser_type == <span class=n>3</span>) ? <span class=n>6</span> : <span class=n>8</span>;
@@ -343,8 +357,19 @@
 <span class=c>    » missile</span>
 <span class=c>     * would lock on, what the scoop takes in */</span>
     v3_place(pl_pos, pl_mat);
+<span class=m>#ifdef</span> ARC_MOUSE
+    v3_push();
+    v3_translate(<span class=n>0</span>, <span class=n>80</span> * U, -<span class=n>540</span> * U);
+    v3_rotate(V3_AXIS_Y, aim_yaw);
+    v3_rotate(V3_AXIS_X, aim_pitch);
+    v3_ray(R_LASER, <span class=n>2800</span> * W + <span class=n>540</span> * U, <span class=n>45</span> * W, M_SHIP |
+    » M_STATION);
+    v3_ray(R_LOCK, <span class=n>2400</span> * W + <span class=n>540</span> * U, <span class=n>160</span> * W, M_SHIP);
+    v3_pop();
+<span class=m>#else</span>
     v3_ray(R_LASER, <span class=n>2800</span> * W, <span class=n>45</span> * W, M_SHIP | M_STATION);
     v3_ray(R_LOCK, <span class=n>2400</span> * W, <span class=n>160</span> * W, M_SHIP);
+<span class=m>#endif</span>
     v3_translate(<span class=n>0</span>, <span class=n>75</span> * W, <span class=n>90</span> * W);
     v3_near(R_SCOOP, <span class=n>110</span> * W, M_CARGO);
     v3_end();
@@ -368,7 +393,7 @@
 
 <span class=c>/* --- 5x7 Vector Stroke Font (Device 3) --- */</span>
 </pre>
-<p>Next: <a href="src-arcelite-c-4.html">programs/arcelite/arcelite.c (4 of 7)</a>, lines 971 to 1286.</p>
+<p>Next: <a href="src-arcelite-c-4.html">programs/arcelite/arcelite.c (4 of 7)</a>, lines 1060 to 1375.</p>
 </article>
 <nav class="pn"><a rel="prev" href="src-arcelite-c-2.html">← programs/arcelite/arcelite.c (2 of 7)</a><a rel="next" href="src-arcelite-c-4.html">programs/arcelite/arcelite.c (4 of 7) →</a></nav>
 </main>

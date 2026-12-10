@@ -98,7 +98,7 @@ fn try_shots_are_current() {
     use sha2::{Digest, Sha256};
     // As scripts/try-shots lists them: (name, the images it shows), by name.
     let shots = [
-        ("arcelite", "programs/arcelite/arcelite.terse"),
+        ("arcelite", "programs/arcelite/arcelite-mouse.terse"),
         ("desktop", "programs/desktop/desktop.terse"),
         ("reader", "programs/soft-reader/soft-reader.terse"),
     ];
@@ -148,7 +148,8 @@ fn site_has_the_try_page() {
     assert!(page.len() + js.len() < 75_000, "the page is small");
     // ArcElite is a file of the site (on no feed): the image the repository builds.
     assert_eq!(read("arcelite.terse"), std::fs::read(root().join("programs/arcelite/arcelite.terse")).unwrap());
-    assert!(page.contains("data-src=\"arcelite.terse\"") && page.contains("runvnc@gmail.com"));
+    assert_eq!(read("arcelite-mouse.terse"), std::fs::read(root().join("programs/arcelite/arcelite-mouse.terse")).unwrap());
+    assert!(page.contains("data-src=\"arcelite-mouse.terse\"") && page.contains("data-go=\"run=arcelite.terse\"") && page.contains("runvnc@gmail.com"));
     // Each machine shows a picture of its first screen until it starts.
     for name in ["reader", "desktop", "arcelite"] {
         let shot = read(&format!("try-shot-{name}.webp"));

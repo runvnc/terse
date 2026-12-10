@@ -11,9 +11,101 @@
 <main>
 <article>
 <h1 id="programs-arcelite-arcelite-c-2-of-7">programs/arcelite/arcelite.c (2 of 7)</h1>
-<p>Lines 397 to 674 of the 1898 of <code>programs/arcelite/arcelite.c</code>, from the repository. A line wider than the column goes on in the next one, after <code>»</code>.</p>
-<p>In this part, by line: <code>tick_sfx</code> (397), <code>sfx_beep</code> (427), <code>tick_blue_danube</code> (442), <code>spawn_entity</code> (467), <code>spawn_at</code> (489), <code>spawn_explosion</code> (496), <code>new_star</code> (510), <code>sky</code> (519), <code>enter_system_space</code> (526), <code>dock_at_station</code> (569), <code>destroy</code> (582), <code>fly_world</code> (601).</p>
-<pre><span class=k>static</span> <span class=t>void</span> tick_sfx(<span class=t>void</span>)
+<p>Lines 363 to 740 of the 2029 of <code>programs/arcelite/arcelite.c</code>, from the repository. A line wider than the column goes on in the next one, after <code>»</code>.</p>
+<p>In this part, by line: <code>fmt_u32</code> (363), <code>fmt_tenths</code> (373), <code>sound_init</code> (384), <code>sfx_laser</code> (400), <code>sfx_explosion</code> (426), <code>tick_sfx</code> (451), <code>sfx_beep</code> (481), <code>tick_blue_danube</code> (496), <code>spawn_entity</code> (521), <code>spawn_at</code> (543), <code>spawn_explosion</code> (550), <code>new_star</code> (564), <code>sky</code> (573), <code>enter_system_space</code> (580), <code>dock_at_station</code> (626), <code>destroy</code> (642), <code>fly_world</code> (661).</p>
+<pre><span class=k>static</span> <span class=t>void</span> fmt_u32(<span class=t>char</span> *out, <span class=t>uint32_t</span> v)
+{
+    <span class=t>char</span> tmp[<span class=n>16</span>];
+    <span class=t>int</span> n = <span class=n>0</span>;
+    <span class=k>if</span> (v == <span class=n>0</span>) tmp[n++] = <span class=s>&#39;0&#39;</span>;
+    <span class=k>else</span> <span class=k>while</span> (v) { tmp[n++] = (<span class=t>char</span>)(<span class=s>&#39;0&#39;</span> + (v % <span class=n>10</span>)); v /=
+    » <span class=n>10</span>; }
+    <span class=k>for</span> (<span class=t>int</span> i = <span class=n>0</span>; i &lt; n; i++) out[i] = tmp[n - <span class=n>1</span> - i];
+    out[n] = <span class=n>0</span>;
+}
+
+<span class=k>static</span> <span class=t>void</span> fmt_tenths(<span class=t>char</span> *out, <span class=t>uint32_t</span> tenths)
+{
+    fmt_u32(out, tenths / <span class=n>10</span>);
+    <span class=t>int</span> n = <span class=n>0</span>; <span class=k>while</span> (out[n]) n++;
+    out[n++] = <span class=s>&#39;.&#39;</span>;
+    out[n++] = (<span class=t>char</span>)(<span class=s>&#39;0&#39;</span> + (tenths % <span class=n>10</span>));
+    out[n] = <span class=n>0</span>;
+}
+
+<span class=c>/* --- Device 6 SCC Audio --- */</span>
+
+<span class=k>static</span> <span class=t>void</span> sound_init(<span class=t>void</span>)
+{
+    has_sound = (<span class=t>uint8_t</span>)terse_has_device(<span class=n>6</span>);
+    <span class=k>if</span> (!has_sound) <span class=k>return</span>;
+    <span class=c>/* Load 3 crisp retro waveforms: 0=saw/laser,</span>
+<span class=c>    » 1=triangle/waltz, 2=pulse/lead */</span>
+    <span class=t>int8_t</span> w0[<span class=n>64</span>], w1[<span class=n>64</span>], w2[<span class=n>64</span>];
+    <span class=k>for</span> (<span class=t>int</span> i = <span class=n>0</span>; i &lt; <span class=n>64</span>; i++) {
+        w0[i] = (<span class=t>int8_t</span>)((i * <span class=n>4</span>) - <span class=n>128</span>);
+        w1[i] = (<span class=t>int8_t</span>)(i &lt; <span class=n>32</span> ? (i * <span class=n>8</span> - <span class=n>128</span>) : (<span class=n>127</span> - (i -
+        » <span class=n>32</span>) * <span class=n>8</span>));
+        w2[i] = (<span class=t>int8_t</span>)(i &lt; <span class=n>20</span> ? <span class=n>96</span> : -<span class=n>96</span>);
+    }
+    snd_load_wave(<span class=n>0</span>, w0);
+    snd_load_wave(<span class=n>1</span>, w1);
+    snd_load_wave(<span class=n>2</span>, w2);
+}
+
+<span class=k>static</span> <span class=t>void</span> sfx_laser(<span class=t>void</span>)
+{
+    <span class=k>if</span> (!has_sound) <span class=k>return</span>;
+    <span class=t>sfx_laser_t</span> = <span class=n>7</span>;
+    sfx_laser_hz = (cmdr.laser_type == <span class=n>3</span>) ? <span class=n>1850</span> :
+    » (cmdr.laser_type == <span class=n>1</span>) ? <span class=n>1550</span> : <span class=n>1350</span>;
+    snd_begin(snd_buf, <span class=k>sizeof</span>(snd_buf));
+    <span class=c>/* Voice 0: punchy downward-sweeping laser pulse */</span>
+    snd_voice(<span class=n>0</span>);
+    snd_wave(<span class=n>0</span>);
+    snd_frequency((<span class=t>uint32_t</span>)sfx_laser_hz * <span class=n>89478u</span>);
+    snd_volume(<span class=n>165</span>);
+    snd_pan(<span class=n>210</span>, <span class=n>210</span>);
+    snd_envelope(<span class=n>0</span>, <span class=n>4200</span>, <span class=n>15</span>, <span class=n>5000</span>);
+    snd_key_on();
+    <span class=c>/* Voice 4: crisp high-frequency transient bite */</span>
+    snd_voice(<span class=n>4</span>);
+    snd_noise();
+    snd_frequency(SND_HZ(<span class=n>2600</span>));
+    snd_volume(<span class=n>115</span>);
+    snd_pan(<span class=n>200</span>, <span class=n>200</span>);
+    snd_envelope(<span class=n>0</span>, <span class=n>14000</span>, <span class=n>0</span>, <span class=n>14000</span>);
+    snd_key_on();
+    snd_end();
+    snd_submit_list(snd_buf);
+}
+
+<span class=k>static</span> <span class=t>void</span> sfx_explosion(<span class=t>void</span>)
+{
+    <span class=k>if</span> (!has_sound) <span class=k>return</span>;
+    <span class=t>sfx_expl_t</span> = <span class=n>18</span>;
+    snd_begin(snd_buf, <span class=k>sizeof</span>(snd_buf));
+    <span class=c>/* Voice 1: wide noise roar */</span>
+    snd_voice(<span class=n>1</span>);
+    snd_noise();
+    snd_frequency(SND_HZ(<span class=n>620</span>));
+    snd_volume(<span class=n>195</span>);
+    snd_pan(<span class=n>230</span>, <span class=n>230</span>);
+    snd_envelope(<span class=n>0</span>, <span class=n>1100</span>, <span class=n>0</span>, <span class=n>1100</span>);
+    snd_key_on();
+    <span class=c>/* Voice 5: deep sub-bass punch */</span>
+    snd_voice(<span class=n>5</span>);
+    snd_wave(<span class=n>2</span>);
+    snd_frequency(SND_HZ(<span class=n>160</span>));
+    snd_volume(<span class=n>170</span>);
+    snd_pan(<span class=n>220</span>, <span class=n>220</span>);
+    snd_envelope(<span class=n>0</span>, <span class=n>1600</span>, <span class=n>0</span>, <span class=n>1600</span>);
+    snd_key_on();
+    snd_end();
+    snd_submit_list(snd_buf);
+}
+
+<span class=k>static</span> <span class=t>void</span> tick_sfx(<span class=t>void</span>)
 {
     <span class=k>if</span> (!has_sound) <span class=k>return</span>;
     <span class=k>if</span> (<span class=t>sfx_laser_t</span> == <span class=n>0</span> &amp;&amp; <span class=t>sfx_expl_t</span> == <span class=n>0</span>) <span class=k>return</span>;
@@ -160,6 +252,9 @@
     memcpy(pl_mat, IDENT, <span class=k>sizeof</span>(pl_mat));
     pl_speed = from_dock ? <span class=n>18</span> : <span class=n>22</span>;
     pl_pitch = <span class=n>0</span>; pl_roll = <span class=n>0</span>;
+<span class=m>#ifdef</span> ARC_MOUSE
+    pl_yaw = <span class=n>0</span>;
+<span class=m>#endif</span>
     pl_fshield = <span class=n>100</span>; pl_ashield = <span class=n>100</span>; pl_energy = <span class=n>256</span>;
     pl_ltemp = <span class=n>0</span>; pl_ctemp = <span class=n>15</span>;
     docked = <span class=n>0</span>;
@@ -205,6 +300,9 @@
     docked = <span class=n>1</span>;
     dock_auto = <span class=n>0</span>;
     pl_speed = <span class=n>0</span>; pl_pitch = <span class=n>0</span>; pl_roll = <span class=n>0</span>;
+<span class=m>#ifdef</span> ARC_MOUSE
+    pl_yaw = <span class=n>0</span>;
+<span class=m>#endif</span>
     pl_fshield = <span class=n>100</span>; pl_ashield = <span class=n>100</span>; pl_energy = <span class=n>256</span>;
     » pl_ltemp = <span class=n>0</span>;
     uni_gen_market(&amp;galaxy[cmdr.planet_idx],
@@ -246,6 +344,9 @@
     v3_place(pl_pos, pl_mat);
     v3_rotate(V3_AXIS_Z, (<span class=t>uint16_t</span>)pl_roll);
     v3_rotate(V3_AXIS_X, (<span class=t>uint16_t</span>)pl_pitch);
+<span class=m>#ifdef</span> ARC_MOUSE
+    v3_rotate(V3_AXIS_Y, (<span class=t>uint16_t</span>)pl_yaw);
+<span class=m>#endif</span>
     v3_frame(F_PLAYER);
     v3_mark(F_PLAYER_NEXT, <span class=n>0</span>, <span class=n>0</span>, step);
     v3_pop();
@@ -269,6 +370,9 @@
     <span class=c>/* Stars live in camera space: turned against the player and</span>
 <span class=c>     * streamed past. */</span>
     v3_push(); v3_translate(<span class=n>0</span>, <span class=n>0</span>, -step);
+<span class=m>#ifdef</span> ARC_MOUSE
+    v3_rotate(V3_AXIS_Y, (<span class=t>uint16_t</span>)-pl_yaw);
+<span class=m>#endif</span>
     v3_rotate(V3_AXIS_X, (<span class=t>uint16_t</span>)-pl_pitch);
     v3_rotate(V3_AXIS_Z, (<span class=t>uint16_t</span>)-pl_roll);
     <span class=k>for</span> (<span class=t>int</span> k = <span class=n>0</span>; k &lt; NUM_STARS; k++)
@@ -316,7 +420,7 @@
 
 <span class=c>/* --- Simulation Step (Space) --- */</span>
 </pre>
-<p>Next: <a href="src-arcelite-c-3.html">programs/arcelite/arcelite.c (3 of 7)</a>, lines 675 to 970.</p>
+<p>Next: <a href="src-arcelite-c-3.html">programs/arcelite/arcelite.c (3 of 7)</a>, lines 741 to 1059.</p>
 </article>
 <nav class="pn"><a rel="prev" href="src-arcelite-c.html">← programs/arcelite/arcelite.c (1 of 7)</a><a rel="next" href="src-arcelite-c-3.html">programs/arcelite/arcelite.c (3 of 7) →</a></nav>
 </main>

@@ -11,13 +11,15 @@
 <main>
 <article>
 <h1 id="programs-arcelite-build-sh">programs/arcelite/build.sh</h1>
-<p>The file <code>programs/arcelite/build.sh</code> of the repository, all 14 lines of it. A line wider than the column goes on in the next one, after <code>»</code>.</p>
-<p>In this part, by line: <code>terse</code> (12).</p>
+<p>The file <code>programs/arcelite/build.sh</code> of the repository, all 17 lines of it. A line wider than the column goes on in the next one, after <code>»</code>.</p>
+<p>In this part, by line: <code>terse</code> (14).</p>
 <pre class="sh"><span class=c>#!/bin/sh</span>
 <span class=c># Builds arcelite.terse from arcelite.c and universe.c with</span>
 <span class=k>»</span> `terse build`,
-<span class=c># which compiles them with programs/lib (built into terse). The</span>
-<span class=k>»</span> title, RAM
+<span class=c># which compiles them with programs/lib (built into terse), and</span>
+<span class=c># arcelite-mouse.terse, the same game flown and aimed with the</span>
+<span class=k>»</span> mouse
+<span class=c># (arcelite_mouse.c: arcelite.c with ARC_MOUSE). The title, RAM</span>
 <span class=c># and devices are on the `terse build:` lines of arcelite.c.</span>
 <span class=c>#   ./build.sh [&lt;out dir&gt;]     default: this directory</span>
 <span class=c># TERSE names the terse to run (default: terse on PATH; in the</span>
@@ -31,7 +33,9 @@
 <span class=k>terse</span>() <span class=k>{</span> <span class=s>&quot;${TERSE:-terse}&quot;</span> <span class=s>&quot;$@&quot;</span>; <span class=k>}</span>
 
 <span class=k>terse</span> build <span class=s>&quot;$here/arcelite.c&quot;</span> <span class=s>&quot;$here/universe.c&quot;</span> -o
-<span class=k>»</span> <span class=s>&quot;$out/arcelite.terse&quot;</span></pre>
+<span class=k>»</span> <span class=s>&quot;$out/arcelite.terse&quot;</span>
+<span class=k>terse</span> build <span class=s>&quot;$here/arcelite_mouse.c&quot;</span> <span class=s>&quot;$here/universe.c&quot;</span> -o
+<span class=k>»</span> <span class=s>&quot;$out/arcelite-mouse.terse&quot;</span></pre>
 </article>
 <nav class="pn"><a rel="prev" href="src-arcelite-gen-ships-py.html">← programs/arcelite/gen_ships.py</a><a rel="next" href="src-lib-crt0-s.html">programs/lib/crt0.S →</a></nav>
 </main>
