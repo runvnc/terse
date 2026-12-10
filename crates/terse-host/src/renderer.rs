@@ -837,7 +837,7 @@ impl Renderer {
     /// The MAME model's sliders when this screen is drawn with it (the
     /// phosphor style): a scene over it draws its lines by the beam.
     pub fn beam_params(&self) -> Option<crate::mame::Params> {
-        (self.style.0 && self.look.model == phosphor::Model::Mame).then(|| self.look.mame_params(self.no_trails))
+        (self.style.0 && self.look.model == phosphor::Model::Mame).then(|| self.look.mame_params(self.no_trails, self.style.1))
     }
 
     /// Whether the phosphor presentation is in use.
@@ -990,7 +990,7 @@ impl Renderer {
         let key = MameKey {
             size,
             internal,
-            params: self.look.mame_params(self.no_trails),
+            params: self.look.mame_params(self.no_trails, self.style.1),
             bloom,
             vignette: if self.look.vignette { phosphor::MAME_VIGNETTE } else { 0.0 },
         };

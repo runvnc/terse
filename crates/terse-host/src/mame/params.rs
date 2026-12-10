@@ -57,13 +57,22 @@ impl Default for Params {
 }
 
 impl Params {
-    /// The defaults, changed by environment variables named as the sliders
+    /// Tersenet's look: MAME's sliders with a brighter, glowing picture, as
+    /// the website's try page draws the phosphor style (halo 20, bloom
+    /// strength 100, exposure 100, × 0.01; a higher exposure takes the two
+    /// renderers apart). The persistence follows the
+    /// program's (`crate::phosphor::mame_tau`).
+    pub fn tersenet() -> Self {
+        Params { halo: 0.20, bloom_strength: 1.00, exposure: 1.00, ..Params::default() }
+    }
+
+    /// Tersenet's look ([`Params::tersenet`]), changed by environment variables named as the sliders
     /// (`TERSE_MAME_PERSISTENCE` in milliseconds, `TERSE_MAME_BEAM_WIDTH`,
     /// `TERSE_MAME_BEAM_INTENSITY`, `TERSE_MAME_HALO`,
     /// `TERSE_MAME_BLOOM_STRENGTH`, `TERSE_MAME_BLOOM_RADIUS`,
     /// `TERSE_MAME_EXPOSURE`), each clamped to its slider's range.
     pub fn from_env() -> Self {
-        let mut p = Params::default();
+        let mut p = Params::tersenet();
         let get = |name: &str| std::env::var(name).ok().and_then(|v| v.parse::<f32>().ok()).filter(|v| v.is_finite());
         if let Some(v) = get("TERSE_MAME_PERSISTENCE") {
             p.persistence = v.clamp(1.0, 100.0) / 1000.0;

@@ -101,7 +101,7 @@ const ENTRIES: &[(&str, Kind, &str)] = &[
         "--look mame|classic|pencil|engraving, --font-strokes arcade|hershey|drafting|off",
         Option,
         "--look mame|classic|pencil|engraving (default mame: MAME's vector CRT renderer, \
-         a sharp beam, MAME's bloom and tone map, its 2 ms persistence; classic: the earlier look with its \
+         a sharp beam, MAME's bloom and tone map, brighter and glowing as on the website, trails as long as the program's persistence asks; classic: the earlier look with its \
          halo and afterglow; pencil and engraving: every screen as ink on light paper, brightness as the \
          darkness of the ink, the pencil grainy and a little wobbly with fills as washes, the engraving crisp \
          with fills, figures and 3D faces hatched; a program's look hint, SPEC §image.hints, is followed \

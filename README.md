@@ -1975,8 +1975,11 @@ renderer (`crates/terse-host/src/mame/`; its shaders translated from MAME, BSD-3
 `third_party/mame-vector-crt/`): each line is a sharp Gaussian beam about a pixel wide
 whatever its stated width (a wider line is brighter more than wider), lines that cross
 or meet add their light (joints between separate strokes are bright beads), the
-phosphor decays with MAME's 2 ms persistence (gone in a frame: no trails), a small
-bloom at half resolution, and MAME's tone map (exposure, 1 − e^−L on the luminance,
+phosphor's afterglow follows the program's persistence as the website's try page does
+(down to 2% in persistence / 9 frames, times 0.6 for MAME's tone map: about 23 ms at
+80, 45 at the default 160; at least MAME's 2 ms, so 0 leaves no trails), a bloom at
+half resolution, a brighter glow than MAME's defaults (halo 0.2, bloom strength 1,
+exposure 1, against MAME's 0.04, 0.2 and 0.78), and MAME's tone map (exposure, 1 − e^−L on the luminance,
 gamma 1/2.2), which also makes dark colours paler. The GPU renderer runs MAME's passes
 on the GPU it draws with; the software renderer computes the same passes on the CPU
 (`soft/mame.rs`), within a few levels of the GPU's picture. A screen taller than 960

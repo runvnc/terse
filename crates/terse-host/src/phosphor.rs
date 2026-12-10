@@ -448,6 +448,18 @@ impl Look {
     }
 }
 
+/// The share of the website's afterglow the MAME model keeps: MAME's tone
+/// map lifts faint light, so the same decay looks longer there.
+pub const MAME_TAU_SHARE: f32 = 0.6;
+
+/// A program's persistence (SPEC §vector.phosphor, 0–255) as the MAME
+/// model's τ in seconds: the website's afterglow (try.js: what was drawn
+/// fades to 2% in persistence / 9 frames) times [`MAME_TAU_SHARE`]. 80 is
+/// about 23 ms, the default 160 about 45, 255 about 72.
+pub fn mame_tau(persistence: u8) -> f32 {
+    FRAME_SECONDS * persistence as f32 / (9.0 * 50f32.ln()) * MAME_TAU_SHARE
+}
+
 /// The MAME model's vignette strength for `--vignette` (MAME's default is
 /// none).
 pub const MAME_VIGNETTE: f32 = 0.5;
@@ -463,16 +475,17 @@ impl Look {
         if self.model == Model::Mame { self.strokes } else { None }
     }
 
-    /// MAME's sliders for this look: its defaults (and `TERSE_MAME_*`),
-    /// the persistence a monochrome preset's (P31 3 ms, amber 33, the
-    /// Vectrex 15; the colour tube MAME's 2), none with `no_trails` (the
-    /// phosphor starts afresh each frame).
-    pub fn mame_params(&self, no_trails: bool) -> crate::mame::Params {
+    /// MAME's sliders for this look: Tersenet's (`Params::tersenet`, and
+    /// `TERSE_MAME_*`), the persistence a monochrome preset's (P31 3 ms,
+    /// amber 33, the Vectrex 15) or on the colour tube the program's
+    /// `persistence` ([`mame_tau`]), none with `no_trails` (the phosphor
+    /// starts afresh each frame).
+    pub fn mame_params(&self, no_trails: bool, persistence: u8) -> crate::mame::Params {
         // The environment is read once (the look is asked for every frame).
         static ENV: std::sync::OnceLock<(crate::mame::Params, bool)> = std::sync::OnceLock::new();
         let &(mut p, persistence_set) = ENV.get_or_init(|| (crate::mame::Params::from_env(), std::env::var_os("TERSE_MAME_PERSISTENCE").is_some()));
-        if !persistence_set && self.preset != Preset::Xy {
-            p.persistence = self.preset.fast_tau();
+        if !persistence_set {
+            p.persistence = if self.preset != Preset::Xy { self.preset.fast_tau() } else { p.persistence.max(mame_tau(persistence)) };
         }
         if no_trails {
             p.persistence = 0.0;
