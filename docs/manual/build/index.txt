@@ -11,4 +11,4 @@ that run on tiny isolated virtual machines.
 
 [Write your own Tersenet reader](terse:7c2c8fedc6e7a92c5d942ffce9e866f05c6ff48b07ddf1bf3badf4c723089d88)
 
-[Contents](terse:b1580841bcee9b337f05ea2646d29314701ae46359654321879993f020c4029e)
+[Contents](terse:045f6b2e220b5b075bdce9dcf3188ca665967d387d69c9203e1b1708bd11fa8e)

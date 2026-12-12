@@ -1,9 +1,9 @@
 # programs/arcelite/arcelite.c (4 of 7)
 
-Lines 971 to 1286 of the 1898 of `programs/arcelite/arcelite.c`, from the repository.
+Lines 1062 to 1377 of the 2031 of `programs/arcelite/arcelite.c`, from the repository.
 A line wider than the column goes on in the next one, after `»`.
 
-In this part, by line: `arc_glyph_strokes` (971), `vec_text` (1029), `vec_text_center` (1057), `draw_bar` (1069), `sky_disc` (1084), `render_space_frame` (1096).
+In this part, by line: `arc_glyph_strokes` (1062), `vec_text` (1120), `vec_text_center` (1148), `draw_bar` (1160), `sky_disc` (1175), `render_space_frame` (1187).
 
 ```c
 static const char *arc_glyph_strokes(char ch)
@@ -173,10 +173,32 @@ static void render_space_frame(void)
     vec_colour(laser_hit_flash ? 255 : 180, laser_hit_flash ?
     » 80 : 240, laser_hit_flash ? 40 : 180, 255);
     vec_width(18);
+#ifdef ARC_MOUSE
+    /* The sight at the pointer; a faint ring: outside it the
+    » ship turns */
+    const int16_t AX = m_x, AY = m_y;
+    vec_move((AX - 16) * U, AY * U); vec_line((AX - 6) * U, AY
+    » * U);
+    vec_move((AX + 6) * U, AY * U); vec_line((AX + 16) * U, AY
+    » * U);
+    vec_move(AX * U, (AY - 14) * U); vec_line(AX * U, (AY - 6)
+    » * U);
+    vec_move(AX * U, (AY + 6) * U); vec_line(AX * U, (AY + 14)
+    » * U);
+    if (missile_armed && (cam[R_LOCK].flags & V3_HIT)) {
+    » vec_move(AX * U, AY * U); vec_circle(22 * U); }
+    vec_colour(70, 100, 140, 255);
+    vec_width(12);
+    vec_move(320 * U, 160 * U);
+    vec_circle(AIM_RING * U);
+    vec_move(318 * U, 160 * U); vec_line(322 * U, 160 * U);
+#else
+    const int16_t AX = 320, AY = 160;
     vec_move(304 * U, 160 * U); vec_line(314 * U, 160 * U);
     vec_move(326 * U, 160 * U); vec_line(336 * U, 160 * U);
     vec_move(320 * U, 146 * U); vec_line(320 * U, 154 * U);
     vec_move(320 * U, 166 * U); vec_line(320 * U, 174 * U);
+#endif
 
     /* Twin laser beams when firing */
     if (laser_flash > 0) {
@@ -187,8 +209,8 @@ static void render_space_frame(void)
         else                           vec_colour(255, 230,
         » 90, 255);
         vec_width(36);
-        vec_move(110 * U, 316 * U); vec_line(320 * U, 160 * U);
-        vec_move(530 * U, 316 * U); vec_line(320 * U, 160 * U);
+        vec_move(110 * U, 316 * U); vec_line(AX * U, AY * U);
+        vec_move(530 * U, 316 * U); vec_line(AX * U, AY * U);
     }
 
     /* Damage flash border */
@@ -357,28 +379,6 @@ static void render_space_frame(void)
     » && ents[i].hostile) any_hostile = 1;
     if (any_hostile) vec_text(16, 450, 3, 18, 255, 75, 65,
     » "COND: RED");
-    else             vec_text(16, 450, 3, 18, 85, 235, 120,
-    » "COND: GREEN");
-
-    if (dock_auto)       vec_text_center(465, 2, 16, 100, 232,
-    » 245, "DOCKING COMPUTER ACTIVE");
-    else if (ecm_timer)  vec_text_center(465, 2, 16, 255, 224,
-    » 96, "E.C.M. ACTIVE");
-    else                 vec_text_center(465, 2, 16, 145, 162,
-    » 186, "S/X:PITCH  ,/.:ROLL  SPC:SPD  A:FIRE  T/M:MSL");
-
-    vec_end();
-    vec_submit_list(v2_buf);
-
-    /* Clear terminal so pure vector HUD shines through cleanly
-    » */
-    term_color(PAL_WHITE, PAL_BLACK);
-    term_cmd(TERM_CLEAR);
-}
-
-/* --- Non-Space Screens (Title, Market, Equip, Charts, System
-» Data, Status, Encyclopedia) --- */
-
 ```
 
-Next: [programs/arcelite/arcelite.c (5 of 7)](terse:2733e75b3d5ef60ac8f037c4a6c1b3dba42bd6abb935af8f9e87cc696785ddfb), lines 1287 to 1585.
+Next: [programs/arcelite/arcelite.c (5 of 7)](terse:d202ffaa0d2a5589947be9b52af0cc658d227681a26ab9d06787fec5145e046d), lines 1378 to 1692.

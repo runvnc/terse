@@ -81,13 +81,13 @@ Programs:
 
 A larger program, explained: ArcElite, a port of Archimedes Elite:
 
-- [ArcElite](terse:2f55435316bdbac59659bf3028fc6c01acd0983eab0177c6c0f79fbaf458b9a8): what it is, playing, credits, its source files.
-- [Building and running ArcElite](terse:c084c09b0fc6e8bfc7e8c70a08cc821472c03737f98e9d32ec26cfc277a5753c): in a window and a browser.
-- [The game loop and screens](terse:8297c6f3425b299a33912f0d550e17a58411c6198ae5ddd5c18a4692b6ac261a): keys, screens, saves, sound.
-- [Flight, combat and docking](terse:110e19caf1051a9bf0d17b1685edaf4669ce3e060d111f196514379c2920990a): a frame in space, the cockpit.
-- [The galaxies](terse:63f27cfa5d70dfee8355b77bc00afa46223eaaf85bcddde60eb07057c7a80af7): systems from three seed words, the market.
-- [The 3D math kernel](terse:1add6f008d50197663f6bd61c9aea92676c81803a942a471bd103d246099f190): Q14 matrices in RISC-V assembly.
-- [The ship models](terse:4676dd992fdcfaf65c34013726abfcc61bbe43d1cc40659c3f507e715f651784): from the original source to C tables.
+- [ArcElite](terse:a3b493f570f1cacabd40d481e9db2a313b690d40f5b2ab9f5c52f928f7c97814): what it is, playing, credits, its source files.
+- [Building and running ArcElite](terse:4022a3c26bceba653ae3cc7f9a6013aa459c0a9a15cd69724e5fa946bdc705ae): in a window and a browser.
+- [The game loop and screens](terse:3ca00857e3ddfb7a418a8ac5abef02c1d823483d8a28cca8842d9b946e53c5d2): keys, screens, saves, sound.
+- [Flight, combat and docking](terse:8d6f89d3a1385b2bc16777fa97611aab58268169d544ce2f48c91dab2e7cc5f6): a frame in space, the cockpit.
+- [The galaxies](terse:c5c2f6add0bc420f64e016b6f219068d9e8f1e903d0889149cc034f942a4a323): systems from three seed words, the market.
+- [The 3D math kernel](terse:798708d0b972573992e3dd2cbc40e9fa26a937c4b2a4525ed0e351476e8e4b63): Q14 matrices in RISC-V assembly.
+- [The ship models](terse:b300d3a32cdd17332e4cb5ae5acdbee8e7ac0cb9d7402401a39cc3f1933839ed): from the original source to C tables.
 
 The Terse32 machine:
 

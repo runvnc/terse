@@ -1,9 +1,9 @@
 # programs/arcelite/arcelite.c (1 of 7)
 
-Lines 1 to 396 of the 1898 of `programs/arcelite/arcelite.c`, from the repository.
+Lines 1 to 362 of the 2031 of `programs/arcelite/arcelite.c`, from the repository.
 A line wider than the column goes on in the next one, after `»`.
 
-In this part, by line: `snd_end` (68), `apply_display_style` (215), `rng` (281), `iabs32` (291), `rnd` (292), `ahead` (295), `set_toast` (301), `fmt_u32` (309), `fmt_tenths` (319), `sound_init` (330), `sfx_laser` (346), `sfx_explosion` (372).
+In this part, by line: `snd_end` (68), `apply_display_style` (215), `isqrt32` (270), `atan_turn` (282), `mouse_steer` (291), `rng` (335), `iabs32` (345), `rnd` (346), `ahead` (349), `set_toast` (355).
 
 ```c
 /* arcelite.c: Acorn Archimedes Elite port for Terse32 (RV32IMC
@@ -321,6 +321,77 @@ static uint16_t toast_timer = 0;
 static uint8_t k_pitch_up, k_pitch_dn, k_roll_l, k_roll_r,
 » k_spd_up, k_spd_dn, k_fire;
 
+#ifdef ARC_MOUSE
+/* Mouse flight (arcelite_mouse.c): the laser and the missile
+» lock aim at
+ * the pointer; past a ring around the sight the ship turns
+ » towards it. */
+#define AIM_RING 70   /* screen units: inside it the ship holds
+» its course */
+#define AIM_FULL 130  /* further than the ring: full turn rate
+» */
+static int16_t m_x = 320, m_y = 160; /* the pointer, screen
+» units, kept in the space view */
+static uint8_t m_buttons, m_seen, m_click; /* m_click: a press
+» not yet fired */
+static int32_t pl_yaw = 0;           /* -165..165, as pl_pitch
+» */
+static uint16_t aim_yaw, aim_pitch;  /* from the reference eye
+» through the pointer */
+
+static uint32_t isqrt32(uint32_t v)
+{
+    uint32_t r = 0, b = 1u << 30;
+    while (b > v) b >>= 2;
+    while (b) {
+        if (v >= r + b) { v -= r + b; r = (r >> 1) + b; } else
+        » r >>= 1;
+        b >>= 2;
+    }
+    return r;
+}
+
+/* atan(y / x) in 1/65,536 of a turn, for x > 0 and |y| <= x
+» (within 0.25 degree). */
+static int32_t atan_turn(int32_t y, int32_t x)
+{
+    int32_t t = y * 16384 / x, at = t < 0 ? -t : t;
+    return t * (8192 + 2847 * (16384 - at) / 16384) / 16384;
+}
+
+/* The pointer as aim and as stick. The aim is the direction
+» from the
+ * reference eye (camera space (0, 80, -540) screen units)
+ » through the
+ * pointer on the glass, so the laser hits what is drawn under
+ » it. */
+static void mouse_steer(void)
+{
+    int32_t ex = m_x - 320, ey = m_y - 240;
+    int32_t h = (int32_t)isqrt32((uint32_t)(ex * ex + 960 *
+    » 960));
+    aim_yaw = (uint16_t)atan_turn(ex, 960);
+    aim_pitch = (uint16_t)atan_turn(-ey, h);
+
+    int32_t dx = m_x - 320, dy = m_y - 160;
+    int32_t d = (int32_t)isqrt32((uint32_t)(dx * dx + dy * dy));
+    int32_t ty = 0, tp = 0;
+    if (m_seen && d > AIM_RING) {
+        int32_t k = (d - AIM_RING) * 165 / AIM_FULL;
+        if (k > 165) k = 165;
+        ty = dx * k / d;
+        tp = -dy * k / d;
+    }
+    if (ty == 0) pl_yaw = (pl_yaw * 7) / 8;
+    else pl_yaw += (ty > pl_yaw) ? (ty - pl_yaw > 24 ? 24 : ty
+    » - pl_yaw) : (ty - pl_yaw < -24 ? -24 : ty - pl_yaw);
+    if (tp != 0 && !k_pitch_up && !k_pitch_dn)
+        pl_pitch += (tp > pl_pitch) ? (tp - pl_pitch > 18 ? 18
+        » : tp - pl_pitch) : (tp - pl_pitch < -18 ? -18 : tp -
+        » pl_pitch);
+}
+#endif
+
 /* Display & sound lists */
 static uint8_t v2_buf[32768];
 static uint8_t v3_buf[16384];
@@ -374,98 +445,6 @@ static void set_toast(const char *msg)
     toast_timer = 150;
 }
 
-static void fmt_u32(char *out, uint32_t v)
-{
-    char tmp[16];
-    int n = 0;
-    if (v == 0) tmp[n++] = '0';
-    else while (v) { tmp[n++] = (char)('0' + (v % 10)); v /=
-    » 10; }
-    for (int i = 0; i < n; i++) out[i] = tmp[n - 1 - i];
-    out[n] = 0;
-}
-
-static void fmt_tenths(char *out, uint32_t tenths)
-{
-    fmt_u32(out, tenths / 10);
-    int n = 0; while (out[n]) n++;
-    out[n++] = '.';
-    out[n++] = (char)('0' + (tenths % 10));
-    out[n] = 0;
-}
-
-/* --- Device 6 SCC Audio --- */
-
-static void sound_init(void)
-{
-    has_sound = (uint8_t)terse_has_device(6);
-    if (!has_sound) return;
-    /* Load 3 crisp retro waveforms: 0=saw/laser,
-    » 1=triangle/waltz, 2=pulse/lead */
-    int8_t w0[64], w1[64], w2[64];
-    for (int i = 0; i < 64; i++) {
-        w0[i] = (int8_t)((i * 4) - 128);
-        w1[i] = (int8_t)(i < 32 ? (i * 8 - 128) : (127 - (i -
-        » 32) * 8));
-        w2[i] = (int8_t)(i < 20 ? 96 : -96);
-    }
-    snd_load_wave(0, w0);
-    snd_load_wave(1, w1);
-    snd_load_wave(2, w2);
-}
-
-static void sfx_laser(void)
-{
-    if (!has_sound) return;
-    sfx_laser_t = 7;
-    sfx_laser_hz = (cmdr.laser_type == 3) ? 1850 :
-    » (cmdr.laser_type == 1) ? 1550 : 1350;
-    snd_begin(snd_buf, sizeof(snd_buf));
-    /* Voice 0: punchy downward-sweeping laser pulse */
-    snd_voice(0);
-    snd_wave(0);
-    snd_frequency((uint32_t)sfx_laser_hz * 89478u);
-    snd_volume(165);
-    snd_pan(210, 210);
-    snd_envelope(0, 4200, 15, 5000);
-    snd_key_on();
-    /* Voice 4: crisp high-frequency transient bite */
-    snd_voice(4);
-    snd_noise();
-    snd_frequency(SND_HZ(2600));
-    snd_volume(115);
-    snd_pan(200, 200);
-    snd_envelope(0, 14000, 0, 14000);
-    snd_key_on();
-    snd_end();
-    snd_submit_list(snd_buf);
-}
-
-static void sfx_explosion(void)
-{
-    if (!has_sound) return;
-    sfx_expl_t = 18;
-    snd_begin(snd_buf, sizeof(snd_buf));
-    /* Voice 1: wide noise roar */
-    snd_voice(1);
-    snd_noise();
-    snd_frequency(SND_HZ(620));
-    snd_volume(195);
-    snd_pan(230, 230);
-    snd_envelope(0, 1100, 0, 1100);
-    snd_key_on();
-    /* Voice 5: deep sub-bass punch */
-    snd_voice(5);
-    snd_wave(2);
-    snd_frequency(SND_HZ(160));
-    snd_volume(170);
-    snd_pan(220, 220);
-    snd_envelope(0, 1600, 0, 1600);
-    snd_key_on();
-    snd_end();
-    snd_submit_list(snd_buf);
-}
-
 ```
 
-Next: [programs/arcelite/arcelite.c (2 of 7)](terse:9291fe25694ad84d1e80d1b84de05154dbad929abda84035a2b08ef61fe883f1), lines 397 to 674.
+Next: [programs/arcelite/arcelite.c (2 of 7)](terse:f792178e5f07f8b4507f266fd92bd22d5f5d6ad2bf93522e6ad60369da61c074), lines 363 to 740.

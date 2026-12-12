@@ -1,16 +1,18 @@
 # programs/arcelite/build.sh
 
-The file `programs/arcelite/build.sh` of the repository, all 14 lines of it.
+The file `programs/arcelite/build.sh` of the repository, all 17 lines of it.
 A line wider than the column goes on in the next one, after `»`.
 
-In this part, by line: `terse` (12).
+In this part, by line: `terse` (14).
 
 ```sh
 #!/bin/sh
 # Builds arcelite.terse from arcelite.c and universe.c with
 » `terse build`,
-# which compiles them with programs/lib (built into terse). The
-» title, RAM
+# which compiles them with programs/lib (built into terse), and
+# arcelite-mouse.terse, the same game flown and aimed with the
+» mouse
+# (arcelite_mouse.c: arcelite.c with ARC_MOUSE). The title, RAM
 # and devices are on the `terse build:` lines of arcelite.c.
 #   ./build.sh [<out dir>]     default: this directory
 # TERSE names the terse to run (default: terse on PATH; in the
@@ -25,4 +27,6 @@ terse() { "${TERSE:-terse}" "$@"; }
 
 terse build "$here/arcelite.c" "$here/universe.c" -o
 » "$out/arcelite.terse"
+terse build "$here/arcelite_mouse.c" "$here/universe.c" -o
+» "$out/arcelite-mouse.terse"
 ```

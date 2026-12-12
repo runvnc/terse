@@ -1,11 +1,103 @@
 # programs/arcelite/arcelite.c (2 of 7)
 
-Lines 397 to 674 of the 1898 of `programs/arcelite/arcelite.c`, from the repository.
+Lines 363 to 740 of the 2031 of `programs/arcelite/arcelite.c`, from the repository.
 A line wider than the column goes on in the next one, after `»`.
 
-In this part, by line: `tick_sfx` (397), `sfx_beep` (427), `tick_blue_danube` (442), `spawn_entity` (467), `spawn_at` (489), `spawn_explosion` (496), `new_star` (510), `sky` (519), `enter_system_space` (526), `dock_at_station` (569), `destroy` (582), `fly_world` (601).
+In this part, by line: `fmt_u32` (363), `fmt_tenths` (373), `sound_init` (384), `sfx_laser` (400), `sfx_explosion` (426), `tick_sfx` (451), `sfx_beep` (481), `tick_blue_danube` (496), `spawn_entity` (521), `spawn_at` (543), `spawn_explosion` (550), `new_star` (564), `sky` (573), `enter_system_space` (580), `dock_at_station` (626), `destroy` (642), `fly_world` (661).
 
 ```c
+static void fmt_u32(char *out, uint32_t v)
+{
+    char tmp[16];
+    int n = 0;
+    if (v == 0) tmp[n++] = '0';
+    else while (v) { tmp[n++] = (char)('0' + (v % 10)); v /=
+    » 10; }
+    for (int i = 0; i < n; i++) out[i] = tmp[n - 1 - i];
+    out[n] = 0;
+}
+
+static void fmt_tenths(char *out, uint32_t tenths)
+{
+    fmt_u32(out, tenths / 10);
+    int n = 0; while (out[n]) n++;
+    out[n++] = '.';
+    out[n++] = (char)('0' + (tenths % 10));
+    out[n] = 0;
+}
+
+/* --- Device 6 SCC Audio --- */
+
+static void sound_init(void)
+{
+    has_sound = (uint8_t)terse_has_device(6);
+    if (!has_sound) return;
+    /* Load 3 crisp retro waveforms: 0=saw/laser,
+    » 1=triangle/waltz, 2=pulse/lead */
+    int8_t w0[64], w1[64], w2[64];
+    for (int i = 0; i < 64; i++) {
+        w0[i] = (int8_t)((i * 4) - 128);
+        w1[i] = (int8_t)(i < 32 ? (i * 8 - 128) : (127 - (i -
+        » 32) * 8));
+        w2[i] = (int8_t)(i < 20 ? 96 : -96);
+    }
+    snd_load_wave(0, w0);
+    snd_load_wave(1, w1);
+    snd_load_wave(2, w2);
+}
+
+static void sfx_laser(void)
+{
+    if (!has_sound) return;
+    sfx_laser_t = 7;
+    sfx_laser_hz = (cmdr.laser_type == 3) ? 1850 :
+    » (cmdr.laser_type == 1) ? 1550 : 1350;
+    snd_begin(snd_buf, sizeof(snd_buf));
+    /* Voice 0: punchy downward-sweeping laser pulse */
+    snd_voice(0);
+    snd_wave(0);
+    snd_frequency((uint32_t)sfx_laser_hz * 89478u);
+    snd_volume(165);
+    snd_pan(210, 210);
+    snd_envelope(0, 4200, 15, 5000);
+    snd_key_on();
+    /* Voice 4: crisp high-frequency transient bite */
+    snd_voice(4);
+    snd_noise();
+    snd_frequency(SND_HZ(2600));
+    snd_volume(115);
+    snd_pan(200, 200);
+    snd_envelope(0, 14000, 0, 14000);
+    snd_key_on();
+    snd_end();
+    snd_submit_list(snd_buf);
+}
+
+static void sfx_explosion(void)
+{
+    if (!has_sound) return;
+    sfx_expl_t = 18;
+    snd_begin(snd_buf, sizeof(snd_buf));
+    /* Voice 1: wide noise roar */
+    snd_voice(1);
+    snd_noise();
+    snd_frequency(SND_HZ(620));
+    snd_volume(195);
+    snd_pan(230, 230);
+    snd_envelope(0, 1100, 0, 1100);
+    snd_key_on();
+    /* Voice 5: deep sub-bass punch */
+    snd_voice(5);
+    snd_wave(2);
+    snd_frequency(SND_HZ(160));
+    snd_volume(170);
+    snd_pan(220, 220);
+    snd_envelope(0, 1600, 0, 1600);
+    snd_key_on();
+    snd_end();
+    snd_submit_list(snd_buf);
+}
+
 static void tick_sfx(void)
 {
     if (!has_sound) return;
@@ -153,6 +245,9 @@ static void enter_system_space(uint8_t from_dock)
     memcpy(pl_mat, IDENT, sizeof(pl_mat));
     pl_speed = from_dock ? 18 : 22;
     pl_pitch = 0; pl_roll = 0;
+#ifdef ARC_MOUSE
+    pl_yaw = 0;
+#endif
     pl_fshield = 100; pl_ashield = 100; pl_energy = 256;
     pl_ltemp = 0; pl_ctemp = 15;
     docked = 0;
@@ -198,6 +293,9 @@ static void dock_at_station(void)
     docked = 1;
     dock_auto = 0;
     pl_speed = 0; pl_pitch = 0; pl_roll = 0;
+#ifdef ARC_MOUSE
+    pl_yaw = 0;
+#endif
     pl_fshield = 100; pl_ashield = 100; pl_energy = 256;
     » pl_ltemp = 0;
     uni_gen_market(&galaxy[cmdr.planet_idx],
@@ -239,6 +337,9 @@ static void fly_world(void)
     v3_place(pl_pos, pl_mat);
     v3_rotate(V3_AXIS_Z, (uint16_t)pl_roll);
     v3_rotate(V3_AXIS_X, (uint16_t)pl_pitch);
+#ifdef ARC_MOUSE
+    v3_rotate(V3_AXIS_Y, (uint16_t)pl_yaw);
+#endif
     v3_frame(F_PLAYER);
     v3_mark(F_PLAYER_NEXT, 0, 0, step);
     v3_pop();
@@ -262,6 +363,9 @@ static void fly_world(void)
     /* Stars live in camera space: turned against the player and
      * streamed past. */
     v3_push(); v3_translate(0, 0, -step);
+#ifdef ARC_MOUSE
+    v3_rotate(V3_AXIS_Y, (uint16_t)-pl_yaw);
+#endif
     v3_rotate(V3_AXIS_X, (uint16_t)-pl_pitch);
     v3_rotate(V3_AXIS_Z, (uint16_t)-pl_roll);
     for (int k = 0; k < NUM_STARS; k++)
@@ -311,4 +415,4 @@ static void fly_world(void)
 
 ```
 
-Next: [programs/arcelite/arcelite.c (3 of 7)](terse:6d1714bc90441dd90df9eb30140cf3e5a4fea08dfbd1c06e873d01b10333ba6c), lines 675 to 970.
+Next: [programs/arcelite/arcelite.c (3 of 7)](terse:9b079ff6645976f791de8ada1ced3cf61bbf4a81eb1cde495bcfdc76c03ec988), lines 741 to 1061.

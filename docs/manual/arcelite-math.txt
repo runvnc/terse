@@ -42,6 +42,9 @@ A record the list did not write reads as zero, so its `V3_VALID` flag is clear.
     v3_place(pl_pos, pl_mat);
     v3_rotate(V3_AXIS_Z, (uint16_t)pl_roll);
     v3_rotate(V3_AXIS_X, (uint16_t)pl_pitch);
+#ifdef ARC_MOUSE
+    v3_rotate(V3_AXIS_Y, (uint16_t)pl_yaw);
+#endif
     v3_frame(F_PLAYER);
     v3_mark(F_PLAYER_NEXT, 0, 0, step);
     v3_pop();
@@ -137,8 +140,20 @@ A Body's record is a point record of the ship's position in camera space: the sc
 
 ```c programs/arcelite/arcelite.c /on, what the scoop takes in/ /v3_end();/
     v3_place(pl_pos, pl_mat);
+#ifdef ARC_MOUSE
+    v3_push();
+    v3_translate(0, 80 * U, -540 * U);
+    v3_rotate(V3_AXIS_Y, aim_yaw);
+    v3_rotate(V3_AXIS_X, aim_pitch);
+    /* From the eye: as far again as it lies behind the box. */
+    v3_ray(R_LASER, 2800 * W + 540 * U, 45 * W,
+           M_SHIP | M_STATION);
+    v3_ray(R_LOCK, 2400 * W + 540 * U, 160 * W, M_SHIP);
+    v3_pop();
+#else
     v3_ray(R_LASER, 2800 * W, 45 * W, M_SHIP | M_STATION);
     v3_ray(R_LOCK, 2400 * W, 160 * W, M_SHIP);
+#endif
     v3_translate(0, 75 * W, 90 * W);
     v3_near(R_SCOOP, 110 * W, M_CARGO);
 ```

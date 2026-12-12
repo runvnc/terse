@@ -681,7 +681,7 @@ impl SoftScreen {
     /// phosphor style's MAME model (`SceneImage::set_beam`), else flat.
     pub fn beam_settings(&self) -> Option<super::mame::Settings> {
         (self.style.0 && self.look.model == crate::phosphor::Model::Mame).then(|| super::mame::Settings {
-            params: self.look.mame_params(self.no_trails, self.style.1),
+            params: self.look.scene_params(self.no_trails, self.style.1),
             vignette: 0.0,
             tint: self.look.preset.tint(),
             ..super::mame::Settings::default()

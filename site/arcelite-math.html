@@ -41,6 +41,9 @@
     v3_place(pl_pos, pl_mat);
     v3_rotate(V3_AXIS_Z, (<span class=t>uint16_t</span>)pl_roll);
     v3_rotate(V3_AXIS_X, (<span class=t>uint16_t</span>)pl_pitch);
+<span class=m>#ifdef</span> ARC_MOUSE
+    v3_rotate(V3_AXIS_Y, (<span class=t>uint16_t</span>)pl_yaw);
+<span class=m>#endif</span>
     v3_frame(F_PLAYER);
     v3_mark(F_PLAYER_NEXT, <span class=n>0</span>, <span class=n>0</span>, step);
     v3_pop();</pre>
@@ -111,8 +114,20 @@
     }</pre>
 <p>A Body&#39;s record is a point record of the ship&#39;s position in camera space: the scanner places its blip from <code>q</code>, the compass divides <code>q</code> by <code>dist</code>, and docking compares <code>q</code> with the original&#39;s boxes (see &quot;flight, combat and docking&quot;). Last come the questions, asked from the cockpit:</p>
 <pre>    v3_place(pl_pos, pl_mat);
+<span class=m>#ifdef</span> ARC_MOUSE
+    v3_push();
+    v3_translate(<span class=n>0</span>, <span class=n>80</span> * U, -<span class=n>540</span> * U);
+    v3_rotate(V3_AXIS_Y, aim_yaw);
+    v3_rotate(V3_AXIS_X, aim_pitch);
+    <span class=c>/* From the eye: as far again as it lies behind the box. */</span>
+    v3_ray(R_LASER, <span class=n>2800</span> * W + <span class=n>540</span> * U, <span class=n>45</span> * W,
+           M_SHIP | M_STATION);
+    v3_ray(R_LOCK, <span class=n>2400</span> * W + <span class=n>540</span> * U, <span class=n>160</span> * W, M_SHIP);
+    v3_pop();
+<span class=m>#else</span>
     v3_ray(R_LASER, <span class=n>2800</span> * W, <span class=n>45</span> * W, M_SHIP | M_STATION);
     v3_ray(R_LOCK, <span class=n>2400</span> * W, <span class=n>160</span> * W, M_SHIP);
+<span class=m>#endif</span>
     v3_translate(<span class=n>0</span>, <span class=n>75</span> * W, <span class=n>90</span> * W);
     v3_near(R_SCOOP, <span class=n>110</span> * W, M_CARGO);</pre>
 <p>A Ray finds the nearest Body along the transform&#39;s z axis whose sphere, thickened, it passes through: the laser&#39;s (ships and the station) and the missile lock&#39;s (ships, thicker). A Near finds the nearest Body within a distance of a point: the scoop&#39;s, just under your nose, for cargo. The answers come after the whole list, so the bodies placed before them all count. <code>v3_submit_measure</code> shows the list and writes the records into <code>cam</code>; the next frame&#39;s <code>step_space</code> reads them: <code>cam[R_LASER]</code> with <code>V3_HIT</code> set names the ship under the crosshair in <code>other</code>.</p>

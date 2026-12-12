@@ -11,8 +11,8 @@
 <main>
 <article>
 <h1 id="programs-arcelite-arcelite-c-3-of-7">programs/arcelite/arcelite.c (3 of 7)</h1>
-<p>Lines 741 to 1059 of the 2029 of <code>programs/arcelite/arcelite.c</code>, from the repository. A line wider than the column goes on in the next one, after <code>»</code>.</p>
-<p>In this part, by line: <code>step_space</code> (741), <code>keep_models</code> (931), <code>draw_space_3d</code> (975), <code>show_model</code> (1046).</p>
+<p>Lines 741 to 1061 of the 2031 of <code>programs/arcelite/arcelite.c</code>, from the repository. A line wider than the column goes on in the next one, after <code>»</code>.</p>
+<p>In this part, by line: <code>step_space</code> (741), <code>keep_models</code> (931), <code>draw_space_3d</code> (975), <code>show_model</code> (1048).</p>
 <pre><span class=k>static</span> <span class=t>void</span> step_space(<span class=t>void</span>)
 {
     <span class=c>/* Controls */</span>
@@ -362,8 +362,9 @@
     v3_translate(<span class=n>0</span>, <span class=n>80</span> * U, -<span class=n>540</span> * U);
     v3_rotate(V3_AXIS_Y, aim_yaw);
     v3_rotate(V3_AXIS_X, aim_pitch);
-    v3_ray(R_LASER, <span class=n>2800</span> * W + <span class=n>540</span> * U, <span class=n>45</span> * W, M_SHIP |
-    » M_STATION);
+    <span class=c>/* From the eye: as far again as it lies behind the box. */</span>
+    v3_ray(R_LASER, <span class=n>2800</span> * W + <span class=n>540</span> * U, <span class=n>45</span> * W,
+           M_SHIP | M_STATION);
     v3_ray(R_LOCK, <span class=n>2400</span> * W + <span class=n>540</span> * U, <span class=n>160</span> * W, M_SHIP);
     v3_pop();
 <span class=m>#else</span>
@@ -393,7 +394,7 @@
 
 <span class=c>/* --- 5x7 Vector Stroke Font (Device 3) --- */</span>
 </pre>
-<p>Next: <a href="src-arcelite-c-4.html">programs/arcelite/arcelite.c (4 of 7)</a>, lines 1060 to 1375.</p>
+<p>Next: <a href="src-arcelite-c-4.html">programs/arcelite/arcelite.c (4 of 7)</a>, lines 1062 to 1377.</p>
 </article>
 <nav class="pn"><a rel="prev" href="src-arcelite-c-2.html">← programs/arcelite/arcelite.c (2 of 7)</a><a rel="next" href="src-arcelite-c-4.html">programs/arcelite/arcelite.c (4 of 7) →</a></nav>
 </main>

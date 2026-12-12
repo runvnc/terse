@@ -6,7 +6,7 @@ ArcElite is built with `terse build`, like any C program here: it needs clang fo
 terse build arcelite.c universe.c
 ```
 
-It writes `arcelite.terse` beside the sources. [build.sh](terse:71f537936e292dbb7d1ffb20550a7dc2ad07bac163bc6f8048d7cf72e6ace989) runs the same command from anywhere (`programs/arcelite/build.sh`, or with a directory to write the image there instead); it runs `terse` from your PATH, or the one `TERSE` names. Then run it in a window:
+It writes `arcelite.terse` beside the sources. [build.sh](terse:db78f39d89a37d1c8e146e03d58c73fe0c260bcf2405a67e11f951890df0344e) runs the same command from anywhere (`programs/arcelite/build.sh`, or with a directory to write the image there instead); it runs `terse` from your PATH, or the one `TERSE` names. Then run it in a window:
 
 ```sh
 terse-host programs/arcelite/arcelite.terse
@@ -28,7 +28,7 @@ The rest of the image's header is in `arcelite.c` itself, on lines `terse build`
 
 16 pages of RAM are 128 KiB: the display lists alone are 48 KiB (32 KiB for the 2D list, 16 KiB for the 3D one), the galaxy's 256 systems a few more. The terminal and both vector displays are required, the 3D one in its version 1 (`9:1`, [Version 1 of the 3D display](terse:2b9a02b3b6c0eca0481a853fc5a8fc6690135a4b59b7c9e6d6a364ff761cc4de)), so a host without device 9 version 1 refuses to start it; content (for saves) and sound are optional, and the game asks for them with `terse_has_device` before it uses them. An option given on the command line replaces the file's: `terse build arcelite.c universe.c --ram-pages 20` gives more RAM.
 
-`ships_data.h` is not made by the build: it is checked in. Only someone changing how the models are converted runs `gen_ships.py`, on the original source file (see [the ship models](terse:4676dd992fdcfaf65c34013726abfcc61bbe43d1cc40659c3f507e715f651784)).
+`ships_data.h` is not made by the build: it is checked in. Only someone changing how the models are converted runs `gen_ships.py`, on the original source file (see [the ship models](terse:b300d3a32cdd17332e4cb5ae5acdbee8e7ac0cb9d7402401a39cc3f1933839ed)).
 
 ## Running it headless and in a test
 
@@ -57,4 +57,4 @@ The site carries its own copy too, `arcelite.terse`, next to the page, which `tr
 
 A commander saved from a file, here or in `terse-host`, belongs to that exact image: the records of a program run from a file are owned by its image ID ([Content: named records](terse:aebc16d1366641463e42d3c117f85020411ce55d536901930fe6328d5f40ce92)), so a rebuilt image starts with no saved commander.
 
-Next: [the game loop and screens](terse:8297c6f3425b299a33912f0d550e17a58411c6198ae5ddd5c18a4692b6ac261a).
+Next: [the game loop and screens](terse:3ca00857e3ddfb7a418a8ac5abef02c1d823483d8a28cca8842d9b946e53c5d2).

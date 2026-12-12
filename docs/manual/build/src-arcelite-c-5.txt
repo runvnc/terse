@@ -1,11 +1,33 @@
 # programs/arcelite/arcelite.c (5 of 7)
 
-Lines 1287 to 1585 of the 1898 of `programs/arcelite/arcelite.c`, from the repository.
+Lines 1378 to 1692 of the 2031 of `programs/arcelite/arcelite.c`, from the repository.
 A line wider than the column goes on in the next one, after `»`.
 
-In this part, by line: `render_title` (1287), `render_encyclopedia` (1316), `draw_nav_footer` (1347), `render_market` (1356), `render_equip` (1400), `render_local_chart` (1443), `render_gal_chart` (1503), `render_system_data` (1538).
+In this part, by line: `render_title` (1394), `render_encyclopedia` (1423), `draw_nav_footer` (1454), `render_market` (1463), `render_equip` (1507), `render_local_chart` (1550), `render_gal_chart` (1610), `render_system_data` (1645).
 
 ```c
+    else             vec_text(16, 450, 3, 18, 85, 235, 120,
+    » "COND: GREEN");
+
+    if (dock_auto)       vec_text_center(465, 2, 16, 100, 232,
+    » 245, "DOCKING COMPUTER ACTIVE");
+    else if (ecm_timer)  vec_text_center(465, 2, 16, 255, 224,
+    » 96, "E.C.M. ACTIVE");
+    else                 vec_text_center(465, 2, 16, 145, 162,
+    » 186, "S/X:PITCH  ,/.:ROLL  SPC:SPD  A:FIRE  T/M:MSL");
+
+    vec_end();
+    vec_submit_list(v2_buf);
+
+    /* Clear terminal so pure vector HUD shines through cleanly
+    » */
+    term_color(PAL_WHITE, PAL_BLACK);
+    term_cmd(TERM_CLEAR);
+}
+
+/* --- Non-Space Screens (Title, Market, Equip, Charts, System
+» Data, Status, Encyclopedia) --- */
+
 static void render_title(void)
 {
     vec_begin(v2_buf, sizeof(v2_buf));
@@ -375,4 +397,4 @@ static void render_system_data(void)
 
 ```
 
-Next: [programs/arcelite/arcelite.c (6 of 7)](terse:bd26a45f0b95552d8a2bd46d36b360cbbb80f4bccf17bb2af53e7fd13bcd0ba6), lines 1586 to 1850.
+Next: [programs/arcelite/arcelite.c (6 of 7)](terse:202e7503ea7a6a5e2ce1c629de778e9b79db8a2cef6c5a66430935165342a3be), lines 1693 to 1957.

@@ -1,6 +1,6 @@
 # ArcElite: the 3D maths, read back from the display
 
-ArcElite does no matrix or projection arithmetic of its own. It keeps where everything is and which way it points, and gives every 3D question to the 3D vector display in its version 1 ([Version 1 of the 3D display](terse:2b9a02b3b6c0eca0481a853fc5a8fc6690135a4b59b7c9e6d6a364ff761cc4de)): turning and moving the ships, where each one is seen from the cockpit, where it lies seen from another ship, what the laser would hit. The display answers in records the game reads from its own RAM, in the same frame. This page is how [arcelite.c](terse:8057ad478ad9101f97af8b4bd6e08163b5c30b27a8d840d5036baa40c6e97e44) asks.
+ArcElite does no matrix or projection arithmetic of its own. It keeps where everything is and which way it points, and gives every 3D question to the 3D vector display in its version 1 ([Version 1 of the 3D display](terse:2b9a02b3b6c0eca0481a853fc5a8fc6690135a4b59b7c9e6d6a364ff761cc4de)): turning and moving the ships, where each one is seen from the cockpit, where it lies seen from another ship, what the laser would hit. The display answers in records the game reads from its own RAM, in the same frame. This page is how [arcelite.c](terse:46a567b1ccfe64eaa66b27cde2d9aaca2ea279bd6cabed8df988d172f028febc) asks.
 
 ## Numbers
 
@@ -10,8 +10,8 @@ Positions are in the world, in sixteenths: `W`, 8, sixteenths to a unit of the o
 
 In space each frame builds two lists:
 
-- the **flight list**, in [fly_world](terse:9291fe25694ad84d1e80d1b84de05154dbad929abda84035a2b08ef61fe883f1), which is measured and not shown: it turns and moves you and every ship by one frame and says where each ship's target lies;
-- the **cockpit list**, in [draw_space_3d](terse:6d1714bc90441dd90df9eb30140cf3e5a4fea08dfbd1c06e873d01b10333ba6c), which is shown and measured in one call: it draws the stars and the ships, and says where each ship is seen from the cockpit and what is in front of you.
+- the **flight list**, in [fly_world](terse:f792178e5f07f8b4507f266fd92bd22d5f5d6ad2bf93522e6ad60369da61c074), which is measured and not shown: it turns and moves you and every ship by one frame and says where each ship's target lies;
+- the **cockpit list**, in [draw_space_3d](terse:9b079ff6645976f791de8ada1ced3cf61bbf4a81eb1cde495bcfdc76c03ec988), which is shown and measured in one call: it draws the stars and the ships, and says where each ship is seen from the cockpit and what is in front of you.
 
 Each command that records something names its record by an id, and a call writes record `id` at `records[id]` of the buffer the game gives it. The game keeps two buffers of `v3_rec`, `fly` and `cam`, and gives each id a fixed meaning:
 
@@ -42,6 +42,9 @@ A record the list did not write reads as zero, so its `V3_VALID` flag is clear.
     v3_place(pl_pos, pl_mat);
     v3_rotate(V3_AXIS_Z, (uint16_t)pl_roll);
     v3_rotate(V3_AXIS_X, (uint16_t)pl_pitch);
+#ifdef ARC_MOUSE
+    v3_rotate(V3_AXIS_Y, (uint16_t)pl_yaw);
+#endif
     v3_frame(F_PLAYER);
     v3_mark(F_PLAYER_NEXT, 0, 0, step);
     v3_pop();
@@ -100,7 +103,7 @@ The cockpit list starts with a Clip to the space view, above the console, so not
     /* The cockpit */
 ```
 
-[sky_disc](terse:a1eeefcc944a8608a4b0ee6601cf5172379d5c51a888e76af82b349cc7226eee) draws each as a 2D disc at its record's `sx`, `sy`, the point on the glass, with a radius from its `depth`. Then the cockpit itself: a View from your position and orientation, shown with the camera at the box point (320, 160, -420), where the original drew the view. Each ship is placed, recorded as a Body (a sphere of its model's radius, with a mask that says what kind of thing it is) and drawn by a Call of its kept model:
+[sky_disc](terse:78ddb89508fc24fbd505ccdb55cde5435572d41e8c734bb2eb7b284923fac375) draws each as a 2D disc at its record's `sx`, `sy`, the point on the glass, with a radius from its `depth`. Then the cockpit itself: a View from your position and orientation, shown with the camera at the box point (320, 160, -420), where the original drew the view. Each ship is placed, recorded as a Body (a sphere of its model's radius, with a mask that says what kind of thing it is) and drawn by a Call of its kept model:
 
 ```c programs/arcelite/arcelite.c /v3_view(OX, OY, OZ, pl_pos, pl_mat);/ /From the cockpit: what the laser would hit/
     for (int i = 0; i < MAX_ENTITIES; i++) {
@@ -137,8 +140,20 @@ A Body's record is a point record of the ship's position in camera space: the sc
 
 ```c programs/arcelite/arcelite.c /on, what the scoop takes in/ /v3_end();/
     v3_place(pl_pos, pl_mat);
+#ifdef ARC_MOUSE
+    v3_push();
+    v3_translate(0, 80 * U, -540 * U);
+    v3_rotate(V3_AXIS_Y, aim_yaw);
+    v3_rotate(V3_AXIS_X, aim_pitch);
+    /* From the eye: as far again as it lies behind the box. */
+    v3_ray(R_LASER, 2800 * W + 540 * U, 45 * W,
+           M_SHIP | M_STATION);
+    v3_ray(R_LOCK, 2400 * W + 540 * U, 160 * W, M_SHIP);
+    v3_pop();
+#else
     v3_ray(R_LASER, 2800 * W, 45 * W, M_SHIP | M_STATION);
     v3_ray(R_LOCK, 2400 * W, 160 * W, M_SHIP);
+#endif
     v3_translate(0, 75 * W, 90 * W);
     v3_near(R_SCOOP, 110 * W, M_CARGO);
 ```
@@ -147,7 +162,7 @@ A Ray finds the nearest Body along the transform's z axis whose sphere, thickene
 
 ## The models: kept once, called by number
 
-The 80 models are uploaded once, at the start and when W or P changes how they look, by [keep_models](terse:6d1714bc90441dd90df9eb30140cf3e5a4fea08dfbd1c06e873d01b10333ba6c). Each model is a list of Facets, one per triangle, with the triangle's edge mask:
+The 80 models are uploaded once, at the start and when W or P changes how they look, by [keep_models](terse:9b079ff6645976f791de8ada1ced3cf61bbf4a81eb1cde495bcfdc76c03ec988). Each model is a list of Facets, one per triangle, with the triangle's edge mask:
 
 ```c programs/arcelite/arcelite.c /int16_t c[3][3];/ /v3_keep((uint8_t)k, buf, v3_length(buf));/
             for (int j = 0; j < 3; j++) {
@@ -165,12 +180,12 @@ The 80 models are uploaded once, at the start and when W or P changes how they l
         v3_end();
 ```
 
-`v3_keep` puts model k in slot k. A Facet is a face that the display draws, with the edges its mask names, only when its front is seen, so the game culls no back faces. In a list, `v3_call(k)` draws the model under the transform in force for two bytes. The title and the encyclopedia turn one with two Rotates in [show_model](terse:6d1714bc90441dd90df9eb30140cf3e5a4fea08dfbd1c06e873d01b10333ba6c).
+`v3_keep` puts model k in slot k. A Facet is a face that the display draws, with the edges its mask names, only when its front is seen, so the game culls no back faces. In a list, `v3_call(k)` draws the model under the transform in force for two bytes. The title and the encyclopedia turn one with two Rotates in [show_model](terse:9b079ff6645976f791de8ada1ced3cf61bbf4a81eb1cde495bcfdc76c03ec988).
 
 ## The same bits everywhere
 
 Everything the display writes into a record is exact integer arithmetic, defined to the bit (`spec/vector3d.md` §vector3d.v1.exact), so every host writes the same records for the same list, and the game flies the same way on each: its state, and so its hash, is the same in `terse run`, on the device bus and in the browser. What is drawn stays the host's own floating-point picture.
 
-The game still multiplies in one place: [ahead](terse:8057ad478ad9101f97af8b4bd6e08163b5c30b27a8d840d5036baa40c6e97e44) turns a point in your frame into the world, to put a new ship or a missile in front of you. The scanner and the compass scale the numbers the records give them.
+The game still multiplies in one place: [ahead](terse:46a567b1ccfe64eaa66b27cde2d9aaca2ea279bd6cabed8df988d172f028febc) turns a point in your frame into the world, to put a new ship or a missile in front of you. The scanner and the compass scale the numbers the records give them.
 
-Next: [the ship models](terse:4676dd992fdcfaf65c34013726abfcc61bbe43d1cc40659c3f507e715f651784).
+Next: [the ship models](terse:b300d3a32cdd17332e4cb5ae5acdbee8e7ac0cb9d7402401a39cc3f1933839ed).

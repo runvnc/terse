@@ -29,7 +29,7 @@ A colour in the original is a byte of the Archimedes' 256-colour mode, in which 
     return (r, g, b)
 ```
 
-`ships_data.h` holds the whole table, 256 entries, as `vidc_rgb`, and each triangle keeps its byte; the game looks the colour up when it keeps the models in the 3D display ([keep_models](terse:6d1714bc90441dd90df9eb30140cf3e5a4fea08dfbd1c06e873d01b10333ba6c)).
+`ships_data.h` holds the whole table, 256 entries, as `vidc_rgb`, and each triangle keeps its byte; the game looks the colour up when it keeps the models in the 3D display ([keep_models](terse:9b079ff6645976f791de8ada1ced3cf61bbf4a81eb1cde495bcfdc76c03ec988)).
 
 ## Fixing what solid drawing shows
 

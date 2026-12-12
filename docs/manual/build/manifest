@@ -1,5 +1,5 @@
-8aafc87debed4dd0bffe606c443505721f237b9e27b109c33f66abab46a173de index Tersenet
-b1580841bcee9b337f05ea2646d29314701ae46359654321879993f020c4029e contents Contents
+d0d8c4ad58959fe616e94e488929c20dec93a9666d8d54f524b9a4d2476a0f62 index Tersenet
+045f6b2e220b5b075bdce9dcf3188ca665967d387d69c9203e1b1708bd11fa8e contents Contents
 8e359691a301482e79a2e340c62cdc3ba4441769b79807ab834ba13f5f52bf0a guide-install Install Tersenet
 799f578015ec62f01c99fa2e6a0c7192249d69aedf698061bdec91ff2070dee5 guide-run Run Tersenet
 0d61ab5d86699f5e7bcc3458ee7db65460c813f38ff8df543b6ea28c67760377 guide-you Your feed without the command line
@@ -47,13 +47,13 @@ a4658c75cc5af371c0161c2c49c87edf840df010ada0f1f7f1b4fea66a8108ee toolchain-c The
 9e8c0dd0d956405c988ec3d8efe6b72616706dde3b34b1ba27ef3ded64512a31 toolchain-other Building by hand, and other languages
 b6d4a5e9943814f209092530494a9eb94a6a4863cc99c3ede8ba457a320b72dc running-programs Running and publishing a program
 196581fe6c539a893c849740da3c9c21cee007e70bffc505570fea0586e4c45a testing Testing a program
-2f55435316bdbac59659bf3028fc6c01acd0983eab0177c6c0f79fbaf458b9a8 arcelite ArcElite: a port of Archimedes Elite
-c084c09b0fc6e8bfc7e8c70a08cc821472c03737f98e9d32ec26cfc277a5753c arcelite-build Building and running ArcElite
-8297c6f3425b299a33912f0d550e17a58411c6198ae5ddd5c18a4692b6ac261a arcelite-game ArcElite: the game loop and screens
-110e19caf1051a9bf0d17b1685edaf4669ce3e060d111f196514379c2920990a arcelite-space ArcElite: flight, combat and docking
-63f27cfa5d70dfee8355b77bc00afa46223eaaf85bcddde60eb07057c7a80af7 arcelite-universe ArcElite: the galaxies
-1add6f008d50197663f6bd61c9aea92676c81803a942a471bd103d246099f190 arcelite-math ArcElite: the 3D maths, read back from the display
-4676dd992fdcfaf65c34013726abfcc61bbe43d1cc40659c3f507e715f651784 arcelite-ships ArcElite: the ship models
+a3b493f570f1cacabd40d481e9db2a313b690d40f5b2ab9f5c52f928f7c97814 arcelite ArcElite: a port of Archimedes Elite
+4022a3c26bceba653ae3cc7f9a6013aa459c0a9a15cd69724e5fa946bdc705ae arcelite-build Building and running ArcElite
+3ca00857e3ddfb7a418a8ac5abef02c1d823483d8a28cca8842d9b946e53c5d2 arcelite-game ArcElite: the game loop and screens
+8d6f89d3a1385b2bc16777fa97611aab58268169d544ce2f48c91dab2e7cc5f6 arcelite-space ArcElite: flight, combat and docking
+c5c2f6add0bc420f64e016b6f219068d9e8f1e903d0889149cc034f942a4a323 arcelite-universe ArcElite: the galaxies
+798708d0b972573992e3dd2cbc40e9fa26a937c4b2a4525ed0e351476e8e4b63 arcelite-math ArcElite: the 3D maths, read back from the display
+b300d3a32cdd17332e4cb5ae5acdbee8e7ac0cb9d7402401a39cc3f1933839ed arcelite-ships ArcElite: the ship models
 51ffefefdcbca4c2c7d9ad4d2d7a056bba19f3bb5a67f9d1952eddc71d348567 using Using the shell
 7a27be16d51ebfa2bff22e60be2fc47204bcbe0b22101ec30d8f3f7252d8330b using-the-reader Using the Reader
 896b97ae6d24e499d3de9c2dc748da2af50c4ac3461e8e4ced816091247e1330 using-tiles The tiling shell
@@ -91,13 +91,13 @@ e84b810773df89bba9c125a5e38755e6358161a3030634fb2f013b4c9aa67e6d relay-settings 
 e1ee562a05c450f2d61ea14548d25ce3ef49daac37eebb8b28634239038de3a3 signatures Signatures and valid entries
 16404311dfb34118805880c7e71a51d3e899e2eac3946b719b9bd80c64fad5a5 events Events and input
 25a50b1b1476f6033488115ef6190ca099729f5d577a38d2e53318532bba2484 charges Charges and limits
-8057ad478ad9101f97af8b4bd6e08163b5c30b27a8d840d5036baa40c6e97e44 src-arcelite-c programs/arcelite/arcelite.c (1 of 7)
-9291fe25694ad84d1e80d1b84de05154dbad929abda84035a2b08ef61fe883f1 src-arcelite-c-2 programs/arcelite/arcelite.c (2 of 7)
-6d1714bc90441dd90df9eb30140cf3e5a4fea08dfbd1c06e873d01b10333ba6c src-arcelite-c-3 programs/arcelite/arcelite.c (3 of 7)
-a1eeefcc944a8608a4b0ee6601cf5172379d5c51a888e76af82b349cc7226eee src-arcelite-c-4 programs/arcelite/arcelite.c (4 of 7)
-2733e75b3d5ef60ac8f037c4a6c1b3dba42bd6abb935af8f9e87cc696785ddfb src-arcelite-c-5 programs/arcelite/arcelite.c (5 of 7)
-bd26a45f0b95552d8a2bd46d36b360cbbb80f4bccf17bb2af53e7fd13bcd0ba6 src-arcelite-c-6 programs/arcelite/arcelite.c (6 of 7)
-d2e760deaf9a05ce3ee85482fd5c5c5bc73ebd3bec78fd8ba04f6817c4deaf30 src-arcelite-c-7 programs/arcelite/arcelite.c (7 of 7)
+46a567b1ccfe64eaa66b27cde2d9aaca2ea279bd6cabed8df988d172f028febc src-arcelite-c programs/arcelite/arcelite.c (1 of 7)
+f792178e5f07f8b4507f266fd92bd22d5f5d6ad2bf93522e6ad60369da61c074 src-arcelite-c-2 programs/arcelite/arcelite.c (2 of 7)
+9b079ff6645976f791de8ada1ced3cf61bbf4a81eb1cde495bcfdc76c03ec988 src-arcelite-c-3 programs/arcelite/arcelite.c (3 of 7)
+78ddb89508fc24fbd505ccdb55cde5435572d41e8c734bb2eb7b284923fac375 src-arcelite-c-4 programs/arcelite/arcelite.c (4 of 7)
+d202ffaa0d2a5589947be9b52af0cc658d227681a26ab9d06787fec5145e046d src-arcelite-c-5 programs/arcelite/arcelite.c (5 of 7)
+202e7503ea7a6a5e2ce1c629de778e9b79db8a2cef6c5a66430935165342a3be src-arcelite-c-6 programs/arcelite/arcelite.c (6 of 7)
+d4cc5d08a4b9ea0864552fafafbc54679fd9bebf75b00f5e3ae39863b52055bd src-arcelite-c-7 programs/arcelite/arcelite.c (7 of 7)
 2763d8871f81e8ff6d4af31d27cb85fe71fde4e8354ceeeb5c135ba060c42454 src-arcelite-universe-c programs/arcelite/universe.c
 1890fc2a393dea5de26abc3dc33e09dbdcbf089e1811816db96cd14d4f5c7e98 src-arcelite-universe-h programs/arcelite/universe.h
 a75ba7b4c2879f629f0be40c0548b1d463dad81e77c20cab392b74738773f0e6 src-arcelite-ships-data-h programs/arcelite/ships_data.h (1 of 5)
@@ -106,7 +106,7 @@ c47db3502d6400af42f69ac01e9443ad768e1038a34e5902ca9660ed8ebeb880 src-arcelite-sh
 f8ad29ae314f396de6839c47a91ae2d5f2d2ac62296df600df1d3ce73ce21b29 src-arcelite-ships-data-h-4 programs/arcelite/ships_data.h (4 of 5)
 3c4681c7aa72b020f5571762b584546f01250f896397e637d66676adfcb11fa5 src-arcelite-ships-data-h-5 programs/arcelite/ships_data.h (5 of 5)
 d97de14736002e552857e2982588382f69557a7883705fa53e7d94684e6065bb src-arcelite-gen-ships-py programs/arcelite/gen_ships.py
-71f537936e292dbb7d1ffb20550a7dc2ad07bac163bc6f8048d7cf72e6ace989 src-arcelite-build-sh programs/arcelite/build.sh
+db78f39d89a37d1c8e146e03d58c73fe0c260bcf2405a67e11f951890df0344e src-arcelite-build-sh programs/arcelite/build.sh
 fea07e792ca7d50555b7454eba7ad29317f4cf5adadc49247b2e8c6b4006eebe src-lib-crt0-s programs/lib/crt0.S
 8e6e5443e53cbbf2b5863e28222e5297289905ccb4daf3e16399b7da2c7c4217 src-lib-terse-ld programs/lib/terse.ld
 f84bb33e547ccc2ee65706c5bf9457c1574fcf00ec517058a64aacc44e6f4989 src-lib-terse-h programs/lib/terse.h (1 of 5)

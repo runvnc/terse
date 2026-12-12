@@ -1,9 +1,9 @@
 # programs/arcelite/arcelite.c (3 of 7)
 
-Lines 675 to 970 of the 1898 of `programs/arcelite/arcelite.c`, from the repository.
+Lines 741 to 1061 of the 2031 of `programs/arcelite/arcelite.c`, from the repository.
 A line wider than the column goes on in the next one, after `»`.
 
-In this part, by line: `step_space` (675), `keep_models` (852), `draw_space_3d` (896), `show_model` (957).
+In this part, by line: `step_space` (741), `keep_models` (931), `draw_space_3d` (975), `show_model` (1048).
 
 ```c
 static void step_space(void)
@@ -34,6 +34,9 @@ static void step_space(void)
         » -(int32_t)pad.ly * 4 / 3;
         if (pad.buttons & PAD_A) k_fire = 1;
     }
+#ifdef ARC_MOUSE
+    mouse_steer();
+#endif
 
     /* The station where the cockpit sees it (its Body record:
     » camera space,
@@ -60,6 +63,9 @@ static void step_space(void)
             » W) ? -178 : 0;
             pl_pitch = (st[1] < -40 * W) ? 76 : (st[1] > 40 *
             » W) ? -76 : 0;
+#ifdef ARC_MOUSE
+            pl_yaw = 0;
+#endif
             if (st[2] < 360 * W && iabs32(st[0]) < 240 * W &&
             » iabs32(st[1]) < 240 * W) { dock_at_station();
             » return; }
@@ -90,7 +96,15 @@ static void step_space(void)
 
     /* Firing laser: the cockpit list's ray says what is under
     » the crosshair */
+#ifdef ARC_MOUSE
+    /* A click fires once even when its release came in the
+    » same frame */
+    int fire = k_fire || m_click;
+    if (laser_flash == 0) m_click = 0;
+    if (fire && laser_flash == 0 && pl_ltemp < 92) {
+#else
     if (k_fire && laser_flash == 0 && pl_ltemp < 92) {
+#endif
         laser_flash = (cmdr.laser_type == 1 || cmdr.laser_type
         » == 3) ? 4 : 7;
         pl_ltemp += (cmdr.laser_type == 3) ? 6 : 8;
@@ -336,8 +350,20 @@ static void draw_space_3d(void)
     » missile
      * would lock on, what the scoop takes in */
     v3_place(pl_pos, pl_mat);
+#ifdef ARC_MOUSE
+    v3_push();
+    v3_translate(0, 80 * U, -540 * U);
+    v3_rotate(V3_AXIS_Y, aim_yaw);
+    v3_rotate(V3_AXIS_X, aim_pitch);
+    /* From the eye: as far again as it lies behind the box. */
+    v3_ray(R_LASER, 2800 * W + 540 * U, 45 * W,
+           M_SHIP | M_STATION);
+    v3_ray(R_LOCK, 2400 * W + 540 * U, 160 * W, M_SHIP);
+    v3_pop();
+#else
     v3_ray(R_LASER, 2800 * W, 45 * W, M_SHIP | M_STATION);
     v3_ray(R_LOCK, 2400 * W, 160 * W, M_SHIP);
+#endif
     v3_translate(0, 75 * W, 90 * W);
     v3_near(R_SCOOP, 110 * W, M_CARGO);
     v3_end();
@@ -363,4 +389,4 @@ static void show_model(uint8_t mdl, int16_t y, int16_t z,
 
 ```
 
-Next: [programs/arcelite/arcelite.c (4 of 7)](terse:a1eeefcc944a8608a4b0ee6601cf5172379d5c51a888e76af82b349cc7226eee), lines 971 to 1286.
+Next: [programs/arcelite/arcelite.c (4 of 7)](terse:78ddb89508fc24fbd505ccdb55cde5435572d41e8c734bb2eb7b284923fac375), lines 1062 to 1377.

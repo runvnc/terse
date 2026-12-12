@@ -1029,7 +1029,9 @@ static void draw_space_3d(void)
     v3_translate(0, 80 * U, -540 * U);
     v3_rotate(V3_AXIS_Y, aim_yaw);
     v3_rotate(V3_AXIS_X, aim_pitch);
-    v3_ray(R_LASER, 2800 * W + 540 * U, 45 * W, M_SHIP | M_STATION);
+    /* From the eye: as far again as it lies behind the box. */
+    v3_ray(R_LASER, 2800 * W + 540 * U, 45 * W,
+           M_SHIP | M_STATION);
     v3_ray(R_LOCK, 2400 * W + 540 * U, 160 * W, M_SHIP);
     v3_pop();
 #else

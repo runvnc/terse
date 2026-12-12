@@ -36,7 +36,7 @@ settle max 600
 expect terminal contains stillwind
 expect terminal contains lowbell
 shot 1-applications.png
-click 244 138
+click 145 138
 wait 120
 expect terminal contains wörld
 shot 2-hello.png

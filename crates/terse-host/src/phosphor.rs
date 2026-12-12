@@ -500,6 +500,16 @@ impl Look {
         p
     }
 
+    /// [`mame_params`](Self::mame_params) for a scene's lines (the panels'
+    /// frames and floor): MAME's own 2 ms afterglow at most, since a scene's
+    /// picture is drawn again only when it changes and a longer afterglow
+    /// would leave its lines short of their light.
+    pub fn scene_params(&self, no_trails: bool, persistence: u8) -> crate::mame::Params {
+        let mut p = self.mame_params(no_trails, persistence);
+        p.persistence = p.persistence.min(crate::mame::Params::default().persistence);
+        p
+    }
+
     /// A colour (bytes) as the tube shows it: a monochrome tube's tint.
     pub fn tint_bytes(&self, rgba: [u8; 4]) -> [u8; 4] {
         match self.preset.tint() {

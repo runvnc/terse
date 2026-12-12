@@ -41,21 +41,21 @@ To dock, fly into the station's slot, or, with a docking computer fitted, press 
 
 | File | What it is |
 |---|---|
-| [arcelite.c](terse:8057ad478ad9101f97af8b4bd6e08163b5c30b27a8d840d5036baa40c6e97e44) | The game: its loop, screens, flight and combat, its 3D questions asked of the 3D display and read back |
+| [arcelite.c](terse:46a567b1ccfe64eaa66b27cde2d9aaca2ea279bd6cabed8df988d172f028febc) | The game: its loop, screens, flight and combat, its 3D questions asked of the 3D display and read back |
 | [universe.c](terse:2763d8871f81e8ff6d4af31d27cb85fe71fde4e8354ceeeb5c135ba060c42454), [universe.h](terse:1890fc2a393dea5de26abc3dc33e09dbdcbf089e1811816db96cd14d4f5c7e98) | The galaxies, the market, the equipment and the commander |
 | [ships_data.h](terse:a75ba7b4c2879f629f0be40c0548b1d463dad81e77c20cab392b74738773f0e6) | The 80 ship models, as C tables |
 | [gen_ships.py](terse:d97de14736002e552857e2982588382f69557a7883705fa53e7d94684e6065bb) | Makes `ships_data.h` from the original model source |
-| [build.sh](terse:71f537936e292dbb7d1ffb20550a7dc2ad07bac163bc6f8048d7cf72e6ace989) | Builds `arcelite.terse` |
+| [build.sh](terse:db78f39d89a37d1c8e146e03d58c73fe0c260bcf2405a67e11f951890df0344e) | Builds `arcelite.terse` |
 
-Each file is a page of this manual too, or several pages for a long one: they are made from the files themselves whenever the manual is built, so they are always the source the image is built from. A page lists the functions it holds, by line, and ends with a link to the next page of the file. `arcelite.c` begins with [its state and sound](terse:8057ad478ad9101f97af8b4bd6e08163b5c30b27a8d840d5036baa40c6e97e44), then [flight](terse:6d1714bc90441dd90df9eb30140cf3e5a4fea08dfbd1c06e873d01b10333ba6c), [the models and the font](terse:6d1714bc90441dd90df9eb30140cf3e5a4fea08dfbd1c06e873d01b10333ba6c), [the space view](terse:a1eeefcc944a8608a4b0ee6601cf5172379d5c51a888e76af82b349cc7226eee), [the other screens](terse:2733e75b3d5ef60ac8f037c4a6c1b3dba42bd6abb935af8f9e87cc696785ddfb), and [the keys and main](terse:bd26a45f0b95552d8a2bd46d36b360cbbb80f4bccf17bb2af53e7fd13bcd0ba6). The pages below link each function they explain to the page that holds it.
+Each file is a page of this manual too, or several pages for a long one: they are made from the files themselves whenever the manual is built, so they are always the source the image is built from. A page lists the functions it holds, by line, and ends with a link to the next page of the file. `arcelite.c` begins with [its state and sound](terse:46a567b1ccfe64eaa66b27cde2d9aaca2ea279bd6cabed8df988d172f028febc), then [flight](terse:9b079ff6645976f791de8ada1ced3cf61bbf4a81eb1cde495bcfdc76c03ec988), [the models and the font](terse:9b079ff6645976f791de8ada1ced3cf61bbf4a81eb1cde495bcfdc76c03ec988), [the space view](terse:78ddb89508fc24fbd505ccdb55cde5435572d41e8c734bb2eb7b284923fac375), [the other screens](terse:d202ffaa0d2a5589947be9b52af0cc658d227681a26ab9d06787fec5145e046d), and [the keys and main](terse:202e7503ea7a6a5e2ce1c629de778e9b79db8a2cef6c5a66430935165342a3be). The pages below link each function they explain to the page that holds it.
 
 It uses five devices: the terminal (device 2), only cleared, with its palette set; the 2D vector display (device 3), for the cockpit, the scanner, the planet and the sun and every word on the screen, in a font of its own made of strokes; the 3D vector display (device 9) in its version 1, for the stars and the ships, and for every 3D question: how the ships turn and move, where each one is seen from the cockpit, what the laser hits; content (device 4), optional, for the saved commander, as a named record; and sound (device 6), optional, for the laser, the explosions, the beeps and the waltz. Without device 4 the game cannot save; without device 6 it is silent.
 
 ## The pages
 
-- [Building and running ArcElite](terse:c084c09b0fc6e8bfc7e8c70a08cc821472c03737f98e9d32ec26cfc277a5753c): `terse build`, running it in a window and in a browser.
-- [ArcElite: the game loop and screens](terse:8297c6f3425b299a33912f0d550e17a58411c6198ae5ddd5c18a4692b6ac261a): `main`, the keys, the screens, saving and sound.
-- [ArcElite: flight, combat and docking](terse:110e19caf1051a9bf0d17b1685edaf4669ce3e060d111f196514379c2920990a): one frame in space, the ships, the cockpit and the scanner, drawing the models.
-- [ArcElite: the galaxies](terse:63f27cfa5d70dfee8355b77bc00afa46223eaaf85bcddde60eb07057c7a80af7): the eight galaxies from three seed words, and the market.
-- [ArcElite: the 3D maths, read back from the display](terse:1add6f008d50197663f6bd61c9aea92676c81803a942a471bd103d246099f190): the questions the game asks device 9 and the records it reads.
-- [ArcElite: the ship models](terse:4676dd992fdcfaf65c34013726abfcc61bbe43d1cc40659c3f507e715f651784): from the original source to `ships_data.h`.
+- [Building and running ArcElite](terse:4022a3c26bceba653ae3cc7f9a6013aa459c0a9a15cd69724e5fa946bdc705ae): `terse build`, running it in a window and in a browser.
+- [ArcElite: the game loop and screens](terse:3ca00857e3ddfb7a418a8ac5abef02c1d823483d8a28cca8842d9b946e53c5d2): `main`, the keys, the screens, saving and sound.
+- [ArcElite: flight, combat and docking](terse:8d6f89d3a1385b2bc16777fa97611aab58268169d544ce2f48c91dab2e7cc5f6): one frame in space, the ships, the cockpit and the scanner, drawing the models.
+- [ArcElite: the galaxies](terse:c5c2f6add0bc420f64e016b6f219068d9e8f1e903d0889149cc034f942a4a323): the eight galaxies from three seed words, and the market.
+- [ArcElite: the 3D maths, read back from the display](terse:798708d0b972573992e3dd2cbc40e9fa26a937c4b2a4525ed0e351476e8e4b63): the questions the game asks device 9 and the records it reads.
+- [ArcElite: the ship models](terse:b300d3a32cdd17332e4cb5ae5acdbee8e7ac0cb9d7402401a39cc3f1933839ed): from the original source to `ships_data.h`.

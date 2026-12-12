@@ -1,9 +1,9 @@
 # programs/arcelite/arcelite.c (6 of 7)
 
-Lines 1586 to 1850 of the 1898 of `programs/arcelite/arcelite.c`, from the repository.
+Lines 1693 to 1957 of the 2031 of `programs/arcelite/arcelite.c`, from the repository.
 A line wider than the column goes on in the next one, after `»`.
 
-In this part, by line: `render_status` (1586), `cycle_target_system` (1641), `buy_equipment` (1653), `handle_key` (1684).
+In this part, by line: `render_status` (1693), `cycle_target_system` (1748), `buy_equipment` (1760), `handle_key` (1791).
 
 ```c
 static void render_status(void)
@@ -341,4 +341,4 @@ static void handle_key(uint16_t key, uint8_t down)
 
 ```
 
-Next: [programs/arcelite/arcelite.c (7 of 7)](terse:d2e760deaf9a05ce3ee85482fd5c5c5bc73ebd3bec78fd8ba04f6817c4deaf30), lines 1851 to 1898.
+Next: [programs/arcelite/arcelite.c (7 of 7)](terse:d4cc5d08a4b9ea0864552fafafbc54679fd9bebf75b00f5e3ae39863b52055bd), lines 1958 to 2031.
