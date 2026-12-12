@@ -368,7 +368,7 @@ pub const FRONT_DESCRIPTION: &str = "Tersenet is a small network of signed plain
 /// [`VERSION`] must start with: a new minor version needs a new line) and
 /// the line, as HTML.
 pub const STATUS: (&str, &str) =
-    ("0.9", "0.9 is the first public release. It works and is tested; formats may still change before 1.0.");
+    ("0.10", "0.10 is the second public release. It works and is tested; formats may still change before 1.0.");
 
 /// The install command (Linux, macOS).
 pub const INSTALL: &str = "curl -fsSL https://tersenet.org/install.sh | sh";

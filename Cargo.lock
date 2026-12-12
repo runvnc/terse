@@ -2991,7 +2991,7 @@ dependencies = [
 
 [[package]]
 name = "terse-bus"
-version = "0.9.0"
+version = "0.10.0"
 dependencies = [
  "arboard",
  "blake3",
@@ -3014,7 +3014,7 @@ dependencies = [
 
 [[package]]
 name = "terse-cli"
-version = "0.9.0"
+version = "0.10.0"
 dependencies = [
  "curve25519-dalek",
  "ed25519-dalek",
@@ -3033,7 +3033,7 @@ dependencies = [
 
 [[package]]
 name = "terse-core"
-version = "0.9.0"
+version = "0.10.0"
 dependencies = [
  "blake3",
  "tempfile",
@@ -3042,7 +3042,7 @@ dependencies = [
 
 [[package]]
 name = "terse-devices"
-version = "0.9.0"
+version = "0.10.0"
 dependencies = [
  "libc",
  "png",
@@ -3058,11 +3058,11 @@ dependencies = [
 
 [[package]]
 name = "terse-dirs"
-version = "0.9.0"
+version = "0.10.0"
 
 [[package]]
 name = "terse-host"
-version = "0.9.0"
+version = "0.10.0"
 dependencies = [
  "arboard",
  "cosmic-text",
@@ -3092,7 +3092,7 @@ dependencies = [
 
 [[package]]
 name = "terse-mame-crt"
-version = "0.9.0"
+version = "0.10.0"
 dependencies = [
  "naga",
  "png",
@@ -3108,7 +3108,7 @@ dependencies = [
 
 [[package]]
 name = "terse-net"
-version = "0.9.0"
+version = "0.10.0"
 dependencies = [
  "blake3",
  "curve25519-dalek",
@@ -3132,7 +3132,7 @@ dependencies = [
 
 [[package]]
 name = "terse-perflog"
-version = "0.9.0"
+version = "0.10.0"
 dependencies = [
  "blake3",
  "libc",
@@ -3144,7 +3144,7 @@ dependencies = [
 
 [[package]]
 name = "terse-proto"
-version = "0.9.0"
+version = "0.10.0"
 dependencies = [
  "terse-core",
  "terse-perflog",
@@ -3152,7 +3152,7 @@ dependencies = [
 
 [[package]]
 name = "terse-relay"
-version = "0.9.0"
+version = "0.10.0"
 dependencies = [
  "libc",
  "quinn",
@@ -3167,14 +3167,14 @@ dependencies = [
 
 [[package]]
 name = "terse-testkit"
-version = "0.9.0"
+version = "0.10.0"
 dependencies = [
  "tempfile",
 ]
 
 [[package]]
 name = "terse-web"
-version = "0.9.0"
+version = "0.10.0"
 dependencies = [
  "blake3",
  "ed25519-dalek",

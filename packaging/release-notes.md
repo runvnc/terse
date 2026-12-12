@@ -1,4 +1,4 @@
-# Tersenet 0.9
+# Tersenet 0.10
 
 Tersenet is a way to share information: formatted text, with diagrams where
 they help, without a web browser's scripts, ads or tracking, and without one
@@ -7,8 +7,30 @@ readers fetch and check them. Optionally it also shares very small programs
 (at most 1 MiB of memory each) that run on an isolated virtual machine,
 Terse32.
 
-This is the first public release. It works and is tested, but formats and
-commands may still change before 1.0.
+It works and is tested, but formats and commands may still change before
+1.0.
+
+## New in 0.10
+
+- **The desktop**: a CDE-style shell is now the built-in shell, with a front
+  panel, a clock and calendar, Applications and Shared Files as windows, and
+  composing an article without the command line (F10 shows your feed).
+- **The Reader** has Home, Discover and Following; finds page through their
+  results (More results).
+- **Programs as content**: the hosts carry only the shells and the readers;
+  every other program comes from the project's program feed, and an image
+  can list the blobs it needs.
+- **Larger screens**: a machine may be granted more than 640 x 480; the
+  window fills at 4:3, with zoom (Alt+minus/equals/0) and full screen (F11).
+- **3D (device 9 version 1)**: matrices, a camera, kept lists and results
+  read back; fills, shading and shadows. ArcElite and holo use it.
+- **Try it in the browser** at tersenet.org/try.html: the core and each
+  device driver run in the page, with sound, saved state and relays. It runs
+  `.terse` files from your disk, and ArcElite, flown with the mouse.
+- **QUIC**: relays serve QUIC beside the WebSocket, and clients try it first.
+- **Looks**: paper looks (pencil, engraving), and in `terse-host` a brighter
+  phosphor glow whose afterglow follows the program's persistence.
+- **Stillwind**, a painted adventure, and Low Bell's real story.
 
 ## What is in it
 
@@ -40,8 +62,6 @@ commands may still change before 1.0.
 
 - The device bus (`bus/`, for people who build or swap a device) is tested on
   Linux only. On macOS and Windows it builds but has not yet been tried.
-- Paging through the results of a find is specified (NETWORK.md) but not
-  built yet.
 - Nothing is signed by Apple or Microsoft; see below for opening the files.
 
 ## Install
